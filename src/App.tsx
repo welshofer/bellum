@@ -7,12 +7,13 @@ import {
   SelectedEntity,
 } from './types/ww2';
 import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operations';
-import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from './utils/time';
+import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
 import { EuropeMap } from './components/EuropeMap';
 import { TopBar } from './components/TopBar';
 import { ClassroomSidebar } from './components/ClassroomSidebar';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
+import { TelemetryBar } from './components/TelemetryBar';
 
 const DEFAULT_LAYERS: LayerVisibility = {
   political: true,
@@ -31,8 +32,28 @@ const DEFAULT_LAYERS: LayerVisibility = {
 };
 
 export function App() {
-  const [currentDay, setCurrentDay] = useState<number>(MIN_DAY);
-  const dayRef = useRef<number>(MIN_DAY);
+  // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
+  const initialParams = useMemo(() => {
+    if (typeof window === 'undefined') return { day: MIN_DAY, cam: null as CameraView | null, peak: false, stats: false };
+    const sp = new URLSearchParams(window.location.search);
+    const dateParam = sp.get('date');
+    let day = MIN_DAY;
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      const parsed = parseDateToDay(dateParam);
+      if (!Number.isNaN(parsed)) day = clamp(parsed, MIN_DAY, MAX_DAY);
+    }
+    const camParam = sp.get('cam');
+    const cam = camParam ? CAMERA_VIEWS.find((c) => c.id === camParam) || null : null;
+    return {
+      day,
+      cam,
+      peak: sp.get('peak') === '1',
+      stats: sp.get('stats') === '1',
+    };
+  }, []);
+
+  const [currentDay, setCurrentDay] = useState<number>(initialParams.day);
+  const dayRef = useRef<number>(initialParams.day);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(12);
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
@@ -41,16 +62,32 @@ export function App() {
   const [rightOpen, setRightOpen] = useState<boolean>(true);
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   const [autoFollow, setAutoFollow] = useState<boolean>(false);
-  const [activeCameraId, setActiveCameraId] = useState<string>('global-world');
+  const [showAxisPeak, setShowAxisPeak] = useState<boolean>(initialParams.peak);
+  const [showTelemetry, setShowTelemetry] = useState<boolean>(initialParams.stats);
+  const [activeCameraId, setActiveCameraId] = useState<string>(initialParams.cam?.id || 'global-world');
   const [targetCamera, setTargetCamera] = useState<{
     center: [number, number];
     zoom: number;
     seq: number;
-  } | null>(null);
+  } | null>(initialParams.cam ? { center: initialParams.cam.center, zoom: initialParams.cam.zoom, seq: 1 } : null);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
 
-  const camSeqRef = useRef(0);
+  const camSeqRef = useRef(initialParams.cam ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
+
+  const handleCopyShareLink = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('date', formatDayISO(dayRef.current));
+    if (activeCameraId) url.searchParams.set('cam', activeCameraId);
+    if (showAxisPeak) url.searchParams.set('peak', '1');
+    else url.searchParams.delete('peak');
+    if (showTelemetry) url.searchParams.set('stats', '1');
+    else url.searchParams.delete('stats');
+    window.history.replaceState({}, '', url.toString());
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url.toString()).catch(() => {});
+    }
+  }, [activeCameraId, showAxisPeak, showTelemetry]);
 
   const setDayBoth = useCallback((d: number) => {
     const clamped = clamp(d, MIN_DAY, MAX_DAY);
@@ -267,6 +304,8 @@ export function App() {
         targetCamera={targetCamera}
         presentationMode={presentationMode}
         rightPanelVisible={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
+        showAxisPeak={showAxisPeak}
+        telemetryOpen={showTelemetry && !presentationMode}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -275,6 +314,11 @@ export function App() {
         onSelectCamera={handleSelectCamera}
         autoFollow={autoFollow}
         onToggleAutoFollow={() => setAutoFollow((a) => !a)}
+        showAxisPeak={showAxisPeak}
+        onToggleAxisPeak={() => setShowAxisPeak((v) => !v)}
+        showTelemetry={showTelemetry}
+        onToggleTelemetry={() => setShowTelemetry((v) => !v)}
+        onCopyShareLink={handleCopyShareLink}
         presentationMode={presentationMode}
         onTogglePresentation={() => setPresentationMode((p) => !p)}
         leftOpen={leftOpen}
@@ -321,7 +365,16 @@ export function App() {
         </div>
       )}
 
-      {/* Bottom Interactive Timeline Scrubber (1938–1946) */}
+      {/* Collapsible Live Strategic Telemetry Bar (Carriers, Atlantic Tonnage & War Production) */}
+      <TelemetryBar
+        currentDay={currentDay}
+        isOpen={showTelemetry && !presentationMode}
+        onClose={() => setShowTelemetry(false)}
+        leftSidebarOpen={!presentationMode && leftOpen}
+        rightSidebarOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
+      />
+
+      {/* Bottom Interactive Timeline Scrubber (1931–1946) */}
       <TimelineBar
         currentDay={currentDay}
         onChangeDay={(d) => {

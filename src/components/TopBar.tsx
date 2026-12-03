@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  BarChart3,
+  Check,
   Compass,
   HelpCircle,
+  History,
+  Link2,
   Maximize2,
   Minimize2,
   PanelLeft,
@@ -16,6 +20,11 @@ interface TopBarProps {
   onSelectCamera: (cam: CameraView) => void;
   autoFollow: boolean;
   onToggleAutoFollow: () => void;
+  showAxisPeak: boolean;
+  onToggleAxisPeak: () => void;
+  showTelemetry: boolean;
+  onToggleTelemetry: () => void;
+  onCopyShareLink: () => void;
   presentationMode: boolean;
   onTogglePresentation: () => void;
   leftOpen: boolean;
@@ -30,6 +39,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onSelectCamera,
   autoFollow,
   onToggleAutoFollow,
+  showAxisPeak,
+  onToggleAxisPeak,
+  showTelemetry,
+  onToggleTelemetry,
+  onCopyShareLink,
   presentationMode,
   onTogglePresentation,
   leftOpen,
@@ -38,6 +52,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onToggleRight,
   onOpenHelp,
 }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleShare = () => {
+    onCopyShareLink();
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
   return (
     <header className="war-panel absolute top-2.5 left-3 right-3 z-30 h-12 rounded-xl px-3 flex items-center justify-between gap-2">
       {/* Left: Brand & Sidebar Toggle */}
@@ -80,7 +101,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               key={cam.id}
               onClick={() => onSelectCamera(cam)}
               title={cam.name}
-              className={`whitespace-nowrap px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
+              className={`whitespace-nowrap px-2 py-1 rounded-md text-[10.5px] font-medium transition cursor-pointer ${
                 isActive
                   ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
                   : 'text-[#a5b0be] hover:text-[#f2ecdf] hover:bg-white/6 border border-transparent'
@@ -95,16 +116,54 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       {/* Right: Classroom Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
         <button
+          onClick={onToggleAxisPeak}
+          title="Overlay dashed ghost outline of Axis Maximum Extent (Nov 18, 1942) for classroom comparison!"
+          className={`hidden lg:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+            showAxisPeak
+              ? 'bg-[#c43b42]/28 border-[#ff7a7d]/60 text-[#ffd2d4]'
+              : 'border-white/10 text-[#9aa6b5] hover:text-[#efeae0]'
+          }`}
+        >
+          <History className="w-3.5 h-3.5" />
+          <span>Peak ’42</span>
+        </button>
+
+        <button
+          onClick={onToggleTelemetry}
+          title="Toggle Live Strategic Telemetry HUD (Carriers, Atlantic Tonnage & War Production)"
+          className={`hidden lg:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+            showTelemetry
+              ? 'bg-[#d4a857]/22 border-[#f0c771]/55 text-[#fae0a2]'
+              : 'border-white/10 text-[#9aa6b5] hover:text-[#efeae0]'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" />
+          <span>Stats</span>
+        </button>
+
+        <button
           onClick={onToggleAutoFollow}
           title="Auto-Follow Camera tracks each chapter theater during playback"
-          className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+          className={`hidden 2xl:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
             autoFollow
               ? 'bg-[#3b82c4]/25 border-[#6cb8ff]/55 text-[#bce2ff]'
               : 'border-white/10 text-[#9aa6b5] hover:text-[#efeae0]'
           }`}
         >
           <Video className="w-3.5 h-3.5" />
-          <span>Auto-Cam</span>
+          <span>Auto</span>
+        </button>
+
+        <button
+          onClick={handleShare}
+          title="Copy shareable lesson link to this exact date & theater!"
+          className={`p-1.5 rounded-lg border transition cursor-pointer ${
+            copied
+              ? 'border-[#44cf95]/60 bg-[#44cf95]/20 text-[#86f2c2]'
+              : 'border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40'
+          }`}
+        >
+          {copied ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
         </button>
 
         <button
