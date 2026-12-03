@@ -64,6 +64,12 @@ export const COUNTRY_BASE_FILL: Record<string, string> = {
   '788': '#386a98', // Tunisia
   '760': '#386a98', // French Syria
   '422': '#386a98', // French Lebanon
+  '450': '#386a98', // French Madagascar
+  '148': '#386a98', // Free French Equatorial Africa (Chad)
+  '120': '#386a98', // Cameroon
+  '178': '#386a98', // Congo
+  '140': '#386a98', // Central African Republic
+  '266': '#386a98', // Gabon
   '704': '#386a98', // French Indochina (Vietnam)
   '116': '#386a98', // French Indochina (Cambodia)
   '418': '#386a98', // French Indochina (Laos)
@@ -208,6 +214,7 @@ export const OCCUPIER_HATCH: Record<Exclude<Occupier, null>, { color: string; st
   italy: { color: POWER_SHADING.italy.fill, stroke: POWER_SHADING.italy.stroke, label: POWER_SHADING.italy.label },
   western_allies: { color: POWER_SHADING.western_allies.fill, stroke: POWER_SHADING.western_allies.stroke, label: POWER_SHADING.western_allies.label },
   allied_zones: { color: 'rgba(120, 145, 195, 0.42)', stroke: '#a0b8e6', label: 'Allied Occupation Administration' },
+  vichy: { color: POWER_SHADING.vichy.fill, stroke: POWER_SHADING.vichy.stroke, label: POWER_SHADING.vichy.label },
   axis_minor: { color: POWER_SHADING.axis_ally.fill, stroke: POWER_SHADING.axis_ally.stroke, label: 'Axis Coalition Occupation' },
 };
 

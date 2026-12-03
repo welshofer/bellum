@@ -2,6 +2,26 @@ import { FortificationLine } from '../types/ww2';
 
 export const FORTIFICATIONS: FortificationLine[] = [
   {
+    id: 'mannerheim-line',
+    name: 'The Mannerheim Line',
+    subtitle: 'Finnish Karelian Isthmus Winter War Defenses',
+    builtBy: 'allies',
+    style: 'field_line',
+    startDate: '1939-11-30',
+    breachedDate: '1940-02-11',
+    endDate: '1940-03-13',
+    coordinates: [
+      [28.90, 60.45],
+      [29.35, 60.55],
+      [29.85, 60.62],
+      [30.52, 60.60],
+    ],
+    description:
+      'A network of Finnish concrete pillboxes, trenches, and frozen lakes across the Karelian Isthmus where vastly outnumbered Finnish ski troops held off the Red Army for over 2 months in -40°C Arctic cold.',
+    classroomNote:
+      'Although the Soviets eventually broke through in February 1940, Finland’s fierce defense preserved its independence—and misled Hitler into fatally underestimating the Red Army in 1941.',
+  },
+  {
     id: 'maginot-main',
     name: 'Maginot Line (Main Fortresses)',
     subtitle: 'French Heavy Concrete Super-Fortifications',

@@ -3,7 +3,7 @@ import * as d3Geo from 'd3-geo';
 import * as d3Selection from 'd3-selection';
 import * as d3Zoom from 'd3-zoom';
 import 'd3-transition';
-import { feature } from 'topojson-client';
+import { feature, mesh } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import countriesAtlas from 'world-atlas/countries-50m.json';
 import landAtlas from 'world-atlas/land-50m.json';
@@ -25,10 +25,13 @@ import {
   ENCIRCLEMENT_POCKETS,
   FRONTLINE_TRACKS,
   IRON_CURTAIN_LINE,
+  KARAFUTO_KURILS_POLYGON,
   KOREA_38TH_PARALLEL,
+  NORTHERN_TRANSYLVANIA_POLYGON,
   POSTWAR_ZONES,
   SUDETENLAND_POLYGON,
 } from '../data/frontlines';
+import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIslands';
 import { MILITARY_UNITS, SampledUnitState, sampleUnitAtDay } from '../data/units';
 import {
   AIR_OPERATIONS,
@@ -171,6 +174,13 @@ const CHINA_START = parseDateToDay('1931-09-18');
 const SE_ASIA_START = parseDateToDay('1941-12-08');
 const AFRICA_START = parseDateToDay('1940-09-13');
 const AFRICA_END = parseDateToDay('1943-05-13');
+const EAST_AFRICA_START = parseDateToDay('1935-10-03');
+const EAST_AFRICA_END = parseDateToDay('1941-11-27');
+const WINTER_WAR_END = parseDateToDay('1940-03-13');
+const KARAFUTO_END = parseDateToDay('1945-08-25');
+const VIENNA_AWARD_START = parseDateToDay('1940-08-30');
+const VIENNA_AWARD_END = parseDateToDay('1944-10-25');
+const PACIFIC_NODES_START = parseDateToDay('1941-11-15');
 
 function createHatchPattern(
   color: string,
@@ -280,6 +290,9 @@ function isHandledByMorphTrack(countryId: string, day: number): boolean {
   if ((countryId === '434' || countryId === '818' || countryId === '788') && day >= AFRICA_START && day <= AFRICA_END) {
     return true;
   }
+  if (countryId === '231' && day >= EAST_AFRICA_START && day <= EAST_AFRICA_END) {
+    return true; // East African Campaign morphing tracks
+  }
   return false;
 }
 
@@ -324,14 +337,43 @@ function buildBakedGlobalAtlas() {
   const landPath = new Path2D(pathStr(landNoAntarctica) || '');
   const graticulePath = new Path2D(pathStr(d3Geo.geoGraticule().step([20, 20])()) || '');
 
-  const allBordersPath = new Path2D();
+  // Historical Border Meshes: Dissolve modern post-WWII internal borders (India/Pakistan/Bangladesh, USSR republics, Yugoslavia, unified pre-1939 Czechoslovakia & unified pre-Aug 1945 Korea!)
+  const INDIA_BLOC = new Set(['356', '586', '050']);
+  const USSR_BASE_BLOC = new Set(['643', '804', '112', '398', '268', '051', '031', '860', '795', '417', '762']);
+  const USSR_EXPANDED_BLOC = new Set([...USSR_BASE_BLOC, '233', '428', '440', '498']);
+  const YUGO_BLOC = new Set(['688', '191', '070', '705', '499', '807']);
+  const CZECH_BLOC = new Set(['203', '703']);
+  const KOREA_BLOC = new Set(['408', '410']);
+
+  const buildHistoricalBorderMesh = (dissolveCzech: boolean, dissolveKorea: boolean, dissolveBaltics: boolean) => {
+    const ussrSet = dissolveBaltics ? USSR_EXPANDED_BLOC : USSR_BASE_BLOC;
+    const sameBloc = (idA: string, idB: string) =>
+      (INDIA_BLOC.has(idA) && INDIA_BLOC.has(idB)) ||
+      (ussrSet.has(idA) && ussrSet.has(idB)) ||
+      (YUGO_BLOC.has(idA) && YUGO_BLOC.has(idB)) ||
+      (dissolveCzech && CZECH_BLOC.has(idA) && CZECH_BLOC.has(idB)) ||
+      (dissolveKorea && KOREA_BLOC.has(idA) && KOREA_BLOC.has(idB));
+
+    const m = mesh(topoCountries, topoCountries.objects.countries, (a, b) => {
+      const idA = a.id ? String(a.id).padStart(3, '0') : '';
+      const idB = b.id ? String(b.id).padStart(3, '0') : '';
+      if (idA === '010' || idB === '010') return false;
+      if (a === b) return true; // Keep crisp coastlines
+      return !sameBloc(idA, idB);
+    });
+    return new Path2D(pathStr(m) || '');
+  };
+
+  const bordersPre1939Path = buildHistoricalBorderMesh(true, true, false);
+  const bordersWartimePath = buildHistoricalBorderMesh(false, true, true);
+  const bordersPostWarPath = buildHistoricalBorderMesh(true, false, true);
+
   const countries = filteredCountries.map((f) => {
     const cid = f.id ? String(f.id).padStart(3, '0') : '';
     const profile = getCountryById(cid || undefined, f.properties?.name);
     const d = pathStr(f) || '';
     const bounds = pathStr.bounds(f);
     const p2d = new Path2D(d);
-    allBordersPath.addPath(p2d);
     return {
       id: cid || f.properties?.name || '',
       name: f.properties?.name || '',
@@ -363,17 +405,27 @@ function buildBakedGlobalAtlas() {
   const manchuriaSovietClipPath = combinePaths(['156', '408']);
   const seAsiaClipPath = combinePaths(['104', '458', '702', '356']);
   const northAfricaClipPath = combinePaths(['434', '818', '788']);
+  const eastAfricaClipPath = combinePaths(['231', '232', '706']);
+  const yugoslaviaClipPath = combinePaths(['688', '191', '070', '705', '499', '807']);
 
   const b1938 = borders1938Raw as unknown as GeoJSON.FeatureCollection;
   const ger1938F = b1938.features.find((f) => f.properties?.name === 'Germany') || null;
   const pol1938F = b1938.features.find((f) => f.properties?.name === 'Poland') || null;
   const rom1938F = b1938.features.find((f) => f.properties?.name === 'Romania') || null;
+  const fin1938F = b1938.features.find((f) => f.properties?.name === 'Finland') || null;
 
   const ger1938Path = ger1938F ? new Path2D(pathStr(ger1938F) || '') : null;
   const pol1938Path = pol1938F ? new Path2D(pathStr(pol1938F) || '') : null;
   const rom1938Path = rom1938F ? new Path2D(pathStr(rom1938F) || '') : null;
+  const fin1938Path = fin1938F ? new Path2D(pathStr(fin1938F) || '') : null;
 
   const sudetenPath = makePolyPath2D(SUDETENLAND_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
+  const karafutoPath = makePolyPath2D(KARAFUTO_KURILS_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
+  const transylvaniaPath = makePolyPath2D(NORTHERN_TRANSYLVANIA_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
+  const pacificIslands = PACIFIC_ISLAND_NODES.map((node) => ({
+    node,
+    pt: projectGlobal(node.lon, node.lat),
+  }));
 
   const riversPath = new Path2D();
   for (const r of MAJOR_RIVERS) {
@@ -489,7 +541,9 @@ function buildBakedGlobalAtlas() {
   return {
     landPath,
     graticulePath,
-    allBordersPath,
+    bordersPre1939Path,
+    bordersWartimePath,
+    bordersPostWarPath,
     countries,
     germanyPath,
     austriaPath,
@@ -499,10 +553,16 @@ function buildBakedGlobalAtlas() {
     manchuriaSovietClipPath,
     seAsiaClipPath,
     northAfricaClipPath,
+    eastAfricaClipPath,
+    yugoslaviaClipPath,
     ger1938Path,
     pol1938Path,
     rom1938Path,
+    fin1938Path,
     sudetenPath,
+    karafutoPath,
+    transylvaniaPath,
+    pacificIslands,
     riversPath,
     ironCurtainPath,
     korea38Path,
@@ -718,6 +778,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const prePolPartition = day < POLAND_END;
       const preBessarabia = day < ROM_BESS_DAY;
       const preAnschluss = day < ANSCHLUSS_DAY;
+      const preWinterWarEnd = day < WINTER_WAR_END;
+      const hasKarafutoJapan = day < KARAFUTO_END;
+      const hasViennaTransylvania = day >= VIENNA_AWARD_START && day <= VIENNA_AWARD_END;
 
       // Compute which horizontal world tiles (e.g. -WORLD_W, 0, +WORLD_W) intersect viewport!
       const minTile = Math.floor((-t.x - 160) / (WORLD_W * k));
@@ -757,7 +820,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // LAYER A2: WORLD-SPACE POLITICAL BASE ATLAS (4096×2520 — ZERO pan/zoom re-rasterization!)
       // Redraws ONLY ~4 times across the entire 1931-1946 era!
       // ------------------------------------------------------------------
-      const worldEraKey = `${ly.political ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}`;
+      const worldEraKey = `${ly.political ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
       if (worldBaseCacheKeyRef.current !== worldEraKey) {
         worldBaseCacheKeyRef.current = worldEraKey;
         const wb = worldBaseCanvasRef.current.getContext('2d');
@@ -779,11 +842,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               wb.fill(c.path2D);
             }
 
-            // Pre-May 1945 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy!)
-            if (!isPostWarEurope) {
-              wb.save();
-              wb.clip(bk.landPath);
+            wb.save();
+            wb.clip(bk.landPath);
 
+            // Japanese South Sakhalin (Karafuto) & Kuril Islands (1931 -> Aug 25, 1945)
+            if (hasKarafutoJapan) {
+              wb.fillStyle = getCountryBaseFill('392');
+              wb.fill(bk.karafutoPath);
+            }
+
+            // Pre-May 1945 Authentic 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy, Finnish Karelia!)
+            if (!isPostWarEurope) {
               if (bk.pol1938Path && prePolPartition) {
                 wb.fillStyle = getCountryBaseFill('616');
                 wb.fill(bk.pol1938Path);
@@ -809,8 +878,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 wb.fillStyle = getCountryBaseFill('642');
                 wb.fill(bk.rom1938Path);
               }
-              wb.restore();
+
+              if (bk.fin1938Path && preWinterWarEnd) {
+                wb.fillStyle = getCountryBaseFill('246');
+                wb.fill(bk.fin1938Path);
+              }
+
+              if (hasViennaTransylvania) {
+                wb.fillStyle = getCountryBaseFill('348');
+                wb.fill(bk.transylvaniaPath);
+              }
             }
+            wb.restore();
           } else {
             wb.fillStyle = '#252f3a';
             wb.fill(bk.landPath);
@@ -879,6 +958,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   ? POWER_SHADING.western_allies
                   : phase.occupier === 'italy'
                   ? POWER_SHADING.italy
+                  : phase.occupier === 'vichy'
+                  ? POWER_SHADING.vichy
                   : POWER_SHADING.axis_ally;
 
               ctx.fillStyle = style.fill;
@@ -962,6 +1043,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   ? bk.seAsiaClipPath
                   : item.track.id === 'north-africa-axis-1940-43' || item.track.id === 'north-africa-allies-1940-43'
                   ? bk.northAfricaClipPath
+                  : item.track.id === 'east-africa-italy-1935-41' || item.track.id === 'east-africa-allies-1941'
+                  ? bk.eastAfricaClipPath
+                  : item.track.id === 'yugoslav-partisans-1942-45'
+                  ? bk.yugoslaviaClipPath
                   : null;
 
               fctx.save();
@@ -1136,9 +1221,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
 
         if (ly.political) {
-          ctx.strokeStyle = 'rgba(232, 224, 206, 0.28)';
+          const activeBordersPath =
+            day < PRAGUE_DAY
+              ? bk.bordersPre1939Path
+              : day < KOREA_SPLIT_DAY
+              ? bk.bordersWartimePath
+              : bk.bordersPostWarPath;
+          ctx.strokeStyle = 'rgba(232, 224, 206, 0.30)';
           ctx.lineWidth = 0.65 / k;
-          ctx.stroke(bk.allBordersPath);
+          ctx.stroke(activeBordersPath);
         }
 
         if (day >= IRON_CURTAIN_DAY && ly.frontlines) {
@@ -1809,6 +1900,67 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.fillStyle = item.site.kind === 'deception' ? '#ffe082' : '#b2e2ff';
               ctx.fillText(item.site.label, sp[0], sp[1] + yOff);
             }
+          }
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // ISLAND-BY-ISLAND PACIFIC STRATEGIC OWNERSHIP & CONTESTED NODES
+      // ------------------------------------------------------------------
+      if (ly.frontlines && day >= PACIFIC_NODES_START) {
+        for (const item of bk.pacificIslands) {
+          const ist = getIslandStateAtDay(item.node, day);
+          for (const shift of overlayTileShifts) {
+            const sp = toScreenShift(item.pt, shift);
+            if (!onScreen(sp[0], sp[1], 24)) continue;
+
+            const isContested = ist.owner === 'contested';
+            const fillCol =
+              ist.owner === 'japan'
+                ? '#f0863a'
+                : ist.owner === 'contested'
+                ? '#ffcf48'
+                : '#4da8ff';
+
+            ctx.save();
+            ctx.translate(sp[0], sp[1]);
+            if (isContested) {
+              const pulse = (animSec * 1.9) % 1;
+              ctx.beginPath();
+              ctx.arc(0, 0, 6 + pulse * 12, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(255, 110, 64, ${(1 - pulse) * 0.92})`;
+              ctx.lineWidth = 2.0;
+              ctx.stroke();
+            }
+            ctx.beginPath();
+            ctx.arc(0, 0, isContested ? 5.6 : 4.2, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(9, 15, 24, 0.85)';
+            ctx.fill();
+            ctx.strokeStyle = fillCol;
+            ctx.lineWidth = isContested ? 2.2 : 1.7;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(0, 0, isContested ? 2.4 : 1.8, 0, Math.PI * 2);
+            ctx.fillStyle = fillCol;
+            ctx.fill();
+            ctx.restore();
+
+            if (k >= 1.1) {
+              hits.push({
+                kind: 'battle',
+                x: sp[0],
+                y: sp[1],
+                r: 10,
+                label: `${item.node.name} — ${ist.owner === 'japan' ? 'IMPERIAL JAPAN' : ist.owner === 'contested' ? 'CONTESTED BATTLE!' : 'ALLIED CONTROL'}`,
+                sub: ist.note,
+                entity: {
+                  kind: 'country',
+                  data: getCountryById(ist.owner === 'japan' ? '392' : '840')!,
+                },
+              });
+            }
+            break;
           }
         }
       }

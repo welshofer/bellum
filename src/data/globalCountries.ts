@@ -440,6 +440,38 @@ export const GLOBAL_COUNTRIES: CountryProfile[] = [
       { start: '1939-09-06', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Union of South Africa', statusLabel: 'Allied Power (East Africa, North Africa & Italy)', leader: 'Field Marshal Jan Smuts', summary: 'Fielded over 330,000 volunteers fighting in the liberation of Ethiopia, El Alamein, Madagascar, and the Italian Gothic Line.', keyFact: 'Jan Smuts later helped draft the Preamble to the United Nations Charter.' },
     ],
   },
+  {
+    id: '760',
+    iso3: 'SYR',
+    name: 'Syria & Lebanon',
+    labelCoords: [38.5, 35.0],
+    phases: [
+      { start: '1931-09-01', end: '1940-06-21', alignment: 'allied', occupier: null, officialName: 'French Mandate of Syria & Lebanon', statusLabel: 'French Levant Mandate', leader: 'French High Commission', summary: 'Strategic Levantine corridor linking the Mediterranean to Iraq’s oil fields and Suez.', keyFact: 'When France fell in 1940, Syria’s French garrison declared loyalty to Vichy.' },
+      { start: '1940-06-22', end: '1941-07-13', alignment: 'neutral_pro_axis', occupier: 'vichy', officialName: 'Vichy French Levant', statusLabel: 'Vichy-Controlled (Axis Staging Airfields)', leader: 'Gen. Henri Dentz', summary: 'Allowed German Luftwaffe aircraft to refuel en route to pro-Axis rebels in Iraq—triggering Operation Exporter!', keyFact: 'In June–July 1941, Australian, British, Indian, and Free French troops fought a fierce 5-week campaign to capture Damascus and Beirut.' },
+      { start: '1941-07-14', end: '1946-12-31', alignment: 'allied', occupier: 'western_allies', officialName: 'Free French Levant -> Independent Syria & Lebanon', statusLabel: 'Allied / Free French Liberated (Indep. 1943–46)', leader: 'Free France -> Shukri al-Quwatli', summary: 'Secured Britain’s Middle Eastern flank and led directly to full Syrian and Lebanese independence by 1946.', keyFact: 'French evacuation in April 1946 ended European mandate rule in the Levant.' },
+    ],
+  },
+  {
+    id: '450',
+    iso3: 'MDG',
+    name: 'Madagascar',
+    labelCoords: [46.8, -19.0],
+    phases: [
+      { start: '1931-09-01', end: '1940-06-21', alignment: 'allied', occupier: null, officialName: 'French Madagascar', statusLabel: 'French Indian Ocean Colony', leader: 'French Colonial Administration', summary: 'Commanded the vital deep-water harbor of Diego Suarez guarding the Cape-to-India shipping lane.', keyFact: 'After Pearl Harbor, Britain feared Vichy would hand Madagascar to Japanese submarines.' },
+      { start: '1940-06-22', end: '1942-11-05', alignment: 'neutral_pro_axis', occupier: 'vichy', officialName: 'Vichy French Madagascar', statusLabel: 'Vichy-Held -> Operation Ironclad (May–Nov 1942)', leader: 'Gov. Armand Annet', summary: 'In May 1942, British, South African, and East African forces launched Operation Ironclad—Britain’s first large-scale amphibious assault of WWII—to block Japanese naval access to the Indian Ocean!', keyFact: 'Japanese midget submarines actually penetrated Diego Suarez harbor and torpedoed HMS Ramillies in May 1942!' },
+      { start: '1942-11-06', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Free French Madagascar', statusLabel: 'Secured for Free France & Allied Convoys', leader: 'Free French Administration', summary: 'Handed to de Gaulle’s Free French forces, protecting Allied shipping around Africa to Egypt, India, and the Persian Corridor.', keyFact: 'Secured the Indian Ocean highway for the remainder of the war.' },
+    ],
+  },
+  {
+    id: '148',
+    iso3: 'TCD',
+    name: 'Free French Equatorial Africa',
+    labelCoords: [18.5, 15.0],
+    phases: [
+      { start: '1931-09-01', end: '1940-08-25', alignment: 'allied', occupier: null, officialName: 'French Equatorial Africa (Chad / Cameroon / Congo)', statusLabel: 'French Equatorial Colony', leader: 'Gov. Félix Éboué', summary: 'Spanned central Africa from the Sahara to the Congo River.', keyFact: 'In August 1940, Black Guyanese governor Félix Éboué became the FIRST French colonial governor to defy Vichy and rally Chad to General de Gaulle!' },
+      { start: '1940-08-26', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Free France (Brazzaville & Chad)', statusLabel: 'First Sovereign Territory of Free France!', leader: 'Félix Éboué & Gen. Philippe Leclerc', summary: 'Brazzaville became the capital of Free France, while Gen. Leclerc’s famous Sahara column marched 1,500 miles north from Chad across the desert to join Montgomery in Tripoli!', keyFact: 'Without African territories rallying in 1940, de Gaulle’s Free France would have had no sovereign land or army base.' },
+    ],
+  },
 ];
 
 // Global colonial / regional aliases mapped to parent profiles so every major WWII landmass is richly inspectable!
@@ -453,6 +485,11 @@ export const GLOBAL_COUNTRY_ALIASES: Record<string, string> = {
   '626': '360', // Timor -> East Indies theater
   '232': '231', // Eritrea -> East Africa theater
   '706': '231', // Somalia -> East Africa theater
+  '422': '760', // Lebanon -> Syria & Lebanon Levant theater
+  '120': '148', // Cameroon -> Free French Equatorial Africa
+  '178': '148', // Congo -> Free French Equatorial Africa
+  '140': '148', // Central African Republic -> Free French Equatorial Africa
+  '266': '148', // Gabon -> Free French Equatorial Africa
   '729': '818', // Anglo-Egyptian Sudan -> Egypt/Suez theater
   '404': '710', // Kenya -> British East Africa
   '540': '250', // New Caledonia -> Free French Pacific base
