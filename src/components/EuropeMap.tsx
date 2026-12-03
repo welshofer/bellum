@@ -39,7 +39,7 @@ import {
   RELIEF_FEATURES,
   getNorthernWinterIntensity,
 } from '../data/terrainAndTactical';
-import { MILITARY_UNITS, SampledUnitState, sampleUnitAtDay } from '../data/units';
+import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
 import {
   AIR_OPERATIONS,
   BATTLE_EVENTS,
@@ -64,6 +64,8 @@ interface EuropeMapProps {
   targetCamera: { center: [number, number]; zoom: number; seq: number } | null;
   presentationMode: boolean;
   rightPanelVisible: boolean;
+  showAxisPeak?: boolean;
+  telemetryOpen?: boolean;
 }
 
 interface HitTarget {
@@ -568,6 +570,35 @@ function buildBakedGlobalAtlas() {
   const terrains = TERRAIN_ZONES.map((tz) => ({ tz, pt: projectGlobal(tz.lon, tz.lat) }));
   const beaches = DDAY_BEACHES.map((b) => ({ beach: b, pt: projectGlobal(b.lon, b.lat) }));
 
+  // Pre-bake Axis Maximum Extent Ghost Outlines (Nov 18, 1942 — Europe, North Africa, Asia & Pacific!)
+  const peakDay = parseDateToDay('1942-11-18');
+  const peakTrackIds = new Set([
+    'eastern-front-axis',
+    'western-front-axis',
+    'north-africa-axis-1940-43',
+    'china-japan-1931-45',
+    'se-asia-burma-singapore-1941-45',
+    'pacific-japan-perimeter-1941-45',
+  ]);
+  const axisPeakOutlines: { pts: [number, number][]; color: string; isOcean: boolean }[] = [];
+  for (const item of frontlineTracks) {
+    if (!peakTrackIds.has(item.track.id)) continue;
+    const kfs = item.keyframes;
+    let pts = kfs[0].pts;
+    for (let i = 0; i < kfs.length - 1; i++) {
+      if (peakDay >= kfs[i].day && peakDay <= kfs[i + 1].day) {
+        const u = kfs[i + 1].day === kfs[i].day ? 1 : (peakDay - kfs[i].day) / (kfs[i + 1].day - kfs[i].day);
+        pts = kfs[i].pts.map((p, idx) => [lerp(p[0], kfs[i + 1].pts[idx][0], u), lerp(p[1], kfs[i + 1].pts[idx][1], u)]);
+        break;
+      }
+    }
+    axisPeakOutlines.push({
+      pts,
+      color: item.track.controller === 'japan' ? '#ff9e52' : '#ff6b72',
+      isOcean: !!item.track.oceanPerimeter,
+    });
+  }
+
   return {
     landPath,
     graticulePath,
@@ -595,6 +626,7 @@ function buildBakedGlobalAtlas() {
     pacificIslands,
     reliefFeatures,
     tacticalLandmarks,
+    axisPeakOutlines,
     riversPath,
     ironCurtainPath,
     korea38Path,
@@ -632,6 +664,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   targetCamera,
   presentationMode,
   rightPanelVisible,
+  showAxisPeak = false,
+  telemetryOpen = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -658,8 +692,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const worldBaseCacheKeyRef = useRef<string>('');
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
 
-  const stateRef = useRef({ currentDay, layers, selected, size, presentationMode });
-  stateRef.current = { currentDay, layers, selected, size, presentationMode };
+  const stateRef = useRef({ currentDay, layers, selected, size, presentationMode, showAxisPeak });
+  stateRef.current = { currentDay, layers, selected, size, presentationMode, showAxisPeak };
 
   const baked = useMemo(() => getBakedAtlas(), []);
 
@@ -1777,6 +1811,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
+        // Ghost Axis Peak Extent Overlay (Nov 18, 1942 comparison outline across all theaters!)
+        if (stateRef.current.showAxisPeak) {
+          ctx.save();
+          for (const pk of bk.axisPeakOutlines) {
+            traceSmoothClosedSpline(ctx, pk.pts, 0.42);
+            ctx.strokeStyle = 'rgba(8, 12, 18, 0.65)';
+            ctx.lineWidth = 4.0 / k;
+            ctx.setLineDash([9 / k, 5 / k]);
+            ctx.stroke();
+
+            ctx.strokeStyle = pk.color;
+            ctx.lineWidth = 2.0 / k;
+            ctx.setLineDash([9 / k, 5 / k]);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
         // Encirclement Pockets
         if (ly.frontlines) {
           const pulse = 0.7 + 0.3 * Math.sin(animSec * 4.0);
@@ -2054,6 +2106,101 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             });
           }
         }
+      }
+
+      // Interactive Complete Multi-Year Unit Journey Trail ("Follow This Unit"!)
+      if (sel?.kind === 'unit') {
+        const wps = getUnitParsedWaypoints(sel.data.id);
+        const fCol = FACTION_COLORS[sel.data.faction] || FACTION_COLORS.allies;
+        if (wps.length >= 2) {
+          for (const shift of overlayTileShifts) {
+            const screenPts = wps.map((w) => ({
+              wp: w,
+              sp: toScreenShift(projectGlobal(w.lon, w.lat), shift),
+            }));
+            const anyVis = screenPts.some((p) => onScreen(p.sp[0], p.sp[1], 80));
+            if (!anyVis) continue;
+
+            ctx.save();
+            // Past & Future Campaign Segments
+            for (let i = 0; i < screenPts.length - 1; i++) {
+              const a = screenPts[i];
+              const b = screenPts[i + 1];
+              if (Math.hypot(b.sp[0] - a.sp[0], b.sp[1] - a.sp[1]) > sz.width * 0.85) continue;
+              const isPast = b.wp.day <= day;
+              ctx.beginPath();
+              ctx.moveTo(a.sp[0], a.sp[1]);
+              ctx.lineTo(b.sp[0], b.sp[1]);
+              ctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
+              ctx.lineWidth = isPast ? 5.2 : 3.4;
+              ctx.setLineDash(isPast ? [] : [6, 5]);
+              ctx.stroke();
+
+              ctx.strokeStyle = isPast ? '#ffe082' : fCol.border;
+              ctx.globalAlpha = isPast ? 0.92 : 0.65;
+              ctx.lineWidth = isPast ? 2.6 : 1.7;
+              ctx.stroke();
+            }
+
+            // Dated Milestone Dots along Unit Odyssey
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 1;
+            for (let i = 0; i < screenPts.length; i++) {
+              const p = screenPts[i];
+              if (!onScreen(p.sp[0], p.sp[1], 24)) continue;
+              const isReached = p.wp.day <= day;
+              ctx.beginPath();
+              ctx.arc(p.sp[0], p.sp[1], isReached ? 4.2 : 3.2, 0, Math.PI * 2);
+              ctx.fillStyle = isReached ? '#ffe082' : '#0f1722';
+              ctx.fill();
+              ctx.strokeStyle = isReached ? '#0b1017' : fCol.border;
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+
+              // Small dated milestone tag (YYYY-MM)
+              const yrMo = sel.data.waypoints[i]?.date.slice(0, 7) || '';
+              if (yrMo) {
+                ctx.font = '700 8px "IBM Plex Mono", monospace';
+                const tw = ctx.measureText(yrMo).width + 6;
+                ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
+                ctx.beginPath();
+                ctx.roundRect(p.sp[0] - tw / 2, p.sp[1] - 18, tw, 12, 3);
+                ctx.fill();
+                ctx.strokeStyle = isReached ? 'rgba(255, 224, 130, 0.6)' : 'rgba(140, 185, 235, 0.4)';
+                ctx.lineWidth = 0.7;
+                ctx.stroke();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = isReached ? '#fff2bd' : '#c6d6e8';
+                ctx.fillText(yrMo, p.sp[0], p.sp[1] - 12);
+              }
+            }
+            ctx.restore();
+            break;
+          }
+        }
+      }
+
+      // Ghost Axis Peak Legend Pill when active
+      if (stateRef.current.showAxisPeak) {
+        ctx.save();
+        ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+        const pillTxt = '--- GHOST COMPARISON: AXIS PEAK EXTENT (NOV 1942) ---';
+        const tw = ctx.measureText(pillTxt).width + 18;
+        const px = sz.width / 2 - tw / 2;
+        const py = stateRef.current.presentationMode ? 124 : 90;
+        ctx.fillStyle = 'rgba(42, 14, 18, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(px, py, tw, 20, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 118, 122, 0.6)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffd0d2';
+        ctx.fillText(pillTxt, sz.width / 2, py + 10.2);
+        ctx.restore();
       }
 
       // Dynamic Northern Winter Season Atmospheric Indicator Pill (top center below TopBar!)
@@ -2703,7 +2850,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       <div
         className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
-          presentationMode ? 'bottom-24' : 'bottom-32'
+          presentationMode ? 'bottom-24' : telemetryOpen ? 'bottom-[238px]' : 'bottom-32'
         } ${rightPanelVisible ? 'right-[364px]' : 'right-4'}`}
       >
         <button

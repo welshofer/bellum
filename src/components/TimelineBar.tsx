@@ -37,7 +37,7 @@ const SPEED_OPTIONS = [
   { label: '8×', daysPerSec: 120, title: 'Full Global Timelapse (~4 months/sec)' },
 ];
 
-const YEAR_TICKS = [1932, 1934, 1936, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946];
+const YEAR_TICKS = [1934, 1936, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946];
 
 const ERA_SEGMENTS = [
   { start: '1931-09-01', end: '1937-07-07', color: '#c4833b', label: 'Manchuria & Axis Rise' },
