@@ -31,8 +31,9 @@ const LAYER_ITEMS: { key: keyof LayerVisibility; label: string; desc: string }[]
   { key: 'navalWar', label: 'Global Convoys, Subs & Navies', desc: 'US NY/SF sources, Atlantic Black Pit, Pearl Harbor & Pacific' },
   { key: 'ukBuildup', label: 'UK Build-Up & Fortitude Decoy', desc: 'Operation Bolero camps, airfields & ghost army' },
   { key: 'battles', label: 'Battles & Turning Points', desc: 'Clickable global battle, naval & summit starbursts' },
-  { key: 'geography', label: 'Strategic Rivers & Terrain', desc: 'Rhine, Volga, Nile, Yangtze, Irrawaddy, Alps, Ardennes' },
-  { key: 'labels', label: 'Cities, Oceans & Zone Labels', desc: 'Global capitals, Pacific islands, D-Day beaches & zones' },
+  { key: 'geography', label: 'Topographic Relief & Rivers', desc: 'Alps, Carpathians, Himalayas, Pripyat Marshes, Qattara & rivers' },
+  { key: 'seasons', label: 'Dynamic Winter Snow & Weather', desc: 'Seasonal northern frost (Nov–Mar: Finland, Moscow, Bulge)' },
+  { key: 'labels', label: 'Cities, Tactical Sites & Zones', desc: 'Global hubs, D-Day beaches, zoom-in landmarks & zones' },
 ];
 
 export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({

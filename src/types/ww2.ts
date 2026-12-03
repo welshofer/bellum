@@ -230,6 +230,7 @@ export interface LayerVisibility {
   battles: boolean;
   ukBuildup: boolean;
   geography: boolean;
+  seasons: boolean;
   labels: boolean;
 }
 

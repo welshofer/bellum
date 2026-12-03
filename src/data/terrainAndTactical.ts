@@ -1,0 +1,208 @@
+import { dayToDate, parseDateToDay } from '../utils/time';
+
+export interface ReliefFeature {
+  id: string;
+  name: string;
+  kind: 'mountain' | 'marsh' | 'forest' | 'desert';
+  polygon: [number, number][]; // [lon, lat] ring
+  peaks?: [number, number][];  // Optional stylized alpine peak chevrons
+}
+
+export interface TacticalLandmark {
+  id: string;
+  name: string;
+  subtitle: string;
+  lon: number;
+  lat: number;
+  startDate: string;
+  endDate: string;
+  minZoom: number;
+  kind: 'bridge' | 'dropzone' | 'harbor' | 'fortress' | 'ridge' | 'crossing';
+}
+
+// Strategic topographic barriers that physically shaped WWII strategy!
+export const RELIEF_FEATURES: ReliefFeature[] = [
+  {
+    id: 'relief-alps',
+    name: 'THE ALPS',
+    kind: 'mountain',
+    polygon: [
+      [5.8, 44.3], [7.2, 46.1], [10.4, 47.4], [14.5, 47.5],
+      [15.2, 46.4], [11.5, 45.8], [7.6, 44.2], [5.8, 44.3],
+    ],
+    peaks: [[6.86, 45.83], [8.5, 46.55], [10.8, 46.8], [12.7, 47.07], [14.0, 46.9]],
+  },
+  {
+    id: 'relief-pyrenees',
+    name: 'PYRENEES',
+    kind: 'mountain',
+    polygon: [
+      [-1.8, 43.3], [3.2, 42.5], [2.8, 42.0], [-1.9, 42.7], [-1.8, 43.3],
+    ],
+    peaks: [[-0.5, 42.8], [0.65, 42.63], [1.9, 42.45]],
+  },
+  {
+    id: 'relief-carpathians',
+    name: 'CARPATHIANS',
+    kind: 'mountain',
+    polygon: [
+      [18.2, 49.4], [22.5, 49.2], [25.8, 47.4], [26.4, 45.4],
+      [22.4, 45.0], [24.8, 45.9], [23.8, 47.7], [20.5, 48.8], [18.2, 49.4],
+    ],
+    peaks: [[20.1, 49.15], [24.2, 47.9], [25.5, 45.6], [23.3, 45.3]],
+  },
+  {
+    id: 'relief-apennines',
+    name: 'APENNINES',
+    kind: 'mountain',
+    polygon: [
+      [9.4, 44.5], [12.2, 43.8], [14.5, 41.8], [16.2, 39.2],
+      [15.4, 39.0], [13.5, 41.5], [11.2, 43.5], [9.0, 44.2], [9.4, 44.5],
+    ],
+    peaks: [[11.0, 44.0], [13.55, 42.45], [15.4, 40.4]],
+  },
+  {
+    id: 'relief-caucasus',
+    name: 'CAUCASUS',
+    kind: 'mountain',
+    polygon: [
+      [38.5, 44.5], [44.2, 43.4], [48.8, 41.2], [47.5, 40.3],
+      [43.0, 42.2], [38.0, 43.7], [38.5, 44.5],
+    ],
+    peaks: [[40.5, 43.6], [42.44, 43.35], [44.5, 42.7], [46.8, 41.6]],
+  },
+  {
+    id: 'relief-urals',
+    name: 'URAL MOUNTAINS',
+    kind: 'mountain',
+    polygon: [
+      [58.5, 65.0], [60.8, 61.0], [60.6, 56.5], [59.2, 52.5],
+      [57.4, 52.8], [58.4, 57.5], [57.2, 63.5], [58.5, 65.0],
+    ],
+    peaks: [[59.5, 62.5], [59.8, 59.0], [59.2, 55.5], [58.4, 53.2]],
+  },
+  {
+    id: 'relief-himalayas',
+    name: 'HIMALAYAS ("THE HUMP")',
+    kind: 'mountain',
+    polygon: [
+      [74.0, 35.8], [82.0, 31.2], [92.0, 29.2], [98.5, 28.0],
+      [97.5, 25.4], [89.0, 27.0], [79.5, 29.8], [73.0, 33.8], [74.0, 35.8],
+    ],
+    peaks: [[76.5, 34.5], [81.0, 30.5], [86.9, 27.98], [92.5, 28.1], [96.8, 27.2]],
+  },
+  {
+    id: 'relief-burma-hills',
+    name: 'ARAKAN & CHIN HILLS',
+    kind: 'mountain',
+    polygon: [
+      [93.0, 26.2], [94.8, 25.0], [94.6, 19.2], [93.4, 19.5], [92.6, 23.8], [93.0, 26.2],
+    ],
+    peaks: [[93.8, 24.6], [93.9, 21.8]],
+  },
+  {
+    id: 'relief-pripyat',
+    name: 'PRIPYAT MARSHES',
+    kind: 'marsh',
+    polygon: [
+      [24.2, 52.4], [29.8, 52.5], [30.4, 51.3], [28.0, 50.9], [24.4, 51.3], [24.2, 52.4],
+    ],
+  },
+  {
+    id: 'relief-ardennes',
+    name: 'ARDENNES FOREST',
+    kind: 'forest',
+    polygon: [
+      [4.55, 50.45], [6.25, 50.55], [6.30, 49.70], [4.65, 49.65], [4.55, 50.45],
+    ],
+  },
+  {
+    id: 'relief-qattara',
+    name: 'QATTARA DEPRESSION',
+    kind: 'marsh',
+    polygon: [
+      [26.5, 30.25], [28.9, 30.20], [28.6, 29.15], [26.2, 29.25], [26.5, 30.25],
+    ],
+  },
+  {
+    id: 'relief-sahara',
+    name: 'SAHARA DESERT',
+    kind: 'desert',
+    polygon: [
+      [-8.0, 30.0], [9.0, 31.5], [25.0, 29.0], [31.5, 26.0],
+      [29.0, 17.5], [10.0, 17.0], [-11.0, 19.0], [-8.0, 30.0],
+    ],
+  },
+];
+
+// Multi-Scale Tactical Zoom-In Landmarks (auto-fade in smoothly when zooming past zoom >= 4.4!)
+export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
+  // NORMANDY (June–August 1944)
+  { id: 'tac-pegasus', name: 'Pegasus Bridge', subtitle: '6th Airborne glider coup de main (00:16 D-Day)', lon: -0.274, lat: 49.242, startDate: '1944-06-05', endDate: '1944-08-25', minZoom: 5.5, kind: 'bridge' },
+  { id: 'tac-pointe-du-hoc', name: 'Pointe du Hoc', subtitle: 'U.S. Rangers scale 100ft cliffs on D-Day', lon: -0.989, lat: 49.396, startDate: '1944-06-05', endDate: '1944-08-15', minZoom: 5.5, kind: 'fortress' },
+  { id: 'tac-st-mere', name: 'Ste-Mère-Église', subtitle: '82nd Airborne drop zone — 1st town freed in France', lon: -1.317, lat: 49.409, startDate: '1944-06-05', endDate: '1944-08-15', minZoom: 5.2, kind: 'dropzone' },
+  { id: 'tac-carentan', name: 'Carentan', subtitle: '101st Airborne links Utah & Omaha beaches', lon: -1.248, lat: 49.305, startDate: '1944-06-06', endDate: '1944-08-15', minZoom: 5.8, kind: 'dropzone' },
+  { id: 'tac-mulberry', name: 'Mulberry Harbors', subtitle: 'Towed artificial steel ports at Arromanches', lon: -0.622, lat: 49.348, startDate: '1944-06-09', endDate: '1944-10-15', minZoom: 5.4, kind: 'harbor' },
+
+  // MARKET GARDEN (Sept 1944)
+  { id: 'tac-arnhem-bridge', name: 'Arnhem Road Bridge', subtitle: '"A Bridge Too Far" — British 1st Airborne', lon: 5.912, lat: 51.975, startDate: '1944-09-17', endDate: '1944-10-05', minZoom: 4.8, kind: 'bridge' },
+  { id: 'tac-nijmegen-bridge', name: 'Nijmegen Bridge', subtitle: '82nd Airborne Waal River boat assault', lon: 5.870, lat: 51.849, startDate: '1944-09-17', endDate: '1944-10-15', minZoom: 5.2, kind: 'bridge' },
+
+  // BATTLE OF THE BULGE (Dec 1944 – Jan 1945)
+  { id: 'tac-bastogne', name: 'Bastogne ("NUTS!")', subtitle: '101st Airborne holds key 7-road junction', lon: 5.718, lat: 50.001, startDate: '1944-12-16', endDate: '1945-01-25', minZoom: 4.6, kind: 'fortress' },
+  { id: 'tac-celles', name: 'Celles (Panzer High Tide)', subtitle: '2nd Panzer Div halted 4 mi short of Meuse River!', lon: 5.008, lat: 50.228, startDate: '1944-12-22', endDate: '1945-01-15', minZoom: 5.0, kind: 'ridge' },
+  { id: 'tac-st-vith', name: 'St. Vith Crossroads', subtitle: 'U.S. 7th Armored delays German timetable 6 days', lon: 6.126, lat: 50.281, startDate: '1944-12-16', endDate: '1945-01-25', minZoom: 5.2, kind: 'fortress' },
+
+  // RHINE CROSSING (March 1945)
+  { id: 'tac-remagen', name: 'Ludendorff Bridge (Remagen)', subtitle: 'Captured intact across the Rhine Mar 7, 1945!', lon: 7.243, lat: 50.579, startDate: '1945-03-07', endDate: '1945-04-10', minZoom: 4.6, kind: 'bridge' },
+
+  // STALINGRAD (Aug 1942 – Feb 1943)
+  { id: 'tac-mamayev', name: 'Mamayev Kurgan', subtitle: 'Key central height changing hands repeatedly', lon: 44.537, lat: 48.742, startDate: '1942-09-01', endDate: '1943-02-05', minZoom: 4.5, kind: 'ridge' },
+  { id: 'tac-volga-ferries', name: 'Volga River Crossings', subtitle: 'Soviet lifeline ferrying 62nd Army under fire', lon: 44.58, lat: 48.71, startDate: '1942-09-01', endDate: '1943-02-05', minZoom: 4.8, kind: 'crossing' },
+  { id: 'tac-pitomnik', name: 'Pitomnik Airfield', subtitle: 'Last Luftwaffe airlift strip inside Stalingrad Kessel', lon: 44.23, lat: 48.77, startDate: '1942-11-23', endDate: '1943-01-20', minZoom: 4.8, kind: 'dropzone' },
+
+  // EL ALAMEIN (July – Nov 1942)
+  { id: 'tac-qattara-bottleneck', name: 'Qattara Bottleneck (40 mi)', subtitle: 'Impassable salt quicksand blocks flanking south!', lon: 28.70, lat: 30.15, startDate: '1942-06-25', endDate: '1942-11-15', minZoom: 3.6, kind: 'ridge' },
+  { id: 'tac-devils-gardens', name: '"Devil’s Gardens" Minefields', subtitle: '500,000 Axis mines breached by Montgomery Oct 23', lon: 28.88, lat: 30.78, startDate: '1942-07-05', endDate: '1942-11-08', minZoom: 4.4, kind: 'fortress' },
+
+  // PACIFIC ICONIC TACTICAL SITES
+  { id: 'tac-battleship-row', name: 'Battleship Row / Ford Is.', subtitle: 'USS Arizona, Oklahoma & Pacific Fleet moorings', lon: 202.05, lat: 21.36, startDate: '1941-12-01', endDate: '1942-01-15', minZoom: 3.5, kind: 'harbor' },
+  { id: 'tac-suribachi', name: 'Mt. Suribachi', subtitle: 'Marines raise U.S. flag Feb 23, 1945', lon: 141.29, lat: 24.75, startDate: '1945-02-19', endDate: '1945-04-05', minZoom: 3.5, kind: 'ridge' },
+  { id: 'tac-shuri-line', name: 'Shuri Defense Line', subtitle: 'Deep Okinawan tunnel fortress & Kamikaze defense', lon: 127.72, lat: 26.22, startDate: '1945-04-01', endDate: '1945-06-25', minZoom: 3.5, kind: 'fortress' },
+];
+
+export const PARSED_TACTICAL_LANDMARKS = TACTICAL_LANDMARKS.map((lm) => ({
+  lm,
+  startDay: parseDateToDay(lm.startDate),
+  endDay: parseDateToDay(lm.endDate),
+}));
+
+/**
+ * Returns smooth Northern Hemisphere winter intensity (0..1) for any timeline day.
+ * Peaks in January–early February (1.0), tapers smoothly in November and March!
+ */
+export function getNorthernWinterIntensity(day: number): { intensity: number; label: string | null } {
+  const dt = dayToDate(day);
+  const m = dt.getUTCMonth(); // 0=Jan .. 11=Dec
+  const d = dt.getUTCDate();
+  const monthFloat = m + (d - 1) / 30.5; // 0..12
+
+  // Distance in months from peak winter (Jan 18 -> monthFloat ~ 0.58)
+  let dist = Math.abs(monthFloat - 0.58);
+  if (dist > 6) dist = 12 - dist;
+
+  if (dist > 2.25) return { intensity: 0, label: null };
+  const t = 1 - dist / 2.25;
+  const intensity = t * t * (3 - 2 * t); // Smoothstep winter curve
+
+  let label: string | null = null;
+  if (intensity > 0.45) {
+    const yr = dt.getUTCFullYear();
+    if ((yr === 1939 && m === 11) || (yr === 1940 && m <= 2)) label = 'ARCTIC WINTER (-40°C — FINLAND)';
+    else if ((yr === 1941 && m === 11) || (yr === 1942 && m <= 2)) label = 'RUSSIAN WINTER (-35°C — MOSCOW)';
+    else if ((yr === 1942 && m === 11) || (yr === 1943 && m <= 1)) label = 'STEPPE BLIZZARD (-30°C — STALINGRAD)';
+    else if ((yr === 1944 && m === 11) || (yr === 1945 && m === 0)) label = 'FREEZING FOG & SNOW (ARDENNES)';
+    else label = 'NORTHERN WINTER FRONT';
+  }
+  return { intensity, label };
+}

@@ -34,6 +34,11 @@ import {
   resampleClosedRing,
 } from '../data/frontlines';
 import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIslands';
+import {
+  PARSED_TACTICAL_LANDMARKS,
+  RELIEF_FEATURES,
+  getNorthernWinterIntensity,
+} from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, sampleUnitAtDay } from '../data/units';
 import {
   AIR_OPERATIONS,
@@ -429,6 +434,17 @@ function buildBakedGlobalAtlas() {
     pt: projectGlobal(node.lon, node.lat),
   }));
 
+  const reliefFeatures = RELIEF_FEATURES.map((rf) => ({
+    rf,
+    path2D: makePolyPath2D(rf.polygon.map(([lon, lat]) => projectGlobal(lon, lat))),
+    peaks: (rf.peaks || []).map(([lon, lat]) => projectGlobal(lon, lat)),
+  }));
+
+  const tacticalLandmarks = PARSED_TACTICAL_LANDMARKS.map((item) => ({
+    ...item,
+    pt: projectGlobal(item.lm.lon, item.lm.lat),
+  }));
+
   const riversPath = new Path2D();
   for (const r of MAJOR_RIVERS) {
     r.coordinates.forEach(([lon, lat], idx) => {
@@ -577,6 +593,8 @@ function buildBakedGlobalAtlas() {
     karafutoPath,
     transylvaniaPath,
     pacificIslands,
+    reliefFeatures,
+    tacticalLandmarks,
     riversPath,
     ironCurtainPath,
     korea38Path,
@@ -834,7 +852,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // LAYER A2: WORLD-SPACE POLITICAL BASE ATLAS (4096×2520 — ZERO pan/zoom re-rasterization!)
       // Redraws ONLY ~4 times across the entire 1931-1946 era!
       // ------------------------------------------------------------------
-      const worldEraKey = `${ly.political ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
+      const worldEraKey = `${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
       if (worldBaseCacheKeyRef.current !== worldEraKey) {
         worldBaseCacheKeyRef.current = worldEraKey;
         const wb = worldBaseCanvasRef.current.getContext('2d');
@@ -844,8 +862,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           wb.clearRect(0, 0, WORLD_W * WORLD_CACHE_SCALE, WORLD_H * WORLD_CACHE_SCALE);
           wb.scale(WORLD_CACHE_SCALE, WORLD_CACHE_SCALE);
 
-          wb.strokeStyle = 'rgba(72, 148, 208, 0.24)';
-          wb.lineWidth = 3.2;
+          // Continental shelf bathymetry double-halo glow
+          wb.strokeStyle = 'rgba(72, 148, 208, 0.12)';
+          wb.lineWidth = 8.5;
+          wb.stroke(bk.landPath);
+          wb.strokeStyle = 'rgba(92, 174, 232, 0.28)';
+          wb.lineWidth = 2.8;
           wb.stroke(bk.landPath);
           wb.fillStyle = '#182430';
           wb.fill(bk.landPath);
@@ -907,6 +929,50 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           } else {
             wb.fillStyle = '#252f3a';
             wb.fill(bk.landPath);
+          }
+
+          // Baked Shaded Topographic Relief (Mountains, Pripyat Marshes, Ardennes Forest, Qattara, Sahara!)
+          if (ly.geography) {
+            wb.save();
+            wb.clip(bk.landPath);
+            for (const item of bk.reliefFeatures) {
+              const kind = item.rf.kind;
+              if (kind === 'mountain') {
+                wb.fillStyle = 'rgba(14, 12, 10, 0.24)';
+                wb.fill(item.path2D);
+                wb.strokeStyle = 'rgba(235, 222, 195, 0.14)';
+                wb.lineWidth = 0.85;
+                wb.stroke(item.path2D);
+                // Stylized alpine ridge chevrons
+                wb.strokeStyle = 'rgba(238, 228, 205, 0.34)';
+                wb.lineWidth = 0.7;
+                for (const pk of item.peaks) {
+                  wb.beginPath();
+                  wb.moveTo(pk[0] - 2.8, pk[1] + 2.0);
+                  wb.lineTo(pk[0], pk[1] - 2.2);
+                  wb.lineTo(pk[0] + 2.8, pk[1] + 2.0);
+                  wb.stroke();
+                }
+              } else if (kind === 'marsh') {
+                wb.fillStyle = 'rgba(22, 72, 82, 0.36)';
+                wb.fill(item.path2D);
+                wb.strokeStyle = 'rgba(110, 190, 200, 0.28)';
+                wb.lineWidth = 0.7;
+                wb.setLineDash([2.5, 2.5]);
+                wb.stroke(item.path2D);
+                wb.setLineDash([]);
+              } else if (kind === 'forest') {
+                wb.fillStyle = 'rgba(16, 56, 26, 0.36)';
+                wb.fill(item.path2D);
+                wb.strokeStyle = 'rgba(92, 168, 102, 0.28)';
+                wb.lineWidth = 0.7;
+                wb.stroke(item.path2D);
+              } else if (kind === 'desert') {
+                wb.fillStyle = 'rgba(204, 164, 98, 0.14)';
+                wb.fill(item.path2D);
+              }
+            }
+            wb.restore();
           }
           wb.restore();
         }
@@ -1270,6 +1336,29 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           ctx.stroke(bk.riversPath);
+        }
+
+        // Dynamic Seasonal Northern Winter Snow & Frost Veil (Nov–Mar — Finland, Moscow, Stalingrad, Ardennes!)
+        if (ly.seasons) {
+          const winter = getNorthernWinterIntensity(day);
+          if (winter.intensity > 0.03) {
+            const snowSouthLat = lerp(65, 45.5, winter.intensity);
+            const snowTopY = projectGlobal(0, 77)[1];
+            const snowMidY = projectGlobal(0, snowSouthLat + 8)[1];
+            const snowBotY = projectGlobal(0, snowSouthLat)[1];
+            ctx.save();
+            ctx.clip(bk.landPath);
+            const frostGrad = ctx.createLinearGradient(0, snowTopY, 0, snowBotY);
+            frostGrad.addColorStop(0, `rgba(228, 242, 255, ${(winter.intensity * 0.34).toFixed(3)})`);
+            frostGrad.addColorStop(
+              clamp((snowMidY - snowTopY) / Math.max(1, snowBotY - snowTopY), 0.1, 0.9),
+              `rgba(216, 236, 255, ${(winter.intensity * 0.18).toFixed(3)})`
+            );
+            frostGrad.addColorStop(1, 'rgba(216, 236, 255, 0)');
+            ctx.fillStyle = frostGrad;
+            ctx.fillRect(0, snowTopY, WORLD_W, snowBotY - snowTopY);
+            ctx.restore();
+          }
         }
         ctx.restore();
       }
@@ -1915,11 +2004,82 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.fillText(item.site.label, sp[0], sp[1] + yOff);
             }
           }
+          // Multi-Scale Tactical Zoom-In Battleground Landmarks (auto-fade in at high zoom!)
+          for (const item of bk.tacticalLandmarks) {
+            if (day < item.startDay || day > item.endDay) continue;
+            if (k < item.lm.minZoom) continue;
+            const alpha = clamp((k - item.lm.minZoom) / 0.8 + 0.35, 0.35, 1);
+            const sp = toScreenShift(item.pt, shift);
+            if (!onScreen(sp[0], sp[1], 30)) continue;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(sp[0], sp[1]);
+            // Crisp tactical gold-cyan diamond
+            ctx.fillStyle = item.lm.kind === 'bridge' || item.lm.kind === 'crossing' ? '#7ee4ff' : '#ffd875';
+            ctx.strokeStyle = '#09101a';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(0, -4.5);
+            ctx.lineTo(4.5, 0);
+            ctx.lineTo(0, 4.5);
+            ctx.lineTo(-4.5, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+            const tw = ctx.measureText(item.lm.name).width + 8;
+            ctx.fillStyle = 'rgba(9, 14, 22, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(7, -7, tw, 13, 3);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(245, 208, 118, 0.45)';
+            ctx.lineWidth = 0.7;
+            ctx.stroke();
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#fff0c2';
+            ctx.fillText(item.lm.name, 11, -0.2);
+            ctx.restore();
+
+            hits.push({
+              kind: 'fortification',
+              x: sp[0],
+              y: sp[1],
+              r: 12,
+              label: item.lm.name,
+              sub: item.lm.subtitle,
+              entity: null,
+            });
+          }
         }
       }
 
-      // ------------------------------------------------------------------
-      // ISLAND-BY-ISLAND PACIFIC STRATEGIC OWNERSHIP & CONTESTED NODES
+      // Dynamic Northern Winter Season Atmospheric Indicator Pill (top center below TopBar!)
+      if (ly.seasons) {
+        const winter = getNorthernWinterIntensity(day);
+        if (winter.label) {
+          ctx.save();
+          ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+          const pillTxt = `❄ ${winter.label}`;
+          const tw = ctx.measureText(pillTxt).width + 18;
+          const px = sz.width / 2 - tw / 2;
+          const py = stateRef.current.presentationMode ? 98 : 64;
+          ctx.fillStyle = 'rgba(14, 28, 46, 0.86)';
+          ctx.beginPath();
+          ctx.roundRect(px, py, tw, 20, 10);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(162, 214, 255, 0.48)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#ccebff';
+          ctx.fillText(pillTxt, sz.width / 2, py + 10.2);
+          ctx.restore();
+        }
+      }
       // ------------------------------------------------------------------
       if (ly.frontlines && day >= PACIFIC_NODES_START) {
         for (const item of bk.pacificIslands) {

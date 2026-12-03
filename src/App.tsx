@@ -26,6 +26,7 @@ const DEFAULT_LAYERS: LayerVisibility = {
   battles: true,
   ukBuildup: true,
   geography: true,
+  seasons: true,
   labels: true,
 };
 
@@ -184,6 +185,7 @@ export function App() {
           battles: false,
           ukBuildup: false,
           geography: false,
+          seasons: false,
           labels: true,
         });
       } else if (preset === 'sea_air') {
@@ -199,6 +201,7 @@ export function App() {
           battles: true,
           ukBuildup: true,
           geography: false,
+          seasons: false,
           labels: true,
         });
       } else {
@@ -214,6 +217,7 @@ export function App() {
           battles: true,
           ukBuildup: false,
           geography: true,
+          seasons: true,
           labels: true,
         });
       }
