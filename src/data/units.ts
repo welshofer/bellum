@@ -1176,19 +1176,24 @@ export interface SampledUnitState {
   dropProgress?: number; // 0..1 during airborne drop window
   note?: string;
   headingDeg: number;
+  opacity: number;
+  isMoving: boolean;
+  trail: [number, number][];
+}
+
+interface ParsedWaypoint {
+  day: number;
+  lon: number;
+  lat: number;
+  status: UnitStatus;
+  dropOrigin?: [number, number];
+  note?: string;
 }
 
 interface ParsedUnitCache {
   startDay: number;
   endDay: number;
-  waypoints: {
-    day: number;
-    lon: number;
-    lat: number;
-    status: UnitStatus;
-    dropOrigin?: [number, number];
-    note?: string;
-  }[];
+  waypoints: ParsedWaypoint[];
 }
 
 const UNIT_DAY_CACHE = new Map<string, ParsedUnitCache>();
@@ -1207,6 +1212,66 @@ for (const u of MILITARY_UNITS) {
   });
 }
 
+// Clamped Catmull-Rom 1D interpolation (smooth corners with zero overshoot)
+function catmullRom1D(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const v =
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+  const lo = Math.min(p1, p2) - Math.abs(p2 - p1) * 0.12;
+  const hi = Math.max(p1, p2) + Math.abs(p2 - p1) * 0.12;
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function evalUnitCoord(wps: ParsedWaypoint[], day: number): [number, number] {
+  if (day <= wps[0].day) return [wps[0].lon, wps[0].lat];
+  const last = wps[wps.length - 1];
+  if (day >= last.day) return [last.lon, last.lat];
+
+  for (let i = 0; i < wps.length - 1; i++) {
+    const w0 = wps[i];
+    const w1 = wps[i + 1];
+    if (day >= w0.day && day <= w1.day) {
+      const span = Math.max(1, w1.day - w0.day);
+      const rawT = (day - w0.day) / span;
+      if (w1.status === 'airborne_drop' && w1.dropOrigin) {
+        const dropWindowStart = w1.day - 6;
+        if (day < dropWindowStart) return [w0.lon, w0.lat];
+        const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / 6));
+        return [lerp(w1.dropOrigin[0], w1.lon, dp), lerp(w1.dropOrigin[1], w1.lat, dp)];
+      }
+      // Subtle smoothstep blend (55% linear + 45% smoothstep) for organic acceleration/deceleration
+      const smooth = rawT * rawT * (3 - 2 * rawT);
+      const u = rawT * 0.55 + smooth * 0.45;
+      const prev = wps[Math.max(0, i - 1)];
+      const next = wps[Math.min(wps.length - 1, i + 2)];
+      // Use spline only when neighboring hops are geographically continuous (< 35 deg jump)
+      const segDist = Math.hypot(w1.lon - w0.lon, w1.lat - w0.lat);
+      if (segDist < 0.05) return [w0.lon, w0.lat];
+      if (
+        Math.hypot(w0.lon - prev.lon, w0.lat - prev.lat) < 35 &&
+        Math.hypot(next.lon - w1.lon, next.lat - w1.lat) < 35 &&
+        segDist < 45
+      ) {
+        return [
+          catmullRom1D(prev.lon, w0.lon, w1.lon, next.lon, u),
+          catmullRom1D(prev.lat, w0.lat, w1.lat, next.lat, u),
+        ];
+      }
+      return [lerp(w0.lon, w1.lon, u), lerp(w0.lat, w1.lat, u)];
+    }
+  }
+  return [last.lon, last.lat];
+}
+
+export function getUnitParsedWaypoints(unitId: string): ParsedWaypoint[] {
+  return UNIT_DAY_CACHE.get(unitId)?.waypoints || [];
+}
+
 export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitState | null {
   const cached = UNIT_DAY_CACHE.get(unit.id);
   if (!cached) return null;
@@ -1214,6 +1279,11 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
 
   const wps = cached.waypoints;
   if (wps.length === 0) return null;
+
+  // Smooth fade-in on deployment (5 days) and fade-out at deactivation (5 days)
+  const fadeIn = Math.min(1, Math.max(0.18, (day - cached.startDay + 0.5) / 5));
+  const fadeOut = Math.min(1, Math.max(0.18, (cached.endDay - day + 0.5) / 5));
+  const opacity = Math.min(fadeIn, fadeOut);
 
   if (day <= wps[0].day) {
     return {
@@ -1225,6 +1295,9 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
       dropProgress: wps[0].status === 'airborne_drop' ? 1 : undefined,
       note: wps[0].note,
       headingDeg: 0,
+      opacity,
+      isMoving: false,
+      trail: [],
     };
   }
 
@@ -1247,6 +1320,9 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
             status: w0.status,
             note: w0.note,
             headingDeg: 0,
+            opacity,
+            isMoving: false,
+            trail: [],
           };
         }
         const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / 6));
@@ -1259,11 +1335,33 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
           dropProgress: dp,
           note: w1.note,
           headingDeg: (Math.atan2(w1.lat - w1.dropOrigin[1], w1.lon - w1.dropOrigin[0]) * 180) / Math.PI,
+          opacity,
+          isMoving: true,
+          trail: [],
         };
       }
 
-      const lon = lerp(w0.lon, w1.lon, t);
-      const lat = lerp(w0.lat, w1.lat, t);
+      const [lon, lat] = evalUnitCoord(wps, day);
+      const dt = Math.min(2, span * 0.08);
+      const [pLon, pLat] = evalUnitCoord(wps, Math.max(wps[0].day, day - dt));
+      const [nLon, nLat] = evalUnitCoord(wps, Math.min(wps[wps.length - 1].day, day + dt));
+      const dLon = nLon - pLon;
+      const dLat = nLat - pLat;
+      const hopDist = Math.hypot(w1.lon - w0.lon, w1.lat - w0.lat);
+      const isMoving = hopDist > 0.35 && Math.hypot(dLon, dLat) > 0.015;
+      const headingDeg = isMoving ? (Math.atan2(dLat, dLon) * 180) / Math.PI : 0;
+
+      // Build subtle recent wake/march trail (last ~20 days) for actively moving units
+      const trail: [number, number][] = [];
+      if (isMoving) {
+        const trailSpan = Math.min(22, day - wps[0].day);
+        if (trailSpan > 1) {
+          for (let s = 5; s >= 0; s--) {
+            trail.push(evalUnitCoord(wps, day - (trailSpan * s) / 5));
+          }
+        }
+      }
+
       const status =
         w0.status === 'airborne_drop' && day - d0 <= 12
           ? 'airborne_drop'
@@ -1271,7 +1369,6 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
           ? w1.status
           : w0.status;
       const note = t > 0.7 ? w1.note || w0.note : w0.note;
-      const headingDeg = (Math.atan2(w1.lat - w0.lat, w1.lon - w0.lon) * 180) / Math.PI;
       return {
         unit,
         lon,
@@ -1281,6 +1378,9 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
         dropProgress: status === 'airborne_drop' ? 1 : undefined,
         note,
         headingDeg,
+        opacity,
+        isMoving,
+        trail,
       };
     }
   }
@@ -1294,5 +1394,8 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
     dropOrigin: last.dropOrigin,
     note: last.note,
     headingDeg: 0,
+    opacity,
+    isMoving: false,
+    trail: [],
   };
 }

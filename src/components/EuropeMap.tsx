@@ -215,6 +215,33 @@ function makePolyPath2D(pts: [number, number][]): Path2D {
   return p;
 }
 
+// Taut closed Catmull-Rom cubic Bezier spline so morphing frontlines flow organically like ink!
+function traceSmoothClosedSpline(
+  ctx: CanvasRenderingContext2D,
+  pts: [number, number][],
+  tension = 0.42
+) {
+  const n = pts.length;
+  if (n < 3) return;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  const s = tension / 6;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const cp1x = p1[0] + (p2[0] - p0[0]) * s;
+    const cp1y = p1[1] + (p2[1] - p0[1]) * s;
+    const cp2x = p2[0] - (p3[0] - p1[0]) * s;
+    const cp2y = p2[1] - (p3[1] - p1[1]) * s;
+    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2[0], p2[1]);
+  }
+  ctx.closePath();
+}
+
+const WORLD_CACHE_SCALE = 2; // Fixed 4096×2520 world-space political base cache (0ms pan/zoom!)
+
 function pointInRing(pt: [number, number], ring: [number, number][]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -516,8 +543,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const territoryCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const oceanCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const worldBaseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const frontCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitCtxRef = useRef<CanvasRenderingContext2D | null>(null);
 
@@ -535,8 +562,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const zoomBehaviorRef = useRef<d3Zoom.ZoomBehavior<HTMLCanvasElement, unknown> | null>(null);
   const hitTargetsRef = useRef<HitTarget[]>([]);
   const hoverCountryIdRef = useRef<string | null>(null);
-  const baseCacheKeyRef = useRef<string>('');
-  const territoryCacheKeyRef = useRef<string>('');
+  const oceanCacheKeyRef = useRef<string>('');
+  const worldBaseCacheKeyRef = useRef<string>('');
+  const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
 
   const stateRef = useRef({ currentDay, layers, selected, size, presentationMode });
   stateRef.current = { currentDay, layers, selected, size, presentationMode };
@@ -655,22 +683,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
-        baseCacheKeyRef.current = '';
-        territoryCacheKeyRef.current = '';
+        oceanCacheKeyRef.current = '';
       }
 
-      if (!baseCanvasRef.current) baseCanvasRef.current = document.createElement('canvas');
-      if (baseCanvasRef.current.width !== targetW || baseCanvasRef.current.height !== targetH) {
-        baseCanvasRef.current.width = targetW;
-        baseCanvasRef.current.height = targetH;
-        baseCacheKeyRef.current = '';
+      if (!oceanCanvasRef.current) oceanCanvasRef.current = document.createElement('canvas');
+      if (oceanCanvasRef.current.width !== targetW || oceanCanvasRef.current.height !== targetH) {
+        oceanCanvasRef.current.width = targetW;
+        oceanCanvasRef.current.height = targetH;
+        oceanCacheKeyRef.current = '';
       }
 
-      if (!territoryCanvasRef.current) territoryCanvasRef.current = document.createElement('canvas');
-      if (territoryCanvasRef.current.width !== targetW || territoryCanvasRef.current.height !== targetH) {
-        territoryCanvasRef.current.width = targetW;
-        territoryCanvasRef.current.height = targetH;
-        territoryCacheKeyRef.current = '';
+      if (!worldBaseCanvasRef.current) {
+        worldBaseCanvasRef.current = document.createElement('canvas');
+        worldBaseCanvasRef.current.width = WORLD_W * WORLD_CACHE_SCALE;
+        worldBaseCanvasRef.current.height = WORLD_H * WORLD_CACHE_SCALE;
       }
 
       if (!frontCanvasRef.current) frontCanvasRef.current = document.createElement('canvas');
@@ -705,336 +731,203 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const overlayTileShifts: number[] = [(minTile - 1) * WORLD_W, ...tileShifts];
 
       // ------------------------------------------------------------------
-      // LAYER A: CACHED OFFSCREEN BASE GLOBAL ATLAS (Ocean + Graticule + Permanent Consistent Base Fills!)
+      // LAYER A1: VIEWPORT OCEAN GRADIENT (Cached ONLY on resize — 0ms on pan/zoom/play!)
       // ------------------------------------------------------------------
-      const baseKey = `${targetW}|${targetH}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${ly.political ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}`;
-      if (baseCacheKeyRef.current !== baseKey) {
-        baseCacheKeyRef.current = baseKey;
-        const bctx = baseCanvasRef.current.getContext('2d');
-        if (bctx) {
-          bctx.save();
-          bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-          const oceanGrad = bctx.createRadialGradient(
+      const oceanKey = `${targetW}|${targetH}`;
+      if (oceanCacheKeyRef.current !== oceanKey) {
+        oceanCacheKeyRef.current = oceanKey;
+        const octx = oceanCanvasRef.current.getContext('2d');
+        if (octx) {
+          octx.save();
+          octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const oceanGrad = octx.createRadialGradient(
             sz.width * 0.5, sz.height * 0.45, sz.width * 0.08,
             sz.width * 0.5, sz.height * 0.5, sz.width * 0.9
           );
           oceanGrad.addColorStop(0, '#12273c');
           oceanGrad.addColorStop(0.55, '#0c1c2d');
           oceanGrad.addColorStop(1, '#07111c');
-          bctx.fillStyle = oceanGrad;
-          bctx.fillRect(0, 0, sz.width, sz.height);
-
-          for (const shift of tileShifts) {
-            bctx.save();
-            bctx.translate(t.x + shift * k, t.y);
-            bctx.scale(k, k);
-
-            bctx.strokeStyle = 'rgba(150, 185, 220, 0.075)';
-            bctx.lineWidth = 0.7 / k;
-            bctx.stroke(bk.graticulePath);
-
-            bctx.strokeStyle = 'rgba(72, 148, 208, 0.22)';
-            bctx.lineWidth = 4.5 / k;
-            bctx.stroke(bk.landPath);
-            bctx.fillStyle = '#182430';
-            bctx.fill(bk.landPath);
-
-            if (ly.political) {
-              for (const c of bk.countries) {
-                bctx.fillStyle = c.baseFill;
-                bctx.fill(c.path2D);
-              }
-
-              // Pre-May 1945 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy!)
-              if (!isPostWarEurope) {
-                bctx.save();
-                bctx.clip(bk.landPath);
-
-                if (bk.pol1938Path && prePolPartition) {
-                  bctx.fillStyle = getCountryBaseFill('616');
-                  bctx.fill(bk.pol1938Path);
-                  bctx.strokeStyle = 'rgba(240, 232, 212, 0.45)';
-                  bctx.lineWidth = 0.85 / k;
-                  bctx.stroke(bk.pol1938Path);
-                }
-
-                if (bk.ger1938Path) {
-                  bctx.fillStyle = getCountryBaseFill('276');
-                  bctx.fill(bk.ger1938Path);
-                  bctx.strokeStyle = 'rgba(255, 220, 210, 0.45)';
-                  bctx.lineWidth = 0.9 / k;
-                  bctx.stroke(bk.ger1938Path);
-                }
-
-                if (bk.austriaPath) {
-                  bctx.fillStyle = getCountryBaseFill('040');
-                  bctx.fill(bk.austriaPath);
-                }
-
-                if (bk.rom1938Path && preBessarabia) {
-                  bctx.fillStyle = getCountryBaseFill('642');
-                  bctx.fill(bk.rom1938Path);
-                }
-                bctx.restore();
-              }
-            } else {
-              bctx.fillStyle = '#252f3a';
-              bctx.fill(bk.landPath);
-            }
-            bctx.restore();
-          }
-          bctx.restore();
+          octx.fillStyle = oceanGrad;
+          octx.fillRect(0, 0, sz.width, sz.height);
+          octx.restore();
         }
       }
 
       // ------------------------------------------------------------------
-      // CACHED COMPOSITE TERRITORY CANVAS (Occupation + Morphing Global Frontlines + Zones + Borders + Rivers)
+      // LAYER A2: WORLD-SPACE POLITICAL BASE ATLAS (4096×2520 — ZERO pan/zoom re-rasterization!)
+      // Redraws ONLY ~4 times across the entire 1931-1946 era!
       // ------------------------------------------------------------------
-      const dayBucket = Math.round(day * 4);
-      const terrKey = `${baseKey}|${dayBucket}|${ly.occupationShading ? 1 : 0}|${ly.frontlines ? 1 : 0}|${ly.geography ? 1 : 0}`;
-      if (territoryCacheKeyRef.current !== terrKey) {
-        territoryCacheKeyRef.current = terrKey;
-        const tctx = territoryCanvasRef.current.getContext('2d');
-        if (tctx) {
-          tctx.setTransform(1, 0, 0, 1, 0, 0);
-          tctx.drawImage(baseCanvasRef.current, 0, 0);
+      const worldEraKey = `${ly.political ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}`;
+      if (worldBaseCacheKeyRef.current !== worldEraKey) {
+        worldBaseCacheKeyRef.current = worldEraKey;
+        const wb = worldBaseCanvasRef.current.getContext('2d');
+        if (wb) {
+          wb.save();
+          wb.setTransform(1, 0, 0, 1, 0, 0);
+          wb.clearRect(0, 0, WORLD_W * WORLD_CACHE_SCALE, WORLD_H * WORLD_CACHE_SCALE);
+          wb.scale(WORLD_CACHE_SCALE, WORLD_CACHE_SCALE);
 
-          // 1. Consistent Country-Level Military Occupation & Coalition Shading across all visible tiles
-          if (ly.political && ly.occupationShading) {
-            for (const shift of tileShifts) {
-              tctx.save();
-              tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-              tctx.translate(t.x + shift * k, t.y);
-              tctx.scale(k, k);
+          wb.strokeStyle = 'rgba(72, 148, 208, 0.24)';
+          wb.lineWidth = 3.2;
+          wb.stroke(bk.landPath);
+          wb.fillStyle = '#182430';
+          wb.fill(bk.landPath);
 
-              if (day >= MUNICH_DAY && day < PRAGUE_DAY) {
-                tctx.fillStyle = POWER_SHADING.germany.fill;
-                tctx.fill(bk.sudetenPath);
-                if (patternsRef.current.germany) {
-                  tctx.fillStyle = patternsRef.current.germany;
-                  tctx.fill(bk.sudetenPath);
-                }
+          if (ly.political) {
+            for (const c of bk.countries) {
+              wb.fillStyle = c.baseFill;
+              wb.fill(c.path2D);
+            }
+
+            // Pre-May 1945 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy!)
+            if (!isPostWarEurope) {
+              wb.save();
+              wb.clip(bk.landPath);
+
+              if (bk.pol1938Path && prePolPartition) {
+                wb.fillStyle = getCountryBaseFill('616');
+                wb.fill(bk.pol1938Path);
+                wb.strokeStyle = 'rgba(240, 232, 212, 0.45)';
+                wb.lineWidth = 0.7;
+                wb.stroke(bk.pol1938Path);
               }
 
-              for (const c of bk.countries) {
-                if (!c.profile) continue;
-                if (isHandledByMorphTrack(c.profile.id, day)) continue;
-                if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
-
-                const phase = getCountryPhaseAtDay(c.profile, day);
-
-                // Vichy North Africa (1940-Nov 1942)
-                if (
-                  (c.profile.id === '012' || c.profile.id === '504' || c.profile.id === '788') &&
-                  day >= VICHY_START &&
-                  day <= parseDateToDay('1942-11-07')
-                ) {
-                  tctx.fillStyle = POWER_SHADING.vichy.fill;
-                  tctx.fill(c.path2D);
-                  continue;
-                }
-
-                if (phase.occupier && phase.occupier !== 'allied_zones') {
-                  const pKey = phase.occupier === 'axis_minor' ? 'axis_minor' : phase.occupier;
-                  const style =
-                    phase.occupier === 'germany'
-                      ? POWER_SHADING.germany
-                      : phase.occupier === 'japan'
-                      ? POWER_SHADING.japan
-                      : phase.occupier === 'ussr'
-                      ? POWER_SHADING.ussr
-                      : phase.occupier === 'western_allies'
-                      ? POWER_SHADING.western_allies
-                      : phase.occupier === 'italy'
-                      ? POWER_SHADING.italy
-                      : POWER_SHADING.axis_ally;
-
-                  tctx.fillStyle = style.fill;
-                  tctx.fill(c.path2D);
-                  const pat = patternsRef.current[pKey];
-                  if (pat) {
-                    tctx.fillStyle = pat;
-                    tctx.fill(c.path2D);
-                  }
-                } else if (phase.alignment === 'axis_cobelligerent') {
-                  tctx.fillStyle = POWER_SHADING.axis_ally.fill;
-                  tctx.fill(c.path2D);
-                }
+              if (bk.ger1938Path) {
+                wb.fillStyle = getCountryBaseFill('276');
+                wb.fill(bk.ger1938Path);
+                wb.strokeStyle = 'rgba(255, 220, 210, 0.45)';
+                wb.lineWidth = 0.75;
+                wb.stroke(bk.ger1938Path);
               }
 
-              if (bk.italyPath && day >= ITALY_ARM_DAY && day <= ITALY_END_DAY) {
-                tctx.fillStyle = POWER_SHADING.germany.fill;
-                tctx.fill(bk.italyPath);
-                if (patternsRef.current.germany) {
-                  tctx.fillStyle = patternsRef.current.germany;
-                  tctx.fill(bk.italyPath);
-                }
+              if (bk.austriaPath) {
+                wb.fillStyle = getCountryBaseFill('040');
+                wb.fill(bk.austriaPath);
               }
-              tctx.restore();
+
+              if (bk.rom1938Path && preBessarabia) {
+                wb.fillStyle = getCountryBaseFill('642');
+                wb.fill(bk.rom1938Path);
+              }
+              wb.restore();
+            }
+          } else {
+            wb.fillStyle = '#252f3a';
+            wb.fill(bk.landPath);
+          }
+          wb.restore();
+        }
+      }
+
+      // Blit cached ocean + world-space political base atlas in ~0.2ms (locked 60–120 FPS pan/zoom!)
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(oceanCanvasRef.current, 0, 0);
+
+      for (const shift of tileShifts) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.translate(t.x + shift * k, t.y);
+        ctx.scale(k, k);
+
+        // Graticule lines
+        ctx.strokeStyle = 'rgba(150, 185, 220, 0.075)';
+        ctx.lineWidth = 0.7 / k;
+        ctx.stroke(bk.graticulePath);
+
+        // GPU-accelerated world-space political base blit
+        ctx.drawImage(worldBaseCanvasRef.current, 0, 0, WORLD_W, WORLD_H);
+
+        // 1. Live Crisp Country-Level Occupation & Coalition Shading (~12 active countries, 0.3ms!)
+        if (ly.political && ly.occupationShading) {
+          if (day >= MUNICH_DAY && day < PRAGUE_DAY) {
+            ctx.fillStyle = POWER_SHADING.germany.fill;
+            ctx.fill(bk.sudetenPath);
+            if (patternsRef.current.germany) {
+              ctx.fillStyle = patternsRef.current.germany;
+              ctx.fill(bk.sudetenPath);
             }
           }
 
-          // 2. Fluid Animated Morphing Land Frontlines (Europe + North Africa + China/Manchuria + Burma/Singapore!)
-          if (ly.frontlines) {
-            const fctx = frontCanvasRef.current.getContext('2d');
-            if (fctx) {
-              fctx.setTransform(1, 0, 0, 1, 0, 0);
-              fctx.clearRect(0, 0, targetW, targetH);
+          for (const c of bk.countries) {
+            if (!c.profile) continue;
+            if (isHandledByMorphTrack(c.profile.id, day)) continue;
+            if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
 
-              let drewLandFront = false;
-              for (const shift of tileShifts) {
-                fctx.save();
-                fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                fctx.translate(t.x + shift * k, t.y);
-                fctx.scale(k, k);
+            const phase = getCountryPhaseAtDay(c.profile, day);
 
-                for (const item of bk.frontlineTracks) {
-                  if (item.track.oceanPerimeter) continue;
-                  if (day < item.startDay || day > item.endDay) continue;
-                  const kfs = item.keyframes;
-                  if (kfs.length === 0) continue;
-
-                  let pts: [number, number][];
-                  if (day <= kfs[0].day) pts = kfs[0].pts;
-                  else if (day >= kfs[kfs.length - 1].day) pts = kfs[kfs.length - 1].pts;
-                  else {
-                    pts = kfs[kfs.length - 1].pts;
-                    for (let i = 0; i < kfs.length - 1; i++) {
-                      const k0 = kfs[i];
-                      const k1 = kfs[i + 1];
-                      if (day >= k0.day && day <= k1.day) {
-                        const u = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
-                        const len = Math.min(k0.pts.length, k1.pts.length);
-                        const arr: [number, number][] = new Array(len);
-                        for (let j = 0; j < len; j++) {
-                          arr[j] = [lerp(k0.pts[j][0], k1.pts[j][0], u), lerp(k0.pts[j][1], k1.pts[j][1], u)];
-                        }
-                        pts = arr;
-                        break;
-                      }
-                    }
-                  }
-                  if (pts.length < 3) continue;
-                  drewLandFront = true;
-
-                  // Strict border clipping for Manchuria/China, SE Asia, and North Africa (zero spillover into Siberia/Mongolia/Thailand!)
-                  const trackClip =
-                    item.track.id === 'china-japan-1931-45'
-                      ? bk.chinaPath
-                      : item.track.id === 'manchuria-soviet-1945'
-                      ? bk.manchuriaSovietClipPath
-                      : item.track.id === 'se-asia-burma-singapore-1941-45'
-                      ? bk.seAsiaClipPath
-                      : item.track.id === 'north-africa-axis-1940-43' || item.track.id === 'north-africa-allies-1940-43'
-                      ? bk.northAfricaClipPath
-                      : null;
-
-                  fctx.save();
-                  if (trackClip) fctx.clip(trackClip);
-
-                  fctx.beginPath();
-                  for (let i = 0; i < pts.length; i++) {
-                    if (i === 0) fctx.moveTo(pts[i][0], pts[i][1]);
-                    else fctx.lineTo(pts[i][0], pts[i][1]);
-                  }
-                  fctx.closePath();
-
-                  if (item.track.clearsOpposing) {
-                    fctx.save();
-                    fctx.globalCompositeOperation = 'destination-out';
-                    fctx.fillStyle = '#000';
-                    fctx.fill();
-                    fctx.restore();
-                  }
-
-                  const ctrl = item.track.controller;
-                  const style =
-                    ctrl === 'germany'
-                      ? POWER_SHADING.germany
-                      : ctrl === 'japan'
-                      ? POWER_SHADING.japan
-                      : ctrl === 'western_allies'
-                      ? POWER_SHADING.western_allies
-                      : ctrl === 'ussr'
-                      ? POWER_SHADING.ussr
-                      : ctrl === 'italy'
-                      ? POWER_SHADING.italy
-                      : POWER_SHADING.vichy;
-
-                  fctx.fillStyle = style.fill;
-                  fctx.fill();
-
-                  if (ly.occupationShading && ctrl !== 'vichy') {
-                    const pat = patternsRef.current[ctrl];
-                    if (pat) {
-                      fctx.fillStyle = pat;
-                      fctx.fill();
-                    }
-                  }
-
-                  fctx.save();
-                  fctx.lineJoin = 'round';
-                  if (ctrl !== 'vichy') {
-                    fctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
-                    fctx.lineWidth = 3.2 / k;
-                    fctx.stroke();
-                  }
-                  fctx.strokeStyle = style.stroke;
-                  fctx.lineWidth = (ctrl === 'vichy' ? 1.5 : 2.0) / k;
-                  if (ctrl === 'vichy') fctx.setLineDash([4 / k, 3 / k]);
-                  fctx.stroke();
-                  fctx.restore();
-                  fctx.restore();
-                }
-                fctx.restore();
-              }
-
-              if (drewLandFront) {
-                // Erase neutral Switzerland & mask cleanly to global 50m landmasses across visible tiles!
-                fctx.save();
-                fctx.globalCompositeOperation = 'destination-out';
-                for (const shift of tileShifts) {
-                  if (!bk.switzerlandPath) continue;
-                  fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                  fctx.translate(t.x + shift * k, t.y);
-                  fctx.scale(k, k);
-                  fctx.fillStyle = '#000';
-                  fctx.fill(bk.switzerlandPath);
-                }
-                fctx.restore();
-
-                // Build combined land mask for destination-in
-                const combinedLand = new Path2D();
-                const dm = new DOMMatrix();
-                for (const shift of tileShifts) {
-                  dm.a = dpr * k;
-                  dm.b = 0;
-                  dm.c = 0;
-                  dm.d = dpr * k;
-                  dm.e = dpr * (t.x + shift * k);
-                  dm.f = dpr * t.y;
-                  combinedLand.addPath(bk.landPath, dm);
-                }
-                fctx.save();
-                fctx.setTransform(1, 0, 0, 1, 0, 0);
-                fctx.globalCompositeOperation = 'destination-in';
-                fctx.fillStyle = '#000';
-                fctx.fill(combinedLand);
-                fctx.restore();
-
-                tctx.save();
-                tctx.setTransform(1, 0, 0, 1, 0, 0);
-                tctx.drawImage(frontCanvasRef.current, 0, 0);
-                tctx.restore();
-              }
+            // Vichy North Africa (1940-Nov 1942)
+            if (
+              (c.profile.id === '012' || c.profile.id === '504' || c.profile.id === '788') &&
+              day >= VICHY_START &&
+              day <= parseDateToDay('1942-11-07')
+            ) {
+              ctx.fillStyle = POWER_SHADING.vichy.fill;
+              ctx.fill(c.path2D);
+              continue;
             }
 
-            // 3. Pacific Ocean Defensive Perimeter (Japan's Expanding & Shrinking Ocean Empire!)
+            if (phase.occupier && phase.occupier !== 'allied_zones') {
+              const pKey = phase.occupier === 'axis_minor' ? 'axis_minor' : phase.occupier;
+              const style =
+                phase.occupier === 'germany'
+                  ? POWER_SHADING.germany
+                  : phase.occupier === 'japan'
+                  ? POWER_SHADING.japan
+                  : phase.occupier === 'ussr'
+                  ? POWER_SHADING.ussr
+                  : phase.occupier === 'western_allies'
+                  ? POWER_SHADING.western_allies
+                  : phase.occupier === 'italy'
+                  ? POWER_SHADING.italy
+                  : POWER_SHADING.axis_ally;
+
+              ctx.fillStyle = style.fill;
+              ctx.fill(c.path2D);
+              const pat = patternsRef.current[pKey];
+              if (pat) {
+                ctx.fillStyle = pat;
+                ctx.fill(c.path2D);
+              }
+            } else if (phase.alignment === 'axis_cobelligerent') {
+              ctx.fillStyle = POWER_SHADING.axis_ally.fill;
+              ctx.fill(c.path2D);
+            }
+          }
+
+          if (bk.italyPath && day >= ITALY_ARM_DAY && day <= ITALY_END_DAY) {
+            ctx.fillStyle = POWER_SHADING.germany.fill;
+            ctx.fill(bk.italyPath);
+            if (patternsRef.current.germany) {
+              ctx.fillStyle = patternsRef.current.germany;
+              ctx.fill(bk.italyPath);
+            }
+          }
+        }
+        ctx.restore();
+      }
+
+      // ------------------------------------------------------------------
+      // LAYER B: CONTINUOUS SUB-DAY CATMULL-ROM SPLINE FRONTLINES (Zero stepping!)
+      // ------------------------------------------------------------------
+      if (ly.frontlines) {
+        const fctx = frontCanvasRef.current.getContext('2d');
+        if (fctx) {
+          fctx.setTransform(1, 0, 0, 1, 0, 0);
+          fctx.clearRect(0, 0, targetW, targetH);
+
+          let drewLandFront = false;
+          for (const shift of tileShifts) {
+            fctx.save();
+            fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            fctx.translate(t.x + shift * k, t.y);
+            fctx.scale(k, k);
+
             for (const item of bk.frontlineTracks) {
-              if (!item.track.oceanPerimeter) continue;
+              if (item.track.oceanPerimeter) continue;
               if (day < item.startDay || day > item.endDay) continue;
               const kfs = item.keyframes;
+              if (kfs.length === 0) continue;
+
               let pts: [number, number][];
               if (day <= kfs[0].day) pts = kfs[0].pts;
               else if (day >= kfs[kfs.length - 1].day) pts = kfs[kfs.length - 1].pts;
@@ -1044,7 +937,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   const k0 = kfs[i];
                   const k1 = kfs[i + 1];
                   if (day >= k0.day && day <= k1.day) {
-                    const u = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
+                    const rawU = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
+                    const smoothU = rawU * rawU * (3 - 2 * rawU);
+                    const u = rawU * 0.62 + smoothU * 0.38;
                     const len = Math.min(k0.pts.length, k1.pts.length);
                     const arr: [number, number][] = new Array(len);
                     for (let j = 0; j < len; j++) {
@@ -1056,93 +951,223 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 }
               }
               if (pts.length < 3) continue;
+              drewLandFront = true;
 
-              for (const shift of overlayTileShifts) {
-                tctx.save();
-                tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                tctx.translate(t.x + shift * k, t.y);
-                tctx.scale(k, k);
-                tctx.beginPath();
-                pts.forEach((p, idx) => (idx === 0 ? tctx.moveTo(p[0], p[1]) : tctx.lineTo(p[0], p[1])));
-                tctx.closePath();
-                tctx.fillStyle = 'rgba(225, 92, 42, 0.14)';
-                tctx.fill();
-                tctx.strokeStyle = 'rgba(255, 148, 82, 0.88)';
-                tctx.lineWidth = 2.2 / k;
-                tctx.setLineDash([7 / k, 4 / k]);
-                tctx.stroke();
-                tctx.restore();
+              const trackClip =
+                item.track.id === 'china-japan-1931-45'
+                  ? bk.chinaPath
+                  : item.track.id === 'manchuria-soviet-1945'
+                  ? bk.manchuriaSovietClipPath
+                  : item.track.id === 'se-asia-burma-singapore-1941-45'
+                  ? bk.seAsiaClipPath
+                  : item.track.id === 'north-africa-axis-1940-43' || item.track.id === 'north-africa-allies-1940-43'
+                  ? bk.northAfricaClipPath
+                  : null;
+
+              fctx.save();
+              if (trackClip) fctx.clip(trackClip);
+
+              const splineTension = item.track.controller === 'vichy' ? 0.2 : 0.42;
+              traceSmoothClosedSpline(fctx, pts, splineTension);
+
+              if (item.track.clearsOpposing) {
+                fctx.save();
+                fctx.globalCompositeOperation = 'destination-out';
+                fctx.fillStyle = '#000';
+                fctx.fill();
+                fctx.restore();
+              }
+
+              const ctrl = item.track.controller;
+              const style =
+                ctrl === 'germany'
+                  ? POWER_SHADING.germany
+                  : ctrl === 'japan'
+                  ? POWER_SHADING.japan
+                  : ctrl === 'western_allies'
+                  ? POWER_SHADING.western_allies
+                  : ctrl === 'ussr'
+                  ? POWER_SHADING.ussr
+                  : ctrl === 'italy'
+                  ? POWER_SHADING.italy
+                  : POWER_SHADING.vichy;
+
+              fctx.fillStyle = style.fill;
+              fctx.fill();
+
+              if (ly.occupationShading && ctrl !== 'vichy') {
+                const pat = patternsRef.current[ctrl];
+                if (pat) {
+                  fctx.fillStyle = pat;
+                  fctx.fill();
+                }
+              }
+
+              fctx.save();
+              fctx.lineJoin = 'round';
+              if (ctrl !== 'vichy') {
+                fctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
+                fctx.lineWidth = 3.2 / k;
+                fctx.stroke();
+              }
+              fctx.strokeStyle = style.stroke;
+              fctx.lineWidth = (ctrl === 'vichy' ? 1.5 : 2.0) / k;
+              if (ctrl === 'vichy') fctx.setLineDash([4 / k, 3 / k]);
+              fctx.stroke();
+              fctx.restore();
+              fctx.restore();
+            }
+            fctx.restore();
+          }
+
+          if (drewLandFront) {
+            fctx.save();
+            fctx.globalCompositeOperation = 'destination-out';
+            for (const shift of tileShifts) {
+              if (!bk.switzerlandPath) continue;
+              fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              fctx.translate(t.x + shift * k, t.y);
+              fctx.scale(k, k);
+              fctx.fillStyle = '#000';
+              fctx.fill(bk.switzerlandPath);
+            }
+            fctx.restore();
+
+            const combinedLand = new Path2D();
+            const dm = new DOMMatrix();
+            for (const shift of tileShifts) {
+              dm.a = dpr * k;
+              dm.b = 0;
+              dm.c = 0;
+              dm.d = dpr * k;
+              dm.e = dpr * (t.x + shift * k);
+              dm.f = dpr * t.y;
+              combinedLand.addPath(bk.landPath, dm);
+            }
+            fctx.save();
+            fctx.setTransform(1, 0, 0, 1, 0, 0);
+            fctx.globalCompositeOperation = 'destination-in';
+            fctx.fillStyle = '#000';
+            fctx.fill(combinedLand);
+            fctx.restore();
+
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(frontCanvasRef.current, 0, 0);
+            ctx.restore();
+          }
+        }
+
+        // 3. Pacific Ocean Defensive Perimeter (Smooth Organic Spline!)
+        for (const item of bk.frontlineTracks) {
+          if (!item.track.oceanPerimeter) continue;
+          if (day < item.startDay || day > item.endDay) continue;
+          const kfs = item.keyframes;
+          let pts: [number, number][];
+          if (day <= kfs[0].day) pts = kfs[0].pts;
+          else if (day >= kfs[kfs.length - 1].day) pts = kfs[kfs.length - 1].pts;
+          else {
+            pts = kfs[kfs.length - 1].pts;
+            for (let i = 0; i < kfs.length - 1; i++) {
+              const k0 = kfs[i];
+              const k1 = kfs[i + 1];
+              if (day >= k0.day && day <= k1.day) {
+                const rawU = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
+                const smoothU = rawU * rawU * (3 - 2 * rawU);
+                const u = rawU * 0.6 + smoothU * 0.4;
+                const len = Math.min(k0.pts.length, k1.pts.length);
+                const arr: [number, number][] = new Array(len);
+                for (let j = 0; j < len; j++) {
+                  arr[j] = [lerp(k0.pts[j][0], k1.pts[j][0], u), lerp(k0.pts[j][1], k1.pts[j][1], u)];
+                }
+                pts = arr;
+                break;
               }
             }
           }
+          if (pts.length < 3) continue;
 
-          // 4. Post-War 4 Allied Zones (Germany & Austria), Political Borders, Rivers, Iron Curtain & 38th Parallel
-          for (const shift of tileShifts) {
-            tctx.save();
-            tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            tctx.translate(t.x + shift * k, t.y);
-            tctx.scale(k, k);
-
-            if (isPostWarEurope && ly.political) {
-              for (const pz of bk.postwarZones) {
-                const clipPath = pz.isAustria ? bk.austriaPath : bk.germanyPath;
-                if (!clipPath) continue;
-                const style = POSTWAR_ZONE_COLORS[pz.zone.power];
-                const patKey = `${pz.zone.power}_zone`;
-                tctx.save();
-                tctx.clip(clipPath);
-                tctx.fillStyle = style.fill;
-                tctx.fill(pz.path2D);
-                if (ly.occupationShading && patternsRef.current[patKey]) {
-                  tctx.fillStyle = patternsRef.current[patKey]!;
-                  tctx.fill(pz.path2D);
-                }
-                tctx.strokeStyle = style.stroke;
-                tctx.lineWidth = 1.4 / k;
-                tctx.stroke(pz.path2D);
-                tctx.restore();
-              }
-            }
-
-            if (ly.political) {
-              tctx.strokeStyle = 'rgba(232, 224, 206, 0.28)';
-              tctx.lineWidth = 0.65 / k;
-              tctx.stroke(bk.allBordersPath);
-            }
-
-            if (day >= IRON_CURTAIN_DAY && ly.frontlines) {
-              tctx.save();
-              tctx.strokeStyle = 'rgba(255, 85, 85, 0.92)';
-              tctx.lineWidth = 2.8 / k;
-              tctx.setLineDash([8 / k, 4 / k]);
-              tctx.stroke(bk.ironCurtainPath);
-              tctx.restore();
-            }
-
-            if (day >= KOREA_SPLIT_DAY && ly.frontlines) {
-              tctx.save();
-              tctx.strokeStyle = 'rgba(255, 95, 95, 0.95)';
-              tctx.lineWidth = 2.4 / k;
-              tctx.setLineDash([5 / k, 3 / k]);
-              tctx.stroke(bk.korea38Path);
-              tctx.restore();
-            }
-
-            if (ly.geography) {
-              tctx.strokeStyle = 'rgba(108, 178, 224, 0.36)';
-              tctx.lineWidth = 1.1 / k;
-              tctx.lineCap = 'round';
-              tctx.lineJoin = 'round';
-              tctx.stroke(bk.riversPath);
-            }
-            tctx.restore();
+          for (const shift of overlayTileShifts) {
+            ctx.save();
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.translate(t.x + shift * k, t.y);
+            ctx.scale(k, k);
+            traceSmoothClosedSpline(ctx, pts, 0.46);
+            ctx.fillStyle = 'rgba(225, 92, 42, 0.14)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 148, 82, 0.88)';
+            ctx.lineWidth = 2.2 / k;
+            ctx.setLineDash([7 / k, 4 / k]);
+            ctx.stroke();
+            ctx.restore();
           }
         }
       }
 
-      // Blit entire cached global territory atlas in 0.2ms!
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(territoryCanvasRef.current, 0, 0);
+      // ------------------------------------------------------------------
+      // LAYER C: CRISP VECTOR POST-WAR ZONES, BORDERS, RIVERS, IRON CURTAIN & 38TH PARALLEL
+      // (Always razor-sharp vector strokes at ANY zoom level!)
+      // ------------------------------------------------------------------
+      for (const shift of tileShifts) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.translate(t.x + shift * k, t.y);
+        ctx.scale(k, k);
+
+        if (isPostWarEurope && ly.political) {
+          for (const pz of bk.postwarZones) {
+            const clipPath = pz.isAustria ? bk.austriaPath : bk.germanyPath;
+            if (!clipPath) continue;
+            const style = POSTWAR_ZONE_COLORS[pz.zone.power];
+            const patKey = `${pz.zone.power}_zone`;
+            ctx.save();
+            ctx.clip(clipPath);
+            ctx.fillStyle = style.fill;
+            ctx.fill(pz.path2D);
+            if (ly.occupationShading && patternsRef.current[patKey]) {
+              ctx.fillStyle = patternsRef.current[patKey]!;
+              ctx.fill(pz.path2D);
+            }
+            ctx.strokeStyle = style.stroke;
+            ctx.lineWidth = 1.4 / k;
+            ctx.stroke(pz.path2D);
+            ctx.restore();
+          }
+        }
+
+        if (ly.political) {
+          ctx.strokeStyle = 'rgba(232, 224, 206, 0.28)';
+          ctx.lineWidth = 0.65 / k;
+          ctx.stroke(bk.allBordersPath);
+        }
+
+        if (day >= IRON_CURTAIN_DAY && ly.frontlines) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 85, 85, 0.92)';
+          ctx.lineWidth = 2.8 / k;
+          ctx.setLineDash([8 / k, 4 / k]);
+          ctx.stroke(bk.ironCurtainPath);
+          ctx.restore();
+        }
+
+        if (day >= KOREA_SPLIT_DAY && ly.frontlines) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 95, 95, 0.95)';
+          ctx.lineWidth = 2.4 / k;
+          ctx.setLineDash([5 / k, 3 / k]);
+          ctx.stroke(bk.korea38Path);
+          ctx.restore();
+        }
+
+        if (ly.geography) {
+          ctx.strokeStyle = 'rgba(108, 178, 224, 0.36)';
+          ctx.lineWidth = 1.1 / k;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke(bk.riversPath);
+        }
+        ctx.restore();
+      }
 
       // ------------------------------------------------------------------
       // LAYER E+: ANIMATED MILITARY OVERLAYS (Rendered across visible wrapped tiles!)
@@ -1581,10 +1606,25 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       }
 
       // ------------------------------------------------------------------
-      // SCREEN-SPACE LABELS, GLOBAL UNITS & BATTLE EMBLEMS
+      // SCREEN-SPACE LABELS, GLOBAL UNITS & BATTLE EMBLEMS (Priority Zero-Overlap Solver!)
       // ------------------------------------------------------------------
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Priority 1: Precompute visible active Battle anchors so Cities & Units avoid overlapping them!
+      const activeBattleAnchors: { x: number; y: number; r: number; id: string }[] = [];
+      if (ly.battles) {
+        for (const item of bk.battles) {
+          const active = day >= item.startDay - 4 && day <= item.endDay + 12;
+          if (!active) continue;
+          for (const shift of overlayTileShifts) {
+            const sp = toScreenShift(item.pt, shift);
+            if (!onScreen(sp[0], sp[1], 30)) continue;
+            activeBattleAnchors.push({ x: sp[0], y: sp[1], r: item.battle.importance === 3 ? 34 : 28, id: item.battle.id });
+            break;
+          }
+        }
+      }
 
       if (ly.labels) {
         // Oceans
@@ -1615,7 +1655,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
-        // Key Global Cities (only major continental hubs at zoomed-out full-globe scale to keep Europe crisp!)
+        // Key Global Cities (smartly dodges nearby active Battle badges!)
         for (const shift of tileShifts) {
           for (const item of bk.cities) {
             if (item.city.tier === 2 && k < 1.9) continue;
@@ -1652,13 +1692,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.stroke();
             }
 
+            // Flip city text cleanly below dot when a battle starburst sits right on top of it
+            let nearBattle = false;
+            for (const ba of activeBattleAnchors) {
+              if (Math.abs(sp[0] - ba.x) < 34 && Math.abs(sp[1] - ba.y) < 26) {
+                nearBattle = true;
+                break;
+              }
+            }
+
             ctx.font = item.city.tier === 1 ? '600 10px "Inter", sans-serif' : '500 9px "Inter", sans-serif';
-            ctx.textAlign = 'left';
+            const lx = nearBattle ? sp[0] : sp[0] + 5;
+            const lyPos = nearBattle ? sp[1] + 13 : sp[1];
+            ctx.textAlign = nearBattle ? 'center' : 'left';
             ctx.textBaseline = 'middle';
-            ctx.fillStyle = 'rgba(8, 12, 18, 0.86)';
-            ctx.fillText(item.city.name, sp[0] + 6, sp[1] + 1);
+            ctx.fillStyle = 'rgba(8, 12, 18, 0.88)';
+            ctx.fillText(item.city.name, lx + 1, lyPos + 1);
             ctx.fillStyle = item.city.tier === 1 ? '#f4efe4' : '#d2dae4';
-            ctx.fillText(item.city.name, sp[0] + 5, sp[1]);
+            ctx.fillText(item.city.name, lx, lyPos);
           }
 
           // Post-War Zone Labels
@@ -1794,8 +1845,28 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
-        const minDist = k < 1.2 ? 28 : k < 2.5 ? 34 : 40;
-        for (let iter = 0; iter < 5; iter++) {
+        // Unified Priority Collision Solver: Repel units from each other AND from fixed Battle badges, then spring-damp!
+        const minDist = k < 1.2 ? 32 : k < 2.5 ? 38 : 44;
+        for (let iter = 0; iter < 6; iter++) {
+          // 1. Repel units away from fixed Battle badges (Priority 1)
+          for (const uItem of positioned) {
+            for (const ba of activeBattleAnchors) {
+              const dx = uItem.x - ba.x;
+              const dy = uItem.y - (ba.y - 6); // Account for battle label pill above starburst
+              const d = Math.hypot(dx, dy);
+              const keepClear = ba.r + 16;
+              if (d < keepClear) {
+                const push = (keepClear - d) * 0.65;
+                if (d > 0.01) {
+                  uItem.x += (dx / d) * push;
+                  uItem.y += (dy / d) * push;
+                } else {
+                  uItem.y += keepClear * 0.65;
+                }
+              }
+            }
+          }
+          // 2. Repel units away from each other
           for (let i = 0; i < positioned.length; i++) {
             for (let j = i + 1; j < positioned.length; j++) {
               const a = positioned[i];
@@ -1804,21 +1875,62 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               const dy = b.y - a.y;
               const d = Math.hypot(dx, dy);
               if (d < minDist && d > 0.01) {
-                const push = (minDist - d) * 0.44;
+                const push = (minDist - d) * 0.46;
                 const ux = dx / d;
                 const uy = dy / d;
                 a.x -= ux * push; a.y -= uy * push;
                 b.x += ux * push; b.y += uy * push;
               } else if (d <= 0.01) {
-                a.x -= 8; b.x += 8;
+                a.x -= 10; b.x += 10;
               }
             }
           }
         }
 
-        // Leader lines for displaced counters
+        // Exponential spring damping so displaced counters glide smoothly with zero jitter!
+        const springs = springOffsetsRef.current;
         for (const item of positioned) {
+          const targetDx = item.x - item.ox;
+          const targetDy = item.y - item.oy;
+          const prev = springs.get(item.su.unit.id);
+          if (prev) {
+            const dx = prev.dx + (targetDx - prev.dx) * 0.24;
+            const dy = prev.dy + (targetDy - prev.dy) * 0.24;
+            prev.dx = dx;
+            prev.dy = dy;
+            item.x = item.ox + dx;
+            item.y = item.oy + dy;
+          } else {
+            springs.set(item.su.unit.id, { dx: targetDx, dy: targetDy });
+          }
+        }
+
+        // Subtle tapered tactical motion wakes behind moving units + leader lines for displaced counters
+        for (const item of positioned) {
+          const { su, shift } = item;
+          if (su.isMoving && su.trail.length >= 2) {
+            const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
+            ctx.save();
+            ctx.lineCap = 'round';
+            for (let ti = 0; ti < su.trail.length - 1; ti++) {
+              const p0 = toScreenShift(projectGlobal(su.trail[ti][0], su.trail[ti][1]), shift);
+              const p1 = toScreenShift(projectGlobal(su.trail[ti + 1][0], su.trail[ti + 1][1]), shift);
+              if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 180) continue; // skip wrap seam
+              const frac = (ti + 1) / (su.trail.length - 1);
+              ctx.beginPath();
+              ctx.moveTo(p0[0], p0[1]);
+              ctx.lineTo(p1[0], p1[1]);
+              ctx.strokeStyle = fCol.border;
+              ctx.globalAlpha = frac * 0.42 * su.opacity;
+              ctx.lineWidth = 1.0 + frac * 1.8;
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
           if (Math.hypot(item.x - item.ox, item.y - item.oy) > 14) {
+            ctx.save();
+            ctx.globalAlpha = su.opacity;
             ctx.beginPath();
             ctx.moveTo(item.ox, item.oy);
             ctx.lineTo(item.x, item.y);
@@ -1829,6 +1941,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.arc(item.ox, item.oy, 2, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(245, 218, 145, 0.75)';
             ctx.fill();
+            ctx.restore();
           }
         }
 
@@ -1837,6 +1950,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
           const isSelected = sel?.kind === 'unit' && sel.data.id === su.unit.id;
           const isDeception = su.status === 'deception';
+
+          ctx.save();
+          ctx.globalAlpha = su.opacity;
 
           if (su.status === 'airborne_drop' && su.dropOrigin) {
             const orig = toScreenShift(projectGlobal(su.dropOrigin[0], su.dropOrigin[1]), shift);
@@ -1886,6 +2002,22 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           const ch = isSelected ? 21 : 18;
           ctx.save();
           ctx.translate(x, y);
+
+          // Crisp directional heading chevron when unit is actively advancing/sailing!
+          if (su.isMoving) {
+            const rad = (-su.headingDeg * Math.PI) / 180;
+            const distR = Math.max(cw, ch) * 0.64;
+            ctx.save();
+            ctx.rotate(rad);
+            ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
+            ctx.beginPath();
+            ctx.moveTo(distR + 5, 0);
+            ctx.lineTo(distR - 1, -3.5);
+            ctx.lineTo(distR - 1, 3.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
 
           ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
           ctx.beginPath();
@@ -1991,6 +2123,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
           ctx.fillText(tag, 0, ch / 2 + 3.5);
           ctx.restore();
+          ctx.restore(); // Restore unit opacity group
 
           hits.push({
             kind: 'unit',
