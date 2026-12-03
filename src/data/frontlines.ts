@@ -19,7 +19,84 @@ export interface FrontlineTrack {
   keyframes: MorphKeyframe[];
 }
 
-// Helper to interpolate a fixed-vertex polygon track smoothly at any fractional day!
+// Deterministic CW-normalized arc-length resampler for closed rings:
+// Ensures every keyframe has consistent winding and uniform N vertices for zero-twist spline morphing!
+export function resampleClosedRing(ring: [number, number][], targetCount = 52): [number, number][] {
+  const n = ring.length;
+  if (n < 3) return ring;
+
+  // Strip duplicate closing point if present
+  let pts =
+    Math.hypot(ring[n - 1][0] - ring[0][0], ring[n - 1][1] - ring[0][1]) < 1e-6
+      ? ring.slice(0, n - 1)
+      : ring.slice();
+  const m = pts.length;
+  if (m < 3) return ring;
+
+  // Normalize winding direction (consistent CW in lon/lat space: signedArea > 0)
+  let signedArea = 0;
+  for (let i = 0; i < m; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % m];
+    signedArea += (b[0] - a[0]) * (b[1] + a[1]);
+  }
+  if (signedArea < 0) {
+    pts = pts.reverse();
+  }
+
+  const cum: number[] = new Array(m + 1);
+  cum[0] = 0;
+  for (let i = 0; i < m; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % m];
+    cum[i + 1] = cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  const totalLen = cum[m];
+  if (totalLen <= 1e-9) return pts;
+
+  const out: [number, number][] = new Array(targetCount);
+  let segIdx = 0;
+  for (let k = 0; k < targetCount; k++) {
+    const targetDist = (k / targetCount) * totalLen;
+    while (segIdx < m - 1 && cum[segIdx + 1] < targetDist) segIdx++;
+    const segStart = cum[segIdx];
+    const segLen = Math.max(1e-9, cum[segIdx + 1] - segStart);
+    const u = (targetDist - segStart) / segLen;
+    const a = pts[segIdx];
+    const b = pts[(segIdx + 1) % m];
+    out[k] = [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
+  }
+  return out;
+}
+
+// Minimum-energy cyclic rotation alignment between consecutive resampled rings (guarantees ZERO morph twist!)
+export function alignRingToPrevious(
+  prev: [number, number][],
+  next: [number, number][]
+): [number, number][] {
+  const n = Math.min(prev.length, next.length);
+  if (n < 3) return next;
+  let bestOff = 0;
+  let bestCost = Infinity;
+  for (let off = 0; off < n; off++) {
+    let cost = 0;
+    for (let i = 0; i < n; i++) {
+      const a = prev[i];
+      const b = next[(i + off) % n];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      cost += dx * dx + dy * dy;
+    }
+    if (cost < bestCost) {
+      bestCost = cost;
+      bestOff = off;
+    }
+  }
+  if (bestOff === 0) return next;
+  return [...next.slice(bestOff), ...next.slice(0, bestOff)];
+}
+
+// Helper to interpolate a resampled polygon track smoothly at any fractional day!
 export function sampleTrackPolygon(track: FrontlineTrack, day: number): [number, number][] | null {
   const start = parseDateToDay(track.startDate);
   const end = parseDateToDay(track.endDate);
@@ -173,18 +250,18 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
         ],
       },
       {
-        date: '1940-05-14', // Netherlands falls, Sedan breakthrough across Meuse!
+        date: '1940-05-14', // Netherlands falls, razor-sharp Ardennes Panzer wedge breaks across Meuse at Sedan & Dinant!
         ring: [
-          [4.3, 53.4], [4.0, 52.0], [4.5, 51.2], [4.9, 50.5],
-          [4.7, 49.7], [5.4, 49.4], [7.3, 49.0], [7.55, 47.6],
+          [4.3, 53.4], [4.0, 52.0], [4.5, 51.3], [4.85, 50.65], [4.45, 50.15],
+          [4.20, 49.75], [4.95, 49.55], [5.65, 49.40], [7.3, 49.0], [7.55, 47.6],
           [7.58, 47.6], [7.55, 49.0], [6.10, 51.4], [7.15, 53.3],
         ],
       },
       {
-        date: '1940-05-20', // SICKLE CUT reaches English Channel at Abbeville!
+        date: '1940-05-20', // SICKLE CUT PANZER CORRIDOR reaches English Channel at Abbeville — Allies split in two!
         ring: [
-          [4.2, 53.4], [3.8, 51.8], [3.5, 51.0], [1.4, 50.3],
-          [1.6, 49.9], [3.8, 49.5], [6.2, 49.3], [7.55, 47.6],
+          [4.2, 53.4], [3.85, 51.85], [3.55, 51.15], [3.10, 50.65], [1.45, 50.25],
+          [1.65, 49.90], [2.95, 49.70], [4.35, 49.52], [6.2, 49.3], [7.55, 47.6],
           [7.58, 47.6], [7.55, 49.0], [6.10, 51.4], [7.15, 53.3],
         ],
       },
@@ -337,74 +414,82 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
         ],
       },
       {
-        date: '1941-09-25', // Leningrad besieged, Kiev pocket captured, Crimea entered
+        date: '1941-09-25', // Leningrad encircled, Smolensk held, giant Kiev Dnieper salient, Odessa siege!
         ring: [
-          [30.0, 59.8], [32.0, 57.5], [34.2, 55.2], [33.8, 52.2],
-          [34.5, 49.5], [35.2, 47.2], [34.0, 45.2], [23.0, 49.0],
+          [29.6, 59.85], [30.8, 59.75], [31.5, 58.6], [32.3, 57.3], [33.6, 55.8],
+          [34.2, 54.4], [33.5, 52.8], [34.4, 50.8], [35.4, 49.1], [35.2, 47.4],
+          [34.2, 46.1], [33.7, 45.4], [30.8, 46.4], [28.8, 45.3], [24.2, 48.2],
+          [21.0, 49.2], [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
+        ],
+      },
+      {
+        date: '1941-12-05', // MAXIMUM 1941 EXTENT — Moscow pincer jaws (Klin/Khimki & Tula), Sevastopol holds!
+        ring: [
+          [30.2, 59.85], [31.5, 59.65], [33.2, 58.2], [35.6, 56.9], [37.25, 55.92],
+          [36.65, 55.45], [37.85, 54.15], [38.2, 52.6], [37.4, 50.4], [38.6, 48.2],
+          [39.7, 47.2], [36.4, 45.2], [34.2, 44.7], [33.7, 45.2], [29.0, 45.4],
+          [24.0, 48.4], [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
+        ],
+      },
+      {
+        date: '1942-03-01', // Moscow Counteroffensive leaves the iconic RZHEV SALIENT pointing at Moscow!
+        ring: [
+          [30.1, 59.85], [31.2, 59.4], [32.0, 57.8], [33.4, 56.8], [34.9, 56.25],
+          [34.8, 55.1], [33.8, 54.2], [35.8, 53.2], [36.7, 51.2], [37.2, 49.5],
+          [38.5, 47.5], [36.2, 45.2], [34.0, 44.6], [29.2, 45.4], [24.0, 48.4],
           [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
         ],
       },
       {
-        date: '1941-12-05', // MAXIMUM 1941 EXTENT — Gates of Moscow!
+        date: '1942-11-18', // MAXIMUM WWII AXIS EXTENT: Voronezh -> Don Bend -> Stalingrad Volga -> Caucasus (Mozdok/Nalchik)!
         ring: [
-          [31.2, 59.8], [34.0, 57.2], [37.1, 55.9], [37.5, 53.5],
-          [37.2, 50.2], [39.5, 47.4], [36.0, 45.0], [23.0, 49.0],
-          [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
+          [30.2, 59.85], [31.5, 59.3], [32.3, 57.5], [34.7, 56.2], [34.6, 54.8],
+          [36.4, 53.0], [39.1, 51.65], [40.8, 50.1], [43.4, 49.4], [44.52, 48.72],
+          [44.8, 46.5], [44.7, 43.7], [42.5, 43.4], [39.7, 44.0], [37.8, 44.7],
+          [34.0, 44.4], [29.2, 45.4], [24.0, 48.4], [18.8, 49.4], [17.8, 50.8],
+          [16.4, 52.8], [18.4, 54.6],
         ],
       },
       {
-        date: '1942-03-01', // Soviet Moscow Winter Counteroffensive pushes Axis back!
+        date: '1943-02-05', // Stalingrad surrendered, Caucasus evacuated into Kuban bridgehead!
         ring: [
-          [31.0, 59.8], [32.6, 57.2], [34.6, 55.5], [35.8, 52.8],
-          [36.5, 50.0], [38.6, 47.4], [35.5, 45.0], [23.0, 49.0],
-          [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
+          [30.4, 59.85], [31.6, 59.2], [32.2, 57.3], [34.2, 55.9], [34.6, 54.5],
+          [36.2, 53.1], [37.2, 51.4], [38.2, 49.6], [39.4, 47.4], [38.4, 45.2],
+          [37.4, 44.8], [34.0, 44.4], [29.2, 45.4], [24.0, 48.4], [18.8, 49.4],
+          [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
         ],
       },
       {
-        date: '1942-11-18', // MAXIMUM WWII AXIS EXTENT: Stalingrad (Volga) & Caucasus!
+        date: '1943-07-05', // ICONIC BATTLE OF KURSK SALIENT (Orel north jaw -> Kursk bulge -> Belgorod/Kharkov south jaw)!
         ring: [
-          [31.0, 59.8], [32.6, 57.2], [35.0, 55.2], [38.5, 51.8],
-          [44.4, 48.7], [44.2, 44.0], [38.0, 44.2], [23.0, 49.0],
-          [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
+          [30.4, 59.85], [31.4, 59.0], [31.2, 57.1], [32.6, 55.2], [34.8, 53.8],
+          [36.5, 52.95], [35.2, 52.35], [34.45, 51.65], [35.4, 50.85], [37.1, 50.45],
+          [37.4, 49.2], [38.6, 47.8], [38.9, 47.1], [37.6, 45.1], [34.0, 44.4],
+          [29.2, 45.4], [24.0, 48.4], [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
         ],
       },
       {
-        date: '1943-02-05', // Stalingrad surrendered, Caucasus abandoned!
+        date: '1943-11-10', // Kiev Liberated — Red Army Dnieper bridgeheads & Crimea cut off at Perekop!
         ring: [
-          [31.0, 59.8], [32.2, 57.2], [34.5, 55.0], [36.8, 51.8],
-          [38.2, 49.0], [38.4, 47.2], [35.5, 45.0], [23.0, 49.0],
-          [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
+          [30.2, 59.8], [30.6, 57.6], [30.8, 55.2], [30.9, 53.0], [29.7, 51.3],
+          [29.6, 50.3], [31.4, 49.3], [33.4, 48.2], [34.2, 46.8], [33.6, 46.1],
+          [32.6, 46.5], [29.2, 45.4], [24.0, 48.4], [18.8, 49.4], [17.8, 50.8],
+          [16.4, 52.8], [18.4, 54.6],
         ],
       },
       {
-        date: '1943-07-05', // Battle of Kursk Salient!
+        date: '1944-05-15', // Leningrad & Crimea liberated — exposed Belarusian Balcony before Bagration!
         ring: [
-          [30.8, 59.8], [31.5, 57.2], [33.5, 54.8], [35.2, 52.0],
-          [36.6, 50.2], [38.0, 47.5], [35.5, 45.0], [23.0, 49.0],
-          [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
+          [28.1, 59.4], [28.3, 57.8], [29.5, 55.8], [30.9, 54.5], [30.2, 52.9],
+          [27.2, 51.8], [25.1, 50.5], [24.9, 48.9], [27.0, 47.4], [29.4, 46.2],
+          [27.8, 45.5], [23.8, 48.4], [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
         ],
       },
       {
-        date: '1943-11-10', // Kiev Liberated — Red Army crosses Dnieper!
+        date: '1944-08-22', // Post-Bagration Vistula River line at Warsaw & collapse of Romania!
         ring: [
-          [30.5, 59.8], [30.4, 57.0], [30.8, 54.5], [30.0, 51.5],
-          [30.4, 49.5], [33.5, 47.5], [34.0, 45.2], [23.0, 49.0],
-          [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
-        ],
-      },
-      {
-        date: '1944-05-15', // Leningrad siege broken, Ukraine & Crimea liberated!
-        ring: [
-          [28.0, 59.4], [28.6, 57.2], [30.2, 54.4], [26.8, 51.4],
-          [25.5, 49.2], [27.2, 47.4], [29.2, 46.2], [23.0, 49.0],
-          [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
-        ],
-      },
-      {
-        date: '1944-08-22', // Operation Bagration destroys Army Group Center — Red Army at Warsaw & Romania!
-        ring: [
-          [26.5, 59.3], [26.0, 57.0], [23.8, 54.8], [21.5, 52.3],
-          [22.4, 50.2], [24.8, 48.2], [26.8, 46.8], [23.0, 49.0],
+          [26.8, 59.3], [26.3, 57.2], [23.6, 55.5], [22.8, 54.0], [21.3, 52.3],
+          [21.5, 50.9], [22.4, 49.8], [25.2, 48.2], [27.2, 46.8], [23.2, 48.8],
           [18.8, 49.4], [17.8, 50.8], [16.4, 52.8], [18.4, 54.6],
         ],
       },
@@ -537,43 +622,45 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
         ],
       },
       {
-        date: '1944-09-22', // MARKET GARDEN CORRIDOR pushing north to Nijmegen/Arnhem!
+        date: '1944-09-22', // MARKET GARDEN CORRIDOR — narrow Allied finger punching straight north to Nijmegen & Arnhem!
         ring: [
-          [1.60, 51.10], [5.85, 51.96], [6.05, 50.78], [6.20, 50.00],
-          [6.70, 48.60], [6.90, 47.50], [6.80, 43.40], [-1.80, 43.20],
+          [1.60, 51.10], [3.60, 51.30], [4.55, 51.35], [5.40, 51.38], [5.72, 51.78],
+          [5.90, 51.98], [6.08, 51.72], [5.85, 51.25], [6.10, 50.78], [6.22, 50.00],
+          [6.70, 48.60], [6.95, 47.50], [6.80, 43.40], [-1.80, 43.20],
           [-4.90, 48.40], [-1.60, 49.70],
         ],
       },
       {
-        date: '1944-12-15', // Eve of Battle of the Bulge
+        date: '1944-12-15', // Eve of Battle of the Bulge (Scheldt cleared, Alsace Colmar pocket visible!)
         ring: [
-          [3.60, 51.65], [5.85, 51.85], [6.25, 50.75], [6.30, 50.05],
-          [7.40, 48.90], [7.50, 47.60], [7.20, 43.70], [-1.80, 43.20],
+          [3.60, 51.65], [5.10, 51.75], [5.90, 51.85], [6.22, 50.80], [6.35, 50.15],
+          [6.45, 49.65], [7.55, 48.95], [7.72, 48.55], [7.12, 48.18], [7.52, 47.65],
+          [7.20, 43.70], [-1.80, 43.20], [-4.90, 48.40], [-1.60, 49.70],
+        ],
+      },
+      {
+        date: '1944-12-25', // PEAK OF THE BATTLE OF THE BULGE — dramatic 60-mile Panzer wedge to Celles near Meuse + Colmar Pocket!
+        ring: [
+          [3.60, 51.65], [5.10, 51.75], [5.90, 51.85], [6.18, 50.70], [5.65, 50.45],
+          [4.92, 50.22], [5.40, 50.00], [5.85, 49.82], [6.40, 49.60], [7.55, 48.95],
+          [7.72, 48.55], [7.12, 48.18], [7.52, 47.65], [7.20, 43.70], [-1.80, 43.20],
           [-4.90, 48.40], [-1.60, 49.70],
         ],
       },
       {
-        date: '1944-12-25', // PEAK OF THE BATTLE OF THE BULGE — German crimson pushes BACK west into Belgium!
+        date: '1945-01-25', // Bulge eliminated (Colmar Pocket still held briefly until Feb 9!)
         ring: [
-          [3.60, 51.65], [5.85, 51.85], [6.05, 50.55], [4.95, 50.15],
-          [7.20, 49.00], [7.50, 47.60], [7.20, 43.70], [-1.80, 43.20],
-          [-4.90, 48.40], [-1.60, 49.70],
+          [3.60, 51.65], [5.10, 51.75], [5.90, 51.85], [6.25, 50.75], [6.40, 50.05],
+          [6.60, 49.55], [7.55, 48.95], [7.72, 48.55], [7.22, 48.15], [7.55, 47.65],
+          [7.20, 43.70], [-1.80, 43.20], [-4.90, 48.40], [-1.60, 49.70],
         ],
       },
       {
-        date: '1945-01-25', // Bulge eliminated!
+        date: '1945-03-10', // REMAGEN BRIDGEHEAD salient east across the Rhine!
         ring: [
-          [3.60, 51.65], [5.85, 51.85], [6.25, 50.75], [6.35, 50.05],
-          [7.45, 48.90], [7.55, 47.60], [7.20, 43.70], [-1.80, 43.20],
-          [-4.90, 48.40], [-1.60, 49.70],
-        ],
-      },
-      {
-        date: '1945-03-10', // Remagen Bridge captured across the Rhine!
-        ring: [
-          [3.60, 51.65], [6.20, 51.85], [7.40, 50.65], [7.55, 50.05],
-          [8.15, 49.10], [7.70, 47.60], [7.20, 43.70], [-1.80, 43.20],
-          [-4.90, 48.40], [-1.60, 49.70],
+          [3.60, 51.65], [5.40, 51.80], [6.25, 51.85], [6.95, 50.95], [7.20, 50.70],
+          [7.55, 50.56], [7.35, 50.35], [7.60, 50.00], [8.15, 49.10], [7.70, 47.60],
+          [7.20, 43.70], [-1.80, 43.20], [-4.90, 48.40], [-1.60, 49.70],
         ],
       },
       {
@@ -633,7 +720,8 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
       { date: '1943-08-17', ring: [[12.3, 38.2], [15.7, 38.3], [15.7, 36.6], [12.3, 36.7]] },
       { date: '1943-09-18', ring: [[14.2, 40.7], [17.8, 41.2], [18.5, 36.6], [12.3, 36.7]] },
       { date: '1943-11-15', ring: [[13.7, 41.3], [14.6, 42.2], [18.5, 36.6], [12.3, 36.7]] },
-      { date: '1944-05-15', ring: [[13.6, 41.4], [14.5, 42.3], [18.5, 36.6], [12.3, 36.7]] },
+      { date: '1944-02-15', ring: [[12.55, 41.52], [12.88, 41.48], [13.55, 41.28], [14.0, 41.62], [14.55, 42.25], [18.5, 36.6], [12.3, 36.7]] }, // Anzio Beachhead + Gustav/Cassino Line!
+      { date: '1944-05-15', ring: [[12.55, 41.65], [13.10, 41.55], [13.65, 41.45], [14.5, 42.3], [18.5, 36.6], [12.3, 36.7]] },
       { date: '1944-06-05', ring: [[12.1, 42.0], [14.0, 42.8], [18.5, 36.6], [12.3, 36.7]] },
       { date: '1944-09-10', ring: [[10.1, 43.9], [12.6, 44.0], [18.5, 36.6], [12.3, 36.7]] },
       { date: '1945-04-08', ring: [[10.1, 44.0], [12.5, 44.3], [18.5, 36.6], [12.3, 36.7]] },
@@ -680,31 +768,39 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
         ],
       },
       {
-        date: '1938-11-01', // Wuhan & Canton captured — Chiang Kai-shek retreats to Chongqing!
+        date: '1938-11-01', // Authentic coastal + North China + Yangtze Wuhan finger + Canton/Pearl River (Free China holds interior!)
         ring: [
-          [112.5, 34.5], [114.3, 30.5], [121.8, 29.0], [134.5, 48.5],
-          [123.0, 53.3], [116.5, 49.0], [110.8, 40.8], [112.5, 34.5],
+          [116.5, 49.0], [123.0, 53.3], [134.5, 48.5], [131.0, 42.5], [124.2, 39.8],
+          [122.0, 37.5], [122.2, 31.2], [121.0, 29.0], [118.2, 24.4], [114.2, 22.2],
+          [113.0, 22.8], [114.2, 24.2], [117.5, 28.0], [114.2, 30.2], [113.2, 31.2],
+          [115.6, 32.0], [113.5, 34.8], [111.4, 36.6], [110.8, 40.8], [115.5, 44.0],
         ],
       },
       {
-        date: '1944-04-15', // Stalemate across North/East China & Yangtze Valley until Ichi-Go
+        date: '1944-04-15', // Rail & Yangtze stalemate before Ichi-Go (Hainan & Hong Kong held; Changsha/Hunan still Free China!)
         ring: [
-          [112.5, 34.5], [114.2, 30.2], [121.5, 27.5], [134.5, 48.5],
-          [123.0, 53.3], [116.5, 49.0], [110.8, 40.8], [112.5, 34.5],
+          [116.5, 49.0], [123.0, 53.3], [134.5, 48.5], [131.0, 42.5], [124.2, 39.8],
+          [122.0, 37.5], [122.2, 31.2], [121.0, 28.5], [118.2, 24.4], [114.2, 22.1],
+          [110.0, 19.2], [112.8, 23.0], [114.4, 24.6], [117.4, 28.2], [113.8, 29.8],
+          [112.4, 30.8], [114.6, 32.2], [113.4, 34.8], [111.2, 36.8], [110.8, 40.8], [115.5, 44.0],
         ],
       },
       {
-        date: '1944-11-25', // OPERATION ICHI-GO — Japanese corridor cuts south through Changsha/Guilin to Indochina!
+        date: '1944-11-25', // OPERATION ICHI-GO — Japanese rail corridor slices south through Changsha & Guilin to Indochina!
         ring: [
-          [111.5, 33.5], [108.5, 22.8], [118.5, 24.5], [134.5, 48.5],
-          [123.0, 53.3], [116.5, 49.0], [110.8, 40.8], [111.5, 33.5],
+          [116.5, 49.0], [123.0, 53.3], [134.5, 48.5], [131.0, 42.5], [124.2, 39.8],
+          [122.0, 37.5], [122.2, 31.2], [120.8, 27.5], [118.2, 24.4], [114.2, 22.1],
+          [109.8, 19.0], [107.8, 22.5], [109.6, 25.4], [111.6, 28.2], [111.8, 30.8],
+          [112.0, 34.4], [111.2, 36.8], [110.8, 40.8], [115.5, 44.0],
         ],
       },
       {
         date: '1945-09-02', // Held until V-J Day surrender!
         ring: [
-          [111.5, 33.5], [108.5, 22.8], [118.5, 24.5], [134.5, 48.5],
-          [123.0, 53.3], [116.5, 49.0], [110.8, 40.8], [111.5, 33.5],
+          [116.5, 49.0], [123.0, 53.3], [134.5, 48.5], [131.0, 42.5], [124.2, 39.8],
+          [122.0, 37.5], [122.2, 31.2], [120.8, 27.5], [118.2, 24.4], [114.2, 22.1],
+          [109.8, 19.0], [107.8, 22.5], [109.6, 25.4], [111.6, 28.2], [111.8, 30.8],
+          [112.0, 34.4], [111.2, 36.8], [110.8, 40.8], [115.5, 44.0],
         ],
       },
     ],

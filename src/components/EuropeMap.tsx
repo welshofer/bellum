@@ -30,6 +30,8 @@ import {
   NORTHERN_TRANSYLVANIA_POLYGON,
   POSTWAR_ZONES,
   SUDETENLAND_POLYGON,
+  alignRingToPrevious,
+  resampleClosedRing,
 } from '../data/frontlines';
 import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIslands';
 import { MILITARY_UNITS, SampledUnitState, sampleUnitAtDay } from '../data/units';
@@ -457,15 +459,27 @@ function buildBakedGlobalAtlas() {
     labelPt: projectGlobal(z.labelCoords[0], z.labelCoords[1]),
   }));
 
-  const frontlineTracks = FRONTLINE_TRACKS.map((tr) => ({
-    track: tr,
-    startDay: parseDateToDay(tr.startDate),
-    endDay: parseDateToDay(tr.endDate),
-    keyframes: tr.keyframes.map((kf) => ({
-      day: parseDateToDay(kf.date),
-      pts: kf.ring.map(([lon, lat]) => projectGlobal(lon, lat)),
-    })),
-  }));
+  const frontlineTracks = FRONTLINE_TRACKS.map((tr) => {
+    const numVerts = tr.oceanPerimeter ? 44 : 52;
+    let prevResampled: [number, number][] | null = null;
+    const keyframes = tr.keyframes.map((kf) => {
+      let resampled = resampleClosedRing(kf.ring, numVerts);
+      if (prevResampled) {
+        resampled = alignRingToPrevious(prevResampled, resampled);
+      }
+      prevResampled = resampled;
+      return {
+        day: parseDateToDay(kf.date),
+        pts: resampled.map(([lon, lat]) => projectGlobal(lon, lat)),
+      };
+    });
+    return {
+      track: tr,
+      startDay: parseDateToDay(tr.startDate),
+      endDay: parseDateToDay(tr.endDate),
+      keyframes,
+    };
+  });
 
   const fortifications = FORTIFICATIONS.map((f) => {
     const pts = f.coordinates.map(([lon, lat]) => projectGlobal(lon, lat));
