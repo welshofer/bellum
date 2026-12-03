@@ -17,6 +17,7 @@ export type Occupier =
   | 'italy'
   | 'western_allies'
   | 'allied_zones'
+  | 'vichy'
   | 'axis_minor';
 
 export type Faction =

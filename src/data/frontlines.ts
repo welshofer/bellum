@@ -886,6 +886,146 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
       },
     ],
   },
+
+  // =========================================================================
+  // 13. WINTER WAR (Nov 30, 1939 - Mar 13, 1940) & CONTINUATION WAR (1941 - 1944)
+  // =========================================================================
+  {
+    id: 'winter-war-ussr-1939-40',
+    label: 'Soviet Winter War Advance in Karelia (Nov 1939 – Mar 1940)',
+    controller: 'ussr',
+    startDate: '1939-11-30',
+    endDate: '1941-06-24',
+    keyframes: [
+      {
+        date: '1939-11-30',
+        ring: [[29.8, 60.2], [31.2, 61.2], [32.0, 62.5], [32.5, 61.0], [31.5, 60.0]],
+      },
+      {
+        date: '1940-02-15', // Breaching Mannerheim Line
+        ring: [[28.8, 60.6], [30.2, 61.6], [31.4, 62.4], [32.5, 61.0], [30.8, 60.0]],
+      },
+      {
+        date: '1940-03-13', // Moscow Peace Treaty — Karelia & Viipuri ceded to USSR
+        ring: [[27.9, 60.6], [29.4, 61.8], [30.8, 62.5], [32.8, 61.0], [30.5, 60.0]],
+      },
+      {
+        date: '1941-06-24',
+        ring: [[27.9, 60.6], [29.4, 61.8], [30.8, 62.5], [32.8, 61.0], [30.5, 60.0]],
+      },
+    ],
+  },
+  {
+    id: 'continuation-war-finland-1941-44',
+    label: 'Finnish Continuation War Advance into East Karelia (1941–1944)',
+    controller: 'germany',
+    startDate: '1941-06-25',
+    endDate: '1944-09-19',
+    clearsOpposing: true,
+    keyframes: [
+      {
+        date: '1941-06-25',
+        ring: [[28.2, 60.8], [30.2, 62.0], [30.6, 62.2], [29.0, 61.0]],
+      },
+      {
+        date: '1941-12-06', // Peak Finnish advance: Viipuri, Petrozavodsk & Svir River
+        ring: [[29.4, 60.3], [33.5, 60.9], [35.0, 62.9], [31.0, 63.8], [28.0, 61.0]],
+      },
+      {
+        date: '1944-06-08',
+        ring: [[29.4, 60.3], [33.5, 60.9], [35.0, 62.9], [31.0, 63.8], [28.0, 61.0]],
+      },
+      {
+        date: '1944-09-19', // Vyborg-Petrozavodsk offensive forces Moscow Armistice
+        ring: [[28.0, 60.7], [28.4, 61.0], [28.5, 61.3], [28.1, 61.1]],
+      },
+    ],
+  },
+
+  // =========================================================================
+  // 14. EAST AFRICAN CAMPAIGN: ITALIAN ETHIOPIA (1935-41) -> COMMONWEALTH LIBERATION (1941)
+  // =========================================================================
+  {
+    id: 'east-africa-italy-1935-41',
+    label: 'Italian Invasion & Occupation of Ethiopia (1935–1941)',
+    controller: 'italy',
+    startDate: '1935-10-03',
+    endDate: '1941-11-27',
+    keyframes: [
+      {
+        date: '1935-10-03', // Invasion from Eritrea & Italian Somaliland
+        ring: [[37.5, 14.8], [41.5, 14.2], [41.0, 12.8], [37.5, 13.0]],
+      },
+      {
+        date: '1936-05-05', // Addis Ababa falls — Italian East Africa proclaimed
+        ring: [[33.0, 15.0], [48.5, 12.0], [45.0, 3.0], [34.0, 4.5]],
+      },
+      {
+        date: '1941-01-19',
+        ring: [[33.0, 15.0], [48.5, 12.0], [45.0, 3.0], [34.0, 4.5]],
+      },
+      {
+        date: '1941-05-05', // Haile Selassie returns to Addis Ababa!
+        ring: [[36.5, 13.2], [38.8, 13.0], [38.5, 11.4], [36.5, 11.6]],
+      },
+      {
+        date: '1941-11-27', // Last Italian bastion at Gondar surrenders
+        ring: [[37.2, 12.8], [37.7, 12.8], [37.7, 12.4], [37.2, 12.4]],
+      },
+    ],
+  },
+  {
+    id: 'east-africa-allies-1941',
+    label: 'Commonwealth & Ethiopian Liberation of East Africa (1941)',
+    controller: 'western_allies',
+    startDate: '1941-01-19',
+    endDate: '1941-11-27',
+    clearsOpposing: true,
+    keyframes: [
+      {
+        date: '1941-01-19', // British, Indian, South African & Free French pincers from Sudan & Kenya
+        ring: [[34.0, 13.5], [36.5, 13.5], [36.5, 4.0], [34.0, 4.0]],
+      },
+      {
+        date: '1941-04-06', // Addis Ababa liberated!
+        ring: [[33.0, 15.0], [46.0, 10.5], [45.5, 2.5], [33.5, 3.5]],
+      },
+      {
+        date: '1941-11-27', // All of Italian East Africa liberated!
+        ring: [[32.8, 15.5], [49.0, 12.0], [45.5, 2.0], [33.0, 3.5]],
+      },
+    ],
+  },
+
+  // =========================================================================
+  // 15. YUGOSLAV PARTISAN LIBERATED TERRITORY (Tito — 1942–1945)
+  // =========================================================================
+  {
+    id: 'yugoslav-partisans-1942-45',
+    label: 'Tito’s Yugoslav Partisan Liberated Territory (1942–1945)',
+    controller: 'ussr',
+    startDate: '1942-11-01',
+    endDate: '1945-05-08',
+    clearsOpposing: true,
+    keyframes: [
+      {
+        date: '1942-11-01', // Bihac Republic in western Bosnia
+        ring: [[15.8, 44.9], [17.4, 44.8], [17.6, 43.9], [16.0, 43.9]],
+      },
+      {
+        date: '1943-10-15', // Expands across Bosnia, Dalmatia & Montenegro after Italy’s surrender!
+        ring: [[15.2, 45.2], [19.4, 44.6], [19.8, 42.5], [16.2, 43.2]],
+      },
+      {
+        date: '1944-10-20', // Belgrade liberated with Red Army!
+        ring: [[15.5, 45.2], [22.2, 44.8], [22.5, 41.4], [17.5, 42.2]],
+      },
+      {
+        date: '1945-05-08', // All of Yugoslavia & Trieste liberated!
+        ring: [[13.5, 46.5], [22.8, 45.8], [22.8, 41.0], [15.0, 42.2]],
+      },
+    ],
+  },
 ];
 
 // Active encirclement pockets rendered as dramatic pulsing containment rings!
@@ -906,6 +1046,7 @@ export const ENCIRCLEMENT_POCKETS: EncirclementPocket[] = [
   { id: 'kiev-pocket', label: 'Kiev Encirclement', trappedFaction: 'ussr', startDate: '1941-09-14', endDate: '1941-09-26', lon: 31.8, lat: 50.2, radiusDeg: 1.35, note: 'Largest encirclement in military history — over 600,000 Soviet troops trapped.' },
   { id: 'leningrad-siege', label: 'Siege of Leningrad', trappedFaction: 'ussr', startDate: '1941-09-08', endDate: '1944-01-27', lon: 30.31, lat: 59.93, radiusDeg: 0.72, note: '872-day siege; over 1 million civilians perished while refusing to surrender.' },
   { id: 'stalingrad-kessel', label: 'Stalingrad Kessel (6th Army Trapped)', trappedFaction: 'germany', startDate: '1942-11-23', endDate: '1943-02-02', lon: 44.35, lat: 48.72, radiusDeg: 0.85, note: 'Operation Uranus traps 250,000+ Axis soldiers; Field Marshal Paulus surrenders Feb 2, 1943.' },
+  { id: 'warsaw-uprising-1944', label: 'Warsaw Uprising (Polish Home Army)', trappedFaction: 'allies', startDate: '1944-08-01', endDate: '1944-10-02', lon: 21.01, lat: 52.23, radiusDeg: 0.42, note: '63-day heroic Polish Home Army (AK) uprising against Nazi occupiers while Red Army halted across the Vistula.' },
   { id: 'falaise-pocket', label: 'Falaise Pocket', trappedFaction: 'germany', startDate: '1944-08-14', endDate: '1944-08-22', lon: -0.15, lat: 48.85, radiusDeg: 0.55, note: 'Allied pincers crush German Army Group B in Normandy, ending the Battle of Normandy.' },
   { id: 'courland-pocket', label: 'Courland Pocket', trappedFaction: 'germany', startDate: '1944-10-10', endDate: '1945-05-08', lon: 21.8, lat: 56.8, radiusDeg: 0.85, note: '200,000 German troops cut off in western Latvia until V-E Day.' },
   { id: 'bastogne-siege', label: 'Bastogne Besieged (101st Airborne)', trappedFaction: 'allies', startDate: '1944-12-20', endDate: '1944-12-26', lon: 5.72, lat: 50.00, radiusDeg: 0.36, note: 'Surrounded in freezing fog, Gen. McAuliffe replies "NUTS!" until Patton’s 4th Armored breaks through Dec 26.' },
@@ -919,6 +1060,18 @@ export const SUDETENLAND_POLYGON: [number, number][] = [
   [16.20, 49.95], [15.20, 50.55], [14.00, 50.52], [12.90, 50.15],
   [12.50, 49.70], [13.50, 49.00], [14.60, 48.75], [16.50, 48.78],
   [16.60, 48.95], [14.40, 48.92], [13.20, 49.30], [12.10, 50.25],
+];
+
+// Japanese South Sakhalin (Karafuto, south of 50°N) & Kuril Islands (1905 – Aug 1945)
+export const KARAFUTO_KURILS_POLYGON: [number, number][] = [
+  [141.2, 50.0], [144.8, 50.0], [156.8, 51.2], [157.5, 49.5],
+  [146.5, 43.3], [141.5, 45.8], [141.2, 50.0],
+];
+
+// Northern Transylvania ceded by Romania to Hungary (Second Vienna Award, Aug 30, 1940 – Oct 1944)
+export const NORTHERN_TRANSYLVANIA_POLYGON: [number, number][] = [
+  [22.1, 47.9], [24.8, 47.9], [26.2, 46.5], [25.6, 45.8],
+  [24.2, 46.4], [22.9, 46.8], [21.8, 47.1], [22.1, 47.9],
 ];
 
 // Post-War Allied Occupation Zones (May 9, 1945 - Dec 31, 1946)
