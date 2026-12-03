@@ -1,0 +1,612 @@
+import React, { useMemo } from 'react';
+import {
+  Anchor,
+  BookOpen,
+  Compass,
+  Crosshair,
+  Flame,
+  Flag,
+  GraduationCap,
+  Plane,
+  Shield,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import {
+  ClassroomChapter,
+  SelectedEntity,
+} from '../types/ww2';
+import { COUNTRIES, getCountryPhaseAtDay } from '../data/countries';
+import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../data/operations';
+import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
+import { ALIGNMENT_FILL, ALIGNMENT_LABEL, FACTION_COLORS, POSTWAR_ZONE_COLORS } from '../utils/colors';
+import { formatDayShort, parseDateToDay } from '../utils/time';
+
+interface InspectorPanelProps {
+  currentDay: number;
+  selected: SelectedEntity;
+  onSelect: (entity: SelectedEntity) => void;
+  activeChapter: ClassroomChapter;
+  onJumpToDate: (dateStr: string, focusCoords?: [number, number], zoom?: number) => void;
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const InspectorPanel: React.FC<InspectorPanelProps> = ({
+  currentDay,
+  selected,
+  onSelect,
+  activeChapter,
+  onJumpToDate,
+  isOpen,
+  onClose,
+}) => {
+  // Compute real-time GLOBAL geopolitical balance across tracked major WWII nations!
+  const balance = useMemo(() => {
+    let allied = 0;
+    let axis = 0;
+    let soviet = 0;
+    let neutral = 0;
+    for (const c of COUNTRIES) {
+      // Skip duplicate constituent USSR republics / Yugoslav sub-republics so each nation counts once
+      if (['804', '112', '498', '191', '070', '705', '499', '807'].includes(c.id)) continue;
+      const ph = getCountryPhaseAtDay(c, currentDay);
+      if (
+        ph.occupier === 'germany' ||
+        ph.occupier === 'japan' ||
+        ph.occupier === 'italy' ||
+        ph.occupier === 'axis_minor'
+      ) {
+        axis++;
+      } else if (ph.alignment === 'axis' || ph.alignment === 'axis_cobelligerent') {
+        axis++;
+      } else if (ph.alignment === 'soviet' || ph.occupier === 'ussr') {
+        soviet++;
+      } else if (ph.alignment === 'allied' || ph.alignment === 'allied_zones') {
+        allied++;
+      } else {
+        neutral++;
+      }
+    }
+    const total = Math.max(1, allied + axis + soviet + neutral);
+    return { allied, axis, soviet, neutral, total };
+  }, [currentDay]);
+
+  // Active events & operations right now on the map
+  const activeNow = useMemo(() => {
+    const battles = BATTLE_EVENTS.filter(
+      (b) => currentDay >= parseDateToDay(b.date) - 4 && currentDay <= parseDateToDay(b.endDate) + 12
+    );
+    const units = MILITARY_UNITS.map((u) => sampleUnitAtDay(u, currentDay)).filter(
+      (s): s is NonNullable<typeof s> => s !== null && (s.status === 'attacking' || s.status === 'airborne_drop' || s.status === 'encircled')
+    );
+    const air = AIR_OPERATIONS.filter(
+      (a) => currentDay >= parseDateToDay(a.startDate) && currentDay <= parseDateToDay(a.endDate)
+    );
+    const naval = NAVAL_ROUTES.filter(
+      (n) => currentDay >= parseDateToDay(n.startDate) && currentDay <= parseDateToDay(n.endDate)
+    );
+    return { battles, units, air, naval };
+  }, [currentDay]);
+
+  if (!isOpen) return null;
+
+  return (
+    <aside className="war-panel absolute top-16 right-3 bottom-32 z-20 w-[345px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-[#d4a857]/20 bg-[#0d141f]/90">
+        <div className="flex items-center gap-2 min-w-0">
+          {selected ? (
+            <>
+              <Crosshair className="w-4 h-4 text-[#d4a857] shrink-0" />
+              <span className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-[#d4a857] truncate">
+                {selected.kind.replace('_', ' ')} DOSSIER
+              </span>
+            </>
+          ) : (
+            <>
+              <GraduationCap className="w-4 h-4 text-[#d4a857] shrink-0" />
+              <span className="font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-[#d4a857] truncate">
+                CLASSROOM BRIEFING
+              </span>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          {selected && (
+            <button
+              onClick={() => onSelect(null)}
+              className="px-2 py-0.5 rounded text-[10px] font-mono-tech text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5 transition cursor-pointer"
+            >
+              Briefing
+            </button>
+          )}
+          <button
+            onClick={onClose}
+            title="Collapse Panel"
+            className="p-1 rounded text-[#8c98a8] hover:text-[#f5e7c6] hover:bg-white/5 transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+        {/* ================= SELECTED COUNTRY ================= */}
+        {selected?.kind === 'country' && (() => {
+          const c = selected.data;
+          const phase = getCountryPhaseAtDay(c, currentDay);
+          const col = ALIGNMENT_FILL[phase.alignment];
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="w-3 h-3 rounded-sm border border-white/30" style={{ backgroundColor: col }} />
+                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
+                    {ALIGNMENT_LABEL[phase.alignment]}
+                  </span>
+                </div>
+                <h2 className="font-display text-xl font-bold text-[#f7f2e7] leading-tight">{c.name}</h2>
+                <div className="text-xs text-[#b5c0ce] mt-0.5">{phase.officialName}</div>
+              </div>
+
+              <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Status ({formatDayShort(currentDay)}):</span>
+                  <span className="text-[#f4ebd8] font-semibold text-right">{phase.statusLabel}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Leadership:</span>
+                  <span className="text-[#d6dde6] text-right">{phase.leader}</span>
+                </div>
+                {phase.occupier && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#8895a6]">Military Occupier:</span>
+                    <span className="text-[#ff8585] font-semibold uppercase font-mono-tech text-[11px]">
+                      {phase.occupier.replace('_', ' ')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">
+                {phase.summary}
+              </p>
+
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Key Classroom Takeaway</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#f2ebd9]">{phase.keyFact}</p>
+              </div>
+
+              {/* Interactive Timeline of This Country (1938-1946) */}
+              <div>
+                <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-2">
+                  {c.name} Across 1931–1946 (Click to Jump)
+                </div>
+                <div className="space-y-1.5">
+                  {c.phases.map((ph, idx) => {
+                    const isCur =
+                      currentDay >= parseDateToDay(ph.start) && currentDay <= parseDateToDay(ph.end);
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => onJumpToDate(ph.start, c.labelCoords, 2.3)}
+                        className={`w-full text-left rounded-lg p-2 border transition cursor-pointer ${
+                          isCur
+                            ? 'bg-[#d4a857]/18 border-[#d4a857]/60'
+                            : 'bg-[#111925]/80 border-white/8 hover:border-[#d4a857]/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono-tech text-[10px] text-[#d4a857]">
+                            {ph.start.slice(0, 7)} → {ph.end.slice(0, 7)}
+                          </span>
+                          <span
+                            className="w-2.5 h-2.5 rounded-full"
+                            style={{ backgroundColor: ALIGNMENT_FILL[ph.alignment] }}
+                          />
+                        </div>
+                        <div className="text-[11.5px] font-medium text-[#ede7da] mt-0.5">{ph.statusLabel}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED MILITARY UNIT ================= */}
+        {selected?.kind === 'unit' && (() => {
+          const u = selected.data;
+          const sampled = sampleUnitAtDay(u, currentDay);
+          const fCol = FACTION_COLORS[u.faction];
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span
+                    className="px-1.5 py-0.5 rounded font-mono-tech text-[10px] font-bold border"
+                    style={{ backgroundColor: fCol.bg, borderColor: fCol.border, color: fCol.text }}
+                  >
+                    {u.shortCode} · {u.echelon}
+                  </span>
+                  <span className="font-mono-tech text-[10px] uppercase text-[#a3b0bf]">
+                    {u.branch.replace('_', ' ')}
+                  </span>
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#f7f2e7] leading-snug">{u.name}</h2>
+              </div>
+
+              <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Force:</span>
+                  <span className="text-[#f0eadc] font-medium text-right">{fCol.name}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Commander:</span>
+                  <span className="text-[#d6dde6] text-right">{u.commander}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Strength:</span>
+                  <span className="text-[#d6dde6] text-right">{u.strength}</span>
+                </div>
+                {sampled && (
+                  <div className="flex justify-between gap-2 pt-1 border-t border-white/10">
+                    <span className="text-[#8895a6]">Current Posture:</span>
+                    <span className="font-mono-tech text-[11px] font-semibold uppercase text-[#ffd375]">
+                      {sampled.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {sampled?.note && (
+                <div className="rounded-lg bg-[#1d2b3d] border-l-2 border-[#f0c771] px-3 py-2 text-xs text-[#f3ecd9]">
+                  <span className="font-mono-tech text-[10px] text-[#f0c771] uppercase block mb-0.5">
+                    Situation on {formatDayShort(currentDay)}
+                  </span>
+                  {sampled.note}
+                </div>
+              )}
+
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{u.description}</p>
+
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Why Students Remember This Unit</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#f2ebd9]">{u.classroomNote}</p>
+              </div>
+
+              {/* Campaign Waypoints */}
+              <div>
+                <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-2">
+                  Campaign Track (Click to Follow Unit)
+                </div>
+                <div className="space-y-1.5">
+                  {u.waypoints.map((wp, i) => (
+                    <button
+                      key={i}
+                      onClick={() => onJumpToDate(wp.date, [wp.lon, wp.lat], 3.1)}
+                      className="w-full text-left rounded-lg p-2 bg-[#111925]/85 border border-white/8 hover:border-[#d4a857]/45 transition cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono-tech text-[10px] text-[#d4a857]">{wp.date}</span>
+                        <span className="font-mono-tech text-[9.5px] uppercase text-[#9eb0c4]">
+                          {wp.status.replace('_', ' ')}
+                        </span>
+                      </div>
+                      {wp.note && <div className="text-[11px] text-[#e5dfd2] mt-0.5">{wp.note}</div>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED BATTLE / EVENT ================= */}
+        {selected?.kind === 'battle' && (() => {
+          const b = selected.data;
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Flame className="w-3.5 h-3.5 text-[#ff8559]" />
+                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#f0c771]">
+                    {b.theater} · {b.date} → {b.endDate}
+                  </span>
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#f7f2e7] leading-snug">{b.name}</h2>
+              </div>
+
+              <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Commanders:</span>
+                  <span className="text-[#ede7da] text-right">{b.commanders}</span>
+                </div>
+                {b.casualties && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#8895a6]">Scale / Impact:</span>
+                    <span className="text-[#ffb499] font-medium text-right">{b.casualties}</span>
+                  </div>
+                )}
+              </div>
+
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{b.summary}</p>
+
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span>Why It Matters</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#f2ebd9]">{b.whyItMatters}</p>
+              </div>
+
+              <button
+                onClick={() => onJumpToDate(b.date, [b.lon, b.lat], 3.4)}
+                className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+              >
+                Zoom & Jump to Start of {b.shortName}
+              </button>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED FORTIFICATION ================= */}
+        {selected?.kind === 'fortification' && (() => {
+          const f = selected.data;
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech uppercase text-[#d4a857] mb-1">
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>FORTIFICATION LINE</span>
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#f7f2e7]">{f.name}</h2>
+                <div className="text-xs text-[#a9b6c7]">{f.subtitle}</div>
+              </div>
+              <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-[#8895a6]">Active Period:</span>
+                  <span className="font-mono-tech text-[#e5dfd2]">{f.startDate} → {f.endDate}</span>
+                </div>
+                {f.breachedDate && (
+                  <div className="flex justify-between">
+                    <span className="text-[#8895a6]">Breached / Bypassed:</span>
+                    <span className="font-mono-tech text-[#ff9393]">{f.breachedDate}</span>
+                  </div>
+                )}
+              </div>
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{f.description}</p>
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+                <div className="text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  Classroom Insight
+                </div>
+                <p className="text-xs leading-relaxed text-[#f2ebd9]">{f.classroomNote}</p>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED AIR OPERATION ================= */}
+        {selected?.kind === 'air' && (() => {
+          const a = selected.data;
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech uppercase text-[#7bd3ff] mb-1">
+                  <Plane className="w-3.5 h-3.5" />
+                  <span>AERIAL CAMPAIGN</span>
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#f7f2e7]">{a.name}</h2>
+              </div>
+              <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Aircraft / Weapons:</span>
+                  <span className="text-[#e8e2d5] text-right">{a.aircraft}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Command:</span>
+                  <span className="text-[#d6dde6] text-right">{a.commander}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Dates:</span>
+                  <span className="font-mono-tech text-[#d6dde6]">{a.startDate} → {a.endDate}</span>
+                </div>
+              </div>
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{a.description}</p>
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+                <div className="text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  Classroom Takeaway
+                </div>
+                <p className="text-xs leading-relaxed text-[#f2ebd9]">{a.classroomNote}</p>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED NAVAL ROUTE ================= */}
+        {selected?.kind === 'naval' && (() => {
+          const n = selected.data;
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech uppercase text-[#7ee0f5] mb-1">
+                  <Anchor className="w-3.5 h-3.5" />
+                  <span>MARITIME THEATER</span>
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#f7f2e7]">{n.name}</h2>
+              </div>
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{n.description}</p>
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+                <div className="text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  Why the Sea War Decided Europe
+                </div>
+                <p className="text-xs leading-relaxed text-[#f2ebd9]">{n.classroomNote}</p>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED POST-WAR ZONE ================= */}
+        {selected?.kind === 'postwar_zone' && (() => {
+          const z = selected.data;
+          const zCol = POSTWAR_ZONE_COLORS[z.power];
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: zCol.stroke }} />
+                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
+                    POST-WAR OCCUPATION (1945–1946)
+                  </span>
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#f7f2e7]">{z.name}</h2>
+              </div>
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{z.description}</p>
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3 text-xs text-[#f2ebd9]">
+                In 1949, the American, British, and French zones merged into democratic West Germany, while the Soviet zone became Communist East Germany—cementing the Cold War division until 1989.
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= DEFAULT CLASSROOM BRIEFING ================= */}
+        {!selected && (
+          <div className="space-y-4">
+            {/* Active Chapter Narrative */}
+            <div>
+              <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase tracking-wider text-[#d4a857] mb-1">
+                <span>CHAPTER {activeChapter.number} OF 14</span>
+                <span>{activeChapter.dateRange}</span>
+              </div>
+              <h2 className="font-display text-lg font-bold text-[#f7f2e7] leading-snug">
+                {activeChapter.title}
+              </h2>
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4] mt-2">
+                {activeChapter.summary}
+              </p>
+            </div>
+
+            {/* Live Global Political Control Meter */}
+            <div className="rounded-lg bg-[#121b27] border border-white/10 p-3">
+              <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase text-[#98a6b8] mb-2">
+                <span>Global Nations Status</span>
+                <span>{formatDayShort(currentDay)}</span>
+              </div>
+              <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-[#0a1018]">
+                <div style={{ width: `${(balance.axis / balance.total) * 100}%` }} className="bg-[#c93b3e] transition-all duration-300" title="Axis / Occupied" />
+                <div style={{ width: `${(balance.allied / balance.total) * 100}%` }} className="bg-[#3b84c7] transition-all duration-300" title="Western Allies" />
+                <div style={{ width: `${(balance.soviet / balance.total) * 100}%` }} className="bg-[#349467] transition-all duration-300" title="USSR / Soviet Sphere" />
+                <div style={{ width: `${(balance.neutral / balance.total) * 100}%` }} className="bg-[#64707d] transition-all duration-300" title="Neutral" />
+              </div>
+              <div className="grid grid-cols-4 gap-1 mt-2 text-[10px] font-mono-tech">
+                <div className="text-[#ff8587]">Axis {balance.axis}</div>
+                <div className="text-[#7bc2ff]">Allies {balance.allied}</div>
+                <div className="text-[#6be0a6]">USSR {balance.soviet}</div>
+                <div className="text-[#a5b0bd]">Neut {balance.neutral}</div>
+              </div>
+            </div>
+
+            {/* Key Takeaways for Students */}
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>What To Watch On The Map</span>
+              </div>
+              <ul className="space-y-1.5">
+                {activeChapter.keyTakeaways.map((item, i) => (
+                  <li key={i} className="flex gap-2 text-xs leading-relaxed text-[#dbd6c8]">
+                    <span className="text-[#d4a857] font-bold mt-0.5">▸</span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Teacher Discussion Prompt */}
+            <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+              <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                Classroom Discussion Question
+              </div>
+              <p className="font-editorial italic text-[13.5px] leading-snug text-[#f5eedc]">
+                “{activeChapter.discussionPrompt}”
+              </p>
+            </div>
+
+            {/* Active Right Now Feed */}
+            {(activeNow.battles.length > 0 || activeNow.units.length > 0 || activeNow.air.length > 0) && (
+              <div className="space-y-2 pt-1 border-t border-white/10">
+                <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8e9cac]">
+                  Active Operations Right Now (Click to Inspect)
+                </div>
+
+                {activeNow.battles.map((b) => (
+                  <button
+                    key={b.id}
+                    onClick={() => {
+                      onSelect({ kind: 'battle', data: b });
+                      onJumpToDate(b.date, [b.lon, b.lat], 2.8);
+                    }}
+                    className="w-full text-left flex items-center justify-between gap-2 rounded-lg bg-[#16202f] hover:bg-[#1e2c40] border border-[#ff8459]/30 px-2.5 py-2 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#ffe2c4] truncate">{b.name}</div>
+                      <div className="text-[10px] text-[#9aa8b8]">{b.theater} · {b.date}</div>
+                    </div>
+                    <Flame className="w-3.5 h-3.5 text-[#ff8459] shrink-0" />
+                  </button>
+                ))}
+
+                {activeNow.units.slice(0, 5).map((su) => (
+                  <button
+                    key={su.unit.id}
+                    onClick={() => onSelect({ kind: 'unit', data: su.unit })}
+                    className="w-full text-left flex items-center justify-between gap-2 rounded-lg bg-[#121b27] hover:bg-[#192638] border border-white/8 px-2.5 py-1.5 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-medium text-[#ede8db] truncate">{su.unit.name}</div>
+                      <div className="text-[10px] text-[#94a2b3] truncate">{su.note || su.status}</div>
+                    </div>
+                    <span className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded bg-white/8 text-[#f0c771] uppercase shrink-0">
+                      {su.status === 'airborne_drop' ? 'DROP' : su.status}
+                    </span>
+                  </button>
+                ))}
+
+                {activeNow.air.slice(0, 2).map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => onSelect({ kind: 'air', data: a })}
+                    className="w-full text-left flex items-center justify-between gap-2 rounded-lg bg-[#121b27] hover:bg-[#192638] border border-[#6cd2ff]/20 px-2.5 py-1.5 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-medium text-[#cfefff] truncate">{a.name}</div>
+                      <div className="text-[10px] text-[#8da5ba] truncate">{a.aircraft}</div>
+                    </div>
+                    <Plane className="w-3.5 h-3.5 text-[#6cd2ff] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="rounded-lg bg-[#0d141f] border border-white/8 p-2.5 text-[11px] text-[#909dad] flex items-start gap-2">
+              <Compass className="w-4 h-4 text-[#d4a857] shrink-0 mt-0.5" />
+              <span>
+                Click <strong>any country</strong>, <strong>unit badge</strong>, <strong>fortification line</strong>,{' '}
+                <strong>convoy</strong>, or <strong>battle starburst</strong> directly on the map to open its full historical dossier.
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+};

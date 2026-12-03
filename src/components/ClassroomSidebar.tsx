@@ -1,0 +1,341 @@
+import React, { useState } from 'react';
+import {
+  BookMarked,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Layers,
+  X,
+} from 'lucide-react';
+import { ClassroomChapter, LayerVisibility } from '../types/ww2';
+import { CLASSROOM_CHAPTERS } from '../data/operations';
+
+interface ClassroomSidebarProps {
+  activeChapter: ClassroomChapter;
+  onSelectChapter: (ch: ClassroomChapter) => void;
+  layers: LayerVisibility;
+  onToggleLayer: (key: keyof LayerVisibility) => void;
+  onApplyLayerPreset: (preset: 'all' | 'political' | 'sea_air' | 'land_tactical') => void;
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const LAYER_ITEMS: { key: keyof LayerVisibility; label: string; desc: string }[] = [
+  { key: 'political', label: 'Political Borders (1931–46)', desc: 'Consistent sovereign colors, 1938 & post-war borders' },
+  { key: 'occupationShading', label: 'Military Occupation Shading', desc: 'Diagonal stripes for German, Japanese, Soviet & Allied control' },
+  { key: 'frontlines', label: 'Morphing Frontlines & Perimeters', desc: 'Europe, Africa, China, Burma & Pacific Island Perimeter' },
+  { key: 'units', label: 'Military Units, Carriers & Chutes', desc: 'Panzers, armies, carriers, airborne drops, fleets & subs' },
+  { key: 'arrows', label: 'Operational & Island-Hop Arrows', desc: 'Blitzkrieg, Africa, Normandy, Bulge & Pacific Island Hopping' },
+  { key: 'fortifications', label: 'Fortifications & Supply Roads', desc: 'Maginot, Siegfried, Atlantic Wall, El Alamein, Burma Road' },
+  { key: 'airWar', label: 'Air War, B-29s, Hump & Atomic', desc: 'Battle of Britain, 8th AF/RAF, Hump airlift, B-29s & V-rockets' },
+  { key: 'navalWar', label: 'Global Convoys, Subs & Navies', desc: 'US NY/SF sources, Atlantic Black Pit, Pearl Harbor & Pacific' },
+  { key: 'ukBuildup', label: 'UK Build-Up & Fortitude Decoy', desc: 'Operation Bolero camps, airfields & ghost army' },
+  { key: 'battles', label: 'Battles & Turning Points', desc: 'Clickable global battle, naval & summit starbursts' },
+  { key: 'geography', label: 'Strategic Rivers & Terrain', desc: 'Rhine, Volga, Nile, Yangtze, Irrawaddy, Alps, Ardennes' },
+  { key: 'labels', label: 'Cities, Oceans & Zone Labels', desc: 'Global capitals, Pacific islands, D-Day beaches & zones' },
+];
+
+export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
+  activeChapter,
+  onSelectChapter,
+  layers,
+  onToggleLayer,
+  onApplyLayerPreset,
+  isOpen,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<'chapters' | 'layers' | 'legend'>('chapters');
+
+  if (!isOpen) return null;
+
+  const chIdx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
+
+  return (
+    <aside className="war-panel absolute top-16 left-3 bottom-32 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden">
+      {/* Tab Bar */}
+      <div className="flex items-center justify-between border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-2 py-2">
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setTab('chapters')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+              tab === 'chapters'
+                ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+            }`}
+          >
+            <BookMarked className="w-3.5 h-3.5" />
+            <span>Chapters</span>
+          </button>
+          <button
+            onClick={() => setTab('layers')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+              tab === 'layers'
+                ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Layers</span>
+          </button>
+          <button
+            onClick={() => setTab('legend')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+              tab === 'legend'
+                ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+            }`}
+          >
+            <Info className="w-3.5 h-3.5" />
+            <span>Legend</span>
+          </button>
+        </div>
+        <button
+          onClick={onClose}
+          title="Hide Sidebar"
+          className="p-1 text-[#8995a5] hover:text-[#f4e4bf] transition cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* TAB 1: 14 GUIDED CLASSROOM CHAPTERS */}
+      {tab === 'chapters' && (
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-white/8 bg-[#111925]/70">
+            <button
+              disabled={chIdx <= 0}
+              onClick={() => chIdx > 0 && onSelectChapter(CLASSROOM_CHAPTERS[chIdx - 1])}
+              className="flex items-center gap-1 text-[11px] text-[#c7cfda] hover:text-[#f5cc74] disabled:opacity-30 cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Prev Lesson
+            </button>
+            <span className="font-mono-tech text-[10px] text-[#d4a857]">
+              {activeChapter.number} / {CLASSROOM_CHAPTERS.length}
+            </span>
+            <button
+              disabled={chIdx >= CLASSROOM_CHAPTERS.length - 1}
+              onClick={() =>
+                chIdx < CLASSROOM_CHAPTERS.length - 1 &&
+                onSelectChapter(CLASSROOM_CHAPTERS[chIdx + 1])
+              }
+              className="flex items-center gap-1 text-[11px] text-[#c7cfda] hover:text-[#f5cc74] disabled:opacity-30 cursor-pointer"
+            >
+              Next Lesson <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+            {CLASSROOM_CHAPTERS.map((ch) => {
+              const isActive = ch.id === activeChapter.id;
+              return (
+                <button
+                  key={ch.id}
+                  onClick={() => onSelectChapter(ch)}
+                  className={`w-full text-left rounded-lg p-2.5 border transition cursor-pointer ${
+                    isActive
+                      ? 'bg-[#d4a857]/18 border-[#d4a857]/60 shadow-md'
+                      : 'bg-[#101824]/70 border-white/6 hover:border-[#d4a857]/35 hover:bg-[#162233]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-[9.5px] font-semibold text-[#d4a857] uppercase tracking-wider">
+                      {String(ch.number).padStart(2, '0')} · {ch.eraTag}
+                    </span>
+                    <span className="font-mono-tech text-[9.5px] text-[#8d9aa9]">{ch.dateRange}</span>
+                  </div>
+                  <div className="text-[12.5px] font-semibold text-[#f3eee2] mt-0.5 leading-snug">
+                    {ch.title}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: LAYER CONTROLS */}
+      {tab === 'layers' && (
+        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onApplyLayerPreset('all')}
+              className="px-2 py-1.5 rounded-lg bg-[#d4a857]/15 border border-[#d4a857]/35 text-[10.5px] font-semibold text-[#f5d58c] hover:bg-[#d4a857]/25 transition cursor-pointer"
+            >
+              Full War Room
+            </button>
+            <button
+              onClick={() => onApplyLayerPreset('political')}
+              className="px-2 py-1.5 rounded-lg bg-[#141e2c] border border-white/10 text-[10.5px] font-medium text-[#cdd5e0] hover:border-[#d4a857]/40 transition cursor-pointer"
+            >
+              Political Only
+            </button>
+            <button
+              onClick={() => onApplyLayerPreset('sea_air')}
+              className="px-2 py-1.5 rounded-lg bg-[#141e2c] border border-white/10 text-[10.5px] font-medium text-[#cdd5e0] hover:border-[#d4a857]/40 transition cursor-pointer"
+            >
+              Air & Atlantic Sea
+            </button>
+            <button
+              onClick={() => onApplyLayerPreset('land_tactical')}
+              className="px-2 py-1.5 rounded-lg bg-[#141e2c] border border-white/10 text-[10.5px] font-medium text-[#cdd5e0] hover:border-[#d4a857]/40 transition cursor-pointer"
+            >
+              Land & Fortifications
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            {LAYER_ITEMS.map((item) => {
+              const checked = layers[item.key];
+              return (
+                <label
+                  key={item.key}
+                  onClick={() => onToggleLayer(item.key)}
+                  className="flex items-start gap-2.5 rounded-lg p-2 bg-[#101824]/75 border border-white/6 hover:border-[#d4a857]/30 transition cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => {}}
+                    className="mt-0.5 accent-[#d4a857] cursor-pointer"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-[#efe9dc] leading-tight">{item.label}</div>
+                    <div className="text-[10.5px] text-[#8d9aa9] leading-snug mt-0.5">{item.desc}</div>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: VISUAL CARTOGRAPHIC LEGEND */}
+      {tab === 'legend' && (
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
+          <div>
+            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
+              Consistent Political Base Colors (1931–1946)
+            </div>
+            <p className="text-[10.5px] text-[#95a4b5] mb-2 leading-snug">
+              Every nation keeps one permanent base color across all 15 years; military occupation is always layered cleanly on top with diagonal stripes.
+            </p>
+            <div className="space-y-1.5">
+              {[
+                { color: '#6e2e33', label: 'Germany (Iron Crimson)' },
+                { color: '#8f3b26', label: 'Empire of Japan (Imperial Rust)' },
+                { color: '#7c4a33', label: 'Italy (Terracotta)' },
+                { color: '#27558a', label: 'United States, UK, France & Commonwealth' },
+                { color: '#2a6046', label: 'Soviet Union (USSR — Unified)' },
+                { color: '#6e6542', label: 'Republic of China' },
+                { color: '#4e555e', label: 'Neutral Nations' },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center gap-2.5">
+                  <span className="w-4 h-3 rounded-sm border border-white/25 shrink-0" style={{ backgroundColor: row.color }} />
+                  <span className="text-[#ddd7ca]">{row.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
+              Consistent Military Occupier Shading
+            </div>
+            <div className="space-y-1.5">
+              {[
+                { stripe: 'rgba(248,84,90,0.85)', border: '#ff666b', label: 'German Occupation / Front' },
+                { stripe: 'rgba(255,134,70,0.88)', border: '#ff9452', label: 'Japanese Conquest & Pacific Perimeter' },
+                { stripe: 'rgba(84,228,156,0.82)', border: '#5ee8a7', label: 'Soviet (USSR) Control / Zone' },
+                { stripe: 'rgba(110,194,255,0.82)', border: '#78c4ff', label: 'Western Allied Liberation / Zones' },
+                { stripe: 'rgba(244,150,92,0.82)', border: '#f09c66', label: 'Italian Occupation (Ethiopia / Balkans)' },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center gap-2.5">
+                  <span
+                    className="w-4 h-3 rounded-sm shrink-0"
+                    style={{
+                      border: `1px solid ${row.border}`,
+                      backgroundImage: `repeating-linear-gradient(-45deg, ${row.stripe} 0 2px, transparent 2px 5px)`,
+                    }}
+                  />
+                  <span className="text-[#ddd7ca]">{row.label}</span>
+                </div>
+              ))}
+              <div className="flex items-center gap-2.5">
+                <span className="w-4 h-3 rounded-sm border border-dashed border-[#d8a4e0] bg-[#82488a]/60 shrink-0" />
+                <span className="text-[#ddd7ca]">Vichy Regime Control (1940–42)</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
+              Fortifications & Lines
+            </div>
+            <div className="space-y-1.5 text-[11.5px] text-[#d6d0c4]">
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-1 bg-[#63b7ff] rounded-full shrink-0" />
+                <span>Maginot Line (Concrete Bastions)</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-1 bg-[#f59f45] rounded-full shrink-0" />
+                <span>Siegfried Line / Westwall (Dragon’s Teeth)</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-0.5 border-t-2 border-dashed border-[#f06666] shrink-0" />
+                <span>Atlantic Wall Coastal Defenses</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-0.5 border-t-2 border-dashed border-[#ff5555] shrink-0" />
+                <span>Iron Curtain (Emerging 1946)</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
+              WWII NATO Unit Counters
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px] text-[#d9d3c6]">
+              <div className="rounded bg-[#121b27] p-1.5 border border-white/8">
+                <span className="font-mono-tech text-[#f5cc74] font-bold mr-1.5">⬭</span> Panzer / Armor
+              </div>
+              <div className="rounded bg-[#121b27] p-1.5 border border-white/8">
+                <span className="font-mono-tech text-[#f5cc74] font-bold mr-1.5">✕</span> Infantry Army
+              </div>
+              <div className="rounded bg-[#121b27] p-1.5 border border-white/8">
+                <span className="font-mono-tech text-[#f5cc74] font-bold mr-1.5">⌒⌒</span> Airborne / Chute
+              </div>
+              <div className="rounded bg-[#121b27] p-1.5 border border-white/8">
+                <span className="font-mono-tech text-[#f5cc74] font-bold mr-1.5">▬</span> U-Boat Wolfpack
+              </div>
+              <div className="rounded bg-[#121b27] p-1.5 border border-white/8">
+                <span className="font-mono-tech text-[#f5cc74] font-bold mr-1.5">⛴</span> Fleet / Convoy
+              </div>
+              <div className="rounded bg-[#121b27] p-1.5 border border-white/8">
+                <span className="font-mono-tech text-[#f5cc74] font-bold mr-1.5">✈</span> Air Force / Bombers
+              </div>
+            </div>
+            <div className="text-[10.5px] text-[#95a3b4] mt-2 leading-relaxed">
+              <strong>Echelons:</strong> <code className="text-[#e6c477]">AG</code> Army Group ·{' '}
+              <code className="text-[#e6c477]">XXXX</code> Field Army ·{' '}
+              <code className="text-[#e6c477]">XXX</code> Corps ·{' '}
+              <code className="text-[#e6c477]">XX</code> Division
+            </div>
+          </div>
+
+          <div>
+            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
+              Air War & Missile Arcs
+            </div>
+            <div className="space-y-1 text-[11px] text-[#d6d0c4]">
+              <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-[#6cd2ff]" /> USAAF Daylight Bombers (8th & 15th AF)</div>
+              <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-[#9cb3ff]" /> RAF Night Bomber Command</div>
+              <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-[#ff7847]" /> Luftwaffe Raids & The Blitz</div>
+              <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-[#ff5ee2]" /> German V-1 & V-2 Rocket Strikes</div>
+            </div>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+});

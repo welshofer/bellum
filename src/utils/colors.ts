@@ -1,0 +1,237 @@
+import { Alignment, Faction, Occupier } from '../types/ww2';
+
+/**
+ * Permanent, consistent base political-entity fill color for EVERY country on Earth (1931–1946).
+ * Every political entity keeps ONE consistent color across all time periods; military occupation
+ * is always layered cleanly on top with consistent power-specific diagonal hatching!
+ */
+export const COUNTRY_BASE_FILL: Record<string, string> = {
+  // === AXIS CORE POWERS ===
+  '276': '#6e2e33', // Germany — Iron Crimson
+  '380': '#7c4a33', // Italy — Italian Terracotta
+  '434': '#7c4a33', // Italian Libya
+  '232': '#7c4a33', // Italian Eritrea
+  '706': '#7c4a33', // Italian Somaliland
+  '392': '#8f3b26', // Empire of Japan — Imperial Rising-Sun Rust
+
+  // === SOVIET UNION (100% Unified Consistent Soviet Pine-Green across 1931–1946!) ===
+  '643': '#2a6046', // Russia (USSR)
+  '804': '#2a6046', // Ukrainian SSR (USSR)
+  '112': '#2a6046', // Byelorussian SSR (USSR)
+  '398': '#2a6046', // Kazakh SSR (USSR)
+  '268': '#2a6046', // Georgian SSR
+  '051': '#2a6046', // Armenian SSR
+  '031': '#2a6046', // Azerbaijan SSR
+  '860': '#2a6046', // Uzbek SSR
+  '795': '#2a6046', // Turkmen SSR
+  '417': '#2a6046', // Kirghiz SSR
+  '762': '#2a6046', // Tajik SSR
+  '496': '#396b54', // Mongolian People's Republic (Soviet Ally)
+
+  // === UNITED STATES & WESTERN HEMISPHERE ===
+  '840': '#27558a', // United States — American Navy Blue
+  '608': '#366594', // Philippines (U.S. Commonwealth -> Independent 1946)
+  '124': '#2c5f8a', // Canada (British Commonwealth)
+  '484': '#4a606c', // Mexico
+  '076': '#4c5c6e', // Brazil (Allied Expeditionary Force in Italy!)
+
+  // === BRITISH EMPIRE & COMMONWEALTH ===
+  '826': '#2b5d87', // United Kingdom
+  '470': '#2b5d87', // Malta
+  '196': '#2b5d87', // Cyprus
+  '818': '#2b5d87', // Egypt (British Suez Base)
+  '729': '#316287', // Anglo-Egyptian Sudan
+  '404': '#316287', // British Kenya
+  '710': '#316287', // South Africa
+  '356': '#306587', // British India
+  '586': '#306587', // British India (West / Pakistan)
+  '050': '#306587', // British India (Bengal / Bangladesh)
+  '144': '#306587', // Ceylon (Sri Lanka)
+  '104': '#376c8c', // British Burma (Myanmar)
+  '458': '#356a8a', // British Malaya (Malaysia)
+  '702': '#356a8a', // Singapore
+  '096': '#356a8a', // Brunei
+  '036': '#2d628c', // Australia
+  '554': '#2d628c', // New Zealand
+  '598': '#356a8e', // Papua New Guinea (Australian Territory)
+  '090': '#356a8e', // Solomon Islands (British Protectorate)
+  '242': '#356a8e', // Fiji
+
+  // === FRANCE & FRENCH EMPIRE ===
+  '250': '#386a98', // France
+  '012': '#386a98', // French Algeria
+  '504': '#386a98', // French Morocco
+  '788': '#386a98', // Tunisia
+  '760': '#386a98', // French Syria
+  '422': '#386a98', // French Lebanon
+  '704': '#386a98', // French Indochina (Vietnam)
+  '116': '#386a98', // French Indochina (Cambodia)
+  '418': '#386a98', // French Indochina (Laos)
+  '540': '#386a98', // New Caledonia (Free French Pacific Base!)
+
+  // === CHINA & EAST ASIA ===
+  '156': '#6e6542', // Republic of China — Warm Chinese Ochre-Gold
+  '158': '#6e6542', // Taiwan / Formosa (Japanese colony 1895–1945 -> China 1945)
+  '408': '#556878', // Korea (North — Japanese Empire 1910–45 -> Soviet Zone 1945)
+  '410': '#556878', // Korea (South — Japanese Empire 1910–45 -> U.S. Zone 1945)
+  '764': '#6b5944', // Thailand (Siam)
+
+  // === DUTCH EMPIRE ===
+  '528': '#45708c', // Netherlands
+  '360': '#45708c', // Dutch East Indies (Indonesia)
+
+  // === EUROPE ===
+  '616': '#4e6087', // Poland
+  '040': '#5e504c', // Austria
+  '203': '#426880', // Czechoslovakia (Bohemia-Moravia)
+  '703': '#426880', // Czechoslovakia (Slovakia)
+  '056': '#3d6884', // Belgium
+  '442': '#497490', // Luxembourg
+  '578': '#37617d', // Norway
+  '208': '#406b87', // Denmark
+  '352': '#3a6480', // Iceland
+  '304': '#3a6480', // Greenland
+  '246': '#4c6e87', // Finland
+  '233': '#4a6b68', // Estonia
+  '428': '#466663', // Latvia
+  '440': '#4e706d', // Lithuania
+  '348': '#6d5843', // Hungary
+  '642': '#745d46', // Romania
+  '498': '#745d46', // Bessarabia / Moldova
+  '100': '#67523f', // Bulgaria
+  '688': '#4b6672', // Yugoslavia (Unified consistent slate!)
+  '191': '#4b6672',
+  '070': '#4b6672',
+  '705': '#4b6672',
+  '499': '#4b6672',
+  '807': '#4b6672',
+  '300': '#3c6f8c', // Greece
+  '008': '#576570', // Albania
+  '231': '#665b45', // Ethiopia (Abyssinia)
+
+  // === MIDDLE EAST ===
+  '364': '#5a5a54', // Iran (Persian Corridor Lend-Lease!)
+  '368': '#525b61', // Iraq
+
+  // === PERMANENT NEUTRALS & REST OF WORLD ===
+  '756': '#4e555e', // Switzerland
+  '752': '#525963', // Sweden
+  '724': '#5a5652', // Spain
+  '620': '#525861', // Portugal
+  '372': '#4d5861', // Ireland
+  '792': '#595650', // Turkey
+  '004': '#53585e', // Afghanistan
+  '682': '#56595a', // Saudi Arabia
+};
+
+export function getCountryBaseFill(countryId: string): string {
+  return COUNTRY_BASE_FILL[countryId] || '#3d454f';
+}
+
+/**
+ * Consistent military occupier & coalition shading palette used IDENTICALLY across ALL years
+ * (1931–1946), every continent, every morphing frontline, and every post-war occupation zone.
+ */
+export const POWER_SHADING = {
+  germany: {
+    fill: 'rgba(196, 38, 44, 0.44)',
+    hatch: 'rgba(248, 84, 90, 0.62)',
+    stroke: '#ff666b',
+    label: 'German Military Occupation / Control',
+  },
+  japan: {
+    fill: 'rgba(212, 82, 34, 0.46)',
+    hatch: 'rgba(255, 134, 70, 0.64)',
+    stroke: '#ff9452',
+    label: 'Imperial Japanese Occupation / Conquest',
+  },
+  ussr: {
+    fill: 'rgba(38, 148, 96, 0.44)',
+    hatch: 'rgba(84, 228, 156, 0.56)',
+    stroke: '#5ee8a7',
+    label: 'Soviet (USSR) Military Occupation / Control',
+  },
+  western_allies: {
+    fill: 'rgba(46, 128, 210, 0.44)',
+    hatch: 'rgba(110, 194, 255, 0.56)',
+    stroke: '#78c4ff',
+    label: 'Western Allied Liberation / Control',
+  },
+  italy: {
+    fill: 'rgba(196, 102, 48, 0.44)',
+    hatch: 'rgba(244, 150, 92, 0.60)',
+    stroke: '#f09c66',
+    label: 'Italian Military Occupation',
+  },
+  vichy: {
+    fill: 'rgba(130, 72, 138, 0.48)',
+    hatch: 'rgba(214, 154, 222, 0.45)',
+    stroke: '#d8a4e0',
+    label: 'Vichy Regime Control (1940–1942)',
+  },
+  axis_ally: {
+    fill: 'rgba(182, 72, 48, 0.28)',
+    hatch: 'rgba(232, 118, 86, 0.42)',
+    stroke: '#de8062',
+    label: 'Axis Coalition Ally / Co-Belligerent',
+  },
+};
+
+export const ALIGNMENT_FILL: Record<Alignment, string> = {
+  allied: '#2b5d87',
+  axis: '#6e2e33',
+  axis_cobelligerent: '#924b33',
+  soviet: '#2a6046',
+  neutral: '#4e555e',
+  neutral_pro_axis: '#5a534d',
+  neutral_pro_allied: '#435868',
+  contested: '#734a5e',
+  allied_zones: '#3c556e',
+};
+
+export const ALIGNMENT_LABEL: Record<Alignment, string> = {
+  allied: 'Allied Power',
+  axis: 'Axis Power',
+  axis_cobelligerent: 'Axis Ally / Co-Belligerent',
+  soviet: 'Soviet Union (USSR)',
+  neutral: 'Neutral Nation',
+  neutral_pro_axis: 'Neutral (Axis-Leaning)',
+  neutral_pro_allied: 'Neutral (Allied-Leaning)',
+  contested: 'Contested / Partitioned',
+  allied_zones: 'Allied Occupation Zones',
+};
+
+export const OCCUPIER_HATCH: Record<Exclude<Occupier, null>, { color: string; stroke: string; label: string }> = {
+  germany: { color: POWER_SHADING.germany.fill, stroke: POWER_SHADING.germany.stroke, label: POWER_SHADING.germany.label },
+  japan: { color: POWER_SHADING.japan.fill, stroke: POWER_SHADING.japan.stroke, label: POWER_SHADING.japan.label },
+  ussr: { color: POWER_SHADING.ussr.fill, stroke: POWER_SHADING.ussr.stroke, label: POWER_SHADING.ussr.label },
+  italy: { color: POWER_SHADING.italy.fill, stroke: POWER_SHADING.italy.stroke, label: POWER_SHADING.italy.label },
+  western_allies: { color: POWER_SHADING.western_allies.fill, stroke: POWER_SHADING.western_allies.stroke, label: POWER_SHADING.western_allies.label },
+  allied_zones: { color: 'rgba(120, 145, 195, 0.42)', stroke: '#a0b8e6', label: 'Allied Occupation Administration' },
+  axis_minor: { color: POWER_SHADING.axis_ally.fill, stroke: POWER_SHADING.axis_ally.stroke, label: 'Axis Coalition Occupation' },
+};
+
+export const FACTION_COLORS: Record<Faction, { bg: string; border: string; text: string; arrow: string; name: string }> = {
+  germany: { bg: '#7f1d20', border: '#f27477', text: '#fff0f0', arrow: '#e64548', name: 'Nazi Germany (Wehrmacht)' },
+  japan: { bg: '#8f3416', border: '#ff9d66', text: '#fff4ec', arrow: '#ff7d3b', name: 'Empire of Japan (IJA / IJN)' },
+  italy: { bg: '#7d4425', border: '#e89b6d', text: '#fff4eb', arrow: '#d97841', name: 'Kingdom of Italy' },
+  usa: { bg: '#1e578c', border: '#7ec4ff', text: '#eef7ff', arrow: '#4ea7f5', name: 'United States' },
+  uk: { bg: '#216178', border: '#7ee0f5', text: '#edfcff', arrow: '#3ec7e0', name: 'United Kingdom & British Empire' },
+  canada: { bg: '#266b75', border: '#8ce6e0', text: '#effffe', arrow: '#48c9c0', name: 'Canada' },
+  australia: { bg: '#24667d', border: '#80e0f0', text: '#effcff', arrow: '#45cbe0', name: 'Australia & ANZAC' },
+  china: { bg: '#6b5e2e', border: '#f0da7d', text: '#fffbeb', arrow: '#e0c253', name: 'Republic of China' },
+  france: { bg: '#2b548f', border: '#8cb8ff', text: '#f0f6ff', arrow: '#5b92eb', name: 'France' },
+  free_france: { bg: '#2a4c96', border: '#85a8ff', text: '#f0f4ff', arrow: '#628af0', name: 'Free France' },
+  poland: { bg: '#5a4375', border: '#cfa3e8', text: '#fcf0ff', arrow: '#b57fd1', name: 'Poland' },
+  ussr: { bg: '#1e6343', border: '#6ae6ab', text: '#ecfff5', arrow: '#3cc784', name: 'Soviet Union (Red Army)' },
+  finland: { bg: '#456380', border: '#9ec4e8', text: '#f0f7ff', arrow: '#76a5d1', name: 'Finland' },
+  allies: { bg: '#22598a', border: '#78c0ff', text: '#eef7ff', arrow: '#4ba3f2', name: 'Allied Coalition' },
+};
+
+export const POSTWAR_ZONE_COLORS = {
+  usa: { fill: 'rgba(46, 128, 210, 0.56)', stroke: '#7ec4ff', hatch: 'rgba(110, 194, 255, 0.52)', label: 'U.S. Occupation Zone' },
+  uk: { fill: 'rgba(33, 128, 152, 0.56)', stroke: '#7ee0f5', hatch: 'rgba(110, 216, 236, 0.50)', label: 'British Occupation Zone' },
+  france: { fill: 'rgba(72, 92, 184, 0.56)', stroke: '#9eb2ff', hatch: 'rgba(148, 166, 245, 0.50)', label: 'French Occupation Zone' },
+  ussr: { fill: POWER_SHADING.ussr.fill, stroke: POWER_SHADING.ussr.stroke, hatch: POWER_SHADING.ussr.hatch, label: 'Soviet Occupation Zone' },
+  poland_admin: { fill: 'rgba(78, 96, 135, 0.55)', stroke: '#9db4e6', hatch: 'rgba(130, 155, 210, 0.42)', label: 'Polish Administration (East of Oder-Neisse)' },
+};

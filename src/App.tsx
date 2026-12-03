@@ -1,0 +1,409 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, X } from 'lucide-react';
+import {
+  CameraView,
+  ClassroomChapter,
+  LayerVisibility,
+  SelectedEntity,
+} from './types/ww2';
+import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operations';
+import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from './utils/time';
+import { EuropeMap } from './components/EuropeMap';
+import { TopBar } from './components/TopBar';
+import { ClassroomSidebar } from './components/ClassroomSidebar';
+import { InspectorPanel } from './components/InspectorPanel';
+import { TimelineBar } from './components/TimelineBar';
+
+const DEFAULT_LAYERS: LayerVisibility = {
+  political: true,
+  occupationShading: true,
+  frontlines: true,
+  units: true,
+  arrows: true,
+  fortifications: true,
+  airWar: true,
+  navalWar: true,
+  battles: true,
+  ukBuildup: true,
+  geography: true,
+  labels: true,
+};
+
+export function App() {
+  const [currentDay, setCurrentDay] = useState<number>(MIN_DAY);
+  const dayRef = useRef<number>(MIN_DAY);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(12);
+  const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
+  const [selected, setSelected] = useState<SelectedEntity>(null);
+  const [leftOpen, setLeftOpen] = useState<boolean>(true);
+  const [rightOpen, setRightOpen] = useState<boolean>(true);
+  const [presentationMode, setPresentationMode] = useState<boolean>(false);
+  const [autoFollow, setAutoFollow] = useState<boolean>(false);
+  const [activeCameraId, setActiveCameraId] = useState<string>('global-world');
+  const [targetCamera, setTargetCamera] = useState<{
+    center: [number, number];
+    zoom: number;
+    seq: number;
+  } | null>(null);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+
+  const camSeqRef = useRef(0);
+  const lastChapterIdRef = useRef<string>('');
+
+  const setDayBoth = useCallback((d: number) => {
+    const clamped = clamp(d, MIN_DAY, MAX_DAY);
+    dayRef.current = clamped;
+    React.startTransition(() => {
+      setCurrentDay(clamped);
+    });
+  }, []);
+
+  // Determine active classroom chapter for the current date
+  const activeChapter = useMemo<ClassroomChapter>(() => {
+    for (let i = CLASSROOM_CHAPTERS.length - 1; i >= 0; i--) {
+      const ch = CLASSROOM_CHAPTERS[i];
+      if (currentDay >= parseDateToDay(ch.jumpDate)) {
+        return ch;
+      }
+    }
+    return CLASSROOM_CHAPTERS[0];
+  }, [currentDay]);
+
+  const flyTo = useCallback((center: [number, number], zoom: number, cameraId = 'custom') => {
+    camSeqRef.current += 1;
+    setActiveCameraId(cameraId);
+    setTargetCamera({ center, zoom, seq: camSeqRef.current });
+  }, []);
+
+  // Optional Auto-Follow Camera during playback
+  useEffect(() => {
+    if (!autoFollow) {
+      lastChapterIdRef.current = activeChapter.id;
+      return;
+    }
+    if (activeChapter.id !== lastChapterIdRef.current) {
+      lastChapterIdRef.current = activeChapter.id;
+      flyTo(activeChapter.camera.center, activeChapter.camera.zoom, 'auto');
+    }
+  }, [activeChapter, autoFollow, flyTo]);
+
+  // Smooth 60fps Playback Loop: updates dayRef every frame (zero lag on Canvas!)
+  // and throttles React UI state sync to ~15Hz so React never bottlenecks animation!
+  useEffect(() => {
+    if (!isPlaying) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    let lastUiSync = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTs) / 1000, 0.1);
+      lastTs = now;
+      const next = dayRef.current + dt * speedDaysPerSec;
+      if (next >= MAX_DAY) {
+        dayRef.current = MAX_DAY;
+        setCurrentDay(MAX_DAY);
+        setIsPlaying(false);
+        return;
+      }
+      dayRef.current = next;
+      if (now - lastUiSync >= 66) {
+        lastUiSync = now;
+        setCurrentDay(Math.floor(next));
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, speedDaysPerSec]);
+
+  // Open Inspector automatically whenever user clicks an entity on the map
+  const handleSelectEntity = useCallback((entity: SelectedEntity) => {
+    setSelected(entity);
+    if (entity) {
+      setRightOpen(true);
+    }
+  }, []);
+
+  const handleSelectChapter = useCallback(
+    (ch: ClassroomChapter) => {
+      setDayBoth(parseDateToDay(ch.jumpDate));
+      setSpeedDaysPerSec(ch.suggestedSpeed);
+      setSelected(null);
+      flyTo(ch.camera.center, ch.camera.zoom, 'chapter');
+    },
+    [flyTo, setDayBoth]
+  );
+
+  const handleSelectCamera = useCallback(
+    (cam: CameraView) => {
+      flyTo(cam.center, cam.zoom, cam.id);
+    },
+    [flyTo]
+  );
+
+  const handleJumpToDate = useCallback(
+    (dateStr: string, coords?: [number, number], zoom?: number) => {
+      setDayBoth(parseDateToDay(dateStr));
+      if (coords) {
+        flyTo(coords, zoom ?? 2.8, 'custom');
+      }
+    },
+    [flyTo, setDayBoth]
+  );
+
+  const handleSelectBattleDate = useCallback(
+    (battleId: string) => {
+      const b = BATTLE_EVENTS.find((ev) => ev.id === battleId);
+      if (b) {
+        setSelected({ kind: 'battle', data: b });
+        setRightOpen(true);
+      }
+    },
+    []
+  );
+
+  const handleToggleLayer = useCallback((key: keyof LayerVisibility) => {
+    setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const handleApplyLayerPreset = useCallback(
+    (preset: 'all' | 'political' | 'sea_air' | 'land_tactical') => {
+      if (preset === 'all') {
+        setLayers(DEFAULT_LAYERS);
+      } else if (preset === 'political') {
+        setLayers({
+          political: true,
+          occupationShading: true,
+          frontlines: true,
+          units: false,
+          arrows: false,
+          fortifications: false,
+          airWar: false,
+          navalWar: false,
+          battles: false,
+          ukBuildup: false,
+          geography: false,
+          labels: true,
+        });
+      } else if (preset === 'sea_air') {
+        setLayers({
+          political: true,
+          occupationShading: false,
+          frontlines: false,
+          units: true,
+          arrows: false,
+          fortifications: false,
+          airWar: true,
+          navalWar: true,
+          battles: true,
+          ukBuildup: true,
+          geography: false,
+          labels: true,
+        });
+      } else {
+        setLayers({
+          political: true,
+          occupationShading: true,
+          frontlines: true,
+          units: true,
+          arrows: true,
+          fortifications: true,
+          airWar: false,
+          navalWar: false,
+          battles: true,
+          ukBuildup: false,
+          geography: true,
+          labels: true,
+        });
+      }
+    },
+    []
+  );
+
+  // Classroom Keyboard Shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setDayBoth(dayRef.current + (e.shiftKey ? 1 : 7));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setDayBoth(dayRef.current - (e.shiftKey ? 1 : 7));
+      } else if (e.key === 'f' || e.key === 'F') {
+        setPresentationMode((p) => !p);
+      } else if (e.key === ']') {
+        const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
+        if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
+      } else if (e.key === '[') {
+        const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
+        if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
+      } else if (e.key === 'Escape') {
+        if (helpOpen) setHelpOpen(false);
+        else setSelected(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeChapter.id, handleSelectChapter, helpOpen]);
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
+      {/* Core Full-Viewport Interactive Cartographic Canvas */}
+      <EuropeMap
+        currentDay={currentDay}
+        dayRef={dayRef}
+        layers={layers}
+        selected={selected}
+        onSelect={handleSelectEntity}
+        targetCamera={targetCamera}
+        presentationMode={presentationMode}
+        rightPanelVisible={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
+      />
+
+      {/* Slim Top Command & Theater Camera Bar */}
+      <TopBar
+        activeCameraId={activeCameraId}
+        onSelectCamera={handleSelectCamera}
+        autoFollow={autoFollow}
+        onToggleAutoFollow={() => setAutoFollow((a) => !a)}
+        presentationMode={presentationMode}
+        onTogglePresentation={() => setPresentationMode((p) => !p)}
+        leftOpen={leftOpen}
+        onToggleLeft={() => setLeftOpen((v) => !v)}
+        rightOpen={rightOpen}
+        onToggleRight={() => setRightOpen((v) => !v)}
+        onOpenHelp={() => setHelpOpen(true)}
+      />
+
+      {/* Left Classroom Chapters, Layers & Legend Sidebar */}
+      <ClassroomSidebar
+        activeChapter={activeChapter}
+        onSelectChapter={handleSelectChapter}
+        layers={layers}
+        onToggleLayer={handleToggleLayer}
+        onApplyLayerPreset={handleApplyLayerPreset}
+        isOpen={!presentationMode && leftOpen}
+        onClose={() => setLeftOpen(false)}
+      />
+
+      {/* Right Classroom Briefing & Entity Dossier Inspector */}
+      <InspectorPanel
+        currentDay={currentDay}
+        selected={selected}
+        onSelect={setSelected}
+        activeChapter={activeChapter}
+        onJumpToDate={handleJumpToDate}
+        isOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
+        onClose={() => {
+          if (presentationMode) setSelected(null);
+          else setRightOpen(false);
+        }}
+      />
+
+      {/* Presentation Mode Floating Chapter Banner (top center below TopBar) */}
+      {presentationMode && (
+        <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-20 rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl">
+          <span className="font-mono-tech text-[10px] text-[#d4a857] uppercase tracking-wider mr-2">
+            Ch. {activeChapter.number}
+          </span>
+          <span className="font-display text-xs font-bold text-[#f7f1e3]">
+            {activeChapter.title}
+          </span>
+        </div>
+      )}
+
+      {/* Bottom Interactive Timeline Scrubber (1938–1946) */}
+      <TimelineBar
+        currentDay={currentDay}
+        onChangeDay={(d) => {
+          setIsPlaying(false);
+          setDayBoth(d);
+        }}
+        isPlaying={isPlaying}
+        onTogglePlay={() => {
+          if (dayRef.current >= MAX_DAY - 1) setDayBoth(MIN_DAY);
+          setIsPlaying((p) => !p);
+        }}
+        speedDaysPerSec={speedDaysPerSec}
+        onChangeSpeed={setSpeedDaysPerSec}
+        onSelectBattleDate={handleSelectBattleDate}
+        presentationMode={presentationMode}
+      />
+
+      {/* Teacher Quick Guide & Keyboard Shortcuts Modal */}
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div
+            className="war-panel max-w-lg w-full rounded-2xl p-6 space-y-4 border-[#d4a857]/40"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Keyboard className="w-5 h-5 text-[#d4a857]" />
+                <h3 className="font-display text-lg font-bold text-[#f7f2e7]">
+                  Classroom Teaching Guide & Shortcuts
+                </h3>
+              </div>
+              <button
+                onClick={() => setHelpOpen(false)}
+                className="p-1 text-[#8f9cab] hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs text-[#dfd9cc] leading-relaxed">
+              <p>
+                <strong>BELLUM</strong> visualizes the entire globe day-by-day from{' '}
+                <strong>September 1, 1931 (Japan’s Manchuria incursion) to December 31, 1946</strong>—combining
+                consistent sovereign colors, military occupier shading, morphing frontlines across Europe,
+                North Africa, China, Burma, and the Pacific, American two-ocean supply convoys, aircraft carriers,
+                island hopping, strategic bombing, and post-war occupation zones.
+              </p>
+              <p>
+                <strong>Recommended Classroom Demo Moments:</strong> Start at{' '}
+                <span className="text-[#f5cc74]">Chapter 1–2 (Manchuria 1931 & China 1937)</span>; watch{' '}
+                <span className="text-[#f5cc74]">Chapter 4 (Blitzkrieg 1940)</span>; jump to{' '}
+                <span className="text-[#f5cc74]">Chapter 6–7 (Pearl Harbor, Singapore, Midway & Guadalcanal)</span>;
+                compare <span className="text-[#f5cc74]">Chapter 8 (El Alamein, Torch & Stalingrad)</span>; zoom into{' '}
+                <span className="text-[#f5cc74]">Chapter 10–11 (D-Day, Imphal, Saipan, Leyte & Bulge)</span>; and close with{' '}
+                <span className="text-[#f5cc74]">Chapter 13–14 (Hiroshima, Soviet Manchuria, V-J Day & Divided Germany/Korea)</span>!
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs font-mono-tech">
+              {[
+                ['Space', 'Play / Pause Timeline'],
+                ['← / →', 'Step Back / Forward 7 Days'],
+                ['Shift + ← / →', 'Step Single Day'],
+                ['[ / ]', 'Prev / Next Lesson Chapter'],
+                ['F', 'Toggle Presentation Mode'],
+                ['Scroll / Drag', 'Zoom & Pan Map Freely'],
+                ['Click Anything', 'Inspect Country / Unit / Battle'],
+                ['Esc', 'Close Selection / Dialog'],
+              ].map(([key, desc]) => (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-[#111926] border border-white/10 px-2.5 py-1.5"
+                >
+                  <span className="text-[#f5cc74] font-semibold">{key}</span>
+                  <span className="text-[#b8c2cf] font-sans text-[11px]">{desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

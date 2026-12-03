@@ -1,0 +1,2267 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as d3Geo from 'd3-geo';
+import * as d3Selection from 'd3-selection';
+import * as d3Zoom from 'd3-zoom';
+import 'd3-transition';
+import { feature } from 'topojson-client';
+import type { Topology, GeometryCollection } from 'topojson-specification';
+import countriesAtlas from 'world-atlas/countries-50m.json';
+import landAtlas from 'world-atlas/land-50m.json';
+import borders1938Raw from '../data/borders1938.json';
+
+import {
+  CountryProfile,
+  LayerVisibility,
+  SelectedEntity,
+} from '../types/ww2';
+import { getCountryById, getCountryPhaseAtDay } from '../data/countries';
+import {
+  FORTIFICATIONS,
+  KEY_CITIES,
+  MAJOR_RIVERS,
+  TERRAIN_ZONES,
+} from '../data/fortifications';
+import {
+  ENCIRCLEMENT_POCKETS,
+  FRONTLINE_TRACKS,
+  IRON_CURTAIN_LINE,
+  KOREA_38TH_PARALLEL,
+  POSTWAR_ZONES,
+  SUDETENLAND_POLYGON,
+} from '../data/frontlines';
+import { MILITARY_UNITS, SampledUnitState, sampleUnitAtDay } from '../data/units';
+import {
+  AIR_OPERATIONS,
+  BATTLE_EVENTS,
+  FORCE_ARROWS,
+  NAVAL_ROUTES,
+  UK_STAGING_MARKERS,
+} from '../data/operations';
+import {
+  FACTION_COLORS,
+  POSTWAR_ZONE_COLORS,
+  POWER_SHADING,
+  getCountryBaseFill,
+} from '../utils/colors';
+import { clamp, lerp, parseDateToDay } from '../utils/time';
+
+interface EuropeMapProps {
+  currentDay: number;
+  dayRef: React.MutableRefObject<number>;
+  layers: LayerVisibility;
+  selected: SelectedEntity;
+  onSelect: (entity: SelectedEntity) => void;
+  targetCamera: { center: [number, number]; zoom: number; seq: number } | null;
+  presentationMode: boolean;
+  rightPanelVisible: boolean;
+}
+
+interface HitTarget {
+  kind: 'unit' | 'battle' | 'fortification' | 'air' | 'naval' | 'postwar_zone';
+  x: number;
+  y: number;
+  r: number;
+  label: string;
+  sub: string;
+  entity: SelectedEntity;
+}
+
+// =========================================================================
+// GLOBAL MILLER CYLINDRICAL PROJECTION (Fixed World Width = 2048px)
+// Resolution-independent -> Path2D baked ONCE at startup, tiles seamlessly across ±180° Pacific!
+// =========================================================================
+const WORLD_W = 2048;
+const WORLD_H = 1260;
+const SCALE = WORLD_W / (2 * Math.PI);
+const HALF_W = WORLD_W / 2;
+const HALF_H = WORLD_H * 0.56; // Shifts equator slightly down since Antarctica is omitted
+
+const rawMiller = ((lambda: number, phi: number): [number, number] => [
+  lambda,
+  1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * clamp(phi, -1.35, 1.42))),
+]) as d3Geo.GeoRawProjection;
+
+rawMiller.invert = (x: number, y: number): [number, number] => [
+  x,
+  2.5 * Math.atan(Math.exp(0.8 * y)) - (5 * Math.PI) / 8,
+];
+
+const GLOBAL_D3_PROJ = d3Geo
+  .geoProjection(rawMiller)
+  .scale(SCALE)
+  .translate([HALF_W, HALF_H])
+  .precision(0.35);
+
+// Instant analytical projection supporting continuous unwrapped longitudes (e.g. Pearl Harbor = 202.05°)!
+function projectGlobal(lon: number, lat: number): [number, number] {
+  const radLon = (lon * Math.PI) / 180;
+  const radLat = (clamp(lat, -62, 78) * Math.PI) / 180;
+  const x = HALF_W + radLon * SCALE;
+  const y = HALF_H - 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * radLat)) * SCALE;
+  return [x, y];
+}
+
+function invertGlobal(wx: number, wy: number): [number, number] {
+  const lon = (((wx - HALF_W) / SCALE) * 180) / Math.PI;
+  const yNorm = (HALF_H - wy) / SCALE;
+  const radLat = 2.5 * Math.atan(Math.exp(0.8 * yNorm)) - (5 * Math.PI) / 8;
+  const lat = (radLat * 180) / Math.PI;
+  return [lon, lat];
+}
+
+const OCEAN_LABELS: { name: string; lon: number; lat: number; size: number; minZoom?: number }[] = [
+  { name: 'NORTH ATLANTIC OCEAN', lon: -36.0, lat: 36.0, size: 12 },
+  { name: 'SOUTH ATLANTIC OCEAN', lon: -16.0, lat: -18.0, size: 11 },
+  { name: 'PACIFIC OCEAN', lon: 175.0, lat: 12.0, size: 13 },
+  { name: 'SOUTH PACIFIC OCEAN', lon: 205.0, lat: -22.0, size: 11 },
+  { name: 'INDIAN OCEAN', lon: 76.0, lat: -14.0, size: 12 },
+  { name: 'NORTH SEA', lon: 3.3, lat: 56.2, size: 9, minZoom: 2.0 },
+  { name: 'ENGLISH CHANNEL', lon: -1.8, lat: 49.95, size: 8, minZoom: 2.8 },
+  { name: 'MEDITERRANEAN SEA', lon: 15.0, lat: 35.2, size: 10, minZoom: 1.5 },
+  { name: 'SOUTH CHINA SEA', lon: 114.0, lat: 13.5, size: 9.5, minZoom: 1.3 },
+  { name: 'PHILIPPINE SEA', lon: 134.0, lat: 19.0, size: 9.5, minZoom: 1.3 },
+  { name: 'CORAL SEA', lon: 156.0, lat: -16.5, size: 9.5, minZoom: 1.3 },
+  { name: 'SEA OF JAPAN', lon: 134.5, lat: 39.5, size: 8.5, minZoom: 1.8 },
+  { name: 'BAY OF BENGAL', lon: 88.5, lat: 13.5, size: 9.5, minZoom: 1.5 },
+  { name: 'BARENTS SEA', lon: 34.0, lat: 71.8, size: 9, minZoom: 1.8 },
+];
+
+const GLOBAL_HUBS = new Set([
+  'New York', 'San Francisco', 'London', 'Berlin', 'Moscow', 'Cairo',
+  'New Delhi', 'Chongqing', 'Beijing', 'Tokyo', 'Singapore', 'Manila',
+  'Sydney', 'Pearl Harbor', 'Stalingrad',
+]);
+
+const DDAY_BEACHES: { name: string; lon: number; lat: number }[] = [
+  { name: 'UTAH', lon: -1.17, lat: 49.41 },
+  { name: 'OMAHA', lon: -0.88, lat: 49.37 },
+  { name: 'GOLD', lon: -0.57, lat: 49.34 },
+  { name: 'JUNO', lon: -0.45, lat: 49.33 },
+  { name: 'SWORD', lon: -0.27, lat: 49.29 },
+];
+
+// Precomputed Date Constants
+const VE_DAY = parseDateToDay('1945-05-08');
+const VJ_DAY = parseDateToDay('1945-09-02');
+const ANSCHLUSS_DAY = parseDateToDay('1938-03-12');
+const MUNICH_DAY = parseDateToDay('1938-10-01');
+const PRAGUE_DAY = parseDateToDay('1939-03-15');
+const POLAND_START = parseDateToDay('1939-09-01');
+const POLAND_END = parseDateToDay('1939-10-06');
+const NORWAY_START = parseDateToDay('1940-04-09');
+const NORWAY_END = parseDateToDay('1940-06-11');
+const WEST_START = parseDateToDay('1940-05-10');
+const VICHY_START = parseDateToDay('1940-06-22');
+const VICHY_END = parseDateToDay('1942-11-10');
+const ROM_BESS_DAY = parseDateToDay('1940-06-28');
+const BALKANS_START = parseDateToDay('1941-04-06');
+const BALKANS_END = parseDateToDay('1941-06-05');
+const BARBAROSSA_DAY = parseDateToDay('1941-06-22');
+const ITALY_ARM_DAY = parseDateToDay('1943-09-08');
+const ITALY_END_DAY = parseDateToDay('1945-05-02');
+const IRON_CURTAIN_DAY = parseDateToDay('1946-03-05');
+const KOREA_SPLIT_DAY = parseDateToDay('1945-08-15');
+const BOB_START = parseDateToDay('1940-07-01');
+const BOB_END = parseDateToDay('1940-11-15');
+const DDAY_START = parseDateToDay('1944-06-05');
+const DDAY_END = parseDateToDay('1944-07-25');
+const BLACK_PIT_START = parseDateToDay('1940-08-01');
+const BLACK_PIT_END = parseDateToDay('1943-05-24');
+const CHINA_START = parseDateToDay('1931-09-18');
+const SE_ASIA_START = parseDateToDay('1941-12-08');
+const AFRICA_START = parseDateToDay('1940-09-13');
+const AFRICA_END = parseDateToDay('1943-05-13');
+
+function createHatchPattern(
+  color: string,
+  spacing = 8,
+  lineWidth = 1.5,
+  angleDeg = -45
+): CanvasPattern | null {
+  const c = document.createElement('canvas');
+  c.width = spacing * 2;
+  c.height = spacing * 2;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.strokeStyle = color;
+  g.lineWidth = lineWidth;
+  g.beginPath();
+  if (angleDeg < 0) {
+    g.moveTo(-spacing, spacing * 2);
+    g.lineTo(spacing * 2, -spacing);
+    g.moveTo(0, spacing * 3);
+    g.lineTo(spacing * 3, 0);
+    g.moveTo(-spacing * 2, spacing);
+    g.lineTo(spacing, -spacing * 2);
+  } else {
+    g.moveTo(-spacing, -spacing);
+    g.lineTo(spacing * 2, spacing * 2);
+    g.moveTo(spacing, -spacing);
+    g.lineTo(spacing * 3, spacing);
+    g.moveTo(-spacing, spacing);
+    g.lineTo(spacing, spacing * 3);
+  }
+  g.stroke();
+  return g.createPattern(c, 'repeat');
+}
+
+function makePolyPath2D(pts: [number, number][]): Path2D {
+  const p = new Path2D();
+  for (let i = 0; i < pts.length; i++) {
+    if (i === 0) p.moveTo(pts[i][0], pts[i][1]);
+    else p.lineTo(pts[i][0], pts[i][1]);
+  }
+  p.closePath();
+  return p;
+}
+
+function pointInRing(pt: [number, number], ring: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect =
+      yi > pt[1] !== yj > pt[1] &&
+      pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+// Countries whose active wartime occupation is painted smoothly by a morphing frontline track
+function isHandledByMorphTrack(countryId: string, day: number): boolean {
+  if (countryId === '156' && day >= CHINA_START && day <= VJ_DAY) return true; // China/Manchuria smooth sweep
+  if ((countryId === '104' || countryId === '458' || countryId === '702') && day >= SE_ASIA_START && day <= VJ_DAY) {
+    return true; // Burma, Malaya, Singapore smooth sweep
+  }
+  if (day > VE_DAY) return false;
+  if (countryId === '250' || countryId === '056' || countryId === '528' || countryId === '442') {
+    return day >= WEST_START;
+  }
+  if (countryId === '616') return day >= POLAND_START;
+  if (countryId === '804' || countryId === '112' || countryId === '643') return day >= BARBAROSSA_DAY;
+  if (countryId === '233' || countryId === '428' || countryId === '440') return day >= BARBAROSSA_DAY;
+  if (countryId === '578') return day >= NORWAY_START && day <= NORWAY_END;
+  if (
+    countryId === '688' || countryId === '191' || countryId === '070' ||
+    countryId === '705' || countryId === '499' || countryId === '807' || countryId === '300'
+  ) {
+    return day >= BALKANS_START && day <= BALKANS_END;
+  }
+  if ((countryId === '434' || countryId === '818' || countryId === '788') && day >= AFRICA_START && day <= AFRICA_END) {
+    return true;
+  }
+  return false;
+}
+
+// =========================================================================
+// PRE-BAKE ALL GLOBAL GEOMETRY ONCE AT MODULE INIT (ZERO RESIZE RE-BAKING!)
+// =========================================================================
+function buildBakedGlobalAtlas() {
+  const topoCountries = countriesAtlas as unknown as Topology<{
+    countries: GeometryCollection<{ name: string }>;
+  }>;
+  const topoLand = landAtlas as unknown as Topology<{
+    land: GeometryCollection;
+  }>;
+  const allCountries = feature(topoCountries, topoCountries.objects.countries);
+  const allLand = feature(topoLand, topoLand.objects.land);
+
+  const pathStr = d3Geo.geoPath(GLOBAL_D3_PROJ);
+
+  // Exclude Antarctica ('010') so the entire inhabited globe fills the canvas dramatically!
+  const filteredCountries = allCountries.features.filter((f) => String(f.id).padStart(3, '0') !== '010');
+
+  const landNoAntarctica: GeoJSON.FeatureCollection = {
+    type: 'FeatureCollection',
+    features: allLand.features.map((lf) => {
+      if (lf.geometry.type !== 'MultiPolygon') return lf;
+      return {
+        ...lf,
+        geometry: {
+          type: 'MultiPolygon',
+          coordinates: lf.geometry.coordinates.filter((poly) => {
+            const ring = poly[0];
+            for (let i = 0; i < ring.length; i += Math.max(1, Math.floor(ring.length / 8))) {
+              if (ring[i][1] > -61) return true;
+            }
+            return false;
+          }),
+        },
+      };
+    }),
+  };
+
+  const landPath = new Path2D(pathStr(landNoAntarctica) || '');
+  const graticulePath = new Path2D(pathStr(d3Geo.geoGraticule().step([20, 20])()) || '');
+
+  const allBordersPath = new Path2D();
+  const countries = filteredCountries.map((f) => {
+    const cid = f.id ? String(f.id).padStart(3, '0') : '';
+    const profile = getCountryById(cid || undefined, f.properties?.name);
+    const d = pathStr(f) || '';
+    const bounds = pathStr.bounds(f);
+    const p2d = new Path2D(d);
+    allBordersPath.addPath(p2d);
+    return {
+      id: cid || f.properties?.name || '',
+      name: f.properties?.name || '',
+      profile,
+      baseFill: profile ? getCountryBaseFill(profile.id) : getCountryBaseFill(cid),
+      path2D: p2d,
+      bbox: [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]] as [number, number, number, number],
+    };
+  });
+
+  const germanyPath = countries.find((c) => c.id === '276')?.path2D || null;
+  const austriaPath = countries.find((c) => c.id === '040')?.path2D || null;
+  const switzerlandPath = countries.find((c) => c.id === '756')?.path2D || null;
+  const italyPath = countries.find((c) => c.id === '380')?.path2D || null;
+  const chinaPath = countries.find((c) => c.id === '156')?.path2D || null;
+
+  const combinePaths = (ids: string[]): Path2D | null => {
+    const p = new Path2D();
+    let count = 0;
+    for (const id of ids) {
+      const found = countries.find((c) => c.id === id);
+      if (found) {
+        p.addPath(found.path2D);
+        count++;
+      }
+    }
+    return count > 0 ? p : null;
+  };
+  const manchuriaSovietClipPath = combinePaths(['156', '408']);
+  const seAsiaClipPath = combinePaths(['104', '458', '702', '356']);
+  const northAfricaClipPath = combinePaths(['434', '818', '788']);
+
+  const b1938 = borders1938Raw as unknown as GeoJSON.FeatureCollection;
+  const ger1938F = b1938.features.find((f) => f.properties?.name === 'Germany') || null;
+  const pol1938F = b1938.features.find((f) => f.properties?.name === 'Poland') || null;
+  const rom1938F = b1938.features.find((f) => f.properties?.name === 'Romania') || null;
+
+  const ger1938Path = ger1938F ? new Path2D(pathStr(ger1938F) || '') : null;
+  const pol1938Path = pol1938F ? new Path2D(pathStr(pol1938F) || '') : null;
+  const rom1938Path = rom1938F ? new Path2D(pathStr(rom1938F) || '') : null;
+
+  const sudetenPath = makePolyPath2D(SUDETENLAND_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
+
+  const riversPath = new Path2D();
+  for (const r of MAJOR_RIVERS) {
+    r.coordinates.forEach(([lon, lat], idx) => {
+      const p = projectGlobal(lon, lat);
+      if (idx === 0) riversPath.moveTo(p[0], p[1]);
+      else riversPath.lineTo(p[0], p[1]);
+    });
+  }
+
+  const ironCurtainPath = new Path2D();
+  IRON_CURTAIN_LINE.forEach(([lon, lat], i) => {
+    const p = projectGlobal(lon, lat);
+    if (i === 0) ironCurtainPath.moveTo(p[0], p[1]);
+    else ironCurtainPath.lineTo(p[0], p[1]);
+  });
+
+  const korea38Path = new Path2D();
+  KOREA_38TH_PARALLEL.forEach(([lon, lat], i) => {
+    const p = projectGlobal(lon, lat);
+    if (i === 0) korea38Path.moveTo(p[0], p[1]);
+    else korea38Path.lineTo(p[0], p[1]);
+  });
+
+  const postwarZones = POSTWAR_ZONES.map((z) => ({
+    zone: z,
+    isAustria: z.id.includes('austria'),
+    path2D: makePolyPath2D(z.coordinates.map(([lon, lat]) => projectGlobal(lon, lat))),
+    labelPt: projectGlobal(z.labelCoords[0], z.labelCoords[1]),
+  }));
+
+  const frontlineTracks = FRONTLINE_TRACKS.map((tr) => ({
+    track: tr,
+    startDay: parseDateToDay(tr.startDate),
+    endDay: parseDateToDay(tr.endDate),
+    keyframes: tr.keyframes.map((kf) => ({
+      day: parseDateToDay(kf.date),
+      pts: kf.ring.map(([lon, lat]) => projectGlobal(lon, lat)),
+    })),
+  }));
+
+  const fortifications = FORTIFICATIONS.map((f) => {
+    const pts = f.coordinates.map(([lon, lat]) => projectGlobal(lon, lat));
+    const linePath = new Path2D();
+    pts.forEach((p, idx) => (idx === 0 ? linePath.moveTo(p[0], p[1]) : linePath.lineTo(p[0], p[1])));
+    return {
+      fort: f,
+      startDay: parseDateToDay(f.startDate),
+      endDay: parseDateToDay(f.endDate),
+      breachedDay: f.breachedDate ? parseDateToDay(f.breachedDate) : Infinity,
+      pts,
+      linePath,
+      midPt: pts[Math.floor(pts.length / 2)] || null,
+    };
+  });
+
+  const navalRoutes = NAVAL_ROUTES.map((r) => {
+    const pts = r.coordinates.map(([lon, lat]) => projectGlobal(lon, lat));
+    const path2D = new Path2D();
+    pts.forEach((p, idx) => (idx === 0 ? path2D.moveTo(p[0], p[1]) : path2D.lineTo(p[0], p[1])));
+    if (r.type === 'uboat_zone') path2D.closePath();
+    return {
+      route: r,
+      startDay: parseDateToDay(r.startDate),
+      endDay: parseDateToDay(r.endDate),
+      pts,
+      path2D,
+      midPt: pts[Math.floor(pts.length / 2)] || null,
+    };
+  });
+
+  const airOps = AIR_OPERATIONS.map((op) => ({
+    op,
+    startDay: parseDateToDay(op.startDate),
+    endDay: parseDateToDay(op.endDate),
+    originPt: projectGlobal(op.origin[0], op.origin[1]),
+    targets: op.targets.map((t) => ({ name: t.name, pt: projectGlobal(t.coords[0], t.coords[1]) })),
+  }));
+
+  const forceArrows = FORCE_ARROWS.map((a) => ({
+    arrow: a,
+    startDay: parseDateToDay(a.startDate),
+    endDay: parseDateToDay(a.endDate),
+    pts: a.points.map(([lon, lat]) => projectGlobal(lon, lat)),
+  }));
+
+  const pockets = ENCIRCLEMENT_POCKETS.map((pk) => ({
+    pocket: pk,
+    startDay: parseDateToDay(pk.startDate),
+    endDay: parseDateToDay(pk.endDate),
+    pt: projectGlobal(pk.lon, pk.lat),
+  }));
+
+  const ukSites = UK_STAGING_MARKERS.map((s) => ({
+    site: s,
+    startDay: parseDateToDay(s.startDate),
+    endDay: parseDateToDay(s.endDate),
+    pt: projectGlobal(s.lon, s.lat),
+  }));
+
+  const battles = BATTLE_EVENTS.map((b) => ({
+    battle: b,
+    startDay: parseDateToDay(b.date),
+    endDay: parseDateToDay(b.endDate),
+    pt: projectGlobal(b.lon, b.lat),
+  }));
+
+  const cities = KEY_CITIES.map((c) => ({ city: c, pt: projectGlobal(c.lon, c.lat) }));
+  const oceans = OCEAN_LABELS.map((o) => ({ ocean: o, pt: projectGlobal(o.lon, o.lat) }));
+  const terrains = TERRAIN_ZONES.map((tz) => ({ tz, pt: projectGlobal(tz.lon, tz.lat) }));
+  const beaches = DDAY_BEACHES.map((b) => ({ beach: b, pt: projectGlobal(b.lon, b.lat) }));
+
+  return {
+    landPath,
+    graticulePath,
+    allBordersPath,
+    countries,
+    germanyPath,
+    austriaPath,
+    switzerlandPath,
+    italyPath,
+    chinaPath,
+    manchuriaSovietClipPath,
+    seAsiaClipPath,
+    northAfricaClipPath,
+    ger1938Path,
+    pol1938Path,
+    rom1938Path,
+    sudetenPath,
+    riversPath,
+    ironCurtainPath,
+    korea38Path,
+    postwarZones,
+    frontlineTracks,
+    fortifications,
+    navalRoutes,
+    airOps,
+    forceArrows,
+    pockets,
+    ukSites,
+    battles,
+    cities,
+    oceans,
+    terrains,
+    beaches,
+    radarPt: projectGlobal(0.1, 51.05),
+    vichyLabelPt: projectGlobal(3.3, 45.2),
+    blackPitLabelPt: projectGlobal(-29.5, 58.6),
+  };
+}
+
+let CACHED_BAKED: ReturnType<typeof buildBakedGlobalAtlas> | null = null;
+function getBakedAtlas() {
+  if (!CACHED_BAKED) CACHED_BAKED = buildBakedGlobalAtlas();
+  return CACHED_BAKED;
+}
+
+export const EuropeMap: React.FC<EuropeMapProps> = ({
+  currentDay,
+  dayRef,
+  layers,
+  selected,
+  onSelect,
+  targetCamera,
+  presentationMode,
+  rightPanelVisible,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const territoryCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frontCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hitCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+
+  const [size, setSize] = useState({ width: 1200, height: 760 });
+  const [hoverInfo, setHoverInfo] = useState<{
+    x: number;
+    y: number;
+    title: string;
+    subtitle: string;
+    badge?: string;
+  } | null>(null);
+
+  const transformRef = useRef<d3Zoom.ZoomTransform>(d3Zoom.zoomIdentity);
+  const initializedViewRef = useRef<boolean>(false);
+  const zoomBehaviorRef = useRef<d3Zoom.ZoomBehavior<HTMLCanvasElement, unknown> | null>(null);
+  const hitTargetsRef = useRef<HitTarget[]>([]);
+  const hoverCountryIdRef = useRef<string | null>(null);
+  const baseCacheKeyRef = useRef<string>('');
+  const territoryCacheKeyRef = useRef<string>('');
+
+  const stateRef = useRef({ currentDay, layers, selected, size, presentationMode });
+  stateRef.current = { currentDay, layers, selected, size, presentationMode };
+
+  const baked = useMemo(() => getBakedAtlas(), []);
+
+  // Measure responsive container
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 100 && height > 100) {
+          setSize({ width: Math.floor(width), height: Math.floor(height) });
+        }
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Configure D3 Zoom + Pan (unlimited horizontal pan for seamless globe navigation!)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const sel = d3Selection.select(canvas);
+    const zb = d3Zoom
+      .zoom<HTMLCanvasElement, unknown>()
+      .scaleExtent([0.45, 16])
+      .on('zoom', (event) => {
+        transformRef.current = event.transform;
+      });
+    zoomBehaviorRef.current = zb;
+    sel.call(zb);
+
+    return () => {
+      sel.on('.zoom', null);
+    };
+  }, []);
+
+  // Set clean initial Global View once measured (frames Americas → Europe/Africa → Asia/Japan cleanly!)
+  useEffect(() => {
+    if (initializedViewRef.current || !canvasRef.current || !zoomBehaviorRef.current || size.width < 200) return;
+    initializedViewRef.current = true;
+    const initCenter = projectGlobal(22, 22);
+    const k = clamp((size.width / WORLD_W) * 0.84, 0.48, 1.15);
+    const tx = size.width / 2 - initCenter[0] * k;
+    const ty = size.height / 2 - initCenter[1] * k;
+    const initT = d3Zoom.zoomIdentity.translate(tx, ty).scale(k);
+    transformRef.current = initT;
+    d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, initT);
+  }, [size.width, size.height]);
+
+  // Smooth animated camera transitions (handles unwrapped >180° Pacific framing seamlessly!)
+  useEffect(() => {
+    if (!targetCamera || !canvasRef.current || !zoomBehaviorRef.current) return;
+    const pt = projectGlobal(targetCamera.center[0], targetCamera.center[1]);
+    // Scale relative to viewport width so zoom presets look consistent on any monitor!
+    const baseFit = size.width / WORLD_W;
+    const k = clamp(targetCamera.zoom * baseFit * 1.45, 0.45, 14);
+    const tx = size.width / 2 - pt[0] * k;
+    const ty = size.height / 2 - pt[1] * k;
+    const newTransform = d3Zoom.zoomIdentity.translate(tx, ty).scale(k);
+    d3Selection
+      .select(canvasRef.current)
+      .transition()
+      .duration(780)
+      .call(zoomBehaviorRef.current.transform, newTransform);
+  }, [targetCamera, size.width, size.height]);
+
+  // Cached consistent occupier hatch patterns
+  const patternsRef = useRef<Record<string, CanvasPattern | null>>({});
+  useEffect(() => {
+    patternsRef.current = {
+      germany: createHatchPattern(POWER_SHADING.germany.hatch, 7, 1.5, -45),
+      japan: createHatchPattern(POWER_SHADING.japan.hatch, 7, 1.5, 45),
+      ussr: createHatchPattern(POWER_SHADING.ussr.hatch, 8, 1.4, -45),
+      western_allies: createHatchPattern(POWER_SHADING.western_allies.hatch, 8, 1.4, -45),
+      italy: createHatchPattern(POWER_SHADING.italy.hatch, 8, 1.5, -45),
+      vichy: createHatchPattern(POWER_SHADING.vichy.hatch, 9, 1.2, 45),
+      axis_minor: createHatchPattern(POWER_SHADING.axis_ally.hatch, 9, 1.3, -45),
+      allied_zones: createHatchPattern('rgba(160, 185, 230, 0.35)', 9, 1.3, -45),
+      usa_zone: createHatchPattern(POSTWAR_ZONE_COLORS.usa.hatch, 8, 1.4, -45),
+      uk_zone: createHatchPattern(POSTWAR_ZONE_COLORS.uk.hatch, 8, 1.4, -45),
+      france_zone: createHatchPattern(POSTWAR_ZONE_COLORS.france.hatch, 8, 1.4, -45),
+      ussr_zone: createHatchPattern(POSTWAR_ZONE_COLORS.ussr.hatch, 8, 1.4, -45),
+      blackPit: createHatchPattern('rgba(225, 65, 65, 0.25)', 10, 1.2, 45),
+    };
+    const hc = document.createElement('canvas');
+    hc.width = 2;
+    hc.height = 2;
+    hitCtxRef.current = hc.getContext('2d');
+  }, []);
+
+  // =========================================================================
+  // MAIN LOCKED-60-FPS SEAMLESS GLOBAL RENDER LOOP
+  // =========================================================================
+  useEffect(() => {
+    let rafId = 0;
+
+    const render = (nowMs: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
+
+      const day = dayRef ? dayRef.current : stateRef.current.currentDay;
+      const { layers: ly, selected: sel, size: sz } = stateRef.current;
+      const bk = baked;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.floor(sz.width * dpr);
+      const targetH = Math.floor(sz.height * dpr);
+
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+        baseCacheKeyRef.current = '';
+        territoryCacheKeyRef.current = '';
+      }
+
+      if (!baseCanvasRef.current) baseCanvasRef.current = document.createElement('canvas');
+      if (baseCanvasRef.current.width !== targetW || baseCanvasRef.current.height !== targetH) {
+        baseCanvasRef.current.width = targetW;
+        baseCanvasRef.current.height = targetH;
+        baseCacheKeyRef.current = '';
+      }
+
+      if (!territoryCanvasRef.current) territoryCanvasRef.current = document.createElement('canvas');
+      if (territoryCanvasRef.current.width !== targetW || territoryCanvasRef.current.height !== targetH) {
+        territoryCanvasRef.current.width = targetW;
+        territoryCanvasRef.current.height = targetH;
+        territoryCacheKeyRef.current = '';
+      }
+
+      if (!frontCanvasRef.current) frontCanvasRef.current = document.createElement('canvas');
+      if (frontCanvasRef.current.width !== targetW || frontCanvasRef.current.height !== targetH) {
+        frontCanvasRef.current.width = targetW;
+        frontCanvasRef.current.height = targetH;
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
+
+      const t = transformRef.current;
+      const k = t.k;
+      const animSec = nowMs * 0.001;
+      const isPostWarEurope = day > VE_DAY;
+      const prePolPartition = day < POLAND_END;
+      const preBessarabia = day < ROM_BESS_DAY;
+      const preAnschluss = day < ANSCHLUSS_DAY;
+
+      // Compute which horizontal world tiles (e.g. -WORLD_W, 0, +WORLD_W) intersect viewport!
+      const minTile = Math.floor((-t.x - 160) / (WORLD_W * k));
+      const maxTile = Math.floor((sz.width - t.x + 160) / (WORLD_W * k));
+      const tileShifts: number[] = [];
+      for (let ti = minTile; ti <= maxTile; ti++) {
+        tileShifts.push(ti * WORLD_W);
+      }
+      if (tileShifts.length === 0) tileShifts.push(0);
+      // Unwrapped Pacific overlays (>180° up to ~245°) also belong on tile (minTile - 1) so Hawaii/California align on Global view!
+      const overlayTileShifts: number[] = [(minTile - 1) * WORLD_W, ...tileShifts];
+
+      // ------------------------------------------------------------------
+      // LAYER A: CACHED OFFSCREEN BASE GLOBAL ATLAS (Ocean + Graticule + Permanent Consistent Base Fills!)
+      // ------------------------------------------------------------------
+      const baseKey = `${targetW}|${targetH}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${ly.political ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}`;
+      if (baseCacheKeyRef.current !== baseKey) {
+        baseCacheKeyRef.current = baseKey;
+        const bctx = baseCanvasRef.current.getContext('2d');
+        if (bctx) {
+          bctx.save();
+          bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const oceanGrad = bctx.createRadialGradient(
+            sz.width * 0.5, sz.height * 0.45, sz.width * 0.08,
+            sz.width * 0.5, sz.height * 0.5, sz.width * 0.9
+          );
+          oceanGrad.addColorStop(0, '#12273c');
+          oceanGrad.addColorStop(0.55, '#0c1c2d');
+          oceanGrad.addColorStop(1, '#07111c');
+          bctx.fillStyle = oceanGrad;
+          bctx.fillRect(0, 0, sz.width, sz.height);
+
+          for (const shift of tileShifts) {
+            bctx.save();
+            bctx.translate(t.x + shift * k, t.y);
+            bctx.scale(k, k);
+
+            bctx.strokeStyle = 'rgba(150, 185, 220, 0.075)';
+            bctx.lineWidth = 0.7 / k;
+            bctx.stroke(bk.graticulePath);
+
+            bctx.strokeStyle = 'rgba(72, 148, 208, 0.22)';
+            bctx.lineWidth = 4.5 / k;
+            bctx.stroke(bk.landPath);
+            bctx.fillStyle = '#182430';
+            bctx.fill(bk.landPath);
+
+            if (ly.political) {
+              for (const c of bk.countries) {
+                bctx.fillStyle = c.baseFill;
+                bctx.fill(c.path2D);
+              }
+
+              // Pre-May 1945 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy!)
+              if (!isPostWarEurope) {
+                bctx.save();
+                bctx.clip(bk.landPath);
+
+                if (bk.pol1938Path && prePolPartition) {
+                  bctx.fillStyle = getCountryBaseFill('616');
+                  bctx.fill(bk.pol1938Path);
+                  bctx.strokeStyle = 'rgba(240, 232, 212, 0.45)';
+                  bctx.lineWidth = 0.85 / k;
+                  bctx.stroke(bk.pol1938Path);
+                }
+
+                if (bk.ger1938Path) {
+                  bctx.fillStyle = getCountryBaseFill('276');
+                  bctx.fill(bk.ger1938Path);
+                  bctx.strokeStyle = 'rgba(255, 220, 210, 0.45)';
+                  bctx.lineWidth = 0.9 / k;
+                  bctx.stroke(bk.ger1938Path);
+                }
+
+                if (bk.austriaPath) {
+                  bctx.fillStyle = getCountryBaseFill('040');
+                  bctx.fill(bk.austriaPath);
+                }
+
+                if (bk.rom1938Path && preBessarabia) {
+                  bctx.fillStyle = getCountryBaseFill('642');
+                  bctx.fill(bk.rom1938Path);
+                }
+                bctx.restore();
+              }
+            } else {
+              bctx.fillStyle = '#252f3a';
+              bctx.fill(bk.landPath);
+            }
+            bctx.restore();
+          }
+          bctx.restore();
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // CACHED COMPOSITE TERRITORY CANVAS (Occupation + Morphing Global Frontlines + Zones + Borders + Rivers)
+      // ------------------------------------------------------------------
+      const dayBucket = Math.round(day * 4);
+      const terrKey = `${baseKey}|${dayBucket}|${ly.occupationShading ? 1 : 0}|${ly.frontlines ? 1 : 0}|${ly.geography ? 1 : 0}`;
+      if (territoryCacheKeyRef.current !== terrKey) {
+        territoryCacheKeyRef.current = terrKey;
+        const tctx = territoryCanvasRef.current.getContext('2d');
+        if (tctx) {
+          tctx.setTransform(1, 0, 0, 1, 0, 0);
+          tctx.drawImage(baseCanvasRef.current, 0, 0);
+
+          // 1. Consistent Country-Level Military Occupation & Coalition Shading across all visible tiles
+          if (ly.political && ly.occupationShading) {
+            for (const shift of tileShifts) {
+              tctx.save();
+              tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              tctx.translate(t.x + shift * k, t.y);
+              tctx.scale(k, k);
+
+              if (day >= MUNICH_DAY && day < PRAGUE_DAY) {
+                tctx.fillStyle = POWER_SHADING.germany.fill;
+                tctx.fill(bk.sudetenPath);
+                if (patternsRef.current.germany) {
+                  tctx.fillStyle = patternsRef.current.germany;
+                  tctx.fill(bk.sudetenPath);
+                }
+              }
+
+              for (const c of bk.countries) {
+                if (!c.profile) continue;
+                if (isHandledByMorphTrack(c.profile.id, day)) continue;
+                if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
+
+                const phase = getCountryPhaseAtDay(c.profile, day);
+
+                // Vichy North Africa (1940-Nov 1942)
+                if (
+                  (c.profile.id === '012' || c.profile.id === '504' || c.profile.id === '788') &&
+                  day >= VICHY_START &&
+                  day <= parseDateToDay('1942-11-07')
+                ) {
+                  tctx.fillStyle = POWER_SHADING.vichy.fill;
+                  tctx.fill(c.path2D);
+                  continue;
+                }
+
+                if (phase.occupier && phase.occupier !== 'allied_zones') {
+                  const pKey = phase.occupier === 'axis_minor' ? 'axis_minor' : phase.occupier;
+                  const style =
+                    phase.occupier === 'germany'
+                      ? POWER_SHADING.germany
+                      : phase.occupier === 'japan'
+                      ? POWER_SHADING.japan
+                      : phase.occupier === 'ussr'
+                      ? POWER_SHADING.ussr
+                      : phase.occupier === 'western_allies'
+                      ? POWER_SHADING.western_allies
+                      : phase.occupier === 'italy'
+                      ? POWER_SHADING.italy
+                      : POWER_SHADING.axis_ally;
+
+                  tctx.fillStyle = style.fill;
+                  tctx.fill(c.path2D);
+                  const pat = patternsRef.current[pKey];
+                  if (pat) {
+                    tctx.fillStyle = pat;
+                    tctx.fill(c.path2D);
+                  }
+                } else if (phase.alignment === 'axis_cobelligerent') {
+                  tctx.fillStyle = POWER_SHADING.axis_ally.fill;
+                  tctx.fill(c.path2D);
+                }
+              }
+
+              if (bk.italyPath && day >= ITALY_ARM_DAY && day <= ITALY_END_DAY) {
+                tctx.fillStyle = POWER_SHADING.germany.fill;
+                tctx.fill(bk.italyPath);
+                if (patternsRef.current.germany) {
+                  tctx.fillStyle = patternsRef.current.germany;
+                  tctx.fill(bk.italyPath);
+                }
+              }
+              tctx.restore();
+            }
+          }
+
+          // 2. Fluid Animated Morphing Land Frontlines (Europe + North Africa + China/Manchuria + Burma/Singapore!)
+          if (ly.frontlines) {
+            const fctx = frontCanvasRef.current.getContext('2d');
+            if (fctx) {
+              fctx.setTransform(1, 0, 0, 1, 0, 0);
+              fctx.clearRect(0, 0, targetW, targetH);
+
+              let drewLandFront = false;
+              for (const shift of tileShifts) {
+                fctx.save();
+                fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                fctx.translate(t.x + shift * k, t.y);
+                fctx.scale(k, k);
+
+                for (const item of bk.frontlineTracks) {
+                  if (item.track.oceanPerimeter) continue;
+                  if (day < item.startDay || day > item.endDay) continue;
+                  const kfs = item.keyframes;
+                  if (kfs.length === 0) continue;
+
+                  let pts: [number, number][];
+                  if (day <= kfs[0].day) pts = kfs[0].pts;
+                  else if (day >= kfs[kfs.length - 1].day) pts = kfs[kfs.length - 1].pts;
+                  else {
+                    pts = kfs[kfs.length - 1].pts;
+                    for (let i = 0; i < kfs.length - 1; i++) {
+                      const k0 = kfs[i];
+                      const k1 = kfs[i + 1];
+                      if (day >= k0.day && day <= k1.day) {
+                        const u = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
+                        const len = Math.min(k0.pts.length, k1.pts.length);
+                        const arr: [number, number][] = new Array(len);
+                        for (let j = 0; j < len; j++) {
+                          arr[j] = [lerp(k0.pts[j][0], k1.pts[j][0], u), lerp(k0.pts[j][1], k1.pts[j][1], u)];
+                        }
+                        pts = arr;
+                        break;
+                      }
+                    }
+                  }
+                  if (pts.length < 3) continue;
+                  drewLandFront = true;
+
+                  // Strict border clipping for Manchuria/China, SE Asia, and North Africa (zero spillover into Siberia/Mongolia/Thailand!)
+                  const trackClip =
+                    item.track.id === 'china-japan-1931-45'
+                      ? bk.chinaPath
+                      : item.track.id === 'manchuria-soviet-1945'
+                      ? bk.manchuriaSovietClipPath
+                      : item.track.id === 'se-asia-burma-singapore-1941-45'
+                      ? bk.seAsiaClipPath
+                      : item.track.id === 'north-africa-axis-1940-43' || item.track.id === 'north-africa-allies-1940-43'
+                      ? bk.northAfricaClipPath
+                      : null;
+
+                  fctx.save();
+                  if (trackClip) fctx.clip(trackClip);
+
+                  fctx.beginPath();
+                  for (let i = 0; i < pts.length; i++) {
+                    if (i === 0) fctx.moveTo(pts[i][0], pts[i][1]);
+                    else fctx.lineTo(pts[i][0], pts[i][1]);
+                  }
+                  fctx.closePath();
+
+                  if (item.track.clearsOpposing) {
+                    fctx.save();
+                    fctx.globalCompositeOperation = 'destination-out';
+                    fctx.fillStyle = '#000';
+                    fctx.fill();
+                    fctx.restore();
+                  }
+
+                  const ctrl = item.track.controller;
+                  const style =
+                    ctrl === 'germany'
+                      ? POWER_SHADING.germany
+                      : ctrl === 'japan'
+                      ? POWER_SHADING.japan
+                      : ctrl === 'western_allies'
+                      ? POWER_SHADING.western_allies
+                      : ctrl === 'ussr'
+                      ? POWER_SHADING.ussr
+                      : ctrl === 'italy'
+                      ? POWER_SHADING.italy
+                      : POWER_SHADING.vichy;
+
+                  fctx.fillStyle = style.fill;
+                  fctx.fill();
+
+                  if (ly.occupationShading && ctrl !== 'vichy') {
+                    const pat = patternsRef.current[ctrl];
+                    if (pat) {
+                      fctx.fillStyle = pat;
+                      fctx.fill();
+                    }
+                  }
+
+                  fctx.save();
+                  fctx.lineJoin = 'round';
+                  if (ctrl !== 'vichy') {
+                    fctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
+                    fctx.lineWidth = 3.2 / k;
+                    fctx.stroke();
+                  }
+                  fctx.strokeStyle = style.stroke;
+                  fctx.lineWidth = (ctrl === 'vichy' ? 1.5 : 2.0) / k;
+                  if (ctrl === 'vichy') fctx.setLineDash([4 / k, 3 / k]);
+                  fctx.stroke();
+                  fctx.restore();
+                  fctx.restore();
+                }
+                fctx.restore();
+              }
+
+              if (drewLandFront) {
+                // Erase neutral Switzerland & mask cleanly to global 50m landmasses across visible tiles!
+                fctx.save();
+                fctx.globalCompositeOperation = 'destination-out';
+                for (const shift of tileShifts) {
+                  if (!bk.switzerlandPath) continue;
+                  fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                  fctx.translate(t.x + shift * k, t.y);
+                  fctx.scale(k, k);
+                  fctx.fillStyle = '#000';
+                  fctx.fill(bk.switzerlandPath);
+                }
+                fctx.restore();
+
+                // Build combined land mask for destination-in
+                const combinedLand = new Path2D();
+                const dm = new DOMMatrix();
+                for (const shift of tileShifts) {
+                  dm.a = dpr * k;
+                  dm.b = 0;
+                  dm.c = 0;
+                  dm.d = dpr * k;
+                  dm.e = dpr * (t.x + shift * k);
+                  dm.f = dpr * t.y;
+                  combinedLand.addPath(bk.landPath, dm);
+                }
+                fctx.save();
+                fctx.setTransform(1, 0, 0, 1, 0, 0);
+                fctx.globalCompositeOperation = 'destination-in';
+                fctx.fillStyle = '#000';
+                fctx.fill(combinedLand);
+                fctx.restore();
+
+                tctx.save();
+                tctx.setTransform(1, 0, 0, 1, 0, 0);
+                tctx.drawImage(frontCanvasRef.current, 0, 0);
+                tctx.restore();
+              }
+            }
+
+            // 3. Pacific Ocean Defensive Perimeter (Japan's Expanding & Shrinking Ocean Empire!)
+            for (const item of bk.frontlineTracks) {
+              if (!item.track.oceanPerimeter) continue;
+              if (day < item.startDay || day > item.endDay) continue;
+              const kfs = item.keyframes;
+              let pts: [number, number][];
+              if (day <= kfs[0].day) pts = kfs[0].pts;
+              else if (day >= kfs[kfs.length - 1].day) pts = kfs[kfs.length - 1].pts;
+              else {
+                pts = kfs[kfs.length - 1].pts;
+                for (let i = 0; i < kfs.length - 1; i++) {
+                  const k0 = kfs[i];
+                  const k1 = kfs[i + 1];
+                  if (day >= k0.day && day <= k1.day) {
+                    const u = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
+                    const len = Math.min(k0.pts.length, k1.pts.length);
+                    const arr: [number, number][] = new Array(len);
+                    for (let j = 0; j < len; j++) {
+                      arr[j] = [lerp(k0.pts[j][0], k1.pts[j][0], u), lerp(k0.pts[j][1], k1.pts[j][1], u)];
+                    }
+                    pts = arr;
+                    break;
+                  }
+                }
+              }
+              if (pts.length < 3) continue;
+
+              for (const shift of overlayTileShifts) {
+                tctx.save();
+                tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                tctx.translate(t.x + shift * k, t.y);
+                tctx.scale(k, k);
+                tctx.beginPath();
+                pts.forEach((p, idx) => (idx === 0 ? tctx.moveTo(p[0], p[1]) : tctx.lineTo(p[0], p[1])));
+                tctx.closePath();
+                tctx.fillStyle = 'rgba(225, 92, 42, 0.14)';
+                tctx.fill();
+                tctx.strokeStyle = 'rgba(255, 148, 82, 0.88)';
+                tctx.lineWidth = 2.2 / k;
+                tctx.setLineDash([7 / k, 4 / k]);
+                tctx.stroke();
+                tctx.restore();
+              }
+            }
+          }
+
+          // 4. Post-War 4 Allied Zones (Germany & Austria), Political Borders, Rivers, Iron Curtain & 38th Parallel
+          for (const shift of tileShifts) {
+            tctx.save();
+            tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            tctx.translate(t.x + shift * k, t.y);
+            tctx.scale(k, k);
+
+            if (isPostWarEurope && ly.political) {
+              for (const pz of bk.postwarZones) {
+                const clipPath = pz.isAustria ? bk.austriaPath : bk.germanyPath;
+                if (!clipPath) continue;
+                const style = POSTWAR_ZONE_COLORS[pz.zone.power];
+                const patKey = `${pz.zone.power}_zone`;
+                tctx.save();
+                tctx.clip(clipPath);
+                tctx.fillStyle = style.fill;
+                tctx.fill(pz.path2D);
+                if (ly.occupationShading && patternsRef.current[patKey]) {
+                  tctx.fillStyle = patternsRef.current[patKey]!;
+                  tctx.fill(pz.path2D);
+                }
+                tctx.strokeStyle = style.stroke;
+                tctx.lineWidth = 1.4 / k;
+                tctx.stroke(pz.path2D);
+                tctx.restore();
+              }
+            }
+
+            if (ly.political) {
+              tctx.strokeStyle = 'rgba(232, 224, 206, 0.28)';
+              tctx.lineWidth = 0.65 / k;
+              tctx.stroke(bk.allBordersPath);
+            }
+
+            if (day >= IRON_CURTAIN_DAY && ly.frontlines) {
+              tctx.save();
+              tctx.strokeStyle = 'rgba(255, 85, 85, 0.92)';
+              tctx.lineWidth = 2.8 / k;
+              tctx.setLineDash([8 / k, 4 / k]);
+              tctx.stroke(bk.ironCurtainPath);
+              tctx.restore();
+            }
+
+            if (day >= KOREA_SPLIT_DAY && ly.frontlines) {
+              tctx.save();
+              tctx.strokeStyle = 'rgba(255, 95, 95, 0.95)';
+              tctx.lineWidth = 2.4 / k;
+              tctx.setLineDash([5 / k, 3 / k]);
+              tctx.stroke(bk.korea38Path);
+              tctx.restore();
+            }
+
+            if (ly.geography) {
+              tctx.strokeStyle = 'rgba(108, 178, 224, 0.36)';
+              tctx.lineWidth = 1.1 / k;
+              tctx.lineCap = 'round';
+              tctx.lineJoin = 'round';
+              tctx.stroke(bk.riversPath);
+            }
+            tctx.restore();
+          }
+        }
+      }
+
+      // Blit entire cached global territory atlas in 0.2ms!
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(territoryCanvasRef.current, 0, 0);
+
+      // ------------------------------------------------------------------
+      // LAYER E+: ANIMATED MILITARY OVERLAYS (Rendered across visible wrapped tiles!)
+      // ------------------------------------------------------------------
+      const hits: HitTarget[] = [];
+      const toScreenShift = (pt: [number, number], shift: number): [number, number] => [
+        (pt[0] + shift) * k + t.x,
+        pt[1] * k + t.y,
+      ];
+      const onScreen = (sx: number, sy: number, pad = 60) =>
+        sx >= -pad && sx <= sz.width + pad && sy >= -pad && sy <= sz.height + pad;
+
+      // World-Space Vector Animations per visible tile shift (includes minTile-1 for >180° unwrapped Pacific!)
+      for (const shift of overlayTileShifts) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.translate(t.x + shift * k, t.y);
+        ctx.scale(k, k);
+
+        // Hovered / Selected Country Gold Highlight
+        if (ly.political) {
+          const selectedCountryId = sel?.kind === 'country' ? sel.data.id : null;
+          if (selectedCountryId || hoverCountryIdRef.current) {
+            for (const c of bk.countries) {
+              if (!c.profile) continue;
+              const isSel = selectedCountryId === c.profile.id;
+              const isHov = hoverCountryIdRef.current === c.profile.id;
+              if (isSel || isHov) {
+                ctx.strokeStyle = isSel ? '#f5cc74' : 'rgba(245, 215, 145, 0.85)';
+                ctx.lineWidth = (isSel ? 2.2 : 1.4) / k;
+                ctx.stroke(c.path2D);
+              }
+            }
+          }
+        }
+
+        // Post-War Zone Hit Targets
+        if (isPostWarEurope && ly.political) {
+          for (const pz of bk.postwarZones) {
+            const lp = toScreenShift(pz.labelPt, shift);
+            if (onScreen(lp[0], lp[1])) {
+              hits.push({
+                kind: 'postwar_zone',
+                x: lp[0],
+                y: lp[1],
+                r: 16,
+                label: pz.zone.name,
+                sub: 'Post-War Allied Occupation Zone (1945–1946)',
+                entity: { kind: 'postwar_zone', data: pz.zone },
+              });
+            }
+          }
+        }
+
+        // Fortifications
+        if (ly.fortifications) {
+          for (const item of bk.fortifications) {
+            if (day < item.startDay || day > item.endDay) continue;
+            const { fort, pts, linePath, midPt } = item;
+            const breached = day >= item.breachedDay;
+            const isSel = sel?.kind === 'fortification' && sel.data.id === fort.id;
+
+            ctx.save();
+            if (fort.style === 'maginot') {
+              ctx.strokeStyle = isSel ? '#ffe082' : breached ? 'rgba(130, 190, 255, 0.45)' : '#63b7ff';
+              ctx.lineWidth = (isSel ? 4.0 : 2.8) / k;
+              if (breached) ctx.setLineDash([4 / k, 4 / k]);
+              ctx.stroke(linePath);
+              ctx.setLineDash([]);
+              ctx.fillStyle = isSel ? '#ffe082' : '#96d0ff';
+              const r = 3.0 / k;
+              for (let i = 0; i < pts.length - 1; i++) {
+                const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+                const my = (pts[i][1] + pts[i + 1][1]) / 2;
+                const ang = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+                ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
+                ctx.fillRect(-r * 0.7, -r * 1.4, r * 1.4, r * 1.4);
+                ctx.restore();
+              }
+            } else if (fort.style === 'siegfried') {
+              ctx.strokeStyle = isSel ? '#ffe082' : breached ? 'rgba(255, 160, 120, 0.45)' : '#f59f45';
+              ctx.lineWidth = (isSel ? 3.8 : 2.6) / k;
+              if (breached) ctx.setLineDash([4 / k, 4 / k]);
+              ctx.stroke(linePath);
+              ctx.setLineDash([]);
+              ctx.fillStyle = isSel ? '#ffe082' : '#ffb866';
+              const r = 3.2 / k;
+              for (let i = 0; i < pts.length - 1; i++) {
+                const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+                const my = (pts[i][1] + pts[i + 1][1]) / 2;
+                const ang = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+                ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
+                ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(0, -r * 1.6); ctx.lineTo(r, 0); ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+              }
+            } else if (fort.style === 'atlantic_wall') {
+              ctx.strokeStyle = isSel ? '#ffe082' : 'rgba(240, 102, 102, 0.85)';
+              ctx.lineWidth = (isSel ? 3.2 : 2.0) / k;
+              ctx.setLineDash([5 / k, 3 / k]);
+              ctx.stroke(linePath);
+            } else {
+              ctx.strokeStyle = isSel ? '#ffe082' : breached ? 'rgba(220, 210, 180, 0.35)' : '#e6cf8b';
+              ctx.lineWidth = (isSel ? 3.2 : 2.2) / k;
+              ctx.setLineDash([5 / k, 3 / k]);
+              ctx.stroke(linePath);
+            }
+            ctx.restore();
+
+            if (midPt) {
+              const mp = toScreenShift(midPt, shift);
+              if (onScreen(mp[0], mp[1])) {
+                hits.push({
+                  kind: 'fortification',
+                  x: mp[0],
+                  y: mp[1],
+                  r: 14,
+                  label: fort.name,
+                  sub: fort.subtitle,
+                  entity: { kind: 'fortification', data: fort },
+                });
+              }
+            }
+          }
+        }
+
+        // Global Naval Routes (Atlantic, Pacific, US Sources, Arctic, Persian Corridor, Kido Butai, Bismarck)
+        if (ly.navalWar) {
+          for (const item of bk.navalRoutes) {
+            if (day < item.startDay || day > item.endDay) continue;
+            const { route, pts, path2D, midPt } = item;
+            ctx.save();
+            if (route.type === 'uboat_zone') {
+              const pulse = 0.22 + 0.08 * Math.sin(animSec * 2.2);
+              ctx.fillStyle = `rgba(215, 50, 56, ${pulse})`;
+              ctx.fill(path2D);
+              if (patternsRef.current.blackPit) {
+                ctx.fillStyle = patternsRef.current.blackPit;
+                ctx.fill(path2D);
+              }
+              ctx.strokeStyle = 'rgba(245, 92, 92, 0.72)';
+              ctx.lineWidth = 1.6 / k;
+              ctx.setLineDash([6 / k, 4 / k]);
+              ctx.stroke(path2D);
+            } else {
+              const isRaider = route.type === 'raider_track';
+              const isTroopship = route.type === 'troopship';
+              const isAmphib = route.type === 'amphibious';
+              const isPacific = route.type === 'convoy_pacific';
+              ctx.strokeStyle = isRaider
+                ? 'rgba(255, 118, 72, 0.88)'
+                : isTroopship
+                ? 'rgba(100, 215, 255, 0.80)'
+                : isAmphib
+                ? 'rgba(130, 228, 255, 0.92)'
+                : isPacific
+                ? 'rgba(98, 202, 255, 0.70)'
+                : 'rgba(110, 185, 235, 0.56)';
+              ctx.lineWidth = (isAmphib ? 2.4 : isTroopship || isPacific ? 2.0 : 1.6) / k;
+              ctx.setLineDash([7 / k, 5 / k]);
+              ctx.lineDashOffset = -(animSec * 22) / k;
+              ctx.stroke(path2D);
+
+              if (!isRaider && pts.length >= 2) {
+                const numShips = isAmphib || isPacific ? 5 : 3;
+                ctx.setLineDash([]);
+                ctx.fillStyle = isTroopship || isPacific ? '#8ae6ff' : '#d2eeff';
+                for (let n = 0; n < numShips; n++) {
+                  const prog = (animSec * (isTroopship ? 0.14 : 0.08) + n / numShips) % 1;
+                  const segFloat = prog * (pts.length - 1);
+                  const si = Math.min(pts.length - 2, Math.floor(segFloat));
+                  const sf = segFloat - si;
+                  const sx = lerp(pts[si][0], pts[si + 1][0], sf);
+                  const sy = lerp(pts[si][1], pts[si + 1][1], sf);
+                  ctx.beginPath();
+                  ctx.arc(sx, sy, (isTroopship || isPacific ? 2.8 : 2.2) / k, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
+            }
+            ctx.restore();
+
+            if (midPt) {
+              const mp = toScreenShift(midPt, shift);
+              if (onScreen(mp[0], mp[1])) {
+                hits.push({
+                  kind: 'naval',
+                  x: mp[0],
+                  y: mp[1],
+                  r: 16,
+                  label: route.name,
+                  sub: route.type === 'uboat_zone' ? 'U-Boat Kill Zone (Closed May 1943)' : 'Global Maritime Lifeline',
+                  entity: { kind: 'naval', data: route },
+                });
+              }
+            }
+          }
+        }
+
+        // Battle of Britain Chain Home Radar Waves
+        if (ly.airWar && day >= BOB_START && day <= BOB_END) {
+          ctx.save();
+          for (let w = 0; w < 3; w++) {
+            const phase = (animSec * 0.65 + w / 3) % 1;
+            const radius = (10 + phase * 48) / k;
+            ctx.beginPath();
+            ctx.arc(bk.radarPt[0], bk.radarPt[1], radius, 0.15 * Math.PI, 0.88 * Math.PI);
+            ctx.strokeStyle = `rgba(82, 235, 175, ${(1 - phase) * 0.65})`;
+            ctx.lineWidth = 1.6 / k;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // UK Build-Up Staging Circles
+        if (ly.ukBuildup) {
+          const pulse = 0.65 + 0.35 * Math.sin(animSec * 2.8);
+          for (const item of bk.ukSites) {
+            if (day < item.startDay || day > item.endDay) continue;
+            const rad = (item.site.kind === 'airfield_cluster' ? 13 : 10) / k;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(item.pt[0], item.pt[1], rad, 0, Math.PI * 2);
+            if (item.site.kind === 'deception') {
+              ctx.fillStyle = `rgba(242, 198, 72, ${0.18 * pulse})`;
+              ctx.fill();
+              ctx.setLineDash([3 / k, 2.5 / k]);
+              ctx.strokeStyle = '#f5cb5c';
+              ctx.lineWidth = 1.5 / k;
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = `rgba(92, 176, 250, ${0.22 * pulse})`;
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(130, 208, 255, 0.8)';
+              ctx.lineWidth = 1.2 / k;
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
+        // Operational Force Arrows (including Pacific Island-Hopping Chains!)
+        if (ly.arrows) {
+          for (const item of bk.forceArrows) {
+            if (day < item.startDay || day > item.endDay || item.pts.length < 2) continue;
+            const { arrow, pts } = item;
+            const progress = clamp((day - item.startDay) / Math.max(1, (item.endDay - item.startDay) * 0.75), 0.12, 1);
+
+            const drawn: [number, number][] = [pts[0]];
+            const totalSegs = pts.length - 1;
+            const targetFloat = progress * totalSegs;
+            for (let i = 0; i < totalSegs; i++) {
+              if (i + 1 <= targetFloat) drawn.push(pts[i + 1]);
+              else {
+                const frac = clamp(targetFloat - i, 0, 1);
+                if (frac > 0.01) {
+                  drawn.push([lerp(pts[i][0], pts[i + 1][0], frac), lerp(pts[i][1], pts[i + 1][1], frac)]);
+                }
+                break;
+              }
+            }
+            if (drawn.length < 2) continue;
+
+            const fCol = FACTION_COLORS[arrow.faction]?.arrow || '#e64548';
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(drawn[0][0], drawn[0][1]);
+            for (let i = 1; i < drawn.length - 1; i++) {
+              const xc = (drawn[i][0] + drawn[i + 1][0]) / 2;
+              const yc = (drawn[i][1] + drawn[i + 1][1]) / 2;
+              ctx.quadraticCurveTo(drawn[i][0], drawn[i][1], xc, yc);
+            }
+            const tip = drawn[drawn.length - 1];
+            const prev = drawn[drawn.length - 2];
+            ctx.lineTo(tip[0], tip[1]);
+
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+            ctx.lineWidth = 5.6 / k;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+
+            ctx.strokeStyle = fCol;
+            ctx.lineWidth = 3.3 / k;
+            if (arrow.kind === 'airborne' || arrow.kind === 'amphibious' || arrow.kind === 'island_hop') {
+              ctx.setLineDash([7 / k, 4 / k]);
+              ctx.lineDashOffset = -(animSec * 24) / k;
+            }
+            ctx.stroke();
+
+            const ang = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]);
+            const headLen = 10.0 / k;
+            ctx.setLineDash([]);
+            ctx.fillStyle = fCol;
+            ctx.beginPath();
+            ctx.moveTo(tip[0] + Math.cos(ang) * (headLen * 0.4), tip[1] + Math.sin(ang) * (headLen * 0.4));
+            ctx.lineTo(tip[0] - headLen * Math.cos(ang - 0.55), tip[1] - headLen * Math.sin(ang - 0.55));
+            ctx.lineTo(tip[0] - headLen * Math.cos(ang + 0.55), tip[1] - headLen * Math.sin(ang + 0.55));
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#0c1118';
+            ctx.lineWidth = 0.8 / k;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Global Strategic Air War, The Hump Airlift, B-29s, V-Rockets & Atomic Missions!
+        if (ly.airWar) {
+          for (const item of bk.airOps) {
+            if (day < item.startDay || day > item.endDay) continue;
+            const { op, originPt: oPt, targets } = item;
+            const isVWeapon = op.type === 'v1_v2';
+            const isAtomic = op.type === 'atomic';
+            const isAirlift = op.type === 'airlift';
+            const isAxis = op.faction === 'germany' || op.faction === 'japan';
+            const isRAF = op.faction === 'uk';
+            const strokeCol = isAtomic
+              ? '#fff099'
+              : isVWeapon
+              ? '#ff5ee2'
+              : isAirlift
+              ? '#6ef2d6'
+              : isAxis
+              ? '#ff7847'
+              : isRAF
+              ? '#9cb3ff'
+              : '#6cd2ff';
+
+            targets.forEach((tgt, idx) => {
+              const tPt = tgt.pt;
+              const mx = (oPt[0] + tPt[0]) / 2;
+              const my = (oPt[1] + tPt[1]) / 2;
+              const dx = tPt[0] - oPt[0];
+              const dy = tPt[1] - oPt[1];
+              const dist = Math.hypot(dx, dy) || 1;
+              const curveLift = (idx % 2 === 0 ? -1 : 1) * Math.min(dist * 0.16, 42 / k);
+              const cx = mx - (dy / dist) * curveLift;
+              const cy = my + (dx / dist) * curveLift;
+
+              ctx.save();
+              ctx.beginPath();
+              ctx.moveTo(oPt[0], oPt[1]);
+              ctx.quadraticCurveTo(cx, cy, tPt[0], tPt[1]);
+              ctx.strokeStyle = strokeCol;
+              ctx.globalAlpha = isAtomic ? 0.8 : 0.52;
+              ctx.lineWidth = (isAtomic ? 2.3 : isVWeapon ? 1.8 : 1.45) / k;
+              ctx.setLineDash([4 / k, 4 / k]);
+              ctx.lineDashOffset = -(animSec * (isVWeapon ? 42 : 20)) / k;
+              ctx.stroke();
+              ctx.restore();
+
+              const flightU = (animSec * (isVWeapon ? 0.52 : 0.22) + idx * 0.27) % 1;
+              const inv = 1 - flightU;
+              const bx = inv * inv * oPt[0] + 2 * inv * flightU * cx + flightU * flightU * tPt[0];
+              const by = inv * inv * oPt[1] + 2 * inv * flightU * cy + flightU * flightU * tPt[1];
+              const tx = 2 * inv * (cx - oPt[0]) + 2 * flightU * (tPt[0] - cx);
+              const ty = 2 * inv * (cy - oPt[1]) + 2 * flightU * (tPt[1] - cy);
+              const bAng = Math.atan2(ty, tx);
+
+              ctx.save();
+              ctx.translate(bx, by);
+              ctx.rotate(bAng);
+              ctx.fillStyle = strokeCol;
+              const sPlane = (isVWeapon ? 4.4 : 5.2) / k;
+              ctx.beginPath();
+              if (isVWeapon) {
+                ctx.moveTo(sPlane * 1.3, 0);
+                ctx.lineTo(-sPlane, -sPlane * 0.55);
+                ctx.lineTo(-sPlane * 0.5, 0);
+                ctx.lineTo(-sPlane, sPlane * 0.55);
+              } else {
+                ctx.moveTo(sPlane, 0);
+                ctx.lineTo(0, -sPlane * 0.25);
+                ctx.lineTo(-sPlane * 0.2, -sPlane * 1.25);
+                ctx.lineTo(-sPlane * 0.55, -sPlane * 1.25);
+                ctx.lineTo(-sPlane * 0.4, -sPlane * 0.2);
+                ctx.lineTo(-sPlane * 1.1, -sPlane * 0.45);
+                ctx.lineTo(-sPlane * 1.1, sPlane * 0.45);
+                ctx.lineTo(-sPlane * 0.4, sPlane * 0.2);
+                ctx.lineTo(-sPlane * 0.55, sPlane * 1.25);
+                ctx.lineTo(-sPlane * 0.2, sPlane * 1.25);
+                ctx.lineTo(0, sPlane * 0.25);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+
+              const burst = (animSec * (isAtomic ? 0.85 : 1.1) + idx * 0.37) % 1;
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(tPt[0], tPt[1], (2.5 + burst * (isAtomic ? 18 : 9)) / k, 0, Math.PI * 2);
+              ctx.strokeStyle = strokeCol;
+              ctx.globalAlpha = (1 - burst) * (isAtomic ? 0.95 : 0.72);
+              ctx.lineWidth = (isAtomic ? 2.5 : 1.4) / k;
+              ctx.stroke();
+              ctx.restore();
+
+              if (idx === 0) {
+                const tp = toScreenShift(tPt, shift);
+                if (onScreen(tp[0], tp[1])) {
+                  hits.push({
+                    kind: 'air',
+                    x: tp[0],
+                    y: tp[1],
+                    r: 14,
+                    label: op.name,
+                    sub: `${op.aircraft} → ${tgt.name}`,
+                    entity: { kind: 'air', data: op },
+                  });
+                }
+              }
+            });
+          }
+        }
+
+        // Encirclement Pockets
+        if (ly.frontlines) {
+          const pulse = 0.7 + 0.3 * Math.sin(animSec * 4.0);
+          for (const item of bk.pockets) {
+            if (day < item.startDay || day > item.endDay) continue;
+            const rad = Math.max(8 / k, item.pocket.radiusDeg * 5.2);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(item.pt[0], item.pt[1], rad, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 196, 61, ${0.14 * pulse})`;
+            ctx.fill();
+            ctx.strokeStyle = `rgba(255, 185, 55, ${0.85 * pulse})`;
+            ctx.lineWidth = 2.0 / k;
+            ctx.setLineDash([4 / k, 3 / k]);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // ------------------------------------------------------------------
+      // SCREEN-SPACE LABELS, GLOBAL UNITS & BATTLE EMBLEMS
+      // ------------------------------------------------------------------
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (ly.labels) {
+        // Oceans
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const shift of tileShifts) {
+          for (const item of bk.oceans) {
+            if (item.ocean.minZoom && k < item.ocean.minZoom) continue;
+            const sp = toScreenShift(item.pt, shift);
+            if (!onScreen(sp[0], sp[1], 80)) continue;
+            ctx.font = `600 ${Math.round(item.ocean.size)}px "Cinzel", Georgia, serif`;
+            ctx.fillStyle = 'rgba(130, 175, 215, 0.28)';
+            ctx.fillText(item.ocean.name, sp[0], sp[1]);
+          }
+        }
+
+        // Terrain
+        if (ly.geography && k >= 1.5) {
+          ctx.font = `italic 600 9.5px "Inter", sans-serif`;
+          ctx.fillStyle = 'rgba(218, 206, 176, 0.56)';
+          for (const shift of tileShifts) {
+            for (const item of bk.terrains) {
+              if (item.tz.name === 'ARDENNES' && k < 3.0) continue;
+              const sp = toScreenShift(item.pt, shift);
+              if (!onScreen(sp[0], sp[1])) continue;
+              ctx.fillText(item.tz.name, sp[0], sp[1]);
+            }
+          }
+        }
+
+        // Key Global Cities (only major continental hubs at zoomed-out full-globe scale to keep Europe crisp!)
+        for (const shift of tileShifts) {
+          for (const item of bk.cities) {
+            if (item.city.tier === 2 && k < 1.9) continue;
+            if (k < 0.92 && !GLOBAL_HUBS.has(item.city.name)) continue;
+            const sp = toScreenShift(item.pt, shift);
+            if (!onScreen(sp[0], sp[1], 20)) continue;
+
+            if (isPostWarEurope && (item.city.name === 'Berlin' || item.city.name === 'Vienna')) {
+              ctx.beginPath();
+              ctx.arc(sp[0], sp[1], 6, 0, Math.PI * 2);
+              ctx.fillStyle = '#0c1118';
+              ctx.fill();
+              const qCols = ['#3579b8', '#2c8899', '#5965b3', '#317a57'];
+              qCols.forEach((qc, qi) => {
+                ctx.beginPath();
+                ctx.moveTo(sp[0], sp[1]);
+                ctx.arc(sp[0], sp[1], 5, (qi * Math.PI) / 2, ((qi + 1) * Math.PI) / 2);
+                ctx.closePath();
+                ctx.fillStyle = qc;
+                ctx.fill();
+              });
+              ctx.strokeStyle = '#f5d285';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(sp[0], sp[1], 5.5, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              ctx.beginPath();
+              ctx.arc(sp[0], sp[1], item.city.tier === 1 ? 2.6 : 2.0, 0, Math.PI * 2);
+              ctx.fillStyle = '#f5ecd9';
+              ctx.fill();
+              ctx.strokeStyle = '#0a1017';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+
+            ctx.font = item.city.tier === 1 ? '600 10px "Inter", sans-serif' : '500 9px "Inter", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = 'rgba(8, 12, 18, 0.86)';
+            ctx.fillText(item.city.name, sp[0] + 6, sp[1] + 1);
+            ctx.fillStyle = item.city.tier === 1 ? '#f4efe4' : '#d2dae4';
+            ctx.fillText(item.city.name, sp[0] + 5, sp[1]);
+          }
+
+          // Post-War Zone Labels
+          if (isPostWarEurope && k >= 2.2) {
+            ctx.textAlign = 'center';
+            ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+            const shortNames: Record<string, string> = {
+              'zone-british-germany': 'BRITISH ZONE',
+              'zone-us-germany': 'U.S. ZONE',
+              'zone-french-germany': 'FRENCH',
+              'zone-soviet-germany': 'SOVIET ZONE',
+            };
+            for (const pz of bk.postwarZones) {
+              const txt = shortNames[pz.zone.id];
+              if (!txt) continue;
+              const sp = toScreenShift(pz.labelPt, shift);
+              if (!onScreen(sp[0], sp[1])) continue;
+              ctx.fillStyle = 'rgba(0,0,0,0.82)';
+              ctx.fillText(txt, sp[0] + 1, sp[1] + 1);
+              ctx.fillStyle = '#ffffff';
+              ctx.fillText(txt, sp[0], sp[1]);
+            }
+          }
+
+          // Korea 38th Parallel Label (Aug 1945+)
+          if (day >= KOREA_SPLIT_DAY && k >= 1.5) {
+            const kp = toScreenShift(projectGlobal(129.8, 38.0), shift);
+            if (onScreen(kp[0], kp[1])) {
+              ctx.textAlign = 'left';
+              ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+              ctx.fillStyle = '#ff8c8c';
+              ctx.fillText('38TH PARALLEL', kp[0] + 4, kp[1]);
+            }
+          }
+
+          // Vichy France Label
+          if (day >= VICHY_START && day <= VICHY_END && k >= 1.8) {
+            const vp = toScreenShift(bk.vichyLabelPt, shift);
+            if (onScreen(vp[0], vp[1])) {
+              ctx.textAlign = 'center';
+              ctx.font = '700 9.5px "Cinzel", serif';
+              ctx.fillStyle = '#edd2f0';
+              ctx.fillText('VICHY FRANCE', vp[0], vp[1]);
+            }
+          }
+
+          // Mid-Atlantic Black Pit Label
+          if (ly.navalWar && day >= BLACK_PIT_START && day <= BLACK_PIT_END) {
+            const bp = toScreenShift(bk.blackPitLabelPt, shift);
+            if (onScreen(bp[0], bp[1])) {
+              ctx.textAlign = 'center';
+              ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+              ctx.fillStyle = '#ff8c8c';
+              ctx.fillText('MID-ATLANTIC "BLACK PIT"', bp[0], bp[1] - 4);
+              ctx.font = '500 8px "Inter", sans-serif';
+              ctx.fillStyle = 'rgba(255, 190, 190, 0.82)';
+              ctx.fillText('U-Boat Air Gap (Closed May 1943)', bp[0], bp[1] + 7);
+            }
+          }
+
+          // D-Day 5 Beaches Labels
+          if (day >= DDAY_START && day <= DDAY_END && k >= 4.2) {
+            ctx.textAlign = 'center';
+            ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+            for (const b of bk.beaches) {
+              const sp = toScreenShift(b.pt, shift);
+              if (!onScreen(sp[0], sp[1])) continue;
+              ctx.fillStyle = '#6ec8ff';
+              ctx.beginPath();
+              ctx.arc(sp[0], sp[1], 3.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = 'rgba(10,16,24,0.85)';
+              ctx.fillRect(sp[0] - 20, sp[1] - 18, 40, 12);
+              ctx.fillStyle = '#9be0ff';
+              ctx.fillText(b.beach.name, sp[0], sp[1] - 11);
+            }
+          }
+
+          // UK Build-Up Staging Pill Badges
+          if (ly.ukBuildup && k >= 3.8) {
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '600 8px "IBM Plex Mono", monospace';
+            for (const item of bk.ukSites) {
+              if (day < item.startDay || day > item.endDay) continue;
+              const sp = toScreenShift(item.pt, shift);
+              if (!onScreen(sp[0], sp[1])) continue;
+              const yOff = item.site.id === 'uk-solent-mulberry' ? -20 : 20;
+              const tw = ctx.measureText(item.site.label).width + 8;
+              ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
+              ctx.beginPath();
+              ctx.roundRect(sp[0] - tw / 2, sp[1] + yOff - 6, tw, 12, 3);
+              ctx.fill();
+              ctx.strokeStyle = item.site.kind === 'deception' ? 'rgba(245, 203, 92, 0.55)' : 'rgba(130, 208, 255, 0.45)';
+              ctx.lineWidth = 0.8;
+              ctx.stroke();
+              ctx.fillStyle = item.site.kind === 'deception' ? '#ffe082' : '#b2e2ff';
+              ctx.fillText(item.site.label, sp[0], sp[1] + yOff);
+            }
+          }
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // GLOBAL MILITARY UNITS (GROUND, PANZER, AIRBORNE, CARRIERS, FLEETS, CONVOYS, SUBS)
+      // ------------------------------------------------------------------
+      if (ly.units) {
+        const activeUnits: SampledUnitState[] = [];
+        for (const u of MILITARY_UNITS) {
+          if (
+            (u.branch === 'uboat' || u.branch === 'naval_fleet' || u.branch === 'carrier' || u.branch === 'battleship' || u.branch === 'convoy' || u.branch === 'troopship') &&
+            !ly.navalWar
+          ) {
+            continue;
+          }
+          if ((u.branch === 'bomber' || u.branch === 'fighter') && !ly.airWar && !ly.ukBuildup) {
+            continue;
+          }
+          const sampled = sampleUnitAtDay(u, day);
+          if (sampled) activeUnits.push(sampled);
+        }
+
+        // Map each unit to its best visible wrapped screen coordinate
+        const positioned: { su: SampledUnitState; x: number; y: number; ox: number; oy: number; shift: number }[] = [];
+        for (const su of activeUnits) {
+          const wpt = projectGlobal(su.lon, su.lat);
+          for (const shift of overlayTileShifts) {
+            const sp = toScreenShift(wpt, shift);
+            if (onScreen(sp[0], sp[1], 45)) {
+              positioned.push({ su, x: sp[0], y: sp[1], ox: sp[0], oy: sp[1], shift });
+              break; // Render each unit cleanly once in primary visible wrap
+            }
+          }
+        }
+
+        const minDist = k < 1.2 ? 28 : k < 2.5 ? 34 : 40;
+        for (let iter = 0; iter < 5; iter++) {
+          for (let i = 0; i < positioned.length; i++) {
+            for (let j = i + 1; j < positioned.length; j++) {
+              const a = positioned[i];
+              const b = positioned[j];
+              const dx = b.x - a.x;
+              const dy = b.y - a.y;
+              const d = Math.hypot(dx, dy);
+              if (d < minDist && d > 0.01) {
+                const push = (minDist - d) * 0.44;
+                const ux = dx / d;
+                const uy = dy / d;
+                a.x -= ux * push; a.y -= uy * push;
+                b.x += ux * push; b.y += uy * push;
+              } else if (d <= 0.01) {
+                a.x -= 8; b.x += 8;
+              }
+            }
+          }
+        }
+
+        // Leader lines for displaced counters
+        for (const item of positioned) {
+          if (Math.hypot(item.x - item.ox, item.y - item.oy) > 14) {
+            ctx.beginPath();
+            ctx.moveTo(item.ox, item.oy);
+            ctx.lineTo(item.x, item.y);
+            ctx.strokeStyle = 'rgba(235, 224, 195, 0.45)';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(item.ox, item.oy, 2, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(245, 218, 145, 0.75)';
+            ctx.fill();
+          }
+        }
+
+        for (const item of positioned) {
+          const { su, x, y, shift } = item;
+          const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
+          const isSelected = sel?.kind === 'unit' && sel.data.id === su.unit.id;
+          const isDeception = su.status === 'deception';
+
+          if (su.status === 'airborne_drop' && su.dropOrigin) {
+            const orig = toScreenShift(projectGlobal(su.dropOrigin[0], su.dropOrigin[1]), shift);
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(orig[0], orig[1]);
+            ctx.quadraticCurveTo((orig[0] + x) / 2, Math.min(orig[1], y) - 36, x, y);
+            ctx.strokeStyle = '#ffe58f';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([5, 4]);
+            ctx.lineDashOffset = -animSec * 30;
+            ctx.stroke();
+            ctx.restore();
+
+            const chuteBob = Math.sin(animSec * 4.5) * 3.5;
+            const cy = y - 22 + chuteBob;
+            ctx.beginPath();
+            ctx.arc(x, cy, 8, Math.PI, 0);
+            ctx.closePath();
+            ctx.fillStyle = '#fff9e6';
+            ctx.fill();
+            ctx.strokeStyle = '#d4a857';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x - 7, cy); ctx.lineTo(x, cy + 10);
+            ctx.moveTo(x, cy); ctx.lineTo(x, cy + 10);
+            ctx.moveTo(x + 7, cy); ctx.lineTo(x, cy + 10);
+            ctx.strokeStyle = 'rgba(255, 245, 210, 0.85)';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+          }
+
+          if (su.status === 'attacking' || su.status === 'encircled') {
+            const pPhase = (animSec * (su.status === 'encircled' ? 2.4 : 1.5)) % 1;
+            ctx.beginPath();
+            ctx.arc(x, y, 12 + pPhase * 11, 0, Math.PI * 2);
+            ctx.strokeStyle =
+              su.status === 'encircled'
+                ? `rgba(255, 195, 55, ${(1 - pPhase) * 0.95})`
+                : `rgba(255, 92, 92, ${(1 - pPhase) * 0.78})`;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
+
+          const cw = isSelected ? 32 : 28;
+          const ch = isSelected ? 21 : 18;
+          ctx.save();
+          ctx.translate(x, y);
+
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.beginPath();
+          ctx.roundRect(-cw / 2 + 1.5, -ch / 2 + 2, cw, ch, 3);
+          ctx.fill();
+
+          ctx.fillStyle = isDeception ? 'rgba(32, 46, 66, 0.82)' : fCol.bg;
+          ctx.strokeStyle = isSelected ? '#ffe082' : isDeception ? '#f5cb5c' : fCol.border;
+          ctx.lineWidth = isSelected ? 2.3 : 1.4;
+          if (isDeception) ctx.setLineDash([3, 2]);
+          ctx.beginPath();
+          ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
+          ctx.font = '700 7px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(su.unit.echelon, 0, -ch / 2 - 1);
+
+          ctx.strokeStyle = fCol.text;
+          ctx.fillStyle = fCol.text;
+          ctx.lineWidth = 1.3;
+          const br = su.unit.branch;
+          if (br === 'panzer' || br === 'mechanized') {
+            ctx.beginPath();
+            ctx.roundRect(-8, -4.2, 16, 8.4, 4.2);
+            ctx.stroke();
+            if (br === 'mechanized') {
+              ctx.beginPath();
+              ctx.moveTo(-10, -6); ctx.lineTo(10, 6);
+              ctx.moveTo(10, -6); ctx.lineTo(-10, 6);
+              ctx.stroke();
+            }
+          } else if (br === 'infantry' || br === 'fortress') {
+            ctx.beginPath();
+            ctx.moveTo(-10, -6); ctx.lineTo(10, 6);
+            ctx.moveTo(10, -6); ctx.lineTo(-10, 6);
+            ctx.stroke();
+            if (br === 'fortress') ctx.fillRect(-3.5, -3.5, 7, 7);
+          } else if (br === 'airborne') {
+            ctx.beginPath();
+            ctx.moveTo(-9, 2);
+            ctx.quadraticCurveTo(-4.5, -5, 0, 1);
+            ctx.quadraticCurveTo(4.5, -5, 9, 2);
+            ctx.stroke();
+          } else if (br === 'mountain') {
+            ctx.beginPath();
+            ctx.moveTo(-7, 5); ctx.lineTo(0, -5); ctx.lineTo(7, 5);
+            ctx.closePath();
+            ctx.fill();
+          } else if (br === 'uboat') {
+            ctx.beginPath();
+            ctx.ellipse(0, 2, 9.5, 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillRect(-2, -4.5, 4, 4);
+            ctx.fillRect(0, -7, 1.2, 3);
+          } else if (br === 'carrier') {
+            // Iconic Aircraft Carrier Flat-Top + Island Superstructure!
+            ctx.fillRect(-10.5, 0, 21, 3);
+            ctx.beginPath();
+            ctx.moveTo(-9, 3); ctx.lineTo(9, 3); ctx.lineTo(7, 6); ctx.lineTo(-7, 6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillRect(3, -4.5, 3.5, 4.5); // Bridge island
+            ctx.fillRect(-7, -2.5, 6, 1.5);  // Parked plane silhouettes
+          } else if (br === 'battleship' || br === 'naval_fleet') {
+            ctx.beginPath();
+            ctx.moveTo(-10, 1.5); ctx.lineTo(10, 1.5); ctx.lineTo(7.5, 5); ctx.lineTo(-8, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillRect(-5, -3.5, 9, 5);
+            ctx.fillRect(-1.5, -6.5, 3, 3);
+          } else if (br === 'convoy' || br === 'troopship') {
+            ctx.beginPath();
+            ctx.moveTo(-9.5, 1.5); ctx.lineTo(9.5, 1.5); ctx.lineTo(7.5, 5); ctx.lineTo(-7.5, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillRect(-5, -4, 3, 5);
+            ctx.fillRect(1, -4, 3, 5);
+          } else if (br === 'bomber' || br === 'fighter') {
+            ctx.beginPath();
+            ctx.moveTo(0, -6); ctx.lineTo(2, -1); ctx.lineTo(9, 1); ctx.lineTo(2, 2.5);
+            ctx.lineTo(0, 6); ctx.lineTo(-2, 2.5); ctx.lineTo(-9, 1); ctx.lineTo(-2, -1);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.font = '700 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('★', 0, 0.5);
+          }
+
+          ctx.font = '600 7.5px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          const tag = su.unit.shortCode;
+          const tw = ctx.measureText(tag).width + 6;
+          ctx.fillStyle = 'rgba(9, 14, 21, 0.85)';
+          ctx.fillRect(-tw / 2, ch / 2 + 2, tw, 10.5);
+          ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
+          ctx.fillText(tag, 0, ch / 2 + 3.5);
+          ctx.restore();
+
+          hits.push({
+            kind: 'unit',
+            x,
+            y,
+            r: 18,
+            label: su.unit.name,
+            sub: su.note || `${su.status.replace('_', ' ').toUpperCase()} — ${su.unit.commander}`,
+            entity: { kind: 'unit', data: su.unit },
+          });
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // GLOBAL BATTLE & TURNING-POINT MARKERS
+      // ------------------------------------------------------------------
+      if (ly.battles) {
+        for (const item of bk.battles) {
+          const active = day >= item.startDay - 4 && day <= item.endDay + 12;
+          const recent = day > item.endDay + 12 && day <= item.endDay + 75;
+          if (!active && !recent) continue;
+
+          for (const shift of overlayTileShifts) {
+            const sp = toScreenShift(item.pt, shift);
+            if (!onScreen(sp[0], sp[1], 30)) continue;
+
+            const ev = item.battle;
+            const isSelected = sel?.kind === 'battle' && sel.data.id === ev.id;
+            const isAtomic = ev.type === 'atomic';
+
+            ctx.save();
+            ctx.globalAlpha = active ? 1 : 0.42;
+            ctx.translate(sp[0], sp[1]);
+
+            if (active) {
+              const p = (animSec * 1.4) % 1;
+              ctx.beginPath();
+              ctx.arc(0, 0, 8 + p * (isAtomic ? 24 : 16), 0, Math.PI * 2);
+              ctx.strokeStyle = isAtomic
+                ? `rgba(255, 240, 140, ${(1 - p) * 0.98})`
+                : ev.type === 'political'
+                ? `rgba(235, 195, 92, ${(1 - p) * 0.9})`
+                : `rgba(255, 118, 72, ${(1 - p) * 0.95})`;
+              ctx.lineWidth = isAtomic ? 2.6 : 2;
+              ctx.stroke();
+            }
+
+            const r = ev.importance === 3 ? 8.5 : 6.8;
+            ctx.beginPath();
+            if (ev.type === 'political') {
+              ctx.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
+            } else {
+              for (let i = 0; i < 16; i++) {
+                const rad = i % 2 === 0 ? r * 1.25 : r * 0.58;
+                const a = (i * Math.PI) / 8;
+                if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+                else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              }
+              ctx.closePath();
+            }
+
+            ctx.fillStyle = isAtomic
+              ? '#fff29e'
+              : ev.type === 'political'
+              ? '#d4a857'
+              : ev.victor === 'axis'
+              ? '#e64548'
+              : ev.victor === 'ussr'
+              ? '#3ec987'
+              : '#4ea8f5';
+            ctx.fill();
+            ctx.strokeStyle = isSelected ? '#ffffff' : '#0b1017';
+            ctx.lineWidth = isSelected ? 2.2 : 1.3;
+            ctx.stroke();
+
+            if (active) {
+              ctx.font = '700 9.5px "Inter", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'bottom';
+              const txt = ev.shortName;
+              const tw = ctx.measureText(txt).width + 10;
+              ctx.fillStyle = 'rgba(11, 16, 24, 0.92)';
+              ctx.beginPath();
+              ctx.roundRect(-tw / 2, -r - 18, tw, 15, 3);
+              ctx.fill();
+              ctx.strokeStyle = isAtomic ? '#fff099' : 'rgba(212, 168, 87, 0.55)';
+              ctx.lineWidth = 0.9;
+              ctx.stroke();
+              ctx.fillStyle = isAtomic ? '#fff8cc' : '#f8e6bd';
+              ctx.fillText(txt, 0, -r - 6);
+            }
+            ctx.restore();
+
+            hits.push({
+              kind: 'battle',
+              x: sp[0],
+              y: sp[1],
+              r: 16,
+              label: ev.name,
+              sub: `${ev.date} • ${ev.theater}`,
+              entity: { kind: 'battle', data: ev },
+            });
+            break;
+          }
+        }
+      }
+
+      ctx.restore();
+      hitTargetsRef.current = hits;
+      rafId = requestAnimationFrame(render);
+    };
+
+    rafId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(rafId);
+  }, [baked, dayRef]);
+
+  // ULTRA-FAST WRAPPED Global Country Hit-Testing (< 0.05ms!)
+  const findCountryAtScreen = (sx: number, sy: number): CountryProfile | null => {
+    const hctx = hitCtxRef.current;
+    if (!hctx) return null;
+    const t = transformRef.current;
+    const rawWx = (sx - t.x) / t.k;
+    const wx = ((rawWx % WORLD_W) + WORLD_W) % WORLD_W;
+    const wy = (sy - t.y) / t.k;
+
+    for (const c of baked.countries) {
+      if (!c.profile) continue;
+      const [minX, minY, maxX, maxY] = c.bbox;
+      if (wx < minX || wx > maxX || wy < minY || wy > maxY) continue;
+      if (hctx.isPointInPath(c.path2D, wx, wy)) {
+        return c.profile;
+      }
+    }
+    return null;
+  };
+
+  const handlePointerMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const targets = hitTargetsRef.current;
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const h = targets[i];
+      if (Math.hypot(x - h.x, y - h.y) <= h.r) {
+        hoverCountryIdRef.current = null;
+        setHoverInfo({
+          x,
+          y,
+          title: h.label,
+          subtitle: h.sub,
+          badge: h.kind.replace('_', ' ').toUpperCase(),
+        });
+        return;
+      }
+    }
+
+    const country = findCountryAtScreen(x, y);
+    if (country) {
+      hoverCountryIdRef.current = country.id;
+      const phase = getCountryPhaseAtDay(country, dayRef ? dayRef.current : stateRef.current.currentDay);
+      setHoverInfo({
+        x,
+        y,
+        title: country.name,
+        subtitle: `${phase.statusLabel} • ${phase.leader}`,
+        badge: phase.officialName,
+      });
+    } else {
+      hoverCountryIdRef.current = null;
+      setHoverInfo(null);
+    }
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const targets = hitTargetsRef.current;
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const h = targets[i];
+      if (Math.hypot(x - h.x, y - h.y) <= h.r) {
+        onSelect(h.entity);
+        return;
+      }
+    }
+
+    const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
+    if (activeDay > VE_DAY) {
+      const t = transformRef.current;
+      const rawWx = (x - t.x) / t.k;
+      const wx = ((rawWx % WORLD_W) + WORLD_W) % WORLD_W;
+      const wy = (y - t.y) / t.k;
+      const lonLat = invertGlobal(wx, wy);
+      for (const zone of POSTWAR_ZONES) {
+        if (pointInRing(lonLat, zone.coordinates)) {
+          onSelect({ kind: 'postwar_zone', data: zone });
+          return;
+        }
+      }
+    }
+
+    const country = findCountryAtScreen(x, y);
+    if (country) onSelect({ kind: 'country', data: country });
+    else onSelect(null);
+  };
+
+  const handleZoomBy = (factor: number) => {
+    if (!canvasRef.current || !zoomBehaviorRef.current) return;
+    d3Selection
+      .select(canvasRef.current)
+      .transition()
+      .duration(280)
+      .call(zoomBehaviorRef.current.scaleBy, factor);
+  };
+
+  void currentDay;
+
+  return (
+    <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-[#08121d]">
+      <canvas
+        ref={canvasRef}
+        onMouseMove={handlePointerMove}
+        onMouseLeave={() => {
+          setHoverInfo(null);
+          hoverCountryIdRef.current = null;
+        }}
+        onClick={handleClick}
+        className="block w-full h-full cursor-grab active:cursor-grabbing"
+      />
+
+      {hoverInfo && (
+        <div
+          className="pointer-events-none absolute z-30 max-w-xs rounded-lg border border-[#d4a857]/40 bg-[#0c131d]/95 px-3 py-2 shadow-2xl backdrop-blur-md"
+          style={{
+            left: Math.min(hoverInfo.x + 16, size.width - 270),
+            top: Math.max(12, hoverInfo.y - 68),
+          }}
+        >
+          {hoverInfo.badge && (
+            <div className="font-mono-tech text-[10px] tracking-wider text-[#d4a857] uppercase mb-0.5 truncate">
+              {hoverInfo.badge}
+            </div>
+          )}
+          <div className="text-xs font-semibold text-[#f4efe4] leading-snug">{hoverInfo.title}</div>
+          <div className="text-[11px] text-[#a9b4c2] leading-snug mt-0.5">{hoverInfo.subtitle}</div>
+          <div className="text-[9.5px] text-[#d4a857]/75 mt-1 font-mono-tech">Click to inspect details</div>
+        </div>
+      )}
+
+      <div
+        className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
+          presentationMode ? 'bottom-24' : 'bottom-32'
+        } ${rightPanelVisible ? 'right-[364px]' : 'right-4'}`}
+      >
+        <button
+          onClick={() => handleZoomBy(1.45)}
+          title="Zoom In"
+          className="war-panel w-9 h-9 rounded-lg flex items-center justify-center text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74] transition text-lg font-bold cursor-pointer"
+        >
+          +
+        </button>
+        <button
+          onClick={() => handleZoomBy(0.68)}
+          title="Zoom Out"
+          className="war-panel w-9 h-9 rounded-lg flex items-center justify-center text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74] transition text-lg font-bold cursor-pointer"
+        >
+          −
+        </button>
+      </div>
+    </div>
+  );
+};
