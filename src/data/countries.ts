@@ -1666,10 +1666,18 @@ export function getCountryPhaseAtDay(country: CountryProfile, day: number): Coun
   const list = PARSED_PHASES.get(country.id);
   if (list && list.length > 0) {
     if (day < list[0].start) return list[0].phase;
-    for (let i = 0; i < list.length; i++) {
-      if (day >= list[i].start && day <= list[i].end) return list[i].phase;
+    const lastIdx = list.length - 1;
+    if (day > list[lastIdx].end) return list[lastIdx].phase;
+    let lo = 0;
+    let hi = lastIdx;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const item = list[mid];
+      if (day < item.start) hi = mid - 1;
+      else if (day > item.end) lo = mid + 1;
+      else return item.phase;
     }
-    return list[list.length - 1].phase;
+    return list[Math.max(0, Math.min(lastIdx, hi))].phase;
   }
   return country.phases[country.phases.length - 1];
 }

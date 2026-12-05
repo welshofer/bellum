@@ -37,9 +37,12 @@ const SPEED_OPTIONS = [
   { label: '8×', daysPerSec: 120, title: 'Full Global Timelapse (~4 months/sec)' },
 ];
 
-const YEAR_TICKS = [1934, 1936, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946];
+const YEAR_TICKS_PCT = [1934, 1936, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946].map((yr) => ({
+  yr,
+  pct: ((parseDateToDay(`${yr}-01-01`) - MIN_DAY) / TOTAL_DAYS) * 100,
+}));
 
-const ERA_SEGMENTS = [
+const ERA_SEGMENTS_PCT = [
   { start: '1931-09-01', end: '1937-07-07', color: '#c4833b', label: 'Manchuria & Axis Rise' },
   { start: '1937-07-07', end: '1939-09-01', color: '#d4a353', label: 'China War & Munich' },
   { start: '1939-09-01', end: '1941-12-07', color: '#c84b4b', label: 'Europe & Africa Aflame' },
@@ -47,7 +50,15 @@ const ERA_SEGMENTS = [
   { start: '1943-02-02', end: '1944-06-06', color: '#4784bd', label: 'Tide Turns' },
   { start: '1944-06-06', end: '1945-09-03', color: '#2b7bd6', label: 'Allied Victory' },
   { start: '1945-09-03', end: '1946-12-31', color: '#7e6bc4', label: 'Post-War World' },
-];
+].map((seg) => {
+  const sPct = ((parseDateToDay(seg.start) - MIN_DAY) / TOTAL_DAYS) * 100;
+  const ePct = ((parseDateToDay(seg.end) - MIN_DAY) / TOTAL_DAYS) * 100;
+  return { ...seg, sPct, wPct: ePct - sPct };
+});
+
+const SORTED_BATTLES = [...BATTLE_EVENTS]
+  .map((e) => ({ e, d: parseDateToDay(e.date) }))
+  .sort((a, b) => a.d - b.d);
 
 export const TimelineBar: React.FC<TimelineBarProps> = ({
   currentDay,
@@ -81,20 +92,19 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   }, []);
 
   const stepToAdjacentEvent = (dir: -1 | 1) => {
-    const sorted = [...BATTLE_EVENTS]
-      .map((e) => ({ e, d: parseDateToDay(e.date) }))
-      .sort((a, b) => a.d - b.d);
     if (dir === 1) {
-      const next = sorted.find((x) => x.d > currentDay + 2);
+      const next = SORTED_BATTLES.find((x) => x.d > currentDay + 2);
       if (next) {
         onChangeDay(next.d);
         onSelectBattleDate(next.e.id);
       }
     } else {
-      const prev = [...sorted].reverse().find((x) => x.d < currentDay - 2);
-      if (prev) {
-        onChangeDay(prev.d);
-        onSelectBattleDate(prev.e.id);
+      for (let i = SORTED_BATTLES.length - 1; i >= 0; i--) {
+        if (SORTED_BATTLES[i].d < currentDay - 2) {
+          onChangeDay(SORTED_BATTLES[i].d);
+          onSelectBattleDate(SORTED_BATTLES[i].e.id);
+          break;
+        }
       }
     }
   };
@@ -236,21 +246,17 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
 
         {/* Era-Colored Background Track */}
         <div className="relative h-2 w-full rounded-full overflow-hidden bg-[#1a2433] mt-1">
-          {ERA_SEGMENTS.map((seg) => {
-            const sPct = ((parseDateToDay(seg.start) - MIN_DAY) / TOTAL_DAYS) * 100;
-            const ePct = ((parseDateToDay(seg.end) - MIN_DAY) / TOTAL_DAYS) * 100;
-            return (
-              <div
-                key={seg.label}
-                style={{
-                  left: `${sPct}%`,
-                  width: `${ePct - sPct}%`,
-                  backgroundColor: seg.color,
-                }}
-                className="absolute top-0 bottom-0 opacity-45"
-              />
-            );
-          })}
+          {ERA_SEGMENTS_PCT.map((seg) => (
+            <div
+              key={seg.label}
+              style={{
+                left: `${seg.sPct}%`,
+                width: `${seg.wPct}%`,
+                backgroundColor: seg.color,
+              }}
+              className="absolute top-0 bottom-0 opacity-45"
+            />
+          ))}
           {/* Active Progress Fill */}
           <div
             style={{ width: `${progressPct}%` }}
@@ -276,20 +282,16 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
             <div className="w-px h-1.5 bg-[#d4a857]/40 -mt-1 mb-0.5" />
             <span className="font-mono-tech text-[9.5px] text-[#d4a857] font-semibold">1931</span>
           </div>
-          {YEAR_TICKS.map((yr) => {
-            const d = parseDateToDay(`${yr}-01-01`);
-            const pct = ((d - MIN_DAY) / TOTAL_DAYS) * 100;
-            return (
-              <div
-                key={yr}
-                style={{ left: `${pct}%` }}
-                className="absolute -translate-x-1/2 flex flex-col items-center"
-              >
-                <div className="w-px h-1.5 bg-[#d4a857]/40 -mt-1 mb-0.5" />
-                <span className="font-mono-tech text-[10px] text-[#9aa6b5] font-medium">{yr}</span>
-              </div>
-            );
-          })}
+          {YEAR_TICKS_PCT.map(({ yr, pct }) => (
+            <div
+              key={yr}
+              style={{ left: `${pct}%` }}
+              className="absolute -translate-x-1/2 flex flex-col items-center"
+            >
+              <div className="w-px h-1.5 bg-[#d4a857]/40 -mt-1 mb-0.5" />
+              <span className="font-mono-tech text-[10px] text-[#9aa6b5] font-medium">{yr}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>

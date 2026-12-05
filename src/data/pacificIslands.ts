@@ -265,10 +265,18 @@ for (const isl of PACIFIC_ISLAND_NODES) {
 export function getIslandStateAtDay(node: PacificIslandNode, day: number): { owner: IslandOwner; note: string } {
   const list = ISLAND_CACHE.get(node.id);
   if (!list || list.length === 0) return { owner: 'allies', note: '' };
-  let active = list[0];
-  for (let i = 0; i < list.length; i++) {
-    if (day >= list[i].day) active = list[i];
-    else break;
+  let lo = 0;
+  let hi = list.length - 1;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid].day <= day) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
   }
+  const active = list[best];
   return { owner: active.owner, note: active.note };
 }

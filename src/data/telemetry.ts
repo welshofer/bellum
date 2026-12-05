@@ -36,28 +36,36 @@ export const TELEMETRY_SERIES: TelemetryPoint[] = RAW_TELEMETRY.map((p) => ({
 }));
 
 export function sampleTelemetryAtDay(day: number): TelemetryPoint {
+  const n = TELEMETRY_SERIES.length;
   if (day <= TELEMETRY_SERIES[0].day) return TELEMETRY_SERIES[0];
-  const last = TELEMETRY_SERIES[TELEMETRY_SERIES.length - 1];
+  const last = TELEMETRY_SERIES[n - 1];
   if (day >= last.day) return last;
 
-  for (let i = 0; i < TELEMETRY_SERIES.length - 1; i++) {
-    const a = TELEMETRY_SERIES[i];
-    const b = TELEMETRY_SERIES[i + 1];
-    if (day >= a.day && day <= b.day) {
-      const u = b.day === a.day ? 1 : (day - a.day) / (b.day - a.day);
-      return {
-        date: a.date,
-        day,
-        usnCarriers: Math.round(lerp(a.usnCarriers, b.usnCarriers, u)),
-        ijnCarriers: Math.round(lerp(a.ijnCarriers, b.ijnCarriers, u)),
-        atlanticSunkK: Math.round(lerp(a.atlanticSunkK, b.atlanticSunkK, u)),
-        alliedBuiltK: Math.round(lerp(a.alliedBuiltK, b.alliedBuiltK, u)),
-        axisAircraftK: Math.round(lerp(a.axisAircraftK, b.axisAircraftK, u)),
-        alliedAircraftK: Math.round(lerp(a.alliedAircraftK, b.alliedAircraftK, u)),
-        casualtiesM: Number(lerp(a.casualtiesM, b.casualtiesM, u).toFixed(1)),
-        eraSummary: u > 0.72 ? b.eraSummary : a.eraSummary,
-      };
+  let lo = 0;
+  let hi = n - 2;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (day < TELEMETRY_SERIES[mid].day) hi = mid - 1;
+    else if (day > TELEMETRY_SERIES[mid + 1].day) lo = mid + 1;
+    else {
+      lo = mid;
+      break;
     }
   }
-  return last;
+
+  const a = TELEMETRY_SERIES[lo];
+  const b = TELEMETRY_SERIES[Math.min(n - 1, lo + 1)];
+  const u = b.day === a.day ? 1 : (day - a.day) / (b.day - a.day);
+  return {
+    date: a.date,
+    day,
+    usnCarriers: Math.round(lerp(a.usnCarriers, b.usnCarriers, u)),
+    ijnCarriers: Math.round(lerp(a.ijnCarriers, b.ijnCarriers, u)),
+    atlanticSunkK: Math.round(lerp(a.atlanticSunkK, b.atlanticSunkK, u)),
+    alliedBuiltK: Math.round(lerp(a.alliedBuiltK, b.alliedBuiltK, u)),
+    axisAircraftK: Math.round(lerp(a.axisAircraftK, b.axisAircraftK, u)),
+    alliedAircraftK: Math.round(lerp(a.alliedAircraftK, b.alliedAircraftK, u)),
+    casualtiesM: Number(lerp(a.casualtiesM, b.casualtiesM, u).toFixed(1)),
+    eraSummary: u > 0.72 ? b.eraSummary : a.eraSummary,
+  };
 }
