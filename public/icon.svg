@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#172436" />
+      <stop offset="100%" stop-color="#090f17" />
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe7a8" />
+      <stop offset="100%" stop-color="#b8842d" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#d4a857" stroke-opacity="0.35" stroke-width="6" />
+  <circle cx="256" cy="256" r="168" fill="none" stroke="url(#gold)" stroke-width="14" />
+  <polygon points="256,72 292,256 256,440 220,256" fill="url(#gold)" />
+  <polygon points="72,256 256,220 440,256 256,292" fill="#c8943c" opacity="0.82" />
+  <polygon points="146,146 256,232 366,366 232,256" fill="#d4a857" opacity="0.45" />
+  <polygon points="366,146 280,256 146,366 256,232" fill="#d4a857" opacity="0.45" />
+  <circle cx="256" cy="256" r="28" fill="#0c131d" stroke="#ffe7a8" stroke-width="6" />
+</svg>

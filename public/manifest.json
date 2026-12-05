@@ -1,0 +1,19 @@
+{
+  "name": "BELLUM — Global Interactive Atlas of World War II (1931–1946)",
+  "short_name": "BELLUM Atlas",
+  "description": "Interactive classroom cartographic atlas of World War II with day-by-day animated frontlines, military formations, naval & air campaigns, primary sources, and strategy quiz.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0a1017",
+  "theme_color": "#0a1017",
+  "categories": ["education", "reference"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
