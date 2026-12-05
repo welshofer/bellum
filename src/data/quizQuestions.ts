@@ -1,4 +1,5 @@
 export type QuizDifficulty = 'standard' | 'ap_history';
+export type QuizTheaterBucket = 'all' | 'europe' | 'pacific' | 'global';
 
 export interface QuizQuestion {
   id: string;
@@ -10,6 +11,33 @@ export interface QuizQuestion {
   options: [string, string, string, string];
   correctIndex: 0 | 1 | 2 | 3;
   explanation: string;
+}
+
+export function matchesQuizTheater(q: QuizQuestion, bucket: QuizTheaterBucket): boolean {
+  if (bucket === 'all') return true;
+  const t = q.theater.toLowerCase();
+  if (bucket === 'pacific') {
+    return t.includes('pacific') || t.includes('asia') || t.includes('burma') || t.includes('india');
+  }
+  if (bucket === 'europe') {
+    return (
+      t.includes('europe') ||
+      t.includes('western') ||
+      t.includes('eastern') ||
+      t.includes('mediterranean') ||
+      t.includes('africa') ||
+      t.includes('spain')
+    );
+  }
+  // global: Atlantic, Logistics, Intelligence, Post-War, International Law
+  return (
+    t.includes('atlantic') ||
+    t.includes('post-war') ||
+    t.includes('global') ||
+    t.includes('intelligence') ||
+    t.includes('logistics') ||
+    t.includes('diplomacy')
+  );
 }
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [
@@ -268,5 +296,197 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     ],
     correctIndex: 1,
     explanation: 'Originally drawn as a temporary line to accept Japanese surrenders in Korea, the 38th Parallel hardened into the Cold War border between North and South Korea.',
+  },
+  {
+    id: 'q-17-rhineland',
+    difficulty: 'standard',
+    theater: 'Central Europe',
+    date: '1936-03-07',
+    camera: { center: [7.0, 50.4], zoom: 4.4 },
+    prompt: 'What 1936 gamble saw Hitler march Wehrmacht troops into a demilitarized buffer zone in defiance of the Treaty of Versailles?',
+    options: [
+      'The Remilitarization of the Rhineland',
+      'The Invasion of Finland',
+      'The Occupation of Iceland',
+      'The Blockade of Gibraltar',
+    ],
+    correctIndex: 0,
+    explanation: 'Hitler ordered German troops to retreat immediately if France resisted—when Britain and France did nothing, Hitler concluded the democracies lacked the will to stop him.',
+  },
+  {
+    id: 'q-18-guernica',
+    difficulty: 'ap_history',
+    theater: 'Western Europe / Spain',
+    date: '1937-04-26',
+    camera: { center: [-2.68, 43.32], zoom: 4.8 },
+    prompt: 'Why is the April 1937 aerial bombing of Guernica during the Spanish Civil War considered a chilling preview of WWII?',
+    options: [
+      'It introduced atomic bombs to European warfare',
+      'Germany’s Condor Legion tested terror bombing against a civilian town, inspiring Picasso’s anti-war masterpiece',
+      'It marked the first Allied amphibious landing in Europe',
+      'It destroyed the Spanish Navy in the Atlantic',
+    ],
+    correctIndex: 1,
+    explanation: 'Nazi Germany and Fascist Italy used Spain as a live proving ground for Luftwaffe dive-bombers, tanks, and urban terror-bombing tactics later unleashed on Warsaw and Rotterdam.',
+  },
+  {
+    id: 'q-19-khalkhin-gol',
+    difficulty: 'ap_history',
+    theater: 'East Asia',
+    date: '1939-08-20',
+    camera: { center: [118.6, 47.7], zoom: 3.1 },
+    prompt: 'How did Georgy Zhukov’s decisive Soviet victory over Japan at Khalkhin Gol (August 1939) reshape global WWII strategy?',
+    options: [
+      'It convinced Japan to sign a neutrality pact with Moscow and pivot south toward Southeast Asia & Pearl Harbor',
+      'It forced the USSR to surrender Vladivostok',
+      'It ended the Chinese Civil War permanently',
+      'It brought Australia into the Axis alliance',
+    ],
+    correctIndex: 0,
+    explanation: 'Stunned by Soviet armored encirclement tactics, Tokyo abandoned its "Strike North" Siberia plan—allowing Stalin to transfer Siberian divisions west to save Moscow in December 1941!',
+  },
+  {
+    id: 'q-20-molotov-ribbentrop',
+    difficulty: 'standard',
+    theater: 'Eastern Europe',
+    date: '1939-08-23',
+    camera: { center: [24.0, 52.5], zoom: 3.2 },
+    prompt: 'What secret protocol was hidden inside the August 1939 Nazi–Soviet (Molotov–Ribbentrop) Non-Aggression Pact?',
+    options: [
+      'A plan to invade the United States together',
+      'A secret agreement dividing Poland, the Baltic States, and Bessarabia into German and Soviet spheres',
+      'An alliance to free Czechoslovakia',
+      'A joint naval blockade of Japan',
+    ],
+    correctIndex: 1,
+    explanation: 'Hitler secured his eastern flank to invade Poland on September 1, while Stalin seized eastern Poland on September 17 and annexed Estonia, Latvia, and Lithuania in 1940.',
+  },
+  {
+    id: 'q-21-lend-lease',
+    difficulty: 'standard',
+    theater: 'Global Logistics',
+    date: '1941-03-11',
+    camera: { center: [-45.0, 44.0], zoom: 1.5 },
+    prompt: 'How did the U.S. Lend-Lease Act (March 1941) transform the Allied war effort even before Pearl Harbor?',
+    options: [
+      'It shipped $50+ billion in trucks, planes, food, locomotives, and weapons to Britain, the USSR, and China',
+      'It leased Hawaii to the Royal Navy',
+      'It banned American factories from making tanks',
+      'It forced neutral Sweden into the war',
+    ],
+    correctIndex: 0,
+    explanation: 'Nicknamed the "Arsenal of Democracy," U.S. Lend-Lease supplied over 400,000 Studebaker trucks and millions of tons of aviation fuel & food that gave the Red Army strategic mobility.',
+  },
+  {
+    id: 'q-22-singapore',
+    difficulty: 'standard',
+    theater: 'Southeast Asia',
+    date: '1942-02-15',
+    camera: { center: [103.8, 1.4], zoom: 3.5 },
+    prompt: 'Why did "Fortress Singapore" collapse in just 7 days to an outnumbered Japanese army in February 1942?',
+    options: [
+      'British defenses anticipated a naval attack from the sea, while Yamashita’s bicycle troops swept overland down Malaya',
+      'A volcanic eruption destroyed the harbor',
+      'Germany bombed Singapore from Greece',
+      'The British garrison ran out of rifles before the war started',
+    ],
+    correctIndex: 0,
+    explanation: 'More than 80,000 British, Indian, and Australian troops surrendered—Churchill called it "the worst disaster and largest capitulation in British history," shattering European colonial prestige in Asia.',
+  },
+  {
+    id: 'q-23-kursk',
+    difficulty: 'ap_history',
+    theater: 'Eastern Front',
+    date: '1943-07-12',
+    camera: { center: [36.2, 51.3], zoom: 4.3 },
+    prompt: 'How did the Red Army defeat Germany’s elite Tiger and Panther tanks during the July 1943 Battle of Kursk?',
+    options: [
+      'Using Ultra & Lucy Ring intelligence to build 100-mile-deep minefields, anti-tank belts, and reserve armored armies',
+      'Flooding the entire Ukraine with the Black Sea',
+      'Waiting until December snow immobilized German armor',
+      'Launching an airborne raid on Munich',
+    ],
+    correctIndex: 0,
+    explanation: 'After Kursk, the Wehrmacht never launched another major strategic offensive on the Eastern Front—handing the initiative permanently to the Soviet Union.',
+  },
+  {
+    id: 'q-24-enigma-bletchley',
+    difficulty: 'standard',
+    theater: 'Global Intelligence',
+    date: '1943-05-01',
+    camera: { center: [-0.74, 52.0], zoom: 4.6 },
+    prompt: 'What breakthrough achieved by Polish mathematicians and Alan Turing’s team at Bletchley Park gave the Allies "Ultra" intelligence?',
+    options: [
+      'Breaking Germany’s supposedly unbreakable Enigma cipher machine codes',
+      'Inventing underwater fiber-optic cables',
+      'Building the first supersonic spy jet',
+      'Capturing Tokyo’s diplomatic headquarters',
+    ],
+    correctIndex: 0,
+    explanation: 'Building on pre-war Polish breakthroughs (Marian Rejewski), Bletchley Park’s electromechanical Bombes decrypted German U-boat and Wehrmacht messages—helping win the Atlantic, El Alamein, and D-Day.',
+  },
+  {
+    id: 'q-25-red-ball-express',
+    difficulty: 'ap_history',
+    theater: 'Western Front / Logistics',
+    date: '1944-09-05',
+    camera: { center: [1.5, 48.6], zoom: 4.6 },
+    prompt: 'What was the "Red Ball Express" that kept Patton’s and Hodges’s armies moving across France in autumn 1944?',
+    options: [
+      'A high-speed German railway across the Alps',
+      'A round-the-clock Allied one-way truck highway (~75% African-American drivers) hauling 12,500 tons of fuel & ammo daily',
+      'A British submarine supply line to Norway',
+      'A Soviet river barge convoy on the Volga',
+    ],
+    correctIndex: 1,
+    explanation: 'With French railways bombed to rubble, nearly 6,000 Red Ball Express trucks drove nonstop day and night from Normandy beaches to the German frontier—proving that logistics wins wars.',
+  },
+  {
+    id: 'q-26-tuskegee',
+    difficulty: 'standard',
+    theater: 'Mediterranean',
+    date: '1945-03-24',
+    camera: { center: [15.1, 41.9], zoom: 4.0 },
+    prompt: 'What long-term domestic impact did the combat record of the African-American Tuskegee Airmen ("Red Tails") help accelerate?',
+    options: [
+      'The immediate repeal of the Lend-Lease Act',
+      'President Truman’s 1948 Executive Order 9981 desegregating the U.S. Armed Forces',
+      'The relocation of NATO headquarters to Italy',
+      'The creation of the Maginot Line',
+    ],
+    correctIndex: 1,
+    explanation: 'Fighting for the "Double V" (Victory over Fascism abroad and Victory over racism at home), the 332nd Fighter Group’s stellar bomber-escort record helped dismantle military segregation.',
+  },
+  {
+    id: 'q-27-nuremberg',
+    difficulty: 'standard',
+    theater: 'Post-War Diplomacy',
+    date: '1945-11-20',
+    camera: { center: [11.08, 49.45], zoom: 4.6 },
+    prompt: 'What historic legal precedent did the 1945–1946 Nuremberg Trials establish after the horrors of the Holocaust?',
+    options: [
+      'National leaders cannot claim "just following orders" to escape prosecution for War Crimes and Crimes Against Humanity',
+      'All defeated generals receive automatic diplomatic immunity',
+      'Only neutral countries may hold military courts',
+      'Treaties signed during wartime have no legal force',
+    ],
+    correctIndex: 0,
+    explanation: 'By prosecuting top Nazi leaders for aggressive war and genocide, the Nuremberg Principles laid the legal foundation for modern international human rights law.',
+  },
+  {
+    id: 'q-28-un-decolonization',
+    difficulty: 'ap_history',
+    theater: 'Post-War Global',
+    date: '1945-10-24',
+    camera: { center: [80.0, 20.0], zoom: 1.4 },
+    prompt: 'Alongside founding the United Nations (1945), what sweeping global transformation accelerated across Asia and Africa right after WWII?',
+    options: [
+      'European colonial empires weakened rapidly, igniting independence movements from India and Indonesia to Vietnam and the Philippines',
+      'Britain and France doubled the size of their colonial empires',
+      'The League of Nations moved to Berlin',
+      'Global maritime trade permanently ceased',
+    ],
+    correctIndex: 0,
+    explanation: 'Bankrupted by total war and challenged by nationalist movements that fought for freedom, European empires dismantled rapidly—reshaping the modern world map within two decades.',
   },
 ];

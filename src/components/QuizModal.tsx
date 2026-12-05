@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, CheckCircle2, Compass, RotateCcw, Trophy, X, XCircle } from 'lucide-react';
-import { QUIZ_QUESTIONS, QuizDifficulty, QuizQuestion } from '../data/quizQuestions';
+import { Award, CheckCircle2, Compass, RotateCcw, Timer, Trophy, X, XCircle } from 'lucide-react';
+import {
+  QUIZ_QUESTIONS,
+  QuizDifficulty,
+  QuizQuestion,
+  QuizTheaterBucket,
+  matchesQuizTheater,
+} from '../data/quizQuestions';
 import { readStorage, writeStorage } from '../utils/storage';
 import { playQuizCorrect, playQuizWrong } from '../utils/sound';
 
@@ -11,6 +17,7 @@ interface QuizModalProps {
 }
 
 const BEST_SCORE_KEY = 'quiz_best_pct';
+const BLITZ_SECONDS = 30;
 
 export const QuizModal: React.FC<QuizModalProps> = ({
   isOpen,
@@ -18,6 +25,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   onFocusQuestion,
 }) => {
   const [difficulty, setDifficulty] = useState<'all' | QuizDifficulty>('all');
+  const [theaterFilter, setTheaterFilter] = useState<QuizTheaterBucket>('all');
+  const [blitzMode, setBlitzMode] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(BLITZ_SECONDS);
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
@@ -28,9 +38,13 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   );
 
   const deck = useMemo<QuizQuestion[]>(() => {
-    if (difficulty === 'all') return QUIZ_QUESTIONS;
-    return QUIZ_QUESTIONS.filter((q) => q.difficulty === difficulty);
-  }, [difficulty]);
+    const filtered = QUIZ_QUESTIONS.filter(
+      (q) =>
+        (difficulty === 'all' || q.difficulty === difficulty) &&
+        matchesQuizTheater(q, theaterFilter)
+    );
+    return filtered.length > 0 ? filtered : QUIZ_QUESTIONS;
+  }, [difficulty, theaterFilter]);
 
   const current = deck[idx] || deck[0];
   const lastFocusedKeyRef = useRef<string>('');
@@ -41,21 +55,42 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       lastFocusedKeyRef.current = '';
       return;
     }
-    const key = `${difficulty}:${current.id}`;
+    const key = `${difficulty}:${theaterFilter}:${current.id}`;
     if (lastFocusedKeyRef.current === key) return;
     lastFocusedKeyRef.current = key;
     onFocusQuestion(current.date, current.camera.center, current.camera.zoom);
-  }, [current, difficulty, finished, isOpen, onFocusQuestion]);
+  }, [current, difficulty, finished, isOpen, onFocusQuestion, theaterFilter]);
+
+  // Timed Blitz countdown (auto-cleans up on close, answer, or question change)
+  useEffect(() => {
+    if (!isOpen || !blitzMode || finished || picked !== null) return;
+    setSecondsLeft(BLITZ_SECONDS);
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(id);
+          setPicked(-1);
+          setStreak(0);
+          playQuizWrong();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [blitzMode, current?.id, finished, isOpen, picked]);
 
   if (!isOpen || !current) return null;
 
-  const resetQuiz = (nextDiff?: 'all' | QuizDifficulty) => {
+  const resetQuiz = (nextDiff?: 'all' | QuizDifficulty, nextTheater?: QuizTheaterBucket) => {
     if (nextDiff) setDifficulty(nextDiff);
+    if (nextTheater) setTheaterFilter(nextTheater);
     setIdx(0);
     setPicked(null);
     setScore(0);
     setStreak(0);
     setFinished(false);
+    setSecondsLeft(BLITZ_SECONDS);
   };
 
   const handleAnswer = (optIdx: number) => {
@@ -139,6 +174,49 @@ export const QuizModal: React.FC<QuizModalProps> = ({
         </div>
       </div>
 
+      {/* Theater Filter & Timed Blitz Strip */}
+      {!finished && (
+        <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-b border-white/8 bg-[#0b121d]/90">
+          <div className="flex items-center gap-1">
+            {([
+              { id: 'all', label: 'All' },
+              { id: 'europe', label: 'Europe/Med' },
+              { id: 'pacific', label: 'Pacific/Asia' },
+              { id: 'global', label: 'Global' },
+            ] as const).map((t) => (
+              <button
+                key={t.id}
+                onClick={() => resetQuiz(undefined, t.id)}
+                className={`px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase transition cursor-pointer ${
+                  theaterFilter === t.id
+                    ? 'bg-[#d4a857]/25 border border-[#d4a857]/60 text-[#ffe094] font-semibold'
+                    : 'text-[#8c9aa9] hover:text-[#e7e1d3] border border-transparent'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => {
+              setBlitzMode((v) => !v);
+              setSecondsLeft(BLITZ_SECONDS);
+            }}
+            title="Toggle 30-second Timed Blitz per question"
+            className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase border transition cursor-pointer ${
+              blitzMode
+                ? secondsLeft <= 8 && picked === null
+                  ? 'bg-[#c9383c]/30 border-[#ff7a7d] text-[#ffd4d4] animate-pulse'
+                  : 'bg-[#d4a857]/22 border-[#d4a857]/65 text-[#ffe082]'
+                : 'bg-white/5 border-white/10 text-[#9aa6b5] hover:text-white'
+            }`}
+          >
+            <Timer className="w-3 h-3" />
+            <span>{blitzMode ? `BLITZ ${secondsLeft}s` : 'Timed Blitz'}</span>
+          </button>
+        </div>
+      )}
+
       {finished ? (
         <div className="p-5 text-center space-y-3.5">
           <Award className="w-10 h-10 text-[#f5cc74] mx-auto" />
@@ -183,6 +261,23 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               {streak >= 2 && <span className="text-[#6be0a6] ml-1.5">🔥 {streak} streak</span>}
             </span>
           </div>
+
+          {blitzMode && picked === null && (
+            <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-1000 linear ${
+                  secondsLeft <= 8 ? 'bg-[#ff6b6b]' : 'bg-[#d4a857]'
+                }`}
+                style={{ width: `${(secondsLeft / BLITZ_SECONDS) * 100}%` }}
+              />
+            </div>
+          )}
+
+          {picked === -1 && (
+            <div className="rounded-lg bg-[#7f1d20]/45 border border-[#ff7a7d]/60 px-3 py-1.5 font-mono-tech text-[10.5px] text-[#ffd4d4]">
+              ⏱ Time expired! Review the historical explanation below.
+            </div>
+          )}
 
           <p className="text-[13px] font-semibold text-[#f7f2e7] leading-snug">
             {current.prompt}
