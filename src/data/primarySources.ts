@@ -1,0 +1,191 @@
+export interface PrimarySourceQuote {
+  chapterId: string;
+  quote: string;
+  speaker: string;
+  role: string;
+  date: string;
+  source: string;
+}
+
+export interface GlossaryEntry {
+  term: string;
+  category: 'doctrine' | 'diplomacy' | 'intelligence' | 'homefront' | 'postwar';
+  definition: string;
+}
+
+export const CHAPTER_PRIMARY_SOURCES: Record<string, PrimarySourceQuote> = {
+  'ch-01-manchuria': {
+    chapterId: 'ch-01-manchuria',
+    quote: 'It is us today. It will be you tomorrow.',
+    speaker: 'Emperor Haile Selassie I',
+    role: 'Emperor of Ethiopia',
+    date: 'June 30, 1936',
+    source: 'Address to the League of Nations, Geneva',
+  },
+  'ch-02-china-1937': {
+    chapterId: 'ch-02-china-1937',
+    quote: 'Once war begins, there is no distinction between north and south, old or young—everyone bears the responsibility to defend the land and resist to the end.',
+    speaker: 'Generalissimo Chiang Kai-shek',
+    role: 'Leader of the Republic of China',
+    date: 'July 17, 1937',
+    source: 'Lushan Declaration after Marco Polo Bridge',
+  },
+  'ch-03-poland': {
+    chapterId: 'ch-03-poland',
+    quote: 'I have to tell you now that no such undertaking has been received, and that consequently this country is at war with Germany.',
+    speaker: 'Neville Chamberlain',
+    role: 'Prime Minister of the United Kingdom',
+    date: 'September 3, 1939',
+    source: 'BBC Radio Broadcast from 10 Downing Street',
+  },
+  'ch-04-blitzkrieg-britain': {
+    chapterId: 'ch-04-blitzkrieg-britain',
+    quote: 'We shall fight on the beaches, we shall fight on the landing grounds, we shall fight in the fields and in the streets, we shall fight in the hills; we shall never surrender.',
+    speaker: 'Winston S. Churchill',
+    role: 'Prime Minister of the United Kingdom',
+    date: 'June 4, 1940',
+    source: 'House of Commons after Dunkirk',
+  },
+  'ch-05-north-africa-barbarossa': {
+    chapterId: 'ch-05-north-africa-barbarossa',
+    quote: 'We must be the great arsenal of democracy. For us this is an emergency as serious as war itself.',
+    speaker: 'Franklin D. Roosevelt',
+    role: 'President of the United States',
+    date: 'December 29, 1940',
+    source: 'Fireside Chat on National Security',
+  },
+  'ch-06-pearl-harbor-singapore': {
+    chapterId: 'ch-06-pearl-harbor-singapore',
+    quote: 'Yesterday, December 7, 1941—a date which will live in infamy—the United States of America was suddenly and deliberately attacked by naval and air forces of the Empire of Japan.',
+    speaker: 'Franklin D. Roosevelt',
+    role: 'President of the United States',
+    date: 'December 8, 1941',
+    source: 'Joint Session of the U.S. Congress',
+  },
+  'ch-07-midway-guadalcanal': {
+    chapterId: 'ch-07-midway-guadalcanal',
+    quote: 'Pearl Harbor has now been partially avenged. Vengeance will not be complete until Japanese sea power is reduced to impotence.',
+    speaker: 'Adm. Chester W. Nimitz',
+    role: 'Commander-in-Chief, U.S. Pacific Fleet',
+    date: 'June 6, 1942',
+    source: 'CINCPAC Communiqué following the Battle of Midway',
+  },
+  'ch-08-alamein-stalingrad-torch': {
+    chapterId: 'ch-08-alamein-stalingrad-torch',
+    quote: 'Now this is not the end. It is not even the beginning of the end. But it is, perhaps, the end of the beginning.',
+    speaker: 'Winston S. Churchill',
+    role: 'Prime Minister of the United Kingdom',
+    date: 'November 10, 1942',
+    source: 'Mansion House Speech after El Alamein',
+  },
+  'ch-09-kursk-italy-tarawa': {
+    chapterId: 'ch-09-kursk-italy-tarawa',
+    quote: 'The Battle of Kursk broke the backbone of Hitler’s armored forces; from that point onward, the strategic initiative stayed firmly in Allied hands.',
+    speaker: 'Marshal Georgy Zhukov',
+    role: 'Deputy Supreme Commander, Red Army',
+    date: 'Summer 1943',
+    source: 'Reminiscences & Reflections on Kursk',
+  },
+  'ch-10-imphal-saipan-dday': {
+    chapterId: 'ch-10-imphal-saipan-dday',
+    quote: 'The eyes of the world are upon you. The hopes and prayers of liberty-loving people everywhere march with you.',
+    speaker: 'Gen. Dwight D. Eisenhower',
+    role: 'Supreme Commander, Allied Expeditionary Force',
+    date: 'June 6, 1944',
+    source: 'Order of the Day for Operation Overlord (D-Day)',
+  },
+  'ch-11-leyte-bulge': {
+    chapterId: 'ch-11-leyte-bulge',
+    quote: 'People of the Philippines: I have returned. By the grace of Almighty God our forces stand again on Philippine soil.',
+    speaker: 'Gen. Douglas MacArthur',
+    role: 'Commander, Southwest Pacific Area',
+    date: 'October 20, 1944',
+    source: 'Radio Broadcast from Red Beach, Leyte',
+  },
+  'ch-12-iwo-okinawa-berlin': {
+    chapterId: 'ch-12-iwo-okinawa-berlin',
+    quote: 'Among the men who fought on Iwo Jima, uncommon valor was a common virtue.',
+    speaker: 'Fleet Adm. Chester W. Nimitz',
+    role: 'Commander-in-Chief, U.S. Pacific Fleet',
+    date: 'March 16, 1945',
+    source: 'Official Fleet Communiqué on Iwo Jima',
+  },
+  'ch-13-atomic-manchuria-vj': {
+    chapterId: 'ch-13-atomic-manchuria-vj',
+    quote: 'Let us pray that peace be now restored to the world, and that God will preserve it always. These proceedings are closed.',
+    speaker: 'Gen. Douglas MacArthur',
+    role: 'Supreme Commander for the Allied Powers',
+    date: 'September 2, 1945',
+    source: 'Japanese Surrender Ceremony aboard USS Missouri, Tokyo Bay',
+  },
+  'ch-14-postwar-global': {
+    chapterId: 'ch-14-postwar-global',
+    quote: 'That four great nations, flushed with victory and stung with injury, stay the hand of vengeance and voluntarily submit their captive enemies to the judgment of the law is one of the most significant tributes that Power has ever paid to Reason.',
+    speaker: 'Justice Robert H. Jackson',
+    role: 'Chief U.S. Prosecutor, International Military Tribunal',
+    date: 'November 21, 1945',
+    source: 'Opening Statement at the Nuremberg Trials',
+  },
+};
+
+export function getPrimarySourceForChapter(chapterId: string): PrimarySourceQuote | null {
+  return CHAPTER_PRIMARY_SOURCES[chapterId] ?? null;
+}
+
+export const WWII_GLOSSARY: GlossaryEntry[] = [
+  {
+    term: 'Blitzkrieg',
+    category: 'doctrine',
+    definition: 'German "Lightning War" combining radio-linked Panzer tank thrusts, motorized infantry, and Stuka close-air support to pierce and encircle enemy armies before they can react.',
+  },
+  {
+    term: 'Appeasement',
+    category: 'diplomacy',
+    definition: '1930s British and French policy of granting territorial concessions (like Czechoslovakia’s Sudetenland at Munich in 1938) hoping to avoid another world war.',
+  },
+  {
+    term: 'Lend-Lease',
+    category: 'homefront',
+    definition: '1941 U.S. program supplying over $50 billion in ships, trucks, planes, food, and weapons to Britain, the USSR, China, and Free France—making America the "Arsenal of Democracy."',
+  },
+  {
+    term: 'Enigma / Ultra',
+    category: 'intelligence',
+    definition: 'Allied codebreaking intelligence produced at Bletchley Park (building on pre-war Polish breakthroughs) by decrypting Germany’s Enigma cipher machine.',
+  },
+  {
+    term: 'Kessel (Cauldron)',
+    category: 'doctrine',
+    definition: 'A double-pincer military encirclement trapping entire armies inside a shrinking pocket—used by Germany at Kiev (1941) and turned against Germany at Stalingrad (1942) and Falaise (1944).',
+  },
+  {
+    term: 'Island Hopping (Leapfrogging)',
+    category: 'doctrine',
+    definition: 'Allied Pacific strategy of capturing strategic airstrip islands while bypassing heavily fortified Japanese garrisons like Rabaul and Truk to wither without supplies.',
+  },
+  {
+    term: 'Vichy France',
+    category: 'diplomacy',
+    definition: 'Collaborationist French regime led by Marshal Philippe Pétain (1940–1944) governing southern France and overseas colonies after France’s surrender to Nazi Germany.',
+  },
+  {
+    term: 'Double V Campaign',
+    category: 'homefront',
+    definition: 'African-American civil rights campaign calling for "Victory over Fascism abroad, and Victory over racial discrimination at home"—exemplified by the Tuskegee Airmen.',
+  },
+  {
+    term: 'Kamikaze ("Divine Wind")',
+    category: 'doctrine',
+    definition: 'Desperate Imperial Japanese Special Attack Corps suicide air strikes against Allied warships starting at Leyte Gulf (Oct 1944) and peaking at Okinawa (1945).',
+  },
+  {
+    term: 'Nuremberg Principles',
+    category: 'postwar',
+    definition: 'Landmark 1945–1946 international law standards holding leaders individually accountable for War Crimes and Crimes Against Humanity—rejecting "just following orders."',
+  },
+  {
+    term: 'Iron Curtain',
+    category: 'postwar',
+    definition: 'Term popularized by Winston Churchill (March 1946) describing the ideological and military divide separating Soviet-controlled Eastern Europe from Western democracies.',
+  },
+];

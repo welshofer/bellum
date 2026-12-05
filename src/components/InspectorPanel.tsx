@@ -12,6 +12,7 @@ import {
   Navigation,
   Plane,
   Play,
+  Quote,
   RotateCcw,
   Shield,
   Sparkles,
@@ -24,6 +25,7 @@ import {
 } from '../types/ww2';
 import { getCountryPhaseAtDay } from '../data/countries';
 import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from '../data/operations';
+import { getPrimarySourceForChapter } from '../data/primarySources';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { getIslandStateAtDay } from '../data/pacificIslands';
 import { normalizeLon } from '../map/projection';
@@ -811,6 +813,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 {activeChapter.summary}
               </p>
             </div>
+
+            {/* Authentic Primary Source Historical Quote */}
+            {(() => {
+              const primaryQuote = getPrimarySourceForChapter(activeChapter.id);
+              if (!primaryQuote) return null;
+              return (
+                <blockquote className="rounded-lg bg-[#111925]/90 border-l-2 border-[#d4a857] px-3 py-2.5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[9.5px] uppercase tracking-wider text-[#d4a857]">
+                    <Quote className="w-3 h-3" />
+                    <span>Primary Source · {primaryQuote.date}</span>
+                  </div>
+                  <p className="font-editorial italic text-[13.5px] leading-relaxed text-[#f4ede0]">
+                    “{primaryQuote.quote}”
+                  </p>
+                  <footer className="text-[10.5px] text-[#9eb0c4]">
+                    <strong className="text-[#e7dfc9] font-medium">— {primaryQuote.speaker}</strong>
+                    <span className="block text-[9.5px] text-[#7f8f9f]">
+                      {primaryQuote.role} · {primaryQuote.source}
+                    </span>
+                  </footer>
+                </blockquote>
+              );
+            })()}
 
             {/* Live Global Political Control & Force Deployment Meter */}
             <div className="rounded-lg bg-[#121b27] border border-white/10 p-3 space-y-2.5">
