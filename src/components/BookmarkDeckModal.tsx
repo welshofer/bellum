@@ -1,0 +1,268 @@
+import React, { useState } from 'react';
+import {
+  Bookmark,
+  BookmarkPlus,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { LessonBookmark, STARTER_LECTURE_DECK, parseBookmarksJson } from '../utils/bookmarks';
+
+interface BookmarkDeckModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  bookmarks: LessonBookmark[];
+  activeSlideId: string | null;
+  defaultTitle: string;
+  currentDateISO: string;
+  onSaveCurrent: (title: string, note: string) => void;
+  onApplyBookmark: (bm: LessonBookmark) => void;
+  onDeleteBookmark: (id: string) => void;
+  onReplaceBookmarks: (items: LessonBookmark[]) => void;
+}
+
+export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
+  isOpen,
+  onClose,
+  bookmarks,
+  activeSlideId,
+  defaultTitle,
+  currentDateISO,
+  onSaveCurrent,
+  onApplyBookmark,
+  onDeleteBookmark,
+  onReplaceBookmarks,
+}) => {
+  const [title, setTitle] = useState('');
+  const [note, setNote] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  if (!isOpen) return null;
+
+  const activeIdx = bookmarks.findIndex((b) => b.id === activeSlideId);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const finalTitle = title.trim() || defaultTitle;
+    onSaveCurrent(finalTitle, note.trim());
+    setTitle('');
+    setNote('');
+    setStatusMsg('Saved slide to your classroom deck.');
+    window.setTimeout(() => setStatusMsg(null), 2200);
+  };
+
+  const handleExport = () => {
+    const json = JSON.stringify(bookmarks, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bellum-lesson-deck-${currentDateISO}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 250_000) {
+      setImportError('File too large (max 250 KB).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = parseBookmarksJson(String(reader.result || ''));
+      if (!parsed || parsed.length === 0) {
+        setImportError('Invalid lesson deck JSON file.');
+        return;
+      }
+      setImportError(null);
+      onReplaceBookmarks(parsed);
+      setStatusMsg(`Imported ${parsed.length} lesson slides.`);
+      window.setTimeout(() => setStatusMsg(null), 2400);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Teacher Lesson Bookmarks & Slide Deck"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      onClick={onClose}
+    >
+      <div
+        className="war-panel w-full max-w-xl max-h-[84vh] rounded-2xl border border-[#d4a857]/45 flex flex-col overflow-hidden shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#0d1521]/95">
+          <div className="flex items-center gap-2">
+            <Bookmark className="w-4 h-4 text-[#d4a857]" />
+            <h3 className="font-display text-base font-bold text-[#f7f2e7]">
+              Classroom Slide Deck &amp; Bookmarks
+            </h3>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close Lesson Deck"
+            className="p-1 text-[#8f9cab] hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Save Current Map Snapshot Form */}
+        <form onSubmit={handleSave} className="p-4 border-b border-white/10 bg-[#101824]/80 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
+              Capture Current Moment ({currentDateISO})
+            </span>
+            {statusMsg && <span className="font-mono-tech text-[10px] text-[#6be0a6]">{statusMsg}</span>}
+          </div>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={defaultTitle}
+            maxLength={120}
+            className="w-full rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#7c8a9b] focus:border-[#d4a857]/60 focus:outline-none"
+          />
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Optional teacher talking-point note for this slide…"
+              maxLength={350}
+              className="flex-1 rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#7c8a9b] focus:border-[#d4a857]/60 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d4a857] text-[#0c1118] text-xs font-bold hover:brightness-110 transition cursor-pointer shrink-0"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              <span>Save Slide</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Saved Slides List */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          {bookmarks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/15 bg-[#0d1521]/60 p-6 text-center space-y-3">
+              <p className="text-xs text-[#c5cfd9] leading-relaxed">
+                Save custom map stops (exact date, zoom framing, ghost outline, telemetry) to present smoothly in class—or load our 5-slide WWII starter lecture deck!
+              </p>
+              <button
+                onClick={() => onReplaceBookmarks(STARTER_LECTURE_DECK)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/50 text-xs font-semibold text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Load 5-Slide WWII Starter Deck</span>
+              </button>
+            </div>
+          ) : (
+            bookmarks.map((bm, i) => {
+              const isActive = bm.id === activeSlideId;
+              return (
+                <div
+                  key={bm.id}
+                  className={`rounded-xl p-3 border transition flex items-start justify-between gap-3 ${
+                    isActive
+                      ? 'bg-[#d4a857]/16 border-[#d4a857]/60'
+                      : 'bg-[#111925]/85 border-white/8 hover:border-[#d4a857]/40'
+                  }`}
+                >
+                  <button
+                    onClick={() => {
+                      onApplyBookmark(bm);
+                      onClose();
+                    }}
+                    className="flex-1 text-left min-w-0 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 font-mono-tech text-[10px] text-[#d4a857]">
+                      <span>SLIDE {i + 1}</span>
+                      <span>·</span>
+                      <span>{bm.date}</span>
+                      {bm.showAxisPeak && <span className="text-[#ff9ea2]">· GHOST</span>}
+                      {bm.showTelemetry && <span className="text-[#7ec4ff]">· STATS</span>}
+                    </div>
+                    <div className="text-xs font-semibold text-[#f7f2e7] mt-0.5 truncate">
+                      {bm.title}
+                    </div>
+                    {bm.note && (
+                      <div className="text-[11px] text-[#a5b2c2] mt-0.5 leading-snug">
+                        {bm.note}
+                      </div>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => onDeleteBookmark(bm.id)}
+                    title="Delete slide"
+                    className="p-1.5 text-[#7f8c9b] hover:text-[#ff8587] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Footer: Slide Stepper & JSON Export / Import */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-white/10 bg-[#0b121c]/95">
+          <div className="flex items-center gap-1.5">
+            {bookmarks.length > 0 && (
+              <>
+                <button
+                  disabled={activeIdx <= 0}
+                  onClick={() => {
+                    const prev = bookmarks[Math.max(0, activeIdx - 1)];
+                    if (prev) onApplyBookmark(prev);
+                  }}
+                  className="flex items-center gap-1 px-2 py-1 rounded-md border border-white/12 text-[11px] text-[#c7cfda] hover:text-[#f5cc74] disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                </button>
+                <button
+                  disabled={activeIdx >= bookmarks.length - 1}
+                  onClick={() => {
+                    const next = bookmarks[activeIdx < 0 ? 0 : activeIdx + 1];
+                    if (next) onApplyBookmark(next);
+                  }}
+                  className="flex items-center gap-1 px-2 py-1 rounded-md border border-white/12 text-[11px] text-[#c7cfda] hover:text-[#f5cc74] disabled:opacity-30 cursor-pointer"
+                >
+                  Next <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+            {importError && (
+              <span className="font-mono-tech text-[10px] text-[#ff8587]">{importError}</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              disabled={bookmarks.length === 0}
+              onClick={handleExport}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-white/12 text-[11px] text-[#cdd6e0] hover:border-[#d4a857]/45 hover:text-[#f5cc74] disabled:opacity-35 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> Export JSON
+            </button>
+            <label className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-white/12 text-[11px] text-[#cdd6e0] hover:border-[#d4a857]/45 hover:text-[#f5cc74] cursor-pointer">
+              <Upload className="w-3.5 h-3.5" /> Import JSON
+              <input type="file" accept="application/json" onChange={handleImportFile} className="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
