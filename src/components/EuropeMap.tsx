@@ -42,6 +42,7 @@ import {
 } from '../map/drawEntities';
 import { computeRouteMetrics } from '../utils/ruler';
 import { buildStaticFrameSignature, buildUnitSampleCacheKey } from '../utils/perfUtils';
+import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { TacticalMinimap } from './TacticalMinimap';
 import {
   ANSCHLUSS_DAY,
@@ -101,6 +102,7 @@ interface EuropeMapProps {
   palette?: CartographicPalette;
   reducedMotion?: boolean;
   showPerfHud?: boolean;
+  factionSpotlight?: FactionSpotlight;
 }
 
 const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
@@ -128,6 +130,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   palette = 'classic',
   reducedMotion = false,
   showPerfHud = false,
+  factionSpotlight = 'all',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -194,6 +197,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     palette,
     reducedMotion,
     showPerfHud,
+    factionSpotlight,
   });
   stateRef.current = {
     currentDay,
@@ -210,6 +214,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     palette,
     reducedMotion,
     showPerfHud,
+    factionSpotlight,
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
@@ -444,6 +449,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           presentationMode: stateRef.current.presentationMode,
           rulerActive: stateRef.current.rulerActive,
           rulerPointCount: stateRef.current.rulerPoints.length,
+          factionSpotlight: stateRef.current.factionSpotlight,
         });
         if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
           rafId = requestAnimationFrame(render);
@@ -912,6 +918,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         isPostWarEurope,
         showAxisPeak: stateRef.current.showAxisPeak,
         ghostBenchmark: stateRef.current.ghostBenchmark,
+        factionSpotlight: stateRef.current.factionSpotlight,
         blackPitPattern: patternsRef.current.blackPit || null,
         toScreenShift,
         onScreen,
@@ -1350,9 +1357,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
+        const activeSpotlight = stateRef.current.factionSpotlight;
         // Subtle tapered tactical motion wakes behind moving units + leader lines for displaced counters
         for (const item of positioned) {
           const { su, shift } = item;
+          const spotAlpha = getSpotlightAlpha(su.unit.faction, activeSpotlight);
           if (su.isMoving && su.trail.length >= 2) {
             const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
             ctx.save();
@@ -1366,7 +1375,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.moveTo(p0[0], p0[1]);
               ctx.lineTo(p1[0], p1[1]);
               ctx.strokeStyle = fCol.border;
-              ctx.globalAlpha = frac * 0.42 * su.opacity;
+              ctx.globalAlpha = frac * 0.42 * su.opacity * spotAlpha;
               ctx.lineWidth = 1.0 + frac * 1.8;
               ctx.stroke();
             }
@@ -1375,7 +1384,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
           if (Math.hypot(item.x - item.ox, item.y - item.oy) > 14) {
             ctx.save();
-            ctx.globalAlpha = su.opacity;
+            ctx.globalAlpha = su.opacity * spotAlpha;
             ctx.beginPath();
             ctx.moveTo(item.ox, item.oy);
             ctx.lineTo(item.x, item.y);
@@ -1394,9 +1403,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           const { su, x, y, shift } = item;
           const isSelected = sel?.kind === 'unit' && sel.data.id === su.unit.id;
           const isDeception = su.status === 'deception';
+          const spotAlpha = isSelected ? 1 : getSpotlightAlpha(su.unit.faction, activeSpotlight);
 
           ctx.save();
-          ctx.globalAlpha = su.opacity;
+          ctx.globalAlpha = su.opacity * spotAlpha;
 
           if (su.status === 'airborne_drop' && su.dropOrigin) {
             const orig = toScreenShift(projectGlobal(su.dropOrigin[0], su.dropOrigin[1]), shift);

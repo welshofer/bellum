@@ -13,6 +13,7 @@ import {
 import { BattleEvent, ClassroomChapter, LayerVisibility } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
 import { CartographicPalette, getPowerShading } from '../utils/colors';
+import { FACTION_SPOTLIGHTS, FactionSpotlight } from '../utils/factionFilter';
 import { parseDateToDay } from '../utils/time';
 
 const CHRONO_BATTLES = [...BATTLE_EVENTS]
@@ -52,6 +53,8 @@ interface ClassroomSidebarProps {
   onTogglePalette: () => void;
   reducedMotion: boolean;
   onToggleReducedMotion: () => void;
+  factionSpotlight: FactionSpotlight;
+  onChangeFactionSpotlight: (next: FactionSpotlight) => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -83,6 +86,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   onTogglePalette,
   reducedMotion,
   onToggleReducedMotion,
+  factionSpotlight,
+  onChangeFactionSpotlight,
   isOpen,
   onClose,
 }) => {
@@ -360,6 +365,43 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               >
                 {reducedMotion ? 'Motion: Reduced' : 'Reduce Motion'}
               </button>
+            </div>
+          </div>
+
+          {/* Faction Focus / Spotlight Filter */}
+          <div className="rounded-lg bg-[#0d1521]/85 border border-white/10 p-2 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-mono-tech text-[9.5px] uppercase tracking-wider text-[#d4a857]">
+                Faction Military Spotlight
+              </span>
+              {factionSpotlight !== 'all' && (
+                <button
+                  onClick={() => onChangeFactionSpotlight('all')}
+                  className="font-mono-tech text-[9px] text-[#7ec4ff] hover:underline cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {FACTION_SPOTLIGHTS.map((opt) => {
+                const active = factionSpotlight === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => onChangeFactionSpotlight(opt.id)}
+                    aria-pressed={active}
+                    title={opt.label}
+                    className={`px-1.5 py-1 rounded border font-mono-tech text-[9.5px] transition cursor-pointer ${
+                      active
+                        ? 'bg-[#d4a857]/22 border-[#f0c771]/60 text-[#fff0be] font-semibold'
+                        : 'bg-[#141e2c] border-white/8 text-[#a6b2c0] hover:text-white hover:border-white/20'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -20,6 +20,7 @@ import { TelemetryBar } from './components/TelemetryBar';
 import { DispatchToast } from './components/DispatchToast';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
+import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
 import { readStorage, writeStorage } from './utils/storage';
 import {
   isSoundEnabled,
@@ -140,6 +141,7 @@ export function App() {
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
+  const [factionSpotlight, setFactionSpotlight] = useState<FactionSpotlight>('all');
   const [palette, setPalette] = useState<CartographicPalette>(() =>
     initialParams.palette ??
     readStorage<CartographicPalette>(
@@ -670,6 +672,7 @@ export function App() {
         palette={palette}
         reducedMotion={reducedMotion}
         showPerfHud={showPerfHud}
+        factionSpotlight={factionSpotlight}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -731,6 +734,8 @@ export function App() {
         onTogglePalette={handleTogglePalette}
         reducedMotion={reducedMotion}
         onToggleReducedMotion={handleToggleReducedMotion}
+        factionSpotlight={factionSpotlight}
+        onChangeFactionSpotlight={setFactionSpotlight}
         isOpen={!presentationMode && leftOpen}
         onClose={() => setLeftOpen(false)}
       />
@@ -760,6 +765,25 @@ export function App() {
           className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 rounded-full border border-[#5ee8a7]/55 bg-[#0c1f19]/92 px-4 py-1.5 font-mono-tech text-[11px] text-[#aef8d3] shadow-2xl backdrop-blur-md"
         >
           ✓ {shareToast}
+        </div>
+      )}
+
+      {/* Active Faction Spotlight Banner (so teachers never forget a filter is active) */}
+      {factionSpotlight !== 'all' && !trackedUnit && !quizOpen && !tourOpen && (
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl ${
+            showAxisPeak ? 'top-[104px]' : 'top-16'
+          }`}
+        >
+          <span className="font-mono-tech text-[10px] font-semibold text-[#f8db93] uppercase">
+            Spotlight: {FACTION_SPOTLIGHTS.find((f) => f.id === factionSpotlight)?.label}
+          </span>
+          <button
+            onClick={() => setFactionSpotlight('all')}
+            className="rounded-full px-1.5 py-0.5 bg-white/10 hover:bg-white/20 font-mono-tech text-[9px] text-[#dce4ee] cursor-pointer"
+          >
+            Show All
+          </button>
         </div>
       )}
 
