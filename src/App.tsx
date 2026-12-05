@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Navigation, X } from 'lucide-react';
 import {
   BattleEvent,
@@ -17,13 +17,8 @@ import { ClassroomSidebar } from './components/ClassroomSidebar';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
-import { SearchModal } from './components/SearchModal';
 import { DispatchToast } from './components/DispatchToast';
-import { BookmarkDeckModal } from './components/BookmarkDeckModal';
-import { QuizModal } from './components/QuizModal';
-import { QuickStartTour } from './components/QuickStartTour';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
-import { exportAnnotatedMapPng } from './utils/exportSnapshot';
 import { CartographicPalette } from './utils/colors';
 import { readStorage, writeStorage } from './utils/storage';
 import {
@@ -33,8 +28,21 @@ import {
   playDispatch,
   setSoundEnabled as setSoundEngineEnabled,
 } from './utils/sound';
-import { SearchEntry } from './utils/searchIndex';
+import type { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
+
+const LazySearchModal = lazy(() =>
+  import('./components/SearchModal').then((m) => ({ default: m.SearchModal }))
+);
+const LazyBookmarkDeckModal = lazy(() =>
+  import('./components/BookmarkDeckModal').then((m) => ({ default: m.BookmarkDeckModal }))
+);
+const LazyQuizModal = lazy(() =>
+  import('./components/QuizModal').then((m) => ({ default: m.QuizModal }))
+);
+const LazyQuickStartTour = lazy(() =>
+  import('./components/QuickStartTour').then((m) => ({ default: m.QuickStartTour }))
+);
 
 const DEFAULT_LAYERS: LayerVisibility = {
   political: true,
@@ -232,13 +240,20 @@ export function App() {
     const activeGhost = showAxisPeak
       ? GHOST_BENCHMARKS.find((b) => b.id === ghostBenchmark)?.label || null
       : null;
-    exportAnnotatedMapPng({
-      sourceCanvas: canvas,
-      day: dayRef.current,
-      chapterTitle: activeChapter.title,
-      chapterNumber: activeChapter.number,
-      ghostLabel: activeGhost,
-    });
+    const captureDay = dayRef.current;
+    const chapterTitle = activeChapter.title;
+    const chapterNumber = activeChapter.number;
+    import('./utils/exportSnapshot')
+      .then(({ exportAnnotatedMapPng }) => {
+        exportAnnotatedMapPng({
+          sourceCanvas: canvas,
+          day: captureDay,
+          chapterTitle,
+          chapterNumber,
+          ghostLabel: activeGhost,
+        });
+      })
+      .catch(() => {});
   }, [activeChapter.number, activeChapter.title, ghostBenchmark, showAxisPeak]);
 
   const flyTo = useCallback((center: [number, number], zoom: number, cameraId = 'custom') => {
@@ -858,67 +873,83 @@ export function App() {
         onToggleLoopChapter={() => setLoopChapter((v) => !v)}
       />
 
-      {/* Global Atlas Fuzzy Search & Date Jump Command Palette */}
-      <SearchModal
-        isOpen={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onSelectEntry={handleSelectSearchEntry}
-        onJumpDirectDate={(isoDate) => {
-          setIsPlaying(false);
-          setDayBoth(parseDateToDay(isoDate));
-        }}
-      />
+      {/* Global Atlas Fuzzy Search & Date Jump Command Palette (Lazy Chunk) */}
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <LazySearchModal
+            isOpen={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onSelectEntry={handleSelectSearchEntry}
+            onJumpDirectDate={(isoDate) => {
+              setIsPlaying(false);
+              setDayBoth(parseDateToDay(isoDate));
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Interactive First-Time Quick-Start Tour */}
-      <QuickStartTour
-        isOpen={tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode}
-        onDismiss={handleDismissTour}
-        onTryDDay={() => {
-          setIsPlaying(false);
-          setDayBoth(parseDateToDay('1944-06-06'));
-          flyTo([-0.75, 49.6], 6.4, 'west-uk');
-        }}
-        onTrySearch={() => {
-          handleDismissTour();
-          setSearchOpen(true);
-        }}
-        onTryCompareStats={() => {
-          setDayBoth(parseDateToDay('1945-04-15'));
-          setShowAxisPeak(true);
-          setGhostBenchmark('peak-1942');
-          setShowTelemetry(true);
-        }}
-        onTryQuiz={() => {
-          handleDismissTour();
-          setIsPlaying(false);
-          setQuizOpen(true);
-        }}
-      />
+      {/* Interactive First-Time Quick-Start Tour (Lazy Chunk) */}
+      {tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode && (
+        <Suspense fallback={null}>
+          <LazyQuickStartTour
+            isOpen={true}
+            onDismiss={handleDismissTour}
+            onTryDDay={() => {
+              setIsPlaying(false);
+              setDayBoth(parseDateToDay('1944-06-06'));
+              flyTo([-0.75, 49.6], 6.4, 'west-uk');
+            }}
+            onTrySearch={() => {
+              handleDismissTour();
+              setSearchOpen(true);
+            }}
+            onTryCompareStats={() => {
+              setDayBoth(parseDateToDay('1945-04-15'));
+              setShowAxisPeak(true);
+              setGhostBenchmark('peak-1942');
+              setShowTelemetry(true);
+            }}
+            onTryQuiz={() => {
+              handleDismissTour();
+              setIsPlaying(false);
+              setQuizOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Interactive Classroom WWII Strategy Quiz Challenge */}
-      <QuizModal
-        isOpen={quizOpen}
-        onClose={() => setQuizOpen(false)}
-        onFocusQuestion={handleFocusQuizQuestion}
-      />
+      {/* Interactive Classroom WWII Strategy Quiz Challenge (Lazy Chunk) */}
+      {quizOpen && (
+        <Suspense fallback={null}>
+          <LazyQuizModal
+            isOpen={quizOpen}
+            onClose={() => setQuizOpen(false)}
+            onFocusQuestion={handleFocusQuizQuestion}
+          />
+        </Suspense>
+      )}
 
-      {/* Teacher Lesson Bookmarks & Snapshot Slide Deck Modal */}
-      <BookmarkDeckModal
-        isOpen={bookmarksOpen}
-        onClose={() => setBookmarksOpen(false)}
-        bookmarks={bookmarks}
-        activeSlideId={activeSlideId}
-        defaultTitle={
-          selected
-            ? `${selected.data.name} (${formatDayISO(currentDay)})`
-            : `${activeChapter.title} (${formatDayISO(currentDay)})`
-        }
-        currentDateISO={formatDayISO(currentDay)}
-        onSaveCurrent={handleSaveBookmark}
-        onApplyBookmark={handleApplyBookmark}
-        onDeleteBookmark={handleDeleteBookmark}
-        onReplaceBookmarks={handleReplaceBookmarks}
-      />
+      {/* Teacher Lesson Bookmarks & Snapshot Slide Deck Modal (Lazy Chunk) */}
+      {bookmarksOpen && (
+        <Suspense fallback={null}>
+          <LazyBookmarkDeckModal
+            isOpen={bookmarksOpen}
+            onClose={() => setBookmarksOpen(false)}
+            bookmarks={bookmarks}
+            activeSlideId={activeSlideId}
+            defaultTitle={
+              selected
+                ? `${selected.data.name} (${formatDayISO(currentDay)})`
+                : `${activeChapter.title} (${formatDayISO(currentDay)})`
+            }
+            currentDateISO={formatDayISO(currentDay)}
+            onSaveCurrent={handleSaveBookmark}
+            onApplyBookmark={handleApplyBookmark}
+            onDeleteBookmark={handleDeleteBookmark}
+            onReplaceBookmarks={handleReplaceBookmarks}
+          />
+        </Suspense>
+      )}
 
       {/* Teacher Quick Guide & Keyboard Shortcuts Modal */}
       {helpOpen && (
