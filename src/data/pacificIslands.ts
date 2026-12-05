@@ -1,21 +1,7 @@
+import { IslandOwner, IslandPhase, PacificIslandNode } from '../types/ww2';
 import { parseDateToDay } from '../utils/time';
 
-export type IslandOwner = 'allies' | 'japan' | 'contested';
-
-export interface IslandPhase {
-  startDate: string;
-  owner: IslandOwner;
-  note: string;
-}
-
-export interface PacificIslandNode {
-  id: string;
-  name: string;
-  lon: number; // Continuous unwrapped Pacific longitude (>180 for Midway/Hawaii/Aleutians)
-  lat: number;
-  strategicRole: string;
-  phases: IslandPhase[];
-}
+export type { IslandOwner, IslandPhase, PacificIslandNode };
 
 export const PACIFIC_ISLAND_NODES: PacificIslandNode[] = [
   {

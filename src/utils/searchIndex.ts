@@ -179,6 +179,7 @@ function buildSearchEntries(): SearchEntry[] {
       jumpDate: contested?.startDate || '1942-06-04',
       coords: [isl.lon, isl.lat],
       zoom: 3.4,
+      entity: { kind: 'island', data: isl },
       titleLower: isl.name.toLowerCase(),
       keywords: `${isl.name} ${isl.strategicRole} ${isl.phases.map((p) => p.note).join(' ')}`.toLowerCase(),
     });
@@ -195,6 +196,7 @@ function buildSearchEntries(): SearchEntry[] {
       jumpDate: lm.startDate,
       coords: [lm.lon, lm.lat],
       zoom: Math.max(5.2, lm.minZoom + 0.5),
+      entity: { kind: 'landmark', data: lm },
       titleLower: lm.name.toLowerCase(),
       keywords: `${lm.name} ${lm.subtitle} ${lm.kind}`.toLowerCase(),
     });

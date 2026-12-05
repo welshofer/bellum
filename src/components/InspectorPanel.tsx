@@ -6,6 +6,7 @@ import {
   Crosshair,
   Flame,
   GraduationCap,
+  MapPin,
   Plane,
   Shield,
   Sparkles,
@@ -18,6 +19,8 @@ import {
 import { COUNTRIES, getCountryPhaseAtDay } from '../data/countries';
 import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from '../data/operations';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
+import { getIslandStateAtDay } from '../data/pacificIslands';
+import { normalizeLon } from '../map/projection';
 import { ALIGNMENT_FILL, ALIGNMENT_LABEL, FACTION_COLORS, POSTWAR_ZONE_COLORS } from '../utils/colors';
 import { formatDayShort, parseDateToDay } from '../utils/time';
 
@@ -490,6 +493,129 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3 text-xs text-[#f2ebd9]">
                 In 1949, the American, British, and French zones merged into democratic West Germany, while the Soviet zone became Communist East Germany—cementing the Cold War division until 1989.
               </div>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED PACIFIC ISLAND NODE ================= */}
+        {selected?.kind === 'island' && (() => {
+          const isl = selected.data;
+          const st = getIslandStateAtDay(isl, currentDay);
+          const normLon = normalizeLon(isl.lon);
+          const ownerBadge =
+            st.owner === 'japan'
+              ? { label: 'IMPERIAL JAPAN', color: '#ff9d66', bg: 'rgba(212, 82, 34, 0.22)' }
+              : st.owner === 'contested'
+              ? { label: 'ACTIVE BATTLE / CONTESTED', color: '#ffe082', bg: 'rgba(255, 196, 61, 0.22)' }
+              : { label: 'ALLIED CONTROL', color: '#7ec4ff', bg: 'rgba(46, 128, 210, 0.22)' };
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span
+                    className="px-1.5 py-0.5 rounded font-mono-tech text-[10px] font-bold border border-white/15"
+                    style={{ backgroundColor: ownerBadge.bg, color: ownerBadge.color }}
+                  >
+                    {ownerBadge.label}
+                  </span>
+                  <span className="font-mono-tech text-[10px] text-[#8d9aa9]">
+                    {isl.lat.toFixed(2)}°{isl.lat >= 0 ? 'N' : 'S'}, {Math.abs(normLon).toFixed(2)}°{normLon >= 0 ? 'E' : 'W'}
+                  </span>
+                </div>
+                <h2 className="font-display text-xl font-bold text-[#f7f2e7] leading-tight">{isl.name}</h2>
+                <div className="text-xs text-[#b5c0ce] mt-0.5">{isl.strategicRole}</div>
+              </div>
+
+              <div className="rounded-lg bg-[#1d2b3d] border-l-2 border-[#f0c771] px-3 py-2 text-xs text-[#f3ecd9]">
+                <span className="font-mono-tech text-[10px] text-[#f0c771] uppercase block mb-0.5">
+                  Control Status ({formatDayShort(currentDay)})
+                </span>
+                {st.note}
+              </div>
+
+              <div>
+                <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-2">
+                  Pacific Island Ownership History (Click to Jump)
+                </div>
+                <div className="space-y-1.5">
+                  {isl.phases.map((ph, idx) => {
+                    const dotColor =
+                      ph.owner === 'japan' ? '#f0863a' : ph.owner === 'contested' ? '#ffcf48' : '#4da8ff';
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => onJumpToDate(ph.startDate, [isl.lon, isl.lat], 3.4)}
+                        className="w-full text-left rounded-lg p-2 bg-[#111925]/85 border border-white/8 hover:border-[#d4a857]/45 transition cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono-tech text-[10px] text-[#d4a857]">{ph.startDate}</span>
+                          <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] uppercase text-[#b8c4d4]">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} />
+                            {ph.owner}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#e5dfd2] mt-0.5 leading-snug">{ph.note}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                onClick={() => onJumpToDate(isl.phases.find((p) => p.owner === 'contested')?.startDate || isl.phases[0].startDate, [isl.lon, isl.lat], 4.2)}
+                className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+              >
+                Zoom to Battle for {isl.name}
+              </button>
+            </div>
+          );
+        })()}
+
+        {/* ================= SELECTED TACTICAL LANDMARK ================= */}
+        {selected?.kind === 'landmark' && (() => {
+          const lm = selected.data;
+          const normLon = normalizeLon(lm.lon);
+          return (
+            <div className="space-y-3.5">
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech uppercase text-[#7ee4ff] mb-1">
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>TACTICAL BATTLEFIELD SITE · {lm.kind.toUpperCase()}</span>
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#f7f2e7] leading-snug">{lm.name}</h2>
+              </div>
+
+              <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Active Battle Window:</span>
+                  <span className="font-mono-tech text-[#e5dfd2]">{lm.startDate} → {lm.endDate}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Coordinates:</span>
+                  <span className="font-mono-tech text-[#d6dde6]">
+                    {Math.abs(lm.lat).toFixed(3)}°{lm.lat >= 0 ? 'N' : 'S'}, {Math.abs(normLon).toFixed(3)}°{normLon >= 0 ? 'E' : 'W'}
+                  </span>
+                </div>
+              </div>
+
+              <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{lm.subtitle}</p>
+
+              <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Tactical Zoom Landmark</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#f2ebd9]">
+                  High-resolution ground-level objective revealed at tactical map zoom ({lm.minZoom.toFixed(1)}×+). Use this site to illustrate how local terrain—bridges, ridges, harbors, and road junctions—decided entire campaigns.
+                </p>
+              </div>
+
+              <button
+                onClick={() => onJumpToDate(lm.startDate, [lm.lon, lm.lat], Math.max(5.5, lm.minZoom + 0.6))}
+                className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+              >
+                Tactical Zoom to {lm.name}
+              </button>
             </div>
           );
         })()}

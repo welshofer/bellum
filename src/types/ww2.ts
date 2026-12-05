@@ -234,6 +234,35 @@ export interface LayerVisibility {
   labels: boolean;
 }
 
+export type IslandOwner = 'allies' | 'japan' | 'contested';
+
+export interface IslandPhase {
+  startDate: string;
+  owner: IslandOwner;
+  note: string;
+}
+
+export interface PacificIslandNode {
+  id: string;
+  name: string;
+  lon: number; // Continuous unwrapped Pacific longitude (>180 for Midway/Hawaii/Aleutians)
+  lat: number;
+  strategicRole: string;
+  phases: IslandPhase[];
+}
+
+export interface TacticalLandmark {
+  id: string;
+  name: string;
+  subtitle: string;
+  lon: number;
+  lat: number;
+  startDate: string;
+  endDate: string;
+  minZoom: number;
+  kind: 'bridge' | 'dropzone' | 'harbor' | 'fortress' | 'ridge' | 'crossing';
+}
+
 export type SelectedEntity =
   | { kind: 'country'; data: CountryProfile }
   | { kind: 'unit'; data: MilitaryUnit }
@@ -242,4 +271,6 @@ export type SelectedEntity =
   | { kind: 'air'; data: AirOperation }
   | { kind: 'naval'; data: NavalRoute }
   | { kind: 'postwar_zone'; data: PostWarZone }
+  | { kind: 'island'; data: PacificIslandNode }
+  | { kind: 'landmark'; data: TacticalLandmark }
   | null;

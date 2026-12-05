@@ -8,7 +8,7 @@ import {
   LayerVisibility,
   SelectedEntity,
 } from '../types/ww2';
-import { getCountryById, getCountryPhaseAtDay } from '../data/countries';
+import { getCountryPhaseAtDay } from '../data/countries';
 import { POSTWAR_ZONES } from '../data/frontlines';
 import { getIslandStateAtDay } from '../data/pacificIslands';
 import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
@@ -77,7 +77,7 @@ interface EuropeMapProps {
 }
 
 interface HitTarget {
-  kind: 'unit' | 'battle' | 'fortification' | 'air' | 'naval' | 'postwar_zone';
+  kind: 'unit' | 'battle' | 'fortification' | 'air' | 'naval' | 'postwar_zone' | 'island' | 'landmark';
   x: number;
   y: number;
   r: number;
@@ -1477,11 +1477,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
 
+            const isLmSelected = sel?.kind === 'landmark' && sel.data.id === item.lm.id;
             ctx.save();
-            ctx.globalAlpha = alpha;
+            ctx.globalAlpha = isLmSelected ? 1 : alpha;
             ctx.translate(sp[0], sp[1]);
+            if (isLmSelected) {
+              ctx.beginPath();
+              ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+              ctx.strokeStyle = '#ffe082';
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+            }
             // Crisp tactical gold-cyan diamond
-            ctx.fillStyle = item.lm.kind === 'bridge' || item.lm.kind === 'crossing' ? '#7ee4ff' : '#ffd875';
+            ctx.fillStyle = isLmSelected ? '#ffffff' : item.lm.kind === 'bridge' || item.lm.kind === 'crossing' ? '#7ee4ff' : '#ffd875';
             ctx.strokeStyle = '#09101a';
             ctx.lineWidth = 1.2;
             ctx.beginPath();
@@ -1499,8 +1507,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.beginPath();
             ctx.roundRect(7, -7, tw, 13, 3);
             ctx.fill();
-            ctx.strokeStyle = 'rgba(245, 208, 118, 0.45)';
-            ctx.lineWidth = 0.7;
+            ctx.strokeStyle = isLmSelected ? '#ffe082' : 'rgba(245, 208, 118, 0.45)';
+            ctx.lineWidth = isLmSelected ? 1.2 : 0.7;
             ctx.stroke();
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
@@ -1509,13 +1517,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.restore();
 
             hits.push({
-              kind: 'fortification',
+              kind: 'landmark',
               x: sp[0],
               y: sp[1],
-              r: 12,
+              r: 13,
               label: item.lm.name,
               sub: item.lm.subtitle,
-              entity: null,
+              entity: { kind: 'landmark', data: item.lm },
             });
           }
         }
@@ -1663,8 +1671,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 ? '#ffcf48'
                 : '#4da8ff';
 
+            const isIslandSel = sel?.kind === 'island' && sel.data.id === item.node.id;
             ctx.save();
             ctx.translate(sp[0], sp[1]);
+            if (isIslandSel) {
+              ctx.beginPath();
+              ctx.arc(0, 0, 10, 0, Math.PI * 2);
+              ctx.strokeStyle = '#ffe082';
+              ctx.lineWidth = 2.0;
+              ctx.stroke();
+            }
             if (isContested) {
               const pulse = (animSec * 1.9) % 1;
               ctx.beginPath();
@@ -1677,8 +1693,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.arc(0, 0, isContested ? 5.6 : 4.2, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(9, 15, 24, 0.85)';
             ctx.fill();
-            ctx.strokeStyle = fillCol;
-            ctx.lineWidth = isContested ? 2.2 : 1.7;
+            ctx.strokeStyle = isIslandSel ? '#ffffff' : fillCol;
+            ctx.lineWidth = isContested || isIslandSel ? 2.2 : 1.7;
             ctx.stroke();
 
             ctx.beginPath();
@@ -1687,17 +1703,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.fill();
             ctx.restore();
 
-            if (k >= 1.1) {
+            if (k >= 1.0) {
               hits.push({
-                kind: 'battle',
+                kind: 'island',
                 x: sp[0],
                 y: sp[1],
-                r: 10,
+                r: 12,
                 label: `${item.node.name} — ${ist.owner === 'japan' ? 'IMPERIAL JAPAN' : ist.owner === 'contested' ? 'CONTESTED BATTLE!' : 'ALLIED CONTROL'}`,
                 sub: ist.note,
                 entity: {
-                  kind: 'country',
-                  data: getCountryById(ist.owner === 'japan' ? '392' : '840')!,
+                  kind: 'island',
+                  data: item.node,
                 },
               });
             }

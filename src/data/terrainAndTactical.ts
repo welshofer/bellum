@@ -1,4 +1,7 @@
+import { TacticalLandmark } from '../types/ww2';
 import { dayToDate, parseDateToDay } from '../utils/time';
+
+export type { TacticalLandmark };
 
 export interface ReliefFeature {
   id: string;
@@ -6,18 +9,6 @@ export interface ReliefFeature {
   kind: 'mountain' | 'marsh' | 'forest' | 'desert';
   polygon: [number, number][]; // [lon, lat] ring
   peaks?: [number, number][];  // Optional stylized alpine peak chevrons
-}
-
-export interface TacticalLandmark {
-  id: string;
-  name: string;
-  subtitle: string;
-  lon: number;
-  lat: number;
-  startDate: string;
-  endDate: string;
-  minZoom: number;
-  kind: 'bridge' | 'dropzone' | 'harbor' | 'fortress' | 'ridge' | 'crossing';
 }
 
 // Strategic topographic barriers that physically shaped WWII strategy!
