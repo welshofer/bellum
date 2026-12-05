@@ -1,0 +1,101 @@
+import { projectGlobal } from './projection';
+import { ANNOTATION_COLORS, MapAnnotation } from '../utils/annotations';
+
+export interface DrawAnnotationsParams {
+  ctx: CanvasRenderingContext2D;
+  annotations: MapAnnotation[];
+  overlayTileShifts: number[];
+  toScreenShift: (pt: [number, number], shift: number) => [number, number];
+  onScreen: (sx: number, sy: number, margin?: number) => boolean;
+  measureCached: (c: CanvasRenderingContext2D, text: string) => number;
+}
+
+/**
+ * Draws teacher-placed numbered map pins directly onto the main cartographic canvas
+ * so they remain crisp at any zoom and automatically export in PNG classroom slides.
+ */
+export function drawMapAnnotations({
+  ctx,
+  annotations,
+  overlayTileShifts,
+  toScreenShift,
+  onScreen,
+  measureCached,
+}: DrawAnnotationsParams): void {
+  if (annotations.length === 0) return;
+
+  const labelFont = '600 10.5px "JetBrains Mono", monospace';
+  const numFont = '700 9.5px "JetBrains Mono", monospace';
+
+  for (let i = 0; i < annotations.length; i++) {
+    const pin = annotations[i];
+    const worldPt = projectGlobal(pin.lon, pin.lat);
+    const col = ANNOTATION_COLORS[pin.color] || ANNOTATION_COLORS.gold;
+
+    for (const shift of overlayTileShifts) {
+      const [sx, sy] = toScreenShift(worldPt, shift);
+      if (!onScreen(sx, sy, 120)) continue;
+
+      ctx.save();
+
+      // Subtle anchor ground ring
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = col.fill;
+      ctx.globalAlpha = 0.28;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Pin stem
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx, sy - 16);
+      ctx.strokeStyle = 'rgba(7, 11, 17, 0.85)';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      ctx.strokeStyle = col.stroke;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Numbered tactical pin head
+      ctx.beginPath();
+      ctx.arc(sx, sy - 20, 8.5, 0, Math.PI * 2);
+      ctx.fillStyle = col.fill;
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#0a1018';
+      ctx.stroke();
+
+      ctx.font = numFont;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#090f17';
+      ctx.fillText(String(i + 1), sx, sy - 19.5);
+
+      // Crisp label tag pill above pin
+      const text = pin.label;
+      ctx.font = labelFont;
+      const tw = measureCached(ctx, text);
+      const pw = tw + 12;
+      const ph = 18;
+      const px = sx - pw / 2;
+      const py = sy - 49;
+
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 5);
+      ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = col.fill;
+      ctx.stroke();
+
+      ctx.font = labelFont;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = col.text;
+      ctx.fillText(text, sx, py + ph / 2 + 0.5);
+
+      ctx.restore();
+    }
+  }
+}
