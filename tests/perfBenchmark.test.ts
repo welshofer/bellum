@@ -1,0 +1,139 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
+import { computeGlobalWarSnapshot, computeStrategicDelta } from '../src/utils/theaterStats';
+import { searchAtlas } from '../src/utils/searchIndex';
+import { pickBestHitTarget } from '../src/map/hitTest';
+import { buildStaticFrameSignature } from '../src/utils/perfUtils';
+import { HitTarget } from '../src/map/drawOverlays';
+import { MAX_DAY, MIN_DAY } from '../src/utils/time';
+
+describe('hot-path engine performance benchmarks', () => {
+  it('samples all military units across 100 timeline days well under budget', () => {
+    const step = Math.floor((MAX_DAY - MIN_DAY) / 100);
+    const t0 = performance.now();
+    let count = 0;
+    for (let i = 0; i < 100; i++) {
+      const day = MIN_DAY + i * step;
+      for (const u of MILITARY_UNITS) {
+        if (sampleUnitAtDay(u, day)) count++;
+      }
+    }
+    const elapsed = performance.now() - t0;
+    assert.ok(count > 500, `Expected >500 sampled unit states, got ${count}`);
+    assert.ok(elapsed < 250, `Unit spline sampling exceeded 250ms budget: ${elapsed.toFixed(1)}ms`);
+  });
+
+  it('computes 200 global theater snapshots and strategic deltas within budget', () => {
+    const step = Math.floor((MAX_DAY - MIN_DAY) / 200);
+    const t0 = performance.now();
+    let totalAxis = 0;
+    for (let i = 0; i < 200; i++) {
+      const day = MIN_DAY + i * step;
+      totalAxis += computeGlobalWarSnapshot(day).axis;
+      computeStrategicDelta(day, 'peak-1942');
+    }
+    const elapsed = performance.now() - t0;
+    assert.ok(totalAxis > 0);
+    assert.ok(elapsed < 300, `Theater stats benchmark exceeded 300ms budget: ${elapsed.toFixed(1)}ms`);
+  });
+
+  it('executes 150 atlas search queries within interactive typing latency budget', () => {
+    const queries = [
+      'normandy',
+      'stalingrad',
+      'midway',
+      'rommel',
+      'zhukov',
+      'enterprise',
+      'tuskegee',
+      'maginot',
+      'imphal',
+      'berlin',
+      'okinawa',
+      'singapore',
+      'poland',
+      'kursk',
+      'tobruk',
+    ];
+    // Warm up lazy index once before timing repeated interactive keystrokes
+    searchAtlas('dday');
+    const t0 = performance.now();
+    let totalHits = 0;
+    for (let r = 0; r < 10; r++) {
+      for (const q of queries) {
+        totalHits += searchAtlas(q).length;
+      }
+    }
+    const elapsed = performance.now() - t0;
+    assert.ok(totalHits > 150);
+    assert.ok(elapsed < 250, `Search benchmark exceeded 250ms budget: ${elapsed.toFixed(1)}ms`);
+  });
+
+  it('executes 5,000 spatial hit-tests and 5,000 idle frame signatures in milliseconds', () => {
+    const dummyEntity = { kind: 'unit' as const, data: MILITARY_UNITS[0] };
+    const targets: HitTarget[] = Array.from({ length: 80 }, (_, i) => ({
+      kind: i % 4 === 0 ? 'battle' : i % 4 === 1 ? 'unit' : i % 4 === 2 ? 'island' : 'naval',
+      x: (i % 10) * 100 + 50,
+      y: Math.floor(i / 10) * 80 + 40,
+      r: 18,
+      label: `T-${i}`,
+      sub: 'Bench',
+      entity: dummyEntity,
+    }));
+
+    const t0 = performance.now();
+    let hits = 0;
+    for (let i = 0; i < 5000; i++) {
+      const res = pickBestHitTarget(targets, (i * 37) % 1000, (i * 53) % 640);
+      if (res) hits++;
+    }
+    const hitElapsed = performance.now() - t0;
+    assert.ok(hits > 0);
+    assert.ok(hitElapsed < 250, `Hit-test benchmark exceeded 250ms: ${hitElapsed.toFixed(1)}ms`);
+
+    const layers = {
+      political: true,
+      occupationShading: true,
+      frontlines: true,
+      units: true,
+      arrows: true,
+      fortifications: true,
+      airWar: true,
+      navalWar: true,
+      battles: true,
+      ukBuildup: true,
+      geography: true,
+      seasons: true,
+      labels: true,
+    };
+    const t1 = performance.now();
+    let last = '';
+    for (let i = 0; i < 5000; i++) {
+      last = buildStaticFrameSignature({
+        day: 4000 + (i % 20),
+        tx: 120.5,
+        ty: -45.2,
+        k: 2.35,
+        width: 1440,
+        height: 900,
+        dpr: 2,
+        palette: 'classic',
+        layers,
+        selected: null,
+        hoverCountryId: null,
+        showAxisPeak: true,
+        ghostBenchmark: 'peak-1942',
+        presentationMode: false,
+        rulerActive: false,
+        rulerPointCount: 0,
+        factionSpotlight: 'all',
+        mapTheme: 'obsidian',
+        annotationCount: 3,
+      });
+    }
+    const sigElapsed = performance.now() - t1;
+    assert.ok(last.length > 20);
+    assert.ok(sigElapsed < 200, `Signature benchmark exceeded 200ms: ${sigElapsed.toFixed(1)}ms`);
+  });
+});
