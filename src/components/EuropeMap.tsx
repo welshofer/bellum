@@ -43,6 +43,7 @@ import {
 import { computeRouteMetrics } from '../utils/ruler';
 import { buildStaticFrameSignature, buildUnitSampleCacheKey } from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
+import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { TacticalMinimap } from './TacticalMinimap';
 import {
   ANSCHLUSS_DAY,
@@ -103,6 +104,7 @@ interface EuropeMapProps {
   reducedMotion?: boolean;
   showPerfHud?: boolean;
   factionSpotlight?: FactionSpotlight;
+  mapTheme?: MapThemeId;
 }
 
 const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
@@ -131,6 +133,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   reducedMotion = false,
   showPerfHud = false,
   factionSpotlight = 'all',
+  mapTheme = 'obsidian',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -198,6 +201,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     reducedMotion,
     showPerfHud,
     factionSpotlight,
+    mapTheme,
   });
   stateRef.current = {
     currentDay,
@@ -215,6 +219,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     reducedMotion,
     showPerfHud,
     factionSpotlight,
+    mapTheme,
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
@@ -426,6 +431,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const t = transformRef.current;
       const k = t.k;
       const activePalette = stateRef.current.palette;
+      const activeTheme = stateRef.current.mapTheme;
+      const themeSpec = getMapTheme(activeTheme);
       const powerShading = getPowerShading(activePalette);
       const isReducedMotion = stateRef.current.reducedMotion;
       const animSec = isReducedMotion ? 0.35 : nowMs * 0.001;
@@ -450,6 +457,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           rulerActive: stateRef.current.rulerActive,
           rulerPointCount: stateRef.current.rulerPoints.length,
           factionSpotlight: stateRef.current.factionSpotlight,
+          mapTheme: activeTheme,
         });
         if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
           rafId = requestAnimationFrame(render);
@@ -511,24 +519,25 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const overlayTileShifts: number[] = [(minTile - 1) * WORLD_W, ...tileShifts];
 
       // ------------------------------------------------------------------
-      // LAYER A1: VIEWPORT OCEAN GRADIENT (Cached ONLY on resize — 0ms on pan/zoom/play!)
+      // LAYER A1: VIEWPORT OCEAN GRADIENT (Cached ONLY on resize or theme switch!)
       // ------------------------------------------------------------------
-      const oceanKey = `${targetW}|${targetH}`;
+      const oceanKey = `${activeTheme}|${targetW}|${targetH}`;
       if (oceanCacheKeyRef.current !== oceanKey) {
         oceanCacheKeyRef.current = oceanKey;
-        renderOceanCanvas(oceanCanvasRef.current, sz.width, sz.height, dpr);
+        renderOceanCanvas(oceanCanvasRef.current, sz.width, sz.height, dpr, activeTheme);
       }
 
       // ------------------------------------------------------------------
       // LAYER A2: WORLD-SPACE POLITICAL BASE ATLAS (4096×2520 — ZERO pan/zoom re-rasterization!)
       // Redraws ONLY ~4 times across the entire 1931-1946 era!
       // ------------------------------------------------------------------
-      const worldEraKey = `${activePalette}|${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
+      const worldEraKey = `${activeTheme}|${activePalette}|${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
       if (worldBaseCacheKeyRef.current !== worldEraKey) {
         worldBaseCacheKeyRef.current = worldEraKey;
         renderWorldBaseCanvas(worldBaseCanvasRef.current, {
           baked: bk,
           palette: activePalette,
+          mapTheme: activeTheme,
           showPolitical: ly.political,
           showGeography: ly.geography,
           isPostWarEurope,
@@ -551,7 +560,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         ctx.scale(k, k);
 
         // Graticule lines
-        ctx.strokeStyle = 'rgba(150, 185, 220, 0.075)';
+        ctx.strokeStyle = themeSpec.graticule;
         ctx.lineWidth = 0.7 / k;
         ctx.stroke(bk.graticulePath);
 
@@ -956,7 +965,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 80)) continue;
             ctx.font = `600 ${Math.round(item.ocean.size)}px "Cinzel", Georgia, serif`;
-            ctx.fillStyle = 'rgba(130, 175, 215, 0.28)';
+            ctx.fillStyle = themeSpec.oceanLabel;
             ctx.fillText(item.ocean.name, sp[0], sp[1]);
           }
         }

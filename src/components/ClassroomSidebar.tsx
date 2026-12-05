@@ -17,6 +17,7 @@ import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { CartographicPalette, FACTION_COLORS, getPowerShading } from '../utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from '../utils/factionFilter';
+import { MAP_THEME_LIST, MapThemeId } from '../utils/mapThemes';
 import { parseDateToDay } from '../utils/time';
 
 const BRANCH_FILTERS = [
@@ -79,6 +80,8 @@ interface ClassroomSidebarProps {
   onToggleReducedMotion: () => void;
   factionSpotlight: FactionSpotlight;
   onChangeFactionSpotlight: (next: FactionSpotlight) => void;
+  mapTheme: MapThemeId;
+  onChangeMapTheme: (next: MapThemeId) => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -114,6 +117,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   onToggleReducedMotion,
   factionSpotlight,
   onChangeFactionSpotlight,
+  mapTheme,
+  onChangeMapTheme,
   isOpen,
   onClose,
 }) => {
@@ -529,6 +534,31 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               >
                 {reducedMotion ? 'Motion: Reduced' : 'Reduce Motion'}
               </button>
+            </div>
+            <div className="pt-1 border-t border-white/8">
+              <div className="font-mono-tech text-[9px] uppercase tracking-wider text-[#95a4b5] mb-1">
+                Cartographic Map Theme
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {MAP_THEME_LIST.map((t) => {
+                  const active = mapTheme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => onChangeMapTheme(t.id)}
+                      aria-pressed={active}
+                      title={t.description}
+                      className={`px-1.5 py-1 rounded border font-mono-tech text-[9.5px] transition cursor-pointer ${
+                        active
+                          ? 'bg-[#d4a857]/24 border-[#f0c771]/60 text-[#fff0be] font-semibold'
+                          : 'bg-[#141e2c] border-white/10 text-[#a6b2c0] hover:text-white'
+                      }`}
+                    >
+                      {t.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

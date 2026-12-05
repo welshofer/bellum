@@ -22,6 +22,7 @@ import { DispatchToast } from './components/DispatchToast';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
+import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
 import { readStorage, writeStorage } from './utils/storage';
 import {
@@ -144,6 +145,9 @@ export function App() {
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [factionSpotlight, setFactionSpotlight] = useState<FactionSpotlight>('all');
+  const [mapTheme, setMapTheme] = useState<MapThemeId>(() =>
+    readStorage<MapThemeId>('map_theme', 'obsidian', isValidMapTheme)
+  );
   const [palette, setPalette] = useState<CartographicPalette>(() =>
     initialParams.palette ??
     readStorage<CartographicPalette>(
@@ -183,6 +187,11 @@ export function App() {
       writeStorage('reduced_motion', next);
       return next;
     });
+  }, []);
+
+  const handleChangeMapTheme = useCallback((next: MapThemeId) => {
+    setMapTheme(next);
+    writeStorage('map_theme', next);
   }, []);
 
   const handleToggleSound = useCallback(() => {
@@ -699,6 +708,7 @@ export function App() {
         reducedMotion={reducedMotion}
         showPerfHud={showPerfHud}
         factionSpotlight={factionSpotlight}
+        mapTheme={mapTheme}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -764,6 +774,8 @@ export function App() {
         onToggleReducedMotion={handleToggleReducedMotion}
         factionSpotlight={factionSpotlight}
         onChangeFactionSpotlight={setFactionSpotlight}
+        mapTheme={mapTheme}
+        onChangeMapTheme={handleChangeMapTheme}
         isOpen={!presentationMode && leftOpen}
         onClose={() => setLeftOpen(false)}
       />

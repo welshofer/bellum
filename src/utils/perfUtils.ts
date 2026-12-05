@@ -2,6 +2,7 @@ import { LayerVisibility, SelectedEntity } from '../types/ww2';
 import { GhostBenchmarkId } from '../map/constants';
 import { CartographicPalette } from './colors';
 import { FactionSpotlight } from './factionFilter';
+import { MapThemeId } from './mapThemes';
 
 export interface StaticFrameKeyInput {
   day: number;
@@ -21,6 +22,7 @@ export interface StaticFrameKeyInput {
   rulerActive: boolean;
   rulerPointCount: number;
   factionSpotlight?: FactionSpotlight;
+  mapTheme?: MapThemeId;
 }
 
 /**
@@ -61,6 +63,7 @@ export function buildStaticFrameSignature(input: StaticFrameKeyInput): string {
     input.presentationMode ? '1' : '0',
     input.rulerActive ? String(input.rulerPointCount) : '',
     input.factionSpotlight || 'all',
+    input.mapTheme || 'obsidian',
   ].join('|');
 }
 
