@@ -1,38 +1,55 @@
 # BELLUM — Global Interactive Atlas of World War II (1931–1946)
 
-An interactive, classroom-ready animated historical map of World War II spanning **September 1, 1931** (the Mukden Incident in Manchuria) through **December 31, 1946** (Divided Germany, Divided Korea, and the dawn of the Cold War).
+An interactive, classroom-ready animated historical atlas of World War II spanning **September 1, 1931** (the Mukden Incident in Manchuria) through **December 31, 1946** (Divided Germany, Divided Korea, Nuremberg/Tokyo Tribunals, Decolonization, and the dawn of the Cold War).
 
-Built for teachers and students to scrub day-by-day or play smoothly across every major theater of the war at 60 FPS.
+Engineered for teachers, students, and history enthusiasts to scrub day-by-day or play smoothly across every theater on Earth at locked 60 FPS with zero external runtime dependencies.
 
-## Highlights
+## Highlights & Capabilities
 
-- **Global Seamless Projection & Cinema-Grade 60 FPS Engine (`1931–1946`)**: World-space cached Natural Earth 50m vector base atlas (`4096×2520`) with continuous sub-day Catmull-Rom spline frontlines (52-vertex arc-length resampled with minimum-energy twist-free alignment), curved spline unit trajectories with wake trails and directional headings, damped zero-overlap spring label solver, and seamless ±180° Pacific Date Line wrapping.
-- **Consistent Political & Occupation Color Language**: Every nation keeps one consistent base political color across all 15 years; military occupation and frontlines layer cleanly on top with power-specific diagonal hatching (`Germany`, `Imperial Japan`, `USSR`, `Western Allies`, `Italy`, `Vichy France`).
-- **Authentic Historical Borders & Campaigns**: Dissolved post-WWII internal borders (`British India`, `USSR`, `Yugoslavia`, pre-1939 `Czechoslovakia`, pre-Aug 1945 unified `Korea`), authentic 1938 European borders (East Prussia, Silesia, Polish Corridor/Kresy, Finnish Karelia), Japanese South Sakhalin (`Karafuto`) & Kurils, Northern Transylvania, 18 island-by-island Pacific control nodes (`Wake`, `Guam`, `Bataan`, `Midway`, `Attu`, `Guadalcanal`, `Tarawa`, `Saipan`, `Peleliu`, `Leyte`, `Iwo Jima`, `Okinawa`), Winter/Continuation Wars, East African Campaign, Vichy Syria/Madagascar, Free French Equatorial Africa, Warsaw Uprising, Yugoslav Partisans, 4 Allied Occupation Zones, Korea's 38th Parallel, and the Iron Curtain.
-- **Shaded Topographic Relief, Dynamic Winter Snow & Tactical Zoom**: Baked terrain barriers (`Alps`, `Carpathians`, `Caucasus`, `Urals`, `Himalayas / The Hump`, `Ardennes`, `Pripyat Marshes`, `Qattara Depression`, `Sahara`), dynamic Northern Hemisphere winter frost veil (Nov–Mar: Finland, Moscow, Stalingrad, Ardennes), and zoom-in tactical landmarks (`Pegasus Bridge`, `Pointe du Hoc`, `Bastogne`, `Celles`, `Remagen`, `Mamayev Kurgan`, `Battleship Row`, `Mt. Suribachi`).
-- **Classroom Teaching Power Tools**:
-  - **Interactive Unit Journey Trails**: Click any unit (including *USS Enterprise CV-6* or *1st Infantry "Big Red One"*) to display its complete 1931–1946 glowing route with dated milestone pins.
-  - **Live Strategic Telemetry HUD (`Stats`)**: Timeline-synced `Pacific Fleet Carriers (USN vs. IJN)`, `Atlantic Shipping Built vs. Sunk`, `Annual Warplane Output`, and toggleable cumulative human toll.
-  - **Ghost Axis Peak Comparison (`Peak ’42`)**: Overlay dashed Nov 18, 1942 maximum Axis extent outlines over any later date.
-  - **Shareable URL Deep-Links (`Link` button)**: Direct links (`?date=1944-06-06&cam=west-uk&peak=1&stats=1`) for lesson slides and Google Classroom.
-- **Every Major Theater & Campaign**:
-  - **East Asia & China (1931–1945)**: Mukden Incident & Manchukuo, Marco Polo Bridge, Shanghai/Nanjing/Wuhan, Operation Ichi-Go, and Soviet Operation August Storm.
-  - **Europe (1938–1945)**: Anschluss, Munich, Poland (Molotov-Ribbentrop), Blitzkrieg through the Low Countries & France, Maginot Line, Dunkirk, Battle of Britain (Chain Home radar), Operation Barbarossa, Stalingrad, Kursk, UK Bolero/Fortitude build-up, D-Day Normandy (5 beaches & airborne drops), Market Garden, Siegfried Line, Battle of the Bulge, and Berlin.
-  - **North Africa & Mediterranean (1940–1945)**: Operation Compass, Rommel's Afrika Korps, El Alamein, Operation Torch pincer, Sicily, Monte Cassino, and Rome.
-  - **Southeast Asia, Burma & India (1941–1945)**: Malaya bicycle blitzkrieg, Fall of Singapore, Burma Road, Imphal & Kohima, "The Hump" Himalayan airlift, and Slim's 14th Army liberation of Burma.
-  - **Atlantic & Pacific Naval/Air Wars**: U.S. East & West Coast supply/troopship sources (`New York`, `Norfolk`, `Halifax`, `San Francisco`, `San Diego`), Mid-Atlantic U-Boat "Black Pit", *Bismarck*, Arctic & Persian Corridor convoys, *Kido Butai*'s secret northern strike to Pearl Harbor, Doolittle Raid, Midway, Guadalcanal, dual Nimitz & MacArthur island-hopping prongs, expanding/shrinking Japanese Pacific defensive perimeter, B-29 raids, and Hiroshima/Nagasaki.
-- **Classroom Teaching Tools**:
-  - **14 Guided Classroom Chapters (1931–1946)** with key takeaways, discussion prompts, and auto-camera framing.
-  - **10 Quick Theater Camera Presets**: `Global`, `Europe`, `West & UK`, `USA & Atlantic`, `North Africa`, `Eastern Front`, `China / Japan`, `Burma / India`, `Pacific`, `Post-War 45–46`.
-  - **Clickable Historical Dossiers** for 60+ countries, military units, battles, fortifications, naval convoys, and air operations.
-  - **Presentation Mode (`F`)** and keyboard shortcuts (`Space` Play/Pause, `←`/`→` step ±7 days, `Shift+←`/`→` step ±1 day, `[`/`]` prev/next chapter).
+### High-Performance Cartographic Engine (`1931–1946`)
+- **Seamless 60 FPS Global Canvas Pipeline**: World-space cached Natural Earth 50m vector base atlas (`4096×2520`), viewport-cached ocean bathymetry & 3-tier continental shelf halos, per-day/camera cached Catmull-Rom spline frontlines (52-vertex arc-length resampled with minimum-energy alignment), cached text measurement, RAF auto-pause on hidden tabs, and unbroken ±180° Pacific Date Line wrapping.
+- **Modular Rendering Architecture**: Pure projection/geodesic math (`src/map/projection.ts`), pre-baked vector geometry (`src/map/bakedAtlas.ts`), world-base renderer (`src/map/drawWorldBase.ts`), NATO military unit badge renderer (`src/map/drawUnitBadge.ts`), and great-circle ruler renderer (`src/map/drawRuler.ts`).
+- **Consistent Political & Occupation Color Language + Okabe-Ito Colorblind-Safe Mode**: Every nation retains one sovereign base color across all 15 years while military occupation overlays cleanly with power-specific diagonal hatching (`Germany`, `Imperial Japan`, `USSR`, `Western Allies`, `Italy`, `Vichy France`). Switch anytime to the **Colorblind-Safe** palette or **Reduced Motion** mode in the Layers panel.
+- **Authentic Historical Borders & Seasonal Atmosphere**: Dissolved post-WWII borders (`British India`, `USSR`, `Yugoslavia`, `Czechoslovakia`, unified pre-1945 `Korea`), 1938 European borders (East Prussia, Silesia, Polish Kresy, Finnish Karelia), Japanese `Karafuto` & Kurils, Northern Transylvania, 22 Pacific island-by-island control nodes (`Pearl Harbor`, `Midway`, `Wake`, `Attu`, `Guam`, `Saipan/Tinian`, `Truk`, `Ulithi`, `Palembang`, `Bataan`, `Singapore`, `Rabaul`, `Guadalcanal`, `Tarawa`, `Kwajalein`, `Peleliu`, `Leyte`, `Iwo Jima`, `Okinawa`, `Bikini Atoll`), 31 zoom-in tactical battlefield landmarks, shaded mountain/marsh/desert relief, and dynamic Northern Hemisphere winter snow (Nov–Mar).
 
-## Tech Stack
+### Discovery, Analysis & Classroom Power Tools
+- **Global Fuzzy Search & Direct Date Jump (`⌘K` or `/`)**: Instantly search 200+ battles, military units, commanders, countries, chapters, naval/air ops, fortifications, Pacific atolls, and tactical landmarks—or jump straight to any ISO date or wartime year (`1942-06-04`, `1944-06`, `1945`).
+- **Clickable Cross-Linked Dossiers & Unit Camera Tracking**: Click any country, unit, battle, fortification, naval convoy, air raid, Pacific island, or zoom-in tactical landmark to inspect its dossier with automatic geodesic/temporal cross-links. Track any unit live (`Track Unit Camera` / `Play Odyssey`) along its glowing multi-year route with dated milestones.
+- **Multi-Date Ghost Frontline Comparison (`G`)**: Overlay dashed historical benchmark outlines (`Dec ’41`, `Peak ’42`, `D-Day ’44`, `V-E ’45`) over any date to visually demonstrate territorial expansion and collapse.
+- **Interactive Telemetry Sparklines (`S`)**: Live 1931–1946 dual-series SVG charts (`Pacific Carriers`, `Atlantic Shipping Built vs. Sunk`, `Annual Aircraft Production`, `Cumulative Human Toll`) with click/drag scrubbing and inflection quick-jumps.
+- **Great-Circle Distance & WWII Range Ruler (`M`)**: Click multi-leg routes across the globe to measure geodesic km / mi / nmi and compare directly against operational combat radii (`Panzer IV`, `Spitfire`, `P-51D Mustang`, `B-17`, `B-29 Superfortress`, `Type VII U-Boat`).
+- **Tactical Overview Minimap, Latitude-Accurate Scale Bar & Live Lat/Lon Readout**: Click/drag the collapsible minimap to navigate the globe while tracking exact scale and cursor coordinates.
+- **Interactive Classroom WWII Strategy Quiz (`Q`)**: 16 Standard and AP History questions spanning 1931–1946 that automatically frame the live map onto each question's theater and date, with streaks, rank assessment, and best-score persistence.
+- **Teacher Lesson Slide Deck (`B`), Annotated PNG Export & Full Deep-Link URLs**: Capture camera/date/overlay bookmarks into a steppable slide deck with validated JSON export/import, export high-resolution annotated PNG slides with cartouche & legend, or copy full share URLs (`?date=&lon=&lat=&z=&ghost=&stats=&palette=&entity=`).
+- **War Diary Events Tab, Live Dispatch Ticker & Classroom-Safe Audio**: Filterable chronological Events index, live turning-point dispatch toasts during playback, Timeline Quick-Date Picker + Loop Active Chapter (`L`), First-Time Quick-Start Tour, optional muted-by-default Web Audio war-room cues, and a `Shift+D` Live Canvas Performance HUD.
 
-- **React 19** + **TypeScript 5.8** + **Vite 6** + **Tailwind CSS 4**
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `⌘K` / `Ctrl+K` / `/` | Global Fuzzy Search & Direct Date Jump |
+| `Space` | Play / Pause Timeline |
+| `←` / `→` | Step Back / Forward 7 Days (`Shift` for 1 Day) |
+| `[` / `]` | Previous / Next Guided Lesson Chapter |
+| `1`–`9`, `0` | Jump to Theater Camera Preset |
+| `F` | Toggle Classroom Presentation Mode |
+| `G` | Toggle Multi-Date Ghost Outline Comparison |
+| `S` | Toggle Interactive Strategic Telemetry HUD |
+| `M` | Toggle Great-Circle Distance & WWII Range Ruler |
+| `L` | Loop Active Lesson Chapter |
+| `B` | Open Teacher Lesson Bookmarks & Slide Deck |
+| `Q` | Launch Classroom WWII Strategy Quiz Mode |
+| `Shift+D` | Toggle Live Canvas Performance HUD (FPS / ms / Cache %) |
+| `?` | Open Teacher Guide & Shortcuts Modal |
+| `Esc` | Close Active Modal / Ruler / Tracking / Selection |
+
+## Tech Stack & Architecture
+
+- **React 19** + **TypeScript 5.8** (`strict`, `noUnusedLocals`, `noUnusedParameters`) + **Vite 6** + **Tailwind CSS 4**
 - **D3 Geo / Zoom / Transition** (`d3-geo`, `d3-zoom`, `d3-selection`, `d3-transition`, `d3-interpolate`)
 - **TopoJSON / Natural Earth 50m** (`topojson-client`, `world-atlas`) + 1938 historical borders (`borders1938.json`)
-- **HTML5 Canvas** multi-layer offscreen caching + `Path2D` rendering engine
+- **Chunked Production Bundles**: Split across cached vendor, vector atlas, historical dataset, and app chunks with zero size warnings.
+- **Zero-Dependency Test Suite**: Node 22 native test runner + `esbuild` validating historical dataset integrity, projection & geodesics, search index, entity cross-links, range ruler, bookmarks schema, quiz bank, sound engine, prototype-pollution-safe storage, and URL deep-link sanitization.
 
 ## Getting Started
 
@@ -41,11 +58,13 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173/ in your browser.
+Open `http://127.0.0.1:5173/` in your browser.
 
-### Production Build
+### Verification & Production Build
 
 ```bash
-npm run build
-npm run preview
+npm test            # Run all unit & dataset integrity test suites
+npm run typecheck   # Strict TypeScript validation
+npm run build       # Typecheck + optimized multi-chunk production build
+npm run preview     # Preview production bundle locally
 ```
