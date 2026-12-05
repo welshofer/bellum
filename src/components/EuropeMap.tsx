@@ -88,6 +88,7 @@ interface EuropeMapProps {
   onStopTracking?: () => void;
   rulerActive?: boolean;
   onToggleRuler?: () => void;
+  cameraSnapshotRef?: React.MutableRefObject<{ center: [number, number]; zoom: number }>;
 }
 
 interface HitTarget {
@@ -117,6 +118,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   onStopTracking,
   rulerActive = false,
   onToggleRuler,
+  cameraSnapshotRef,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -398,7 +400,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       viewportBoxRef.current.ww = vpWw;
       viewportBoxRef.current.wh = vpWh;
 
-      const centerLat = invertGlobal(vpWx + vpWw / 2, vpWy + vpWh / 2)[1];
+      const centerLonLat = invertGlobal(vpWx + vpWw / 2, vpWy + vpWh / 2);
+      const centerLat = centerLonLat[1];
+      if (cameraSnapshotRef) {
+        const baseFit = sz.width / WORLD_W;
+        cameraSnapshotRef.current = {
+          center: [Number(normalizeLon(centerLonLat[0]).toFixed(2)), Number(centerLat.toFixed(2))],
+          zoom: Number(clamp(k / Math.max(0.1, baseFit * 1.45), 0.5, 12).toFixed(2)),
+        };
+      }
       const scaleKey = `${k.toFixed(3)}|${Math.round(centerLat)}`;
       if (lastScaleKeyRef.current !== scaleKey) {
         lastScaleKeyRef.current = scaleKey;

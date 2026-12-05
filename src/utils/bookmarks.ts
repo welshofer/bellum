@@ -1,0 +1,151 @@
+import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
+import { readStorage, safeParseJSON, writeStorage } from './storage';
+import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './time';
+
+export interface LessonBookmark {
+  id: string;
+  title: string;
+  note: string;
+  date: string; // YYYY-MM-DD
+  center: [number, number]; // [lon, lat]
+  zoom: number;
+  showAxisPeak: boolean;
+  ghostBenchmark: GhostBenchmarkId;
+  showTelemetry: boolean;
+  createdAt: number;
+}
+
+const BOOKMARKS_KEY = 'lesson_bookmarks';
+const MAX_BOOKMARKS = 60;
+const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
+const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const STARTER_LECTURE_DECK: LessonBookmark[] = [
+  {
+    id: 'starter-1-sickle-cut',
+    title: '1. Blitzkrieg Sickle Cut (Ardennes → Channel)',
+    note: 'Point out how German Panzers bypassed the Maginot Line completely through the Ardennes Forest.',
+    date: '1940-05-20',
+    center: [3.2, 49.8],
+    zoom: 4.8,
+    showAxisPeak: false,
+    ghostBenchmark: 'peak-1942',
+    showTelemetry: false,
+    createdAt: 1700000001000,
+  },
+  {
+    id: 'starter-2-pearl-harbor',
+    title: '2. Global War Ignites: Pearl Harbor & Malaya',
+    note: 'Show Kido Butai crossing the unbroken North Pacific while Soviet troops counterattack outside Moscow.',
+    date: '1941-12-07',
+    center: [165.0, 20.0],
+    zoom: 1.5,
+    showAxisPeak: false,
+    ghostBenchmark: 'peak-1942',
+    showTelemetry: true,
+    createdAt: 1700000002000,
+  },
+  {
+    id: 'starter-3-hinge-1942',
+    title: '3. The Hinge of Fate: Axis Peak vs. Stalingrad',
+    note: 'Highlight the Telemetry chart: US Liberty ships overtake U-boat sinkings this exact month!',
+    date: '1942-11-19',
+    center: [22.0, 42.0],
+    zoom: 2.1,
+    showAxisPeak: false,
+    ghostBenchmark: 'peak-1942',
+    showTelemetry: true,
+    createdAt: 1700000003000,
+  },
+  {
+    id: 'starter-4-dday-1944',
+    title: '4. D-Day & Two-Front Collapse (Ghost Peak ’42)',
+    note: 'Compare the dashed Peak ’42 Axis outline against June 1944 Allied landings in Normandy & Saipan.',
+    date: '1944-06-06',
+    center: [2.0, 49.8],
+    zoom: 4.2,
+    showAxisPeak: true,
+    ghostBenchmark: 'peak-1942',
+    showTelemetry: false,
+    createdAt: 1700000004000,
+  },
+  {
+    id: 'starter-5-coldwar-1946',
+    title: '5. Divided Germany, Korea 38th Parallel & Iron Curtain',
+    note: 'Scrub back to 1938 to compare how WWII redrew Europe and launched the Cold War.',
+    date: '1946-03-05',
+    center: [14.0, 50.8],
+    zoom: 4.3,
+    showAxisPeak: true,
+    ghostBenchmark: 'peak-1942',
+    showTelemetry: false,
+    createdAt: 1700000005000,
+  },
+];
+
+function sanitizeBookmark(raw: unknown, idx: number): LessonBookmark | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.title !== 'string' || !r.title.trim()) return null;
+  if (typeof r.date !== 'string' || !ISO_RE.test(r.date)) return null;
+  const parsedDay = parseDateToDay(r.date);
+  if (!Number.isFinite(parsedDay)) return null;
+
+  if (!Array.isArray(r.center) || r.center.length !== 2) return null;
+  const lon = Number(r.center[0]);
+  const lat = Number(r.center[1]);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+
+  const zoomNum = Number(r.zoom);
+  const safeZoom = Number.isFinite(zoomNum) ? clamp(zoomNum, 0.5, 12) : 2.2;
+  const ghostId =
+    typeof r.ghostBenchmark === 'string' && VALID_GHOST_IDS.has(r.ghostBenchmark)
+      ? (r.ghostBenchmark as GhostBenchmarkId)
+      : 'peak-1942';
+
+  return {
+    id:
+      typeof r.id === 'string' && r.id.trim().length > 0
+        ? r.id.trim().slice(0, 64)
+        : `bm-${Date.now()}-${idx}`,
+    title: r.title.trim().slice(0, 120),
+    note: typeof r.note === 'string' ? r.note.trim().slice(0, 400) : '',
+    date: formatDayISO(clamp(parsedDay, MIN_DAY, MAX_DAY)),
+    center: [clamp(lon, -180, 360), clamp(lat, -62, 78)],
+    zoom: Number(safeZoom.toFixed(2)),
+    showAxisPeak: Boolean(r.showAxisPeak),
+    ghostBenchmark: ghostId,
+    showTelemetry: Boolean(r.showTelemetry),
+    createdAt: typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : Date.now(),
+  };
+}
+
+export function parseBookmarksJson(rawJson: string): LessonBookmark[] | null {
+  const parsed = safeParseJSON<unknown>(rawJson, null);
+  if (!Array.isArray(parsed)) return null;
+  const out: LessonBookmark[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < parsed.length && out.length < MAX_BOOKMARKS; i++) {
+    const clean = sanitizeBookmark(parsed[i], i);
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+export function loadBookmarks(): LessonBookmark[] {
+  const raw = readStorage<unknown>(BOOKMARKS_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  const out: LessonBookmark[] = [];
+  for (let i = 0; i < raw.length && out.length < MAX_BOOKMARKS; i++) {
+    const clean = sanitizeBookmark(raw[i], i);
+    if (clean) out.push(clean);
+  }
+  return out;
+}
+
+export function saveBookmarks(items: LessonBookmark[]): boolean {
+  return writeStorage(BOOKMARKS_KEY, items.slice(0, MAX_BOOKMARKS));
+}

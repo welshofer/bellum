@@ -9,7 +9,7 @@ import {
 } from './types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from './data/operations';
 import { MILITARY_UNITS } from './data/units';
-import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from './utils/time';
+import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
 import { TopBar } from './components/TopBar';
@@ -19,6 +19,8 @@ import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { SearchModal } from './components/SearchModal';
 import { DispatchToast } from './components/DispatchToast';
+import { BookmarkDeckModal } from './components/BookmarkDeckModal';
+import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
@@ -79,6 +81,13 @@ export function App() {
   } | null>(initialParams.cam ? { center: initialParams.cam.center, zoom: initialParams.cam.zoom, seq: 1 } : null);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [bookmarksOpen, setBookmarksOpen] = useState<boolean>(false);
+  const [bookmarks, setBookmarks] = useState<LessonBookmark[]>(() => loadBookmarks());
+  const [activeSlideId, setActiveSlideId] = useState<string | null>(null);
+  const cameraSnapshotRef = useRef<{ center: [number, number]; zoom: number }>({
+    center: [22, 22],
+    zoom: 1.0,
+  });
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
@@ -361,6 +370,59 @@ export function App() {
     [flyTo, handleSelectChapter, setDayBoth]
   );
 
+  const handleSaveBookmark = useCallback(
+    (title: string, note: string) => {
+      const snap = cameraSnapshotRef.current;
+      const bm: LessonBookmark = {
+        id: `bm-${Date.now()}`,
+        title,
+        note,
+        date: formatDayISO(dayRef.current),
+        center: snap.center,
+        zoom: snap.zoom,
+        showAxisPeak,
+        ghostBenchmark,
+        showTelemetry,
+        createdAt: Date.now(),
+      };
+      setBookmarks((prev) => {
+        const next = [...prev, bm];
+        saveBookmarks(next);
+        return next;
+      });
+      setActiveSlideId(bm.id);
+    },
+    [ghostBenchmark, showAxisPeak, showTelemetry]
+  );
+
+  const handleApplyBookmark = useCallback(
+    (bm: LessonBookmark) => {
+      setIsPlaying(false);
+      setTrackedUnitId(null);
+      setActiveSlideId(bm.id);
+      setDayBoth(parseDateToDay(bm.date));
+      flyTo(bm.center, bm.zoom, 'custom');
+      setShowAxisPeak(bm.showAxisPeak);
+      setGhostBenchmark(bm.ghostBenchmark);
+      setShowTelemetry(bm.showTelemetry);
+    },
+    [flyTo, setDayBoth]
+  );
+
+  const handleDeleteBookmark = useCallback((id: string) => {
+    setBookmarks((prev) => {
+      const next = prev.filter((b) => b.id !== id);
+      saveBookmarks(next);
+      return next;
+    });
+    setActiveSlideId((prev) => (prev === id ? null : prev));
+  }, []);
+
+  const handleReplaceBookmarks = useCallback((items: LessonBookmark[]) => {
+    setBookmarks(items);
+    saveBookmarks(items);
+  }, []);
+
   // Classroom Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -396,6 +458,7 @@ export function App() {
         if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
       } else if (e.key === 'Escape') {
         if (searchOpen) setSearchOpen(false);
+        else if (bookmarksOpen) setBookmarksOpen(false);
         else if (helpOpen) setHelpOpen(false);
         else if (rulerActive) setRulerActive(false);
         else if (trackedUnitId) setTrackedUnitId(null);
@@ -404,7 +467,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, handleSelectChapter, helpOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
+  }, [activeChapter.id, bookmarksOpen, handleSelectChapter, helpOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -426,6 +489,7 @@ export function App() {
         onStopTracking={() => setTrackedUnitId(null)}
         rulerActive={rulerActive}
         onToggleRuler={() => setRulerActive((v) => !v)}
+        cameraSnapshotRef={cameraSnapshotRef}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -446,6 +510,8 @@ export function App() {
         rightOpen={rightOpen}
         onToggleRight={() => setRightOpen((v) => !v)}
         onOpenSearch={() => setSearchOpen(true)}
+        onOpenBookmarks={() => setBookmarksOpen(true)}
+        bookmarkCount={bookmarks.length}
         onOpenHelp={() => setHelpOpen(true)}
       />
 
@@ -593,6 +659,24 @@ export function App() {
           setIsPlaying(false);
           setDayBoth(parseDateToDay(isoDate));
         }}
+      />
+
+      {/* Teacher Lesson Bookmarks & Snapshot Slide Deck Modal */}
+      <BookmarkDeckModal
+        isOpen={bookmarksOpen}
+        onClose={() => setBookmarksOpen(false)}
+        bookmarks={bookmarks}
+        activeSlideId={activeSlideId}
+        defaultTitle={
+          selected
+            ? `${selected.data.name} (${formatDayISO(currentDay)})`
+            : `${activeChapter.title} (${formatDayISO(currentDay)})`
+        }
+        currentDateISO={formatDayISO(currentDay)}
+        onSaveCurrent={handleSaveBookmark}
+        onApplyBookmark={handleApplyBookmark}
+        onDeleteBookmark={handleDeleteBookmark}
+        onReplaceBookmarks={handleReplaceBookmarks}
       />
 
       {/* Teacher Quick Guide & Keyboard Shortcuts Modal */}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   BarChart3,
+  Bookmark,
   Check,
   Compass,
   HelpCircle,
@@ -33,6 +34,8 @@ interface TopBarProps {
   rightOpen: boolean;
   onToggleRight: () => void;
   onOpenSearch: () => void;
+  onOpenBookmarks: () => void;
+  bookmarkCount: number;
   onOpenHelp: () => void;
 }
 
@@ -53,6 +56,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   rightOpen,
   onToggleRight,
   onOpenSearch,
+  onOpenBookmarks,
+  bookmarkCount,
   onOpenHelp,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -167,6 +172,19 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         >
           <Video className="w-3.5 h-3.5" />
           <span>Auto</span>
+        </button>
+
+        <button
+          onClick={onOpenBookmarks}
+          title="Classroom Lesson Bookmarks & Slide Deck"
+          className="relative p-1.5 rounded-lg border border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40 transition cursor-pointer"
+        >
+          <Bookmark className="w-4 h-4" />
+          {bookmarkCount > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#d4a857] text-[#0c1118] font-mono-tech text-[9px] font-bold flex items-center justify-center">
+              {bookmarkCount}
+            </span>
+          )}
         </button>
 
         <button
