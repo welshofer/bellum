@@ -5,7 +5,6 @@ import {
   Compass,
   Crosshair,
   Flame,
-  Flag,
   GraduationCap,
   Plane,
   Shield,

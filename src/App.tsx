@@ -6,8 +6,9 @@ import {
   LayerVisibility,
   SelectedEntity,
 } from './types/ww2';
-import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operations';
-import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
+import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from './data/operations';
+import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from './utils/time';
+import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
 import { TopBar } from './components/TopBar';
 import { ClassroomSidebar } from './components/ClassroomSidebar';
@@ -34,22 +35,10 @@ const DEFAULT_LAYERS: LayerVisibility = {
 export function App() {
   // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
   const initialParams = useMemo(() => {
-    if (typeof window === 'undefined') return { day: MIN_DAY, cam: null as CameraView | null, peak: false, stats: false };
-    const sp = new URLSearchParams(window.location.search);
-    const dateParam = sp.get('date');
-    let day = MIN_DAY;
-    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-      const parsed = parseDateToDay(dateParam);
-      if (!Number.isNaN(parsed)) day = clamp(parsed, MIN_DAY, MAX_DAY);
+    if (typeof window === 'undefined') {
+      return { day: MIN_DAY, cam: null as CameraView | null, peak: false, stats: false };
     }
-    const camParam = sp.get('cam');
-    const cam = camParam ? CAMERA_VIEWS.find((c) => c.id === camParam) || null : null;
-    return {
-      day,
-      cam,
-      peak: sp.get('peak') === '1',
-      stats: sp.get('stats') === '1',
-    };
+    return parseAtlasUrlParams(window.location.search);
   }, []);
 
   const [currentDay, setCurrentDay] = useState<number>(initialParams.day);
@@ -76,16 +65,15 @@ export function App() {
   const lastChapterIdRef = useRef<string>('');
 
   const handleCopyShareLink = useCallback(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('date', formatDayISO(dayRef.current));
-    if (activeCameraId) url.searchParams.set('cam', activeCameraId);
-    if (showAxisPeak) url.searchParams.set('peak', '1');
-    else url.searchParams.delete('peak');
-    if (showTelemetry) url.searchParams.set('stats', '1');
-    else url.searchParams.delete('stats');
-    window.history.replaceState({}, '', url.toString());
+    const shareUrl = buildAtlasShareUrl(window.location.href, {
+      day: dayRef.current,
+      activeCameraId,
+      showAxisPeak,
+      showTelemetry,
+    });
+    window.history.replaceState({}, '', shareUrl);
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(url.toString()).catch(() => {});
+      navigator.clipboard.writeText(shareUrl).catch(() => {});
     }
   }, [activeCameraId, showAxisPeak, showTelemetry]);
 
