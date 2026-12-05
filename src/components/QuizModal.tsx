@@ -1,0 +1,246 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Award, CheckCircle2, Compass, RotateCcw, Trophy, X, XCircle } from 'lucide-react';
+import { QUIZ_QUESTIONS, QuizDifficulty, QuizQuestion } from '../data/quizQuestions';
+import { readStorage, writeStorage } from '../utils/storage';
+
+interface QuizModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onFocusQuestion: (date: string, center: [number, number], zoom: number) => void;
+}
+
+const BEST_SCORE_KEY = 'quiz_best_pct';
+
+export const QuizModal: React.FC<QuizModalProps> = ({
+  isOpen,
+  onClose,
+  onFocusQuestion,
+}) => {
+  const [difficulty, setDifficulty] = useState<'all' | QuizDifficulty>('all');
+  const [idx, setIdx] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [score, setScore] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [bestPct, setBestPct] = useState<number>(() =>
+    readStorage<number>(BEST_SCORE_KEY, 0, (v): v is number => typeof v === 'number' && v >= 0 && v <= 100)
+  );
+
+  const deck = useMemo<QuizQuestion[]>(() => {
+    if (difficulty === 'all') return QUIZ_QUESTIONS;
+    return QUIZ_QUESTIONS.filter((q) => q.difficulty === difficulty);
+  }, [difficulty]);
+
+  const current = deck[idx] || deck[0];
+
+  // Auto-frame the live map onto each question's historical date & theater!
+  useEffect(() => {
+    if (isOpen && current && !finished) {
+      onFocusQuestion(current.date, current.camera.center, current.camera.zoom);
+    }
+  }, [current, finished, isOpen, onFocusQuestion]);
+
+  if (!isOpen || !current) return null;
+
+  const resetQuiz = (nextDiff?: 'all' | QuizDifficulty) => {
+    if (nextDiff) setDifficulty(nextDiff);
+    setIdx(0);
+    setPicked(null);
+    setScore(0);
+    setStreak(0);
+    setFinished(false);
+  };
+
+  const handleAnswer = (optIdx: number) => {
+    if (picked !== null) return;
+    setPicked(optIdx);
+    const isRight = optIdx === current.correctIndex;
+    if (isRight) {
+      setScore((s) => s + 1);
+      setStreak((st) => st + 1);
+    } else {
+      setStreak(0);
+    }
+  };
+
+  const handleNext = () => {
+    if (idx + 1 >= deck.length) {
+      const pct = Math.round((score / Math.max(1, deck.length)) * 100);
+      if (pct > bestPct) {
+        setBestPct(pct);
+        writeStorage(BEST_SCORE_KEY, pct);
+      }
+      setFinished(true);
+    } else {
+      setIdx((i) => i + 1);
+      setPicked(null);
+    }
+  };
+
+  const finalPct = Math.round((score / Math.max(1, deck.length)) * 100);
+  const rankTitle =
+    finalPct >= 90
+      ? 'Supreme Allied Commander'
+      : finalPct >= 75
+      ? 'Theater Field Marshal'
+      : finalPct >= 55
+      ? 'Corps Operations Officer'
+      : 'War College Cadet';
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Classroom WWII Strategy Quiz Challenge"
+      className="war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
+        <div className="flex items-center gap-2">
+          <Trophy className="w-4 h-4 text-[#f5cc74]" />
+          <span className="font-display text-sm font-bold text-[#f7f2e7]">
+            WWII Strategy Challenge
+          </span>
+          {bestPct > 0 && (
+            <span className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded bg-[#d4a857]/18 text-[#f5d58c]">
+              BEST {bestPct}%
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(['all', 'standard', 'ap_history'] as const).map((d) => (
+            <button
+              key={d}
+              onClick={() => resetQuiz(d)}
+              className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] uppercase transition cursor-pointer ${
+                difficulty === d
+                  ? 'bg-[#d4a857] text-[#0c1118] font-bold'
+                  : 'bg-white/6 text-[#9aa6b5] hover:text-white'
+              }`}
+            >
+              {d === 'ap_history' ? 'AP' : d}
+            </button>
+          ))}
+          <button
+            onClick={onClose}
+            aria-label="Close Quiz Mode"
+            className="p-1 text-[#8f9cab] hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {finished ? (
+        <div className="p-5 text-center space-y-3.5">
+          <Award className="w-10 h-10 text-[#f5cc74] mx-auto" />
+          <div>
+            <div className="font-mono-tech text-[10px] uppercase tracking-widest text-[#d4a857]">
+              Campaign Assessment Complete
+            </div>
+            <h3 className="font-display text-xl font-bold text-[#f7f2e7] mt-0.5">
+              {rankTitle}
+            </h3>
+          </div>
+          <div className="font-mono-tech text-2xl font-bold text-[#ffe082]">
+            {score} / {deck.length} ({finalPct}%)
+          </div>
+          <p className="text-xs text-[#b8c4d4] leading-relaxed">
+            Use the live map behind this card to revisit any theater or switch to AP History mode for deeper geopolitical challenges.
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            <button
+              onClick={() => resetQuiz()}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#d4a857] text-[#0c1118] text-xs font-bold hover:brightness-110 transition cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Play Again
+            </button>
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg border border-white/15 text-xs text-[#dce4ee] hover:border-[#d4a857]/45 transition cursor-pointer"
+            >
+              Return to Atlas
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 space-y-3">
+          {/* Progress & Score */}
+          <div className="flex items-center justify-between text-[10px] font-mono-tech">
+            <span className="text-[#d4a857] uppercase">
+              Q{idx + 1}/{deck.length} · {current.theater} · {current.date}
+            </span>
+            <span className="text-[#9eb0c4]">
+              Score <strong className="text-[#f7f2e7]">{score}</strong>
+              {streak >= 2 && <span className="text-[#6be0a6] ml-1.5">🔥 {streak} streak</span>}
+            </span>
+          </div>
+
+          <p className="text-[13px] font-semibold text-[#f7f2e7] leading-snug">
+            {current.prompt}
+          </p>
+
+          <div className="space-y-1.5">
+            {current.options.map((opt, optIdx) => {
+              const isSelected = picked === optIdx;
+              const isCorrect = optIdx === current.correctIndex;
+              let style =
+                'bg-[#111925]/90 border-white/10 text-[#e4dfd2] hover:border-[#d4a857]/55 hover:bg-[#172334]';
+              if (picked !== null) {
+                if (isCorrect) {
+                  style = 'bg-[#2a6046]/45 border-[#5ee8a7]/75 text-[#d9ffeb]';
+                } else if (isSelected) {
+                  style = 'bg-[#7f1d20]/50 border-[#ff7a7d]/75 text-[#ffe3e4]';
+                } else {
+                  style = 'bg-[#0e1520]/60 border-white/6 text-[#7c8a9b]';
+                }
+              }
+              return (
+                <button
+                  key={optIdx}
+                  disabled={picked !== null}
+                  onClick={() => handleAnswer(optIdx)}
+                  className={`w-full text-left flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition cursor-pointer disabled:cursor-default ${style}`}
+                >
+                  <span>
+                    <strong className="font-mono-tech mr-2 opacity-75">
+                      {String.fromCharCode(65 + optIdx)}.
+                    </strong>
+                    {opt}
+                  </span>
+                  {picked !== null && isCorrect && (
+                    <CheckCircle2 className="w-4 h-4 text-[#5ee8a7] shrink-0" />
+                  )}
+                  {picked !== null && isSelected && !isCorrect && (
+                    <XCircle className="w-4 h-4 text-[#ff7a7d] shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {picked !== null && (
+            <div className="rounded-lg bg-[#142030]/95 border border-[#d4a857]/35 p-3 space-y-2">
+              <p className="text-[11.5px] leading-relaxed text-[#ece5d5]">
+                {current.explanation}
+              </p>
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  onClick={() => onFocusQuestion(current.date, current.camera.center, current.camera.zoom)}
+                  className="flex items-center gap-1 text-[10.5px] font-mono-tech text-[#7ec4ff] hover:underline cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" /> Reframe Map Clue
+                </button>
+                <button
+                  onClick={handleNext}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#d4a857] text-[#0c1118] text-xs font-bold hover:brightness-110 transition cursor-pointer"
+                >
+                  {idx + 1 >= deck.length ? 'See Final Rank' : 'Next Question →'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

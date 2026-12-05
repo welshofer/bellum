@@ -20,6 +20,7 @@ import { TelemetryBar } from './components/TelemetryBar';
 import { SearchModal } from './components/SearchModal';
 import { DispatchToast } from './components/DispatchToast';
 import { BookmarkDeckModal } from './components/BookmarkDeckModal';
+import { QuizModal } from './components/QuizModal';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { exportAnnotatedMapPng } from './utils/exportSnapshot';
 import { CartographicPalette } from './utils/colors';
@@ -90,6 +91,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [bookmarksOpen, setBookmarksOpen] = useState<boolean>(false);
+  const [quizOpen, setQuizOpen] = useState<boolean>(false);
   const [bookmarks, setBookmarks] = useState<LessonBookmark[]>(() => loadBookmarks());
   const [activeSlideId, setActiveSlideId] = useState<string | null>(null);
   const cameraSnapshotRef = useRef<{ center: [number, number]; zoom: number }>({
@@ -520,6 +522,8 @@ export function App() {
         setShowTelemetry((v) => !v);
       } else if (e.key === 'b' || e.key === 'B') {
         setBookmarksOpen((v) => !v);
+      } else if (e.key === 'q' || e.key === 'Q') {
+        setQuizOpen((v) => !v);
       } else if (e.key === '?') {
         e.preventDefault();
         setHelpOpen((v) => !v);
@@ -536,6 +540,7 @@ export function App() {
       } else if (e.key === 'Escape') {
         if (searchOpen) setSearchOpen(false);
         else if (bookmarksOpen) setBookmarksOpen(false);
+        else if (quizOpen) setQuizOpen(false);
         else if (helpOpen) setHelpOpen(false);
         else if (rulerActive) setRulerActive(false);
         else if (trackedUnitId) setTrackedUnitId(null);
@@ -544,7 +549,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, bookmarksOpen, handleSelectCamera, handleSelectChapter, helpOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
+  }, [activeChapter.id, bookmarksOpen, handleSelectCamera, handleSelectChapter, helpOpen, quizOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -614,6 +619,11 @@ export function App() {
         onOpenBookmarks={() => setBookmarksOpen(true)}
         bookmarkCount={bookmarks.length}
         onExportPng={handleExportPng}
+        quizOpen={quizOpen}
+        onToggleQuiz={() => {
+          setIsPlaying(false);
+          setQuizOpen((v) => !v);
+        }}
         onOpenHelp={() => setHelpOpen(true)}
       />
 
@@ -770,6 +780,17 @@ export function App() {
         }}
       />
 
+      {/* Interactive Classroom WWII Strategy Quiz Challenge */}
+      <QuizModal
+        isOpen={quizOpen}
+        onClose={() => setQuizOpen(false)}
+        onFocusQuestion={(date, center, zoom) => {
+          setIsPlaying(false);
+          setDayBoth(parseDateToDay(date));
+          flyTo(center, zoom, 'custom');
+        }}
+      />
+
       {/* Teacher Lesson Bookmarks & Snapshot Slide Deck Modal */}
       <BookmarkDeckModal
         isOpen={bookmarksOpen}
@@ -847,6 +868,7 @@ export function App() {
                 ['G', 'Toggle Ghost Date Compare'],
                 ['L', 'Loop Active Chapter'],
                 ['S / B', 'Stats HUD / Lesson Deck'],
+                ['Q', 'WWII Strategy Quiz Mode'],
                 ['1–9, 0', 'Jump to Theater Camera'],
                 ['?', 'Open This Shortcuts Guide'],
                 ['Scroll / Drag', 'Zoom & Pan Map Freely'],
