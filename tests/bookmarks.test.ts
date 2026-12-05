@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { STARTER_LECTURE_DECK, parseBookmarksJson } from '../src/utils/bookmarks';
+import {
+  STARTER_LECTURE_DECK,
+  parseBookmarksJson,
+  reorderBookmark,
+  updateBookmarkNote,
+} from '../src/utils/bookmarks';
 
 describe('lesson bookmarks & slide deck schema validation', () => {
   it('round-trips starter lecture deck cleanly', () => {
@@ -38,5 +43,15 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.equal(parsed[0].date, '1946-12-31');
     assert.equal(parsed[0].zoom, 12);
     assert.equal(parsed[0].ghostBenchmark, 'peak-1942');
+  });
+
+  it('reorders slides immutably and updates teacher notes safely', () => {
+    const moved = reorderBookmark(STARTER_LECTURE_DECK, 0, 2);
+    assert.equal(moved[2].id, STARTER_LECTURE_DECK[0].id);
+    assert.equal(STARTER_LECTURE_DECK[0].id, 'starter-1-sickle-cut');
+    assert.equal(reorderBookmark(STARTER_LECTURE_DECK, -1, 1), STARTER_LECTURE_DECK);
+
+    const edited = updateBookmarkNote(moved, 'starter-1-sickle-cut', '  Updated class note  ');
+    assert.equal(edited[2].note, 'Updated class note');
   });
 });
