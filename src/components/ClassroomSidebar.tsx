@@ -6,15 +6,37 @@ import {
   Flame,
   Info,
   Layers,
+  Navigation,
   Search,
+  Shield,
   Star,
   X,
 } from 'lucide-react';
-import { BattleEvent, ClassroomChapter, LayerVisibility } from '../types/ww2';
+import { BattleEvent, ClassroomChapter, LayerVisibility, MilitaryUnit, UnitBranch } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
-import { CartographicPalette, getPowerShading } from '../utils/colors';
+import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
+import { CartographicPalette, FACTION_COLORS, getPowerShading } from '../utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from '../utils/factionFilter';
 import { parseDateToDay } from '../utils/time';
+
+const BRANCH_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'armor', label: 'Armor' },
+  { id: 'infantry', label: 'Infantry' },
+  { id: 'airborne', label: 'Airborne' },
+  { id: 'naval', label: 'Naval' },
+  { id: 'air', label: 'Air' },
+] as const;
+
+function matchesBranchFilter(branch: UnitBranch, filterId: string): boolean {
+  if (filterId === 'all') return true;
+  if (filterId === 'armor') return branch === 'panzer' || branch === 'mechanized';
+  if (filterId === 'infantry') return branch === 'infantry' || branch === 'mountain' || branch === 'fortress' || branch === 'partisan';
+  if (filterId === 'airborne') return branch === 'airborne';
+  if (filterId === 'naval') return branch === 'carrier' || branch === 'battleship' || branch === 'naval_fleet' || branch === 'uboat' || branch === 'convoy' || branch === 'troopship';
+  if (filterId === 'air') return branch === 'bomber' || branch === 'fighter';
+  return true;
+}
 
 const CHRONO_BATTLES = [...BATTLE_EVENTS]
   .map((b) => ({ b, day: parseDateToDay(b.date) }))
@@ -43,9 +65,11 @@ function matchesTheaterFilter(theater: string, filterId: string): boolean {
 }
 
 interface ClassroomSidebarProps {
+  currentDay: number;
   activeChapter: ClassroomChapter;
   onSelectChapter: (ch: ClassroomChapter) => void;
   onSelectBattle?: (battle: BattleEvent) => void;
+  onSelectUnit?: (unit: MilitaryUnit, track?: boolean) => void;
   layers: LayerVisibility;
   onToggleLayer: (key: keyof LayerVisibility) => void;
   onApplyLayerPreset: (preset: 'all' | 'political' | 'sea_air' | 'land_tactical') => void;
@@ -76,9 +100,11 @@ const LAYER_ITEMS: { key: keyof LayerVisibility; label: string; desc: string }[]
 ];
 
 export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
+  currentDay,
   activeChapter,
   onSelectChapter,
   onSelectBattle,
+  onSelectUnit,
   layers,
   onToggleLayer,
   onApplyLayerPreset,
@@ -91,10 +117,34 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   isOpen,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'chapters' | 'events' | 'layers' | 'legend'>('chapters');
+  const [tab, setTab] = useState<'chapters' | 'events' | 'units' | 'layers' | 'legend'>('chapters');
   const [eventQuery, setEventQuery] = useState('');
   const [eventTheater, setEventTheater] = useState('all');
   const [onlyMajorEvents, setOnlyMajorEvents] = useState(false);
+  const [unitQuery, setUnitQuery] = useState('');
+  const [unitBranch, setUnitBranch] = useState<string>('all');
+  const [onlyActiveUnits, setOnlyActiveUnits] = useState(false);
+
+  const filteredUnits = useMemo(() => {
+    const q = unitQuery.trim().toLowerCase();
+    return MILITARY_UNITS.map((u) => ({
+      u,
+      sampled: sampleUnitAtDay(u, currentDay),
+    }))
+      .filter(({ u, sampled }) => {
+        if (onlyActiveUnits && !sampled) return false;
+        if (!matchesBranchFilter(u.branch, unitBranch)) return false;
+        if (!q) return true;
+        return (
+          u.name.toLowerCase().includes(q) ||
+          u.shortCode.toLowerCase().includes(q) ||
+          u.commander.toLowerCase().includes(q) ||
+          u.faction.toLowerCase().includes(q) ||
+          u.theater.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(Boolean(b.sampled)) - Number(Boolean(a.sampled)));
+  }, [currentDay, onlyActiveUnits, unitBranch, unitQuery]);
 
   const filteredEvents = useMemo(() => {
     const q = eventQuery.trim().toLowerCase();
@@ -125,52 +175,66 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             role="tab"
             aria-selected={tab === 'chapters'}
             onClick={() => setTab('chapters')}
-            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'chapters'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8]'
             }`}
           >
-            <BookMarked className="w-3.5 h-3.5" />
+            <BookMarked className="w-3 h-3" />
             <span>Lessons</span>
           </button>
           <button
             role="tab"
             aria-selected={tab === 'events'}
             onClick={() => setTab('events')}
-            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'events'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8]'
             }`}
           >
-            <Flame className="w-3.5 h-3.5" />
+            <Flame className="w-3 h-3" />
             <span>Events</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'units'}
+            onClick={() => setTab('units')}
+            title="Order of Battle — Military Divisions, Fleets & Commanders"
+            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
+              tab === 'units'
+                ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+            }`}
+          >
+            <Shield className="w-3 h-3" />
+            <span>OOB</span>
           </button>
           <button
             role="tab"
             aria-selected={tab === 'layers'}
             onClick={() => setTab('layers')}
-            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'layers'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8]'
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
+            <Layers className="w-3 h-3" />
             <span>Layers</span>
           </button>
           <button
             role="tab"
             aria-selected={tab === 'legend'}
             onClick={() => setTab('legend')}
-            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'legend'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8]'
             }`}
           >
-            <Info className="w-3.5 h-3.5" />
+            <Info className="w-3 h-3" />
             <span>Key</span>
           </button>
         </div>
@@ -334,7 +398,107 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
         </div>
       )}
 
-      {/* TAB 3: LAYER CONTROLS */}
+      {/* TAB 3: ORDER OF BATTLE (UNITS & COMMANDERS BROWSER) */}
+      {tab === 'units' && (
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="p-2.5 border-b border-white/8 bg-[#101824]/80 space-y-2">
+            <div className="flex items-center gap-1.5 rounded-lg bg-[#0a111a] border border-white/10 px-2 py-1">
+              <Search className="w-3.5 h-3.5 text-[#8d9aa9] shrink-0" />
+              <input
+                type="text"
+                value={unitQuery}
+                onChange={(e) => setUnitQuery(e.target.value)}
+                placeholder="Search divisions, carriers, generals…"
+                className="flex-1 bg-transparent text-[11px] text-[#f4efe4] placeholder-[#748294] focus:outline-none"
+              />
+              {unitQuery && (
+                <button
+                  onClick={() => setUnitQuery('')}
+                  className="text-[#8d9aa9] hover:text-white cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {BRANCH_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setUnitBranch(f.id)}
+                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] transition cursor-pointer ${
+                    unitBranch === f.id
+                      ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'
+                      : 'bg-[#131d2b] text-[#96a4b5] border border-white/8 hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-mono-tech text-[#8d9aa9]">
+              <span>{filteredUnits.length} formations</span>
+              <button
+                onClick={() => setOnlyActiveUnits((v) => !v)}
+                className={`px-1.5 py-0.5 rounded border transition cursor-pointer ${
+                  onlyActiveUnits
+                    ? 'border-[#5ee8a7]/55 bg-[#5ee8a7]/15 text-[#90f2c4]'
+                    : 'border-white/10 text-[#96a4b5] hover:text-white'
+                }`}
+              >
+                Active Today Only
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {filteredUnits.map(({ u, sampled }) => {
+              const fCol = FACTION_COLORS[u.faction] || FACTION_COLORS.allies;
+              return (
+                <div
+                  key={u.id}
+                  className="flex items-center gap-1.5 rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition"
+                >
+                  <button
+                    onClick={() => onSelectUnit?.(u, false)}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="px-1 py-0.2 rounded font-mono-tech text-[8.5px] font-bold border shrink-0"
+                        style={{ backgroundColor: fCol.bg, borderColor: fCol.border, color: fCol.text }}
+                      >
+                        {u.shortCode}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#f3eee2] truncate">
+                        {u.name}
+                      </span>
+                      {sampled && (
+                        <span
+                          title={`Deployed today (${sampled.status})`}
+                          className="w-1.5 h-1.5 rounded-full bg-[#5ee8a7] shrink-0"
+                        />
+                      )}
+                    </div>
+                    <div className="text-[9.5px] text-[#8d9aa9] truncate mt-0.5 font-mono-tech">
+                      {u.commander} · {u.startDate.slice(0, 4)}–{u.endDate.slice(0, 4)}
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => onSelectUnit?.(u, true)}
+                    title={`Follow & Track ${u.name} camera`}
+                    aria-label={`Track ${u.name}`}
+                    className="p-1.5 rounded-md border border-white/10 text-[#8fb8e6] hover:text-[#ffe082] hover:border-[#d4a857]/50 transition shrink-0 cursor-pointer"
+                  >
+                    <Navigation className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: LAYER CONTROLS */}
       {tab === 'layers' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           {/* Accessibility & Theme Controls */}

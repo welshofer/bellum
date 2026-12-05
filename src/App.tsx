@@ -5,10 +5,11 @@ import {
   CameraView,
   ClassroomChapter,
   LayerVisibility,
+  MilitaryUnit,
   SelectedEntity,
 } from './types/ww2';
 import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operations';
-import { MILITARY_UNITS } from './data/units';
+import { MILITARY_UNITS, sampleUnitAtDay } from './data/units';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
@@ -430,6 +431,25 @@ export function App() {
     [flyTo, setDayBoth]
   );
 
+  const handleInspectUnitFromOOB = useCallback(
+    (u: MilitaryUnit, track = false) => {
+      const live = sampleUnitAtDay(u, dayRef.current);
+      if (live) {
+        flyTo([live.lon, live.lat], 3.1, 'custom');
+      } else if (u.waypoints.length > 0) {
+        const wp0 = u.waypoints[0];
+        setDayBoth(parseDateToDay(wp0.date));
+        flyTo([wp0.lon, wp0.lat], 3.1, 'custom');
+      }
+      setSelected({ kind: 'unit', data: u });
+      setRightOpen(true);
+      if (track) {
+        setTrackedUnitId(u.id);
+      }
+    },
+    [flyTo, setDayBoth]
+  );
+
   const handleSelectBattleDate = useCallback(
     (battleId: string) => {
       const b = BATTLE_EVENTS.find((ev) => ev.id === battleId);
@@ -722,11 +742,13 @@ export function App() {
         onOpenHelp={() => setHelpOpen(true)}
       />
 
-      {/* Left Classroom Chapters, Events, Layers & Legend Sidebar */}
+      {/* Left Classroom Chapters, Events, OOB Units, Layers & Legend Sidebar */}
       <ClassroomSidebar
+        currentDay={currentDay}
         activeChapter={activeChapter}
         onSelectChapter={handleSelectChapter}
         onSelectBattle={handleInspectBattle}
+        onSelectUnit={handleInspectUnitFromOOB}
         layers={layers}
         onToggleLayer={handleToggleLayer}
         onApplyLayerPreset={handleApplyLayerPreset}
