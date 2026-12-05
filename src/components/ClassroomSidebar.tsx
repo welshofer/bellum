@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BattleEvent, ClassroomChapter, LayerVisibility, MilitaryUnit, UnitBranch } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
+import { WWII_GLOSSARY } from '../data/primarySources';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { CartographicPalette, FACTION_COLORS, getPowerShading } from '../utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from '../utils/factionFilter';
@@ -778,6 +779,30 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-[#9cb3ff]" /> RAF Night Bomber Command</div>
               <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-[#ff7847]" /> Luftwaffe Raids & The Blitz</div>
               <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-[#ff5ee2]" /> German V-1 & V-2 Rocket Strikes</div>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-white/10">
+            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
+              WWII Key Terms Glossary
+            </div>
+            <div className="space-y-1.5">
+              {WWII_GLOSSARY.map((entry) => (
+                <details
+                  key={entry.term}
+                  className="group rounded-lg bg-[#101824]/85 border border-white/8 px-2.5 py-1.5"
+                >
+                  <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11.5px] font-semibold text-[#f1eadc] select-none">
+                    <span>{entry.term}</span>
+                    <span className="font-mono-tech text-[8.5px] uppercase text-[#8fa1b5] group-open:text-[#f0c771]">
+                      {entry.category}
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 pt-1.5 border-t border-white/6 text-[11px] leading-relaxed text-[#cfd6e0]">
+                    {entry.definition}
+                  </p>
+                </details>
+              ))}
             </div>
           </div>
         </div>
