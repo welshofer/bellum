@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Compass, RotateCcw, Trophy, X, XCircle } from 'lucide-react';
 import { QUIZ_QUESTIONS, QuizDifficulty, QuizQuestion } from '../data/quizQuestions';
 import { readStorage, writeStorage } from '../utils/storage';
+import { playQuizCorrect, playQuizWrong } from '../utils/sound';
 
 interface QuizModalProps {
   isOpen: boolean;
@@ -56,9 +57,11 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     setPicked(optIdx);
     const isRight = optIdx === current.correctIndex;
     if (isRight) {
+      playQuizCorrect();
       setScore((s) => s + 1);
       setStreak((st) => st + 1);
     } else {
+      playQuizWrong();
       setStreak(0);
     }
   };

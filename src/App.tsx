@@ -25,6 +25,13 @@ import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks'
 import { exportAnnotatedMapPng } from './utils/exportSnapshot';
 import { CartographicPalette } from './utils/colors';
 import { readStorage, writeStorage } from './utils/storage';
+import {
+  isSoundEnabled,
+  playChapterChime,
+  playClick,
+  playDispatch,
+  setSoundEnabled as setSoundEngineEnabled,
+} from './utils/sound';
 import { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
@@ -115,6 +122,7 @@ export function App() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return readStorage<boolean>('reduced_motion', defaultRm, (v): v is boolean => typeof v === 'boolean');
   });
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
   const lastDispatchCheckDayRef = useRef<number>(initialParams.day);
   const dispatchTimerRef = useRef<number>(0);
@@ -134,6 +142,15 @@ export function App() {
     setReducedMotion((prev) => {
       const next = !prev;
       writeStorage('reduced_motion', next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      setSoundEngineEnabled(next);
+      if (next) playClick();
       return next;
     });
   }, []);
@@ -201,6 +218,7 @@ export function App() {
       (ev) => ev.day > prevDay && ev.day <= currentDay
     );
     if (crossed) {
+      playDispatch();
       setActiveDispatch(crossed.b);
       window.clearTimeout(dispatchTimerRef.current);
       dispatchTimerRef.current = window.setTimeout(() => {
@@ -272,6 +290,7 @@ export function App() {
 
   const handleSelectChapter = useCallback(
     (ch: ClassroomChapter) => {
+      playChapterChime();
       setDayBoth(parseDateToDay(ch.jumpDate));
       setSpeedDaysPerSec(ch.suggestedSpeed);
       setSelected(null);
@@ -624,6 +643,8 @@ export function App() {
           setIsPlaying(false);
           setQuizOpen((v) => !v);
         }}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
         onOpenHelp={() => setHelpOpen(true)}
       />
 
