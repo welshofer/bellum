@@ -1,0 +1,249 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { COUNTRIES, getCountryById, getCountryPhaseAtDay } from '../src/data/countries';
+import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
+import {
+  FRONTLINE_TRACKS,
+  ENCIRCLEMENT_POCKETS,
+  POSTWAR_ZONES,
+  resampleClosedRing,
+  alignRingToPrevious,
+} from '../src/data/frontlines';
+import {
+  AIR_OPERATIONS,
+  BATTLE_EVENTS,
+  CAMERA_VIEWS,
+  CLASSROOM_CHAPTERS,
+  FORCE_ARROWS,
+  NAVAL_ROUTES,
+  UK_STAGING_MARKERS,
+} from '../src/data/operations';
+import { FORTIFICATIONS, KEY_CITIES, MAJOR_RIVERS, TERRAIN_ZONES } from '../src/data/fortifications';
+import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../src/data/pacificIslands';
+import { RELIEF_FEATURES, TACTICAL_LANDMARKS, getNorthernWinterIntensity } from '../src/data/terrainAndTactical';
+import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../src/data/telemetry';
+import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function assertValidDate(dateStr: string, ctx: string) {
+  assert.match(dateStr, ISO_DATE_RE, `${ctx}: invalid ISO date "${dateStr}"`);
+  const day = parseDateToDay(dateStr);
+  assert.ok(Number.isFinite(day), `${ctx}: non-finite day for "${dateStr}"`);
+  return day;
+}
+
+function assertValidLonLat(lon: number, lat: number, ctx: string) {
+  assert.ok(Number.isFinite(lon) && lon >= -185 && lon <= 360, `${ctx}: lon out of bounds (${lon})`);
+  assert.ok(Number.isFinite(lat) && lat >= -70 && lat <= 85, `${ctx}: lat out of bounds (${lat})`);
+}
+
+describe('historical dataset integrity', () => {
+  it('validates all countries and chronological phases', () => {
+    const ids = new Set<string>();
+    assert.ok(COUNTRIES.length >= 50, 'Expected at least 50 tracked countries');
+    for (const c of COUNTRIES) {
+      assert.ok(!ids.has(c.id), `Duplicate country id: ${c.id}`);
+      ids.add(c.id);
+      assert.ok(c.name.trim().length > 0, `Empty country name for ${c.id}`);
+      assertValidLonLat(c.labelCoords[0], c.labelCoords[1], `Country ${c.name}`);
+      assert.ok(c.phases.length > 0, `Country ${c.name} has no phases`);
+      assert.equal(getCountryById(c.id)?.id, c.id, `Lookup failed for ${c.id}`);
+
+      let prevStart = -Infinity;
+      for (const ph of c.phases) {
+        const s = assertValidDate(ph.start, `Country ${c.name} phase start`);
+        const e = assertValidDate(ph.end, `Country ${c.name} phase end`);
+        assert.ok(s <= e, `Country ${c.name}: phase start ${ph.start} > end ${ph.end}`);
+        assert.ok(s >= prevStart, `Country ${c.name}: unsorted phase starting ${ph.start}`);
+        prevStart = s;
+        assert.ok(ph.officialName.trim().length > 0, `Country ${c.name}: empty officialName`);
+        assert.ok(ph.summary.trim().length > 0, `Country ${c.name}: empty summary`);
+      }
+
+      // Check lookup at start, mid, and end of timeline
+      for (const probeDay of [MIN_DAY, parseDateToDay('1942-11-18'), MAX_DAY]) {
+        const ph = getCountryPhaseAtDay(c, probeDay);
+        assert.ok(ph && ph.statusLabel.length > 0, `Missing phase at day ${probeDay} for ${c.name}`);
+      }
+    }
+  });
+
+  it('validates all military units, waypoints, and spline sampling', () => {
+    const ids = new Set<string>();
+    assert.ok(MILITARY_UNITS.length >= 40, 'Expected at least 40 military units');
+    for (const u of MILITARY_UNITS) {
+      assert.ok(!ids.has(u.id), `Duplicate unit id: ${u.id}`);
+      ids.add(u.id);
+      const sd = assertValidDate(u.startDate, `Unit ${u.id} startDate`);
+      const ed = assertValidDate(u.endDate, `Unit ${u.id} endDate`);
+      assert.ok(sd <= ed, `Unit ${u.id}: startDate ${u.startDate} > endDate ${u.endDate}`);
+      assert.ok(u.waypoints.length >= 2, `Unit ${u.id}: expected >= 2 waypoints`);
+
+      let prevDay = -Infinity;
+      for (const wp of u.waypoints) {
+        const d = assertValidDate(wp.date, `Unit ${u.id} waypoint`);
+        assert.ok(d >= prevDay, `Unit ${u.id}: unsorted waypoint date ${wp.date}`);
+        prevDay = d;
+        assertValidLonLat(wp.lon, wp.lat, `Unit ${u.id} waypoint ${wp.date}`);
+      }
+
+      assert.equal(sampleUnitAtDay(u, sd - 10), null, `Unit ${u.id} should be inactive well before start`);
+      assert.equal(sampleUnitAtDay(u, ed + 10), null, `Unit ${u.id} should be inactive well after end`);
+      const midSample = sampleUnitAtDay(u, Math.floor((sd + ed) / 2));
+      assert.ok(midSample !== null, `Unit ${u.id} should sample cleanly at midpoint`);
+      assertValidLonLat(midSample.lon, midSample.lat, `Unit ${u.id} sampled midpoint`);
+      assert.ok(midSample.opacity > 0 && midSample.opacity <= 1);
+    }
+  });
+
+  it('validates all frontline tracks, resampling, and minimum-energy ring alignment', () => {
+    const ids = new Set<string>();
+    for (const tr of FRONTLINE_TRACKS) {
+      assert.ok(!ids.has(tr.id), `Duplicate frontline track id: ${tr.id}`);
+      ids.add(tr.id);
+      const sd = assertValidDate(tr.startDate, `Track ${tr.id} start`);
+      const ed = assertValidDate(tr.endDate, `Track ${tr.id} end`);
+      assert.ok(sd <= ed, `Track ${tr.id}: start > end`);
+      assert.ok(tr.keyframes.length >= 2, `Track ${tr.id}: needs >= 2 keyframes`);
+
+      let prevDay = -Infinity;
+      let prevResampled: [number, number][] | null = null;
+      for (const kf of tr.keyframes) {
+        const d = assertValidDate(kf.date, `Track ${tr.id} keyframe`);
+        assert.ok(d >= prevDay, `Track ${tr.id}: unsorted keyframe ${kf.date}`);
+        prevDay = d;
+        assert.ok(kf.ring.length >= 3, `Track ${tr.id} keyframe ${kf.date}: < 3 ring points`);
+        for (const [lon, lat] of kf.ring) {
+          assertValidLonLat(lon, lat, `Track ${tr.id} ${kf.date}`);
+        }
+        const resampled = resampleClosedRing(kf.ring, 52);
+        assert.equal(resampled.length, 52);
+        if (prevResampled) {
+          const aligned = alignRingToPrevious(prevResampled, resampled);
+          assert.equal(aligned.length, 52);
+          prevResampled = aligned;
+        } else {
+          prevResampled = resampled;
+        }
+      }
+    }
+
+    for (const pk of ENCIRCLEMENT_POCKETS) {
+      const sd = assertValidDate(pk.startDate, `Pocket ${pk.id}`);
+      const ed = assertValidDate(pk.endDate, `Pocket ${pk.id}`);
+      assert.ok(sd <= ed, `Pocket ${pk.id}: start > end`);
+      assertValidLonLat(pk.lon, pk.lat, `Pocket ${pk.id}`);
+    }
+
+    for (const pz of POSTWAR_ZONES) {
+      assert.ok(pz.coordinates.length >= 3, `Postwar zone ${pz.id} needs >= 3 coords`);
+      assertValidLonLat(pz.labelCoords[0], pz.labelCoords[1], `Postwar zone ${pz.id}`);
+    }
+  });
+
+  it('validates battles, chapters, camera views, arrows, air ops, naval routes, and fortifications', () => {
+    const checkUnique = <T extends { id: string }>(arr: T[], label: string) => {
+      const ids = new Set<string>();
+      for (const item of arr) {
+        assert.ok(!ids.has(item.id), `Duplicate ${label} id: ${item.id}`);
+        ids.add(item.id);
+      }
+    };
+
+    checkUnique(BATTLE_EVENTS, 'battle');
+    checkUnique(CLASSROOM_CHAPTERS, 'chapter');
+    checkUnique(CAMERA_VIEWS, 'camera');
+    checkUnique(FORCE_ARROWS, 'arrow');
+    checkUnique(AIR_OPERATIONS, 'airOp');
+    checkUnique(NAVAL_ROUTES, 'navalRoute');
+    checkUnique(FORTIFICATIONS, 'fortification');
+    checkUnique(UK_STAGING_MARKERS, 'ukStaging');
+    checkUnique(PACIFIC_ISLAND_NODES, 'pacificIsland');
+    checkUnique(TACTICAL_LANDMARKS, 'tacticalLandmark');
+    checkUnique(RELIEF_FEATURES, 'reliefFeature');
+
+    for (const b of BATTLE_EVENTS) {
+      const sd = assertValidDate(b.date, `Battle ${b.id}`);
+      const ed = assertValidDate(b.endDate, `Battle ${b.id}`);
+      assert.ok(sd <= ed, `Battle ${b.id}: date ${b.date} > endDate ${b.endDate}`);
+      assertValidLonLat(b.lon, b.lat, `Battle ${b.id}`);
+      assert.ok(b.summary.trim().length > 0 && b.whyItMatters.trim().length > 0);
+    }
+
+    let prevJump = -Infinity;
+    for (let i = 0; i < CLASSROOM_CHAPTERS.length; i++) {
+      const ch = CLASSROOM_CHAPTERS[i];
+      assert.equal(ch.number, i + 1, `Chapter ${ch.id} numbering mismatch`);
+      const jd = assertValidDate(ch.jumpDate, `Chapter ${ch.id} jumpDate`);
+      const ed = assertValidDate(ch.endDate, `Chapter ${ch.id} endDate`);
+      assert.ok(jd <= ed, `Chapter ${ch.id}: jumpDate > endDate`);
+      assert.ok(jd >= prevJump, `Chapter ${ch.id}: jumpDate not chronological`);
+      prevJump = jd;
+      assertValidLonLat(ch.camera.center[0], ch.camera.center[1], `Chapter ${ch.id}`);
+    }
+
+    for (const f of FORTIFICATIONS) {
+      const sd = assertValidDate(f.startDate, `Fort ${f.id}`);
+      const ed = assertValidDate(f.endDate, `Fort ${f.id}`);
+      assert.ok(sd <= ed, `Fort ${f.id}: start > end`);
+      assert.ok(f.coordinates.length >= 2);
+    }
+
+    for (const a of AIR_OPERATIONS) {
+      const sd = assertValidDate(a.startDate, `AirOp ${a.id}`);
+      const ed = assertValidDate(a.endDate, `AirOp ${a.id}`);
+      assert.ok(sd <= ed, `AirOp ${a.id}: start > end`);
+      assertValidLonLat(a.origin[0], a.origin[1], `AirOp ${a.id} origin`);
+      assert.ok(a.targets.length > 0);
+    }
+
+    for (const n of NAVAL_ROUTES) {
+      const sd = assertValidDate(n.startDate, `NavalRoute ${n.id}`);
+      const ed = assertValidDate(n.endDate, `NavalRoute ${n.id}`);
+      assert.ok(sd <= ed, `NavalRoute ${n.id}: start > end`);
+      assert.ok(n.coordinates.length >= 2);
+    }
+
+    for (const isl of PACIFIC_ISLAND_NODES) {
+      assertValidLonLat(isl.lon, isl.lat, `Island ${isl.id}`);
+      let prev = -Infinity;
+      for (const ph of isl.phases) {
+        const d = assertValidDate(ph.startDate, `Island ${isl.id}`);
+        assert.ok(d >= prev, `Island ${isl.id}: unsorted phase date ${ph.startDate}`);
+        prev = d;
+      }
+      const st = getIslandStateAtDay(isl, parseDateToDay('1944-06-15'));
+      assert.ok(['allies', 'japan', 'contested'].includes(st.owner));
+    }
+
+    for (const lm of TACTICAL_LANDMARKS) {
+      const sd = assertValidDate(lm.startDate, `Landmark ${lm.id}`);
+      const ed = assertValidDate(lm.endDate, `Landmark ${lm.id}`);
+      assert.ok(sd <= ed, `Landmark ${lm.id}: start > end`);
+      assertValidLonLat(lm.lon, lm.lat, `Landmark ${lm.id}`);
+    }
+
+    assert.ok(KEY_CITIES.length > 30);
+    assert.ok(MAJOR_RIVERS.length >= 5);
+    assert.ok(TERRAIN_ZONES.length >= 4);
+  });
+
+  it('validates telemetry series monotonicity and winter season curve', () => {
+    assert.ok(TELEMETRY_SERIES.length >= 10);
+    for (let i = 1; i < TELEMETRY_SERIES.length; i++) {
+      assert.ok(
+        TELEMETRY_SERIES[i].day > TELEMETRY_SERIES[i - 1].day,
+        `Telemetry dates not strictly increasing at ${TELEMETRY_SERIES[i].date}`
+      );
+    }
+    const peak = sampleTelemetryAtDay(parseDateToDay('1944-06-06'));
+    assert.ok(peak.usnCarriers > peak.ijnCarriers);
+    assert.ok(peak.alliedAircraftK > peak.axisAircraftK);
+
+    const janWinter = getNorthernWinterIntensity(parseDateToDay('1942-01-15'));
+    const julSummer = getNorthernWinterIntensity(parseDateToDay('1942-07-15'));
+    assert.ok(janWinter.intensity > 0.85, 'Expected strong winter in January');
+    assert.equal(julSummer.intensity, 0, 'Expected zero winter in July');
+  });
+});
