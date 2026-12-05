@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3Selection from 'd3-selection';
 import * as d3Zoom from 'd3-zoom';
 import 'd3-transition';
+import { Ruler, Trash2, Undo2, X } from 'lucide-react';
 
 import {
   CountryProfile,
@@ -24,9 +25,11 @@ import {
   WORLD_CACHE_SCALE,
   WORLD_H,
   WORLD_W,
+  interpolateGreatCircle,
   invertGlobal,
   projectGlobal,
 } from '../map/projection';
+import { computeRouteMetrics } from '../utils/ruler';
 import {
   ANSCHLUSS_DAY,
   BLACK_PIT_END,
@@ -76,6 +79,8 @@ interface EuropeMapProps {
   telemetryOpen?: boolean;
   trackedUnitId?: string | null;
   onStopTracking?: () => void;
+  rulerActive?: boolean;
+  onToggleRuler?: () => void;
 }
 
 interface HitTarget {
@@ -101,6 +106,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   telemetryOpen = false,
   trackedUnitId = null,
   onStopTracking,
+  rulerActive = false,
+  onToggleRuler,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -110,6 +117,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const hitCtxRef = useRef<CanvasRenderingContext2D | null>(null);
 
   const [size, setSize] = useState({ width: 1200, height: 760 });
+  const [rulerPoints, setRulerPoints] = useState<[number, number][]>([]);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const tooltipBadgeRef = useRef<HTMLDivElement>(null);
   const tooltipTitleRef = useRef<HTMLDivElement>(null);
@@ -139,6 +147,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     showAxisPeak,
     trackedUnitId,
     onStopTracking,
+    rulerActive,
+    rulerPoints,
   });
   stateRef.current = {
     currentDay,
@@ -149,7 +159,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     showAxisPeak,
     trackedUnitId,
     onStopTracking,
+    rulerActive,
+    rulerPoints,
   };
+
+  const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
+
+  useEffect(() => {
+    if (!rulerActive) setRulerPoints([]);
+  }, [rulerActive]);
 
   const baked = useMemo(() => getBakedAtlas(), []);
 
@@ -2197,6 +2215,74 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
       }
 
+      // ------------------------------------------------------------------
+      // INTERACTIVE GREAT-CIRCLE DISTANCE & WWII RANGE RULER OVERLAY
+      // ------------------------------------------------------------------
+      const rPts = stateRef.current.rulerPoints;
+      if (stateRef.current.rulerActive && rPts.length > 0) {
+        const metrics = computeRouteMetrics(rPts);
+        ctx.save();
+        for (const shift of overlayTileShifts) {
+          for (let i = 0; i < rPts.length - 1; i++) {
+            const arc = interpolateGreatCircle(rPts[i], rPts[i + 1], 28);
+            const screenArc = arc.map(([lo, la]) => toScreenShift(projectGlobal(lo, la), shift));
+            if (!screenArc.some((p) => onScreen(p[0], p[1], 80))) continue;
+
+            ctx.beginPath();
+            for (let j = 0; j < screenArc.length; j++) {
+              if (j === 0) ctx.moveTo(screenArc[j][0], screenArc[j][1]);
+              else ctx.lineTo(screenArc[j][0], screenArc[j][1]);
+            }
+            ctx.strokeStyle = 'rgba(8, 12, 18, 0.78)';
+            ctx.lineWidth = 5;
+            ctx.setLineDash([]);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#ffd666';
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([7, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            const mid = screenArc[Math.floor(screenArc.length / 2)];
+            const segKm = Math.round(metrics.segmentKm[i]);
+            const segLabel = `${segKm.toLocaleString()} km (${Math.round(segKm * 0.621371).toLocaleString()} mi)`;
+            ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+            const tw = measureCached(ctx, segLabel) + 12;
+            ctx.fillStyle = 'rgba(10, 16, 24, 0.92)';
+            ctx.beginPath();
+            ctx.roundRect(mid[0] - tw / 2, mid[1] - 10, tw, 18, 4);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 214, 102, 0.65)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#fff0b3';
+            ctx.fillText(segLabel, mid[0], mid[1] - 1);
+          }
+
+          for (let i = 0; i < rPts.length; i++) {
+            const sp = toScreenShift(projectGlobal(rPts[i][0], rPts[i][1]), shift);
+            if (!onScreen(sp[0], sp[1], 24)) continue;
+            ctx.beginPath();
+            ctx.arc(sp[0], sp[1], 6, 0, Math.PI * 2);
+            ctx.fillStyle = '#0c131d';
+            ctx.fill();
+            ctx.strokeStyle = '#ffd666';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            ctx.font = '700 8px "IBM Plex Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#fff2c2';
+            ctx.fillText(String(i + 1), sp[0], sp[1] + 0.5);
+          }
+        }
+        ctx.restore();
+      }
+
       ctx.restore();
       hitTargetsRef.current = hits;
       rafId = requestAnimationFrame(render);
@@ -2249,7 +2335,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     if (!el) return;
     if (!info) {
       el.style.display = 'none';
-      if (canvasRef.current) canvasRef.current.style.cursor = 'grab';
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = stateRef.current.rulerActive ? 'crosshair' : 'grab';
+      }
       return;
     }
     const sz = stateRef.current.size;
@@ -2261,13 +2349,21 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     }
     if (tooltipTitleRef.current) tooltipTitleRef.current.textContent = info.title;
     if (tooltipSubRef.current) tooltipSubRef.current.textContent = info.subtitle;
-    if (canvasRef.current) canvasRef.current.style.cursor = 'pointer';
+    if (canvasRef.current) {
+      canvasRef.current.style.cursor = stateRef.current.rulerActive ? 'crosshair' : 'pointer';
+    }
   };
 
   const handlePointerMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    if (stateRef.current.rulerActive) {
+      hoverCountryIdRef.current = null;
+      updateTooltipDOM(null);
+      return;
+    }
 
     if (hoverRafRef.current) cancelAnimationFrame(hoverRafRef.current);
     hoverRafRef.current = requestAnimationFrame(() => {
@@ -2324,6 +2420,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    // In Ruler Mode, clicking places geodesic measurement waypoints instead of selecting dossiers
+    if (stateRef.current.rulerActive) {
+      const t = transformRef.current;
+      const wx = (x - t.x) / t.k;
+      const wy = (y - t.y) / t.k;
+      const lonLat = invertGlobal(wx, wy);
+      setRulerPoints((prev) => [...prev, lonLat]);
+      return;
+    }
 
     const targets = hitTargetsRef.current;
     for (let i = targets.length - 1; i >= 0; i--) {
@@ -2397,11 +2503,125 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         <div className="text-[9.5px] text-[#d4a857]/75 mt-1 font-mono-tech">Click to inspect details</div>
       </div>
 
+      {/* Interactive Geodesic Ruler & WWII Operational Range Readout */}
+      {rulerActive && (
+        <div
+          className={`war-panel absolute top-16 z-30 w-[290px] rounded-xl p-3 border border-[#ffd666]/50 space-y-2 transition-all ${
+            rightPanelVisible ? 'right-[366px]' : 'right-4'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Ruler className="w-3.5 h-3.5 text-[#ffd666]" />
+              <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#ffd666]">
+                Tactical Range Ruler
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {rulerPoints.length > 0 && (
+                <>
+                  <button
+                    onClick={() => setRulerPoints((prev) => prev.slice(0, -1))}
+                    title="Undo last waypoint"
+                    className="p-1 rounded text-[#9aa6b5] hover:text-[#f5cc74] cursor-pointer"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setRulerPoints([])}
+                    title="Clear measurement"
+                    className="p-1 rounded text-[#9aa6b5] hover:text-[#ff8587] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+              {onToggleRuler && (
+                <button
+                  onClick={onToggleRuler}
+                  title="Exit Ruler Mode (M or Esc)"
+                  className="p-1 rounded text-[#9aa6b5] hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {rulerPoints.length < 2 ? (
+            <p className="text-[11px] text-[#c5cfd9] leading-snug">
+              {rulerPoints.length === 0
+                ? 'Click anywhere on the map to place your starting point and measure true great-circle distance.'
+                : 'Click a second location (or multiple waypoints) to measure route distance & WWII combat radius.'}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-1.5 text-center rounded-lg bg-[#0d1521]/90 border border-white/10 p-2">
+                <div>
+                  <div className="font-mono-tech text-xs font-bold text-[#fff0b3]">
+                    {Math.round(rulerMetrics.totalKm).toLocaleString()}
+                  </div>
+                  <div className="font-mono-tech text-[9px] text-[#8d9aa9]">KM</div>
+                </div>
+                <div>
+                  <div className="font-mono-tech text-xs font-bold text-[#d8efff]">
+                    {Math.round(rulerMetrics.totalMiles).toLocaleString()}
+                  </div>
+                  <div className="font-mono-tech text-[9px] text-[#8d9aa9]">MILES</div>
+                </div>
+                <div>
+                  <div className="font-mono-tech text-xs font-bold text-[#9be8d8]">
+                    {Math.round(rulerMetrics.totalNauticalMiles).toLocaleString()}
+                  </div>
+                  <div className="font-mono-tech text-[9px] text-[#8d9aa9]">NMI</div>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="font-mono-tech text-[9px] uppercase tracking-wider text-[#8d9aa9]">
+                  WWII Operational Reach Comparison
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {rulerMetrics.benchmarks.map(({ item, withinRange }) => (
+                    <div
+                      key={item.id}
+                      title={`${item.name} (${item.role}: ${item.radiusKm.toLocaleString()} km) — ${item.note}`}
+                      className={`rounded px-1.5 py-1 border text-[9.5px] font-mono-tech flex items-center justify-between gap-1 ${
+                        withinRange
+                          ? 'bg-[#2a6046]/35 border-[#5ee8a7]/45 text-[#bdf7d8]'
+                          : 'bg-[#121a26]/80 border-white/8 text-[#7c8999]'
+                      }`}
+                    >
+                      <span className="truncate">{item.name.split(' ')[0]}</span>
+                      <span>{withinRange ? '✓' : '✕'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <div
         className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
           presentationMode ? 'bottom-24' : telemetryOpen ? 'bottom-[238px]' : 'bottom-32'
         } ${rightPanelVisible ? 'right-[364px]' : 'right-4'}`}
       >
+        {onToggleRuler && (
+          <button
+            onClick={onToggleRuler}
+            title="Great-Circle Distance & WWII Range Ruler (Shortcut: M)"
+            aria-pressed={rulerActive}
+            className={`war-panel w-9 h-9 rounded-lg flex items-center justify-center transition cursor-pointer ${
+              rulerActive
+                ? 'border-[#ffd666]/80 bg-[#ffd666]/20 text-[#fff0b3]'
+                : 'text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74]'
+            }`}
+          >
+            <Ruler className="w-4 h-4" />
+          </button>
+        )}
         <button
           onClick={() => handleZoomBy(1.45)}
           title="Zoom In"

@@ -67,6 +67,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
+  const [rulerActive, setRulerActive] = useState<boolean>(false);
 
   const camSeqRef = useRef(initialParams.cam ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
@@ -334,6 +335,8 @@ export function App() {
         setDayBoth(dayRef.current - (e.shiftKey ? 1 : 7));
       } else if (e.key === 'f' || e.key === 'F') {
         setPresentationMode((p) => !p);
+      } else if (e.key === 'm' || e.key === 'M') {
+        setRulerActive((v) => !v);
       } else if (e.key === ']') {
         const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
         if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
@@ -343,13 +346,14 @@ export function App() {
       } else if (e.key === 'Escape') {
         if (searchOpen) setSearchOpen(false);
         else if (helpOpen) setHelpOpen(false);
+        else if (rulerActive) setRulerActive(false);
         else if (trackedUnitId) setTrackedUnitId(null);
         else setSelected(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, handleSelectChapter, helpOpen, searchOpen, setDayBoth, trackedUnitId]);
+  }, [activeChapter.id, handleSelectChapter, helpOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -367,6 +371,8 @@ export function App() {
         telemetryOpen={showTelemetry && !presentationMode}
         trackedUnitId={trackedUnitId}
         onStopTracking={() => setTrackedUnitId(null)}
+        rulerActive={rulerActive}
+        onToggleRuler={() => setRulerActive((v) => !v)}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -536,6 +542,7 @@ export function App() {
                 ['Shift + ← / →', 'Step Single Day'],
                 ['[ / ]', 'Prev / Next Lesson Chapter'],
                 ['F', 'Toggle Presentation Mode'],
+                ['M', 'Distance & WWII Range Ruler'],
                 ['Scroll / Drag', 'Zoom & Pan Map Freely'],
                 ['Click Anything', 'Inspect Country / Unit / Battle'],
                 ['Esc', 'Close Selection / Dialog'],
