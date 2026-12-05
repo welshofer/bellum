@@ -21,6 +21,7 @@ import { SearchModal } from './components/SearchModal';
 import { DispatchToast } from './components/DispatchToast';
 import { BookmarkDeckModal } from './components/BookmarkDeckModal';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
+import { exportAnnotatedMapPng } from './utils/exportSnapshot';
 import { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
@@ -88,6 +89,7 @@ export function App() {
     center: [22, 22],
     zoom: 1.0,
   });
+  const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
@@ -128,6 +130,21 @@ export function App() {
     }
     return CLASSROOM_CHAPTERS[0];
   }, [currentDay]);
+
+  const handleExportPng = useCallback(() => {
+    const canvas = mapCanvasRef.current;
+    if (!canvas) return;
+    const activeGhost = showAxisPeak
+      ? GHOST_BENCHMARKS.find((b) => b.id === ghostBenchmark)?.label || null
+      : null;
+    exportAnnotatedMapPng({
+      sourceCanvas: canvas,
+      day: dayRef.current,
+      chapterTitle: activeChapter.title,
+      chapterNumber: activeChapter.number,
+      ghostLabel: activeGhost,
+    });
+  }, [activeChapter.number, activeChapter.title, ghostBenchmark, showAxisPeak]);
 
   const flyTo = useCallback((center: [number, number], zoom: number, cameraId = 'custom') => {
     camSeqRef.current += 1;
@@ -490,6 +507,7 @@ export function App() {
         rulerActive={rulerActive}
         onToggleRuler={() => setRulerActive((v) => !v)}
         cameraSnapshotRef={cameraSnapshotRef}
+        exportCanvasRef={mapCanvasRef}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -512,6 +530,7 @@ export function App() {
         onOpenSearch={() => setSearchOpen(true)}
         onOpenBookmarks={() => setBookmarksOpen(true)}
         bookmarkCount={bookmarks.length}
+        onExportPng={handleExportPng}
         onOpenHelp={() => setHelpOpen(true)}
       />
 

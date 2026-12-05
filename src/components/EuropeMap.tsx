@@ -89,6 +89,7 @@ interface EuropeMapProps {
   rulerActive?: boolean;
   onToggleRuler?: () => void;
   cameraSnapshotRef?: React.MutableRefObject<{ center: [number, number]; zoom: number }>;
+  exportCanvasRef?: React.MutableRefObject<HTMLCanvasElement | null>;
 }
 
 interface HitTarget {
@@ -119,6 +120,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   rulerActive = false,
   onToggleRuler,
   cameraSnapshotRef,
+  exportCanvasRef,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -2530,7 +2532,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   return (
     <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-[#08121d]">
       <canvas
-        ref={canvasRef}
+        ref={(el) => {
+          canvasRef.current = el;
+          if (exportCanvasRef) exportCanvasRef.current = el;
+        }}
         onPointerDown={handlePointerDown}
         onMouseMove={handlePointerMove}
         onMouseLeave={() => {
