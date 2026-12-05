@@ -1,5 +1,6 @@
 import { LayerVisibility, SelectedEntity } from '../types/ww2';
 import { FACTION_COLORS } from '../utils/colors';
+import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { BOB_END, BOB_START, GhostBenchmarkId } from './constants';
@@ -31,6 +32,7 @@ export interface DrawWorldOverlaysParams {
   isPostWarEurope: boolean;
   showAxisPeak: boolean;
   ghostBenchmark: GhostBenchmarkId;
+  factionSpotlight?: FactionSpotlight;
   blackPitPattern: CanvasPattern | null;
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -59,6 +61,7 @@ export function drawWorldMilitaryOverlays({
   isPostWarEurope,
   showAxisPeak,
   ghostBenchmark,
+  factionSpotlight = 'all',
   blackPitPattern,
   toScreenShift,
   onScreen,
@@ -192,7 +195,9 @@ export function drawWorldMilitaryOverlays({
       for (const item of bk.navalRoutes) {
         if (day < item.startDay || day > item.endDay) continue;
         const { route, pts, path2D, midPt } = item;
+        const spotAlpha = getSpotlightAlpha(route.faction, factionSpotlight);
         ctx.save();
+        ctx.globalAlpha = spotAlpha;
         if (route.type === 'uboat_zone') {
           const pulse = 0.22 + 0.08 * Math.sin(animSec * 2.2);
           ctx.fillStyle = `rgba(215, 50, 56, ${pulse})`;
@@ -326,6 +331,7 @@ export function drawWorldMilitaryOverlays({
 
         const fCol = FACTION_COLORS[arrow.faction]?.arrow || '#e64548';
         ctx.save();
+        ctx.globalAlpha = getSpotlightAlpha(arrow.faction, factionSpotlight);
         ctx.beginPath();
         ctx.moveTo(drawn[0][0], drawn[0][1]);
         for (let i = 1; i < drawn.length - 1; i++) {
@@ -372,6 +378,7 @@ export function drawWorldMilitaryOverlays({
       for (const item of bk.airOps) {
         if (day < item.startDay || day > item.endDay) continue;
         const { op, originPt: oPt, targets } = item;
+        const airSpotAlpha = getSpotlightAlpha(op.faction, factionSpotlight);
         const isVWeapon = op.type === 'v1_v2';
         const isAtomic = op.type === 'atomic';
         const isAirlift = op.type === 'airlift';
@@ -405,7 +412,7 @@ export function drawWorldMilitaryOverlays({
           ctx.moveTo(oPt[0], oPt[1]);
           ctx.quadraticCurveTo(cx, cy, tPt[0], tPt[1]);
           ctx.strokeStyle = strokeCol;
-          ctx.globalAlpha = isAtomic ? 0.8 : 0.52;
+          ctx.globalAlpha = (isAtomic ? 0.8 : 0.52) * airSpotAlpha;
           ctx.lineWidth = (isAtomic ? 2.3 : isVWeapon ? 1.8 : 1.45) / k;
           ctx.setLineDash([4 / k, 4 / k]);
           ctx.lineDashOffset = -(animSec * (isVWeapon ? 42 : 20)) / k;
@@ -421,6 +428,7 @@ export function drawWorldMilitaryOverlays({
           const bAng = Math.atan2(tangentY, tangentX);
 
           ctx.save();
+          ctx.globalAlpha = airSpotAlpha;
           ctx.translate(bx, by);
           ctx.rotate(bAng);
           ctx.fillStyle = strokeCol;
@@ -453,7 +461,7 @@ export function drawWorldMilitaryOverlays({
           ctx.beginPath();
           ctx.arc(tPt[0], tPt[1], (2.5 + burst * (isAtomic ? 18 : 9)) / k, 0, Math.PI * 2);
           ctx.strokeStyle = strokeCol;
-          ctx.globalAlpha = (1 - burst) * (isAtomic ? 0.95 : 0.72);
+          ctx.globalAlpha = (1 - burst) * (isAtomic ? 0.95 : 0.72) * airSpotAlpha;
           ctx.lineWidth = (isAtomic ? 2.5 : 1.4) / k;
           ctx.stroke();
           ctx.restore();
