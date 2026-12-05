@@ -16,10 +16,27 @@ import {
   SelectedEntity,
 } from '../types/ww2';
 import { COUNTRIES, getCountryPhaseAtDay } from '../data/countries';
-import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../data/operations';
+import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from '../data/operations';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { ALIGNMENT_FILL, ALIGNMENT_LABEL, FACTION_COLORS, POSTWAR_ZONE_COLORS } from '../utils/colors';
 import { formatDayShort, parseDateToDay } from '../utils/time';
+
+const PARSED_BATTLES = BATTLE_EVENTS.map((b) => ({
+  battle: b,
+  startDay: parseDateToDay(b.date) - 4,
+  endDay: parseDateToDay(b.endDate) + 12,
+}));
+const PARSED_AIR_OPS = AIR_OPERATIONS.map((a) => ({
+  op: a,
+  startDay: parseDateToDay(a.startDate),
+  endDay: parseDateToDay(a.endDate),
+}));
+const PARSED_NAVAL_ROUTES = NAVAL_ROUTES.map((n) => ({
+  route: n,
+  startDay: parseDateToDay(n.startDate),
+  endDay: parseDateToDay(n.endDate),
+}));
+const DUPLICATE_SUBREPUBLIC_IDS = new Set(['804', '112', '498', '191', '070', '705', '499', '807']);
 
 interface InspectorPanelProps {
   currentDay: number;
@@ -31,7 +48,7 @@ interface InspectorPanelProps {
   onClose: () => void;
 }
 
-export const InspectorPanel: React.FC<InspectorPanelProps> = ({
+export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   currentDay,
   selected,
   onSelect,
@@ -48,7 +65,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     let neutral = 0;
     for (const c of COUNTRIES) {
       // Skip duplicate constituent USSR republics / Yugoslav sub-republics so each nation counts once
-      if (['804', '112', '498', '191', '070', '705', '499', '807'].includes(c.id)) continue;
+      if (DUPLICATE_SUBREPUBLIC_IDS.has(c.id)) continue;
       const ph = getCountryPhaseAtDay(c, currentDay);
       if (
         ph.occupier === 'germany' ||
@@ -71,20 +88,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     return { allied, axis, soviet, neutral, total };
   }, [currentDay]);
 
-  // Active events & operations right now on the map
+  // Active events & operations right now on the map (pre-parsed numeric bounds -> 0 date parses!)
   const activeNow = useMemo(() => {
-    const battles = BATTLE_EVENTS.filter(
-      (b) => currentDay >= parseDateToDay(b.date) - 4 && currentDay <= parseDateToDay(b.endDate) + 12
-    );
+    const battles = PARSED_BATTLES
+      .filter((item) => currentDay >= item.startDay && currentDay <= item.endDay)
+      .map((item) => item.battle);
     const units = MILITARY_UNITS.map((u) => sampleUnitAtDay(u, currentDay)).filter(
       (s): s is NonNullable<typeof s> => s !== null && (s.status === 'attacking' || s.status === 'airborne_drop' || s.status === 'encircled')
     );
-    const air = AIR_OPERATIONS.filter(
-      (a) => currentDay >= parseDateToDay(a.startDate) && currentDay <= parseDateToDay(a.endDate)
-    );
-    const naval = NAVAL_ROUTES.filter(
-      (n) => currentDay >= parseDateToDay(n.startDate) && currentDay <= parseDateToDay(n.endDate)
-    );
+    const air = PARSED_AIR_OPS
+      .filter((item) => currentDay >= item.startDay && currentDay <= item.endDay)
+      .map((item) => item.op);
+    const naval = PARSED_NAVAL_ROUTES
+      .filter((item) => currentDay >= item.startDay && currentDay <= item.endDay)
+      .map((item) => item.route);
     return { battles, units, air, naval };
   }, [currentDay]);
 
@@ -483,7 +500,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             {/* Active Chapter Narrative */}
             <div>
               <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase tracking-wider text-[#d4a857] mb-1">
-                <span>CHAPTER {activeChapter.number} OF 14</span>
+                <span>CHAPTER {activeChapter.number} OF {CLASSROOM_CHAPTERS.length}</span>
                 <span>{activeChapter.dateRange}</span>
               </div>
               <h2 className="font-display text-lg font-bold text-[#f7f2e7] leading-snug">
@@ -608,4 +625,4 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       </div>
     </aside>
   );
-};
+});

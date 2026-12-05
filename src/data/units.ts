@@ -1227,45 +1227,51 @@ function catmullRom1D(p0: number, p1: number, p2: number, p3: number, t: number)
   return v < lo ? lo : v > hi ? hi : v;
 }
 
+function findWaypointSegment(wps: ParsedWaypoint[], day: number): number {
+  let lo = 0;
+  let hi = wps.length - 2;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (day < wps[mid].day) hi = mid - 1;
+    else if (day > wps[mid + 1].day) lo = mid + 1;
+    else return mid;
+  }
+  return Math.max(0, Math.min(wps.length - 2, lo));
+}
+
 function evalUnitCoord(wps: ParsedWaypoint[], day: number): [number, number] {
   if (day <= wps[0].day) return [wps[0].lon, wps[0].lat];
   const last = wps[wps.length - 1];
   if (day >= last.day) return [last.lon, last.lat];
 
-  for (let i = 0; i < wps.length - 1; i++) {
-    const w0 = wps[i];
-    const w1 = wps[i + 1];
-    if (day >= w0.day && day <= w1.day) {
-      const span = Math.max(1, w1.day - w0.day);
-      const rawT = (day - w0.day) / span;
-      if (w1.status === 'airborne_drop' && w1.dropOrigin) {
-        const dropWindowStart = w1.day - 6;
-        if (day < dropWindowStart) return [w0.lon, w0.lat];
-        const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / 6));
-        return [lerp(w1.dropOrigin[0], w1.lon, dp), lerp(w1.dropOrigin[1], w1.lat, dp)];
-      }
-      // Subtle smoothstep blend (55% linear + 45% smoothstep) for organic acceleration/deceleration
-      const smooth = rawT * rawT * (3 - 2 * rawT);
-      const u = rawT * 0.55 + smooth * 0.45;
-      const prev = wps[Math.max(0, i - 1)];
-      const next = wps[Math.min(wps.length - 1, i + 2)];
-      // Use spline only when neighboring hops are geographically continuous (< 35 deg jump)
-      const segDist = Math.hypot(w1.lon - w0.lon, w1.lat - w0.lat);
-      if (segDist < 0.05) return [w0.lon, w0.lat];
-      if (
-        Math.hypot(w0.lon - prev.lon, w0.lat - prev.lat) < 35 &&
-        Math.hypot(next.lon - w1.lon, next.lat - w1.lat) < 35 &&
-        segDist < 45
-      ) {
-        return [
-          catmullRom1D(prev.lon, w0.lon, w1.lon, next.lon, u),
-          catmullRom1D(prev.lat, w0.lat, w1.lat, next.lat, u),
-        ];
-      }
-      return [lerp(w0.lon, w1.lon, u), lerp(w0.lat, w1.lat, u)];
-    }
+  const i = findWaypointSegment(wps, day);
+  const w0 = wps[i];
+  const w1 = wps[i + 1];
+  const span = Math.max(1, w1.day - w0.day);
+  const rawT = (day - w0.day) / span;
+  if (w1.status === 'airborne_drop' && w1.dropOrigin) {
+    const dropWindowStart = w1.day - 6;
+    if (day < dropWindowStart) return [w0.lon, w0.lat];
+    const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / 6));
+    return [lerp(w1.dropOrigin[0], w1.lon, dp), lerp(w1.dropOrigin[1], w1.lat, dp)];
   }
-  return [last.lon, last.lat];
+  const smooth = rawT * rawT * (3 - 2 * rawT);
+  const u = rawT * 0.55 + smooth * 0.45;
+  const prev = wps[Math.max(0, i - 1)];
+  const next = wps[Math.min(wps.length - 1, i + 2)];
+  const segDist = Math.hypot(w1.lon - w0.lon, w1.lat - w0.lat);
+  if (segDist < 0.05) return [w0.lon, w0.lat];
+  if (
+    Math.hypot(w0.lon - prev.lon, w0.lat - prev.lat) < 35 &&
+    Math.hypot(next.lon - w1.lon, next.lat - w1.lat) < 35 &&
+    segDist < 45
+  ) {
+    return [
+      catmullRom1D(prev.lon, w0.lon, w1.lon, next.lon, u),
+      catmullRom1D(prev.lat, w0.lat, w1.lat, next.lat, u),
+    ];
+  }
+  return [lerp(w0.lon, w1.lon, u), lerp(w0.lat, w1.lat, u)];
 }
 
 export function getUnitParsedWaypoints(unitId: string): ParsedWaypoint[] {
@@ -1301,7 +1307,8 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
     };
   }
 
-  for (let i = 0; i < wps.length - 1; i++) {
+  if (day < wps[wps.length - 1].day) {
+    const i = findWaypointSegment(wps, day);
     const w0 = wps[i];
     const w1 = wps[i + 1];
     const d0 = w0.day;

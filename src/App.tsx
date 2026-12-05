@@ -32,6 +32,8 @@ const DEFAULT_LAYERS: LayerVisibility = {
   labels: true,
 };
 
+const CHAPTER_JUMP_DAYS = CLASSROOM_CHAPTERS.map((ch) => parseDateToDay(ch.jumpDate));
+
 export function App() {
   // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
   const initialParams = useMemo(() => {
@@ -85,12 +87,11 @@ export function App() {
     });
   }, []);
 
-  // Determine active classroom chapter for the current date
+  // Determine active classroom chapter for the current date (precomputed numeric thresholds)
   const activeChapter = useMemo<ClassroomChapter>(() => {
     for (let i = CLASSROOM_CHAPTERS.length - 1; i >= 0; i--) {
-      const ch = CLASSROOM_CHAPTERS[i];
-      if (currentDay >= parseDateToDay(ch.jumpDate)) {
-        return ch;
+      if (currentDay >= CHAPTER_JUMP_DAYS[i]) {
+        return CLASSROOM_CHAPTERS[i];
       }
     }
     return CLASSROOM_CHAPTERS[0];
