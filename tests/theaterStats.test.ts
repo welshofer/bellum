@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeGlobalWarSnapshot } from '../src/utils/theaterStats';
+import {
+  computeGlobalWarSnapshot,
+  computeStrategicDelta,
+  formatSignedDelta,
+} from '../src/utils/theaterStats';
 import { parseDateToDay } from '../src/utils/time';
 
 describe('global theater balance & territory control estimator', () => {
@@ -28,5 +32,17 @@ describe('global theater balance & territory control estimator', () => {
     const dday = computeGlobalWarSnapshot(parseDateToDay('1944-06-06'));
     assert.ok(dday.totalActiveUnits >= 15, 'Expected >=15 deployed WWII formations on D-Day');
     assert.ok(dday.activeBattles >= 1, 'Expected active battles on D-Day');
+  });
+
+  it('computes accurate Then-vs-Now strategic deltas between May 1945 and Peak 1942', () => {
+    const delta = computeStrategicDelta(parseDateToDay('1945-05-15'), 'peak-1942');
+    assert.equal(delta.benchmarkShortLabel, 'Peak ’42');
+    assert.ok(delta.daysDelta > 800);
+    assert.ok(delta.axisNationsDelta < 0, 'Axis controlled nations should fall sharply vs Peak 42');
+    assert.ok(delta.usnCarriersDelta > 10, 'USN fleet carriers should surge dramatically vs Peak 42');
+    assert.ok(delta.pacificJapanDelta < 0, 'Japanese Pacific atolls should drop vs Peak 42');
+    assert.equal(formatSignedDelta(12), '+12');
+    assert.equal(formatSignedDelta(-5, 'k'), '-5k');
+    assert.equal(formatSignedDelta(0), '0');
   });
 });
