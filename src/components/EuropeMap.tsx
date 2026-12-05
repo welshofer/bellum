@@ -34,6 +34,7 @@ import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
 import { drawRulerOverlay } from '../map/drawRuler';
 import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
+import { clampTooltipPosition, pickBestHitTarget } from '../map/hitTest';
 import {
   drawBattleMarkers,
   drawPacificIslandNodes,
@@ -254,7 +255,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
       });
     zoomBehaviorRef.current = zb;
-    sel.call(zb);
+    sel.call(zb).on('dblclick.zoom', null);
 
     return () => {
       sel.on('.zoom', null);
@@ -1584,7 +1585,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     }
     const sz = stateRef.current.size;
     el.style.display = 'block';
-    el.style.transform = `translate3d(${Math.min(info.x + 16, sz.width - 270)}px, ${Math.max(12, info.y - 68)}px, 0)`;
+    const { tx, ty } = clampTooltipPosition(info.x, info.y, sz.width, sz.height);
+    el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
     if (tooltipBadgeRef.current) {
       tooltipBadgeRef.current.textContent = info.badge || '';
       tooltipBadgeRef.current.style.display = info.badge ? 'block' : 'none';
@@ -1618,20 +1620,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     if (hoverRafRef.current) cancelAnimationFrame(hoverRafRef.current);
     hoverRafRef.current = requestAnimationFrame(() => {
       hoverRafRef.current = 0;
-      const targets = hitTargetsRef.current;
-      for (let i = targets.length - 1; i >= 0; i--) {
-        const h = targets[i];
-        if (Math.hypot(x - h.x, y - h.y) <= h.r) {
-          hoverCountryIdRef.current = null;
-          updateTooltipDOM({
-            x,
-            y,
-            title: h.label,
-            subtitle: h.sub,
-            badge: h.kind.replace('_', ' ').toUpperCase(),
-          });
-          return;
-        }
+      const bestHit = pickBestHitTarget(hitTargetsRef.current, x, y);
+      if (bestHit) {
+        hoverCountryIdRef.current = null;
+        updateTooltipDOM({
+          x,
+          y,
+          title: bestHit.label,
+          subtitle: bestHit.sub,
+          badge: bestHit.kind.replace('_', ' ').toUpperCase(),
+        });
+        return;
       }
 
       const country = findCountryAtScreen(x, y);
@@ -1681,13 +1680,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       return;
     }
 
-    const targets = hitTargetsRef.current;
-    for (let i = targets.length - 1; i >= 0; i--) {
-      const h = targets[i];
-      if (Math.hypot(x - h.x, y - h.y) <= h.r) {
-        onSelect(h.entity);
-        return;
-      }
+    const bestHit = pickBestHitTarget(hitTargetsRef.current, x, y);
+    if (bestHit) {
+      onSelect(bestHit.entity);
+      return;
     }
 
     const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
@@ -1731,6 +1727,26 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, nextT);
   };
 
+  const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (stateRef.current.rulerActive || !canvasRef.current || !zoomBehaviorRef.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const curT = transformRef.current;
+    const nextK = clamp(curT.k * 1.75, 0.45, 16);
+    const wx = (sx - curT.x) / curT.k;
+    const wy = (sy - curT.y) / curT.k;
+    const nextT = d3Zoom.zoomIdentity
+      .translate(size.width / 2 - wx * nextK, size.height / 2 - wy * nextK)
+      .scale(nextK);
+    const dur = stateRef.current.reducedMotion ? 0 : 420;
+    d3Selection
+      .select(canvasRef.current)
+      .transition()
+      .duration(dur)
+      .call(zoomBehaviorRef.current.transform, nextT);
+  };
+
   void currentDay;
 
   return (
@@ -1751,6 +1767,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           hoverCountryIdRef.current = null;
         }}
         onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
         className="block w-full h-full touch-none cursor-grab active:cursor-grabbing"
       />
 
