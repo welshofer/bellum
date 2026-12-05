@@ -12,6 +12,7 @@ import {
   Navigation,
   Plane,
   Play,
+  Printer,
   Quote,
   RotateCcw,
   Shield,
@@ -904,14 +905,27 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               </ul>
             </div>
 
-            {/* Teacher Discussion Prompt */}
-            <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
-              <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
-                Classroom Discussion Question
+            {/* Teacher Discussion Prompt + Print Handout Action */}
+            <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3 space-y-2.5">
+              <div>
+                <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
+                  Classroom Discussion Question
+                </div>
+                <p className="font-editorial italic text-[13.5px] leading-snug text-[#f5eedc]">
+                  “{activeChapter.discussionPrompt}”
+                </p>
               </div>
-              <p className="font-editorial italic text-[13.5px] leading-snug text-[#f5eedc]">
-                “{activeChapter.discussionPrompt}”
-              </p>
+              <button
+                onClick={() => {
+                  void import('../utils/exportHandout').then(({ openPrintableChapterHandout }) => {
+                    openPrintableChapterHandout(activeChapter);
+                  });
+                }}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-[#0f1724]/85 hover:bg-[#162234] border border-[#d4a857]/40 hover:border-[#f5cc74]/75 font-mono-tech text-[10.5px] font-semibold text-[#f5d58c] transition cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Chapter {activeChapter.number} Study Handout</span>
+              </button>
             </div>
 
             {/* Active Right Now Feed */}
