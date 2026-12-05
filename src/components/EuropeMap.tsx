@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3Selection from 'd3-selection';
 import * as d3Zoom from 'd3-zoom';
 import 'd3-transition';
-import { Ruler, Trash2, Undo2, X } from 'lucide-react';
+import { Home, Ruler, Trash2, Undo2, X } from 'lucide-react';
 
 import {
   CountryProfile,
@@ -105,6 +105,8 @@ interface EuropeMapProps {
   showPerfHud?: boolean;
   factionSpotlight?: FactionSpotlight;
   mapTheme?: MapThemeId;
+  zoomControlRef?: React.MutableRefObject<{ zoomBy: (factor: number) => void } | null>;
+  onResetGlobalView?: () => void;
 }
 
 const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
@@ -134,6 +136,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   showPerfHud = false,
   factionSpotlight = 'all',
   mapTheme = 'obsidian',
+  zoomControlRef,
+  onResetGlobalView,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1727,12 +1731,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const handleZoomBy = (factor: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
+    const dur = stateRef.current.reducedMotion ? 0 : 280;
     d3Selection
       .select(canvasRef.current)
       .transition()
-      .duration(280)
+      .duration(dur)
       .call(zoomBehaviorRef.current.scaleBy, factor);
   };
+
+  if (zoomControlRef) {
+    zoomControlRef.current = { zoomBy: handleZoomBy };
+  }
 
   const handlePanToLonLat = (lon: number, lat: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
@@ -1996,10 +2005,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             <Ruler className="w-4 h-4" />
           </button>
         )}
+        {onResetGlobalView && (
+          <button
+            onClick={onResetGlobalView}
+            aria-label="Reset camera to full Global view"
+            title="Reset to Full Global View (Shortcut: Home)"
+            className="war-panel w-9 h-9 rounded-lg flex items-center justify-center text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74] transition cursor-pointer"
+          >
+            <Home className="w-4 h-4" />
+          </button>
+        )}
         <button
           onClick={() => handleZoomBy(1.45)}
           aria-label="Zoom In"
-          title="Zoom In"
+          title="Zoom In (Shortcut: +)"
           className="war-panel w-9 h-9 rounded-lg flex items-center justify-center text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74] transition text-lg font-bold cursor-pointer"
         >
           +
@@ -2007,7 +2026,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         <button
           onClick={() => handleZoomBy(0.68)}
           aria-label="Zoom Out"
-          title="Zoom Out"
+          title="Zoom Out (Shortcut: -)"
           className="war-panel w-9 h-9 rounded-lg flex items-center justify-center text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74] transition text-lg font-bold cursor-pointer"
         >
           −

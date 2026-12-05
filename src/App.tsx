@@ -144,6 +144,7 @@ export function App() {
     zoom: 1.0,
   });
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mapZoomControlRef = useRef<{ zoomBy: (factor: number) => void } | null>(null);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [factionSpotlight, setFactionSpotlight] = useState<FactionSpotlight>('all');
@@ -675,6 +676,22 @@ export function App() {
         setQuizOpen((v) => !v);
       } else if (e.key === 't' || e.key === 'T') {
         handleToggleStoryMode();
+      } else if ((e.key === '+' || e.key === '=') && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        mapZoomControlRef.current?.zoomBy(1.4);
+      } else if ((e.key === '-' || e.key === '_') && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        mapZoomControlRef.current?.zoomBy(0.7);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        if (CAMERA_VIEWS[0]) handleSelectCamera(CAMERA_VIEWS[0]);
+      } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) {
+        setLayers(DEFAULT_LAYERS);
+        setFactionSpotlight('all');
+        setRulerActive(false);
+        setShareToast('All map layers & filters restored');
+        window.clearTimeout(shareToastTimerRef.current);
+        shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2200);
       } else if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
         setShowPerfHud((v) => !v);
       } else if (e.key === '?') {
@@ -743,6 +760,8 @@ export function App() {
         showPerfHud={showPerfHud}
         factionSpotlight={factionSpotlight}
         mapTheme={mapTheme}
+        zoomControlRef={mapZoomControlRef}
+        onResetGlobalView={() => CAMERA_VIEWS[0] && handleSelectCamera(CAMERA_VIEWS[0])}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -1158,6 +1177,8 @@ export function App() {
                 ['S / B', 'Stats HUD / Lesson Deck'],
                 ['Q', 'WWII Strategy Quiz Mode'],
                 ['T', 'Cinematic Documentary Story Mode'],
+                ['+ / − / Home', 'Zoom In / Out / Reset Global'],
+                ['R', 'Reset All Layers & Filters'],
                 ['Shift + D', 'Live Canvas Perf HUD'],
                 ['1–9, 0', 'Jump to Theater Camera'],
                 ['?', 'Open This Shortcuts Guide'],
