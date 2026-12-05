@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   Bookmark,
+  Camera,
   Check,
   Compass,
   HelpCircle,
@@ -36,6 +37,7 @@ interface TopBarProps {
   onOpenSearch: () => void;
   onOpenBookmarks: () => void;
   bookmarkCount: number;
+  onExportPng: () => void;
   onOpenHelp: () => void;
 }
 
@@ -58,14 +60,22 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onOpenSearch,
   onOpenBookmarks,
   bookmarkCount,
+  onExportPng,
   onOpenHelp,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [exported, setExported] = useState(false);
 
   const handleShare = () => {
     onCopyShareLink();
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleExport = () => {
+    onExportPng();
+    setExported(true);
+    window.setTimeout(() => setExported(false), 1800);
   };
   return (
     <header className="war-panel absolute top-2.5 left-3 right-3 z-30 h-12 rounded-xl px-3 flex items-center justify-between gap-2">
@@ -185,6 +195,18 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               {bookmarkCount}
             </span>
           )}
+        </button>
+
+        <button
+          onClick={handleExport}
+          title="Export High-Resolution Annotated Slide PNG (with date, chapter & legend)"
+          className={`hidden sm:flex p-1.5 rounded-lg border transition cursor-pointer ${
+            exported
+              ? 'border-[#44cf95]/60 bg-[#44cf95]/20 text-[#86f2c2]'
+              : 'border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40'
+          }`}
+        >
+          {exported ? <Check className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
         </button>
 
         <button
