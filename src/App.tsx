@@ -15,6 +15,8 @@ import { ClassroomSidebar } from './components/ClassroomSidebar';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
+import { SearchModal } from './components/SearchModal';
+import { SearchEntry } from './utils/searchIndex';
 
 const DEFAULT_LAYERS: LayerVisibility = {
   political: true,
@@ -62,6 +64,7 @@ export function App() {
     seq: number;
   } | null>(initialParams.cam ? { center: initialParams.cam.center, zoom: initialParams.cam.zoom, seq: 1 } : null);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
 
   const camSeqRef = useRef(initialParams.cam ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
@@ -251,11 +254,40 @@ export function App() {
     []
   );
 
+  const handleSelectSearchEntry = useCallback(
+    (entry: SearchEntry) => {
+      setIsPlaying(false);
+      if (entry.chapter) {
+        handleSelectChapter(entry.chapter);
+        return;
+      }
+      if (entry.jumpDate) {
+        setDayBoth(parseDateToDay(entry.jumpDate));
+      }
+      if (entry.coords) {
+        flyTo(entry.coords, entry.zoom ?? 3.0, 'custom');
+      }
+      if (entry.entity) {
+        setSelected(entry.entity);
+        setRightOpen(true);
+      }
+    },
+    [flyTo, handleSelectChapter, setDayBoth]
+  );
+
   // Classroom Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+        return;
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.code === 'Space') {
+      if (e.key === '/') {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (e.code === 'Space') {
         e.preventDefault();
         setIsPlaying((p) => !p);
       } else if (e.key === 'ArrowRight') {
@@ -273,13 +305,14 @@ export function App() {
         const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
         if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
       } else if (e.key === 'Escape') {
-        if (helpOpen) setHelpOpen(false);
+        if (searchOpen) setSearchOpen(false);
+        else if (helpOpen) setHelpOpen(false);
         else setSelected(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, handleSelectChapter, helpOpen]);
+  }, [activeChapter.id, handleSelectChapter, helpOpen, searchOpen, setDayBoth]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -314,6 +347,7 @@ export function App() {
         onToggleLeft={() => setLeftOpen((v) => !v)}
         rightOpen={rightOpen}
         onToggleRight={() => setRightOpen((v) => !v)}
+        onOpenSearch={() => setSearchOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
       />
 
@@ -381,6 +415,17 @@ export function App() {
         presentationMode={presentationMode}
       />
 
+      {/* Global Atlas Fuzzy Search & Date Jump Command Palette */}
+      <SearchModal
+        isOpen={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onSelectEntry={handleSelectSearchEntry}
+        onJumpDirectDate={(isoDate) => {
+          setIsPlaying(false);
+          setDayBoth(parseDateToDay(isoDate));
+        }}
+      />
+
       {/* Teacher Quick Guide & Keyboard Shortcuts Modal */}
       {helpOpen && (
         <div
@@ -427,6 +472,7 @@ export function App() {
 
             <div className="grid grid-cols-2 gap-2 text-xs font-mono-tech">
               {[
+                ['⌘K / /', 'Global Search & Date Jump'],
                 ['Space', 'Play / Pause Timeline'],
                 ['← / →', 'Step Back / Forward 7 Days'],
                 ['Shift + ← / →', 'Step Single Day'],

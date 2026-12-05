@@ -1,0 +1,265 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Anchor,
+  BookMarked,
+  Calendar,
+  Compass,
+  Flame,
+  Globe2,
+  MapPin,
+  Search,
+  Shield,
+  X,
+} from 'lucide-react';
+import {
+  SearchCategory,
+  SearchEntry,
+  parseDirectDateQuery,
+  searchAtlas,
+} from '../utils/searchIndex';
+
+interface SearchModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSelectEntry: (entry: SearchEntry) => void;
+  onJumpDirectDate: (isoDate: string) => void;
+}
+
+const CATEGORIES: { id: SearchCategory; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'battle', label: 'Battles' },
+  { id: 'unit', label: 'Units' },
+  { id: 'country', label: 'Nations' },
+  { id: 'chapter', label: 'Chapters' },
+  { id: 'sea_air', label: 'Sea & Air' },
+  { id: 'site', label: 'Sites & Forts' },
+];
+
+function renderCategoryIcon(cat: SearchEntry['category']) {
+  switch (cat) {
+    case 'battle':
+      return <Flame className="w-3.5 h-3.5 text-[#ff8559]" />;
+    case 'unit':
+      return <Shield className="w-3.5 h-3.5 text-[#7ec4ff]" />;
+    case 'country':
+      return <Globe2 className="w-3.5 h-3.5 text-[#6be0a6]" />;
+    case 'chapter':
+      return <BookMarked className="w-3.5 h-3.5 text-[#f0c771]" />;
+    case 'sea_air':
+      return <Anchor className="w-3.5 h-3.5 text-[#7ee0f5]" />;
+    default:
+      return <MapPin className="w-3.5 h-3.5 text-[#ffe082]" />;
+  }
+}
+
+export const SearchModal: React.FC<SearchModalProps> = ({
+  isOpen,
+  onClose,
+  onSelectEntry,
+  onJumpDirectDate,
+}) => {
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<SearchCategory>('all');
+  const [activeIdx, setActiveIdx] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const directDate = useMemo(() => parseDirectDateQuery(query), [query]);
+  const results = useMemo(() => searchAtlas(query, category, 20), [query, category]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveIdx(0);
+      window.setTimeout(() => inputRef.current?.focus(), 20);
+    } else {
+      setQuery('');
+      setCategory('all');
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query, category]);
+
+  if (!isOpen) return null;
+
+  const totalItems = results.length + (directDate ? 1 : 0);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (totalItems > 0) setActiveIdx((i) => (i + 1) % totalItems);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (totalItems > 0) setActiveIdx((i) => (i - 1 + totalItems) % totalItems);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (directDate && activeIdx === 0) {
+        onJumpDirectDate(directDate);
+        onClose();
+        return;
+      }
+      const entryIdx = directDate ? activeIdx - 1 : activeIdx;
+      const hit = results[entryIdx];
+      if (hit) {
+        onSelectEntry(hit);
+        onClose();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Global WWII Atlas Search"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm pt-[10vh] px-4"
+      onClick={onClose}
+    >
+      <div
+        className="war-panel w-full max-w-2xl rounded-2xl border border-[#d4a857]/45 overflow-hidden shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={handleKeyDown}
+      >
+        {/* Search Input Header */}
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10 bg-[#0d1521]/95">
+          <Search className="w-4 h-4 text-[#d4a857] shrink-0" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search battles, units, commanders, nations, forts, or jump to date (e.g. 1944-06-06)…"
+            className="flex-1 bg-transparent text-sm text-[#f7f2e7] placeholder-[#7c8a9b] focus:outline-none"
+          />
+          {query && (
+            <button
+              onClick={() => setQuery('')}
+              className="p-1 text-[#8c98a8] hover:text-white cursor-pointer"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <kbd className="hidden sm:inline-block rounded bg-white/8 border border-white/12 px-1.5 py-0.5 font-mono-tech text-[10px] text-[#a5b0be]">
+            ESC
+          </kbd>
+        </div>
+
+        {/* Category Filter Pills */}
+        <div className="flex items-center gap-1.5 px-4 py-2 border-b border-white/8 bg-[#0b121c]/80 overflow-x-auto">
+          {CATEGORIES.map((c) => {
+            const active = category === c.id;
+            return (
+              <button
+                key={c.id}
+                onClick={() => setCategory(c.id)}
+                className={`whitespace-nowrap px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
+                  active
+                    ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
+                    : 'text-[#9aa6b5] hover:text-[#f2ecdf] hover:bg-white/6 border border-transparent'
+                }`}
+              >
+                {c.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Results List */}
+        <div className="max-h-[54vh] overflow-y-auto p-2 space-y-1">
+          {directDate && (
+            <button
+              onClick={() => {
+                onJumpDirectDate(directDate);
+                onClose();
+              }}
+              className={`w-full text-left flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 border transition cursor-pointer ${
+                activeIdx === 0
+                  ? 'bg-[#d4a857]/20 border-[#d4a857]/60'
+                  : 'bg-[#111a28]/70 border-white/8 hover:border-[#d4a857]/40'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Calendar className="w-4 h-4 text-[#f5cc74] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-[#f7f2e7]">
+                    Jump Timeline Directly to {directDate}
+                  </div>
+                  <div className="text-[11px] text-[#98a6b8]">
+                    Set atlas date without changing camera view
+                  </div>
+                </div>
+              </div>
+              <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded bg-[#d4a857]/20 text-[#f5d58c] shrink-0">
+                DATE JUMP
+              </span>
+            </button>
+          )}
+
+          {results.map((entry, idx) => {
+            const listIdx = directDate ? idx + 1 : idx;
+            const isSelected = listIdx === activeIdx;
+            return (
+              <button
+                key={entry.id}
+                onMouseEnter={() => setActiveIdx(listIdx)}
+                onClick={() => {
+                  onSelectEntry(entry);
+                  onClose();
+                }}
+                className={`w-full text-left flex items-center justify-between gap-3 rounded-xl px-3 py-2 border transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#d4a857]/18 border-[#d4a857]/55'
+                    : 'bg-transparent border-transparent hover:bg-white/5'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-[#121c2a] border border-white/10 flex items-center justify-center shrink-0">
+                    {renderCategoryIcon(entry.category)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#f4efe4] truncate">
+                      {entry.title}
+                    </div>
+                    <div className="text-[11px] text-[#94a2b3] truncate">
+                      {entry.subtitle}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {entry.dateHint && (
+                    <span className="font-mono-tech text-[10px] text-[#8f9cab] hidden sm:inline">
+                      {entry.dateHint}
+                    </span>
+                  )}
+                  <span className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded bg-white/8 text-[#d4a857] uppercase">
+                    {entry.kindLabel}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+
+          {totalItems === 0 && (
+            <div className="py-10 text-center space-y-1.5">
+              <Compass className="w-6 h-6 text-[#6f7a89] mx-auto" />
+              <div className="text-xs text-[#c7d0dc]">No matching historical records found for “{query}”.</div>
+              <div className="text-[11px] text-[#7f8c9b]">
+                Try searching a commander (“Rommel”, “Zhukov”), unit (“Enterprise”, “101st”), battle (“Midway”, “Kursk”), or date (“1944-06-06”).
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Hint */}
+        <div className="flex items-center justify-between px-4 py-2 border-t border-white/8 bg-[#0b121c]/90 text-[10px] font-mono-tech text-[#8995a5]">
+          <span>↑↓ Navigate · Enter to Jump &amp; Inspect</span>
+          <span>Shortcut: ⌘K / Ctrl+K or /</span>
+        </div>
+      </div>
+    </div>
+  );
+};
