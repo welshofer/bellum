@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   Anchor,
   BookOpen,
+  Check,
   Compass,
   Crosshair,
   Flame,
@@ -11,11 +12,13 @@ import {
   Navigation,
   Plane,
   Play,
+  RotateCcw,
   Shield,
   Sparkles,
   X,
 } from 'lucide-react';
 import {
+  BattleEvent,
   ClassroomChapter,
   SelectedEntity,
 } from '../types/ww2';
@@ -27,6 +30,7 @@ import { normalizeLon } from '../map/projection';
 import { computeGlobalWarSnapshot } from '../utils/theaterStats';
 import {
   RelatedLink,
+  computeUnitItineraryState,
   getRelatedBattlesForCountry,
   getRelatedBattlesForIsland,
   getRelatedBattlesForLandmark,
@@ -64,6 +68,7 @@ interface InspectorPanelProps {
   trackedUnitId?: string | null;
   onToggleTrackUnit?: (unitId: string) => void;
   onPlayUnitOdyssey?: (unitId: string) => void;
+  onReplayBattle?: (battle: BattleEvent) => void;
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
@@ -77,6 +82,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   trackedUnitId = null,
   onToggleTrackUnit,
   onPlayUnitOdyssey,
+  onReplayBattle,
 }) => {
   // Real-time GLOBAL geopolitical balance, deployed units & Pacific atoll control
   const snapshot = useMemo(() => computeGlobalWarSnapshot(currentDay), [currentDay]);
@@ -405,29 +411,76 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 )}
               </div>
 
-              {/* Campaign Waypoints */}
-              <div>
-                <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-2">
-                  Campaign Track (Click to Follow Unit)
-                </div>
-                <div className="space-y-1.5">
-                  {u.waypoints.map((wp, i) => (
-                    <button
-                      key={i}
-                      onClick={() => onJumpToDate(wp.date, [wp.lon, wp.lat], 3.1)}
-                      className="w-full text-left rounded-lg p-2 bg-[#111925]/85 border border-white/8 hover:border-[#d4a857]/45 transition cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono-tech text-[10px] text-[#d4a857]">{wp.date}</span>
-                        <span className="font-mono-tech text-[9.5px] uppercase text-[#9eb0c4]">
-                          {wp.status.replace('_', ' ')}
-                        </span>
-                      </div>
-                      {wp.note && <div className="text-[11px] text-[#e5dfd2] mt-0.5">{wp.note}</div>}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {/* Interactive Campaign Waypoint Itinerary */}
+              {(() => {
+                const itin = computeUnitItineraryState(u, currentDay);
+                return (
+                  <div>
+                    <div className="flex items-center justify-between font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-1.5">
+                      <span>Campaign Itinerary</span>
+                      <span className="text-[#d4a857]">
+                        {itin.completedCount}/{itin.totalCount} · {itin.progressPct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#0a1018] border border-white/10 overflow-hidden mb-2.5">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${itin.progressPct}%`,
+                          backgroundColor: fCol.border,
+                        }}
+                      />
+                    </div>
+                    <div className="relative pl-4 space-y-1.5">
+                      <div className="pointer-events-none absolute left-[6px] top-2 bottom-2 w-px bg-white/15" />
+                      {u.waypoints.map((wp, i) => {
+                        const state = itin.statuses[i] ?? 'upcoming';
+                        const isActive = state === 'active';
+                        const isDone = state === 'completed';
+                        return (
+                          <button
+                            key={i}
+                            onClick={() => onJumpToDate(wp.date, [wp.lon, wp.lat], 3.3)}
+                            className={`relative w-full text-left rounded-lg p-2 border transition cursor-pointer ${
+                              isActive
+                                ? 'bg-[#d4a857]/18 border-[#d4a857]/65 shadow-[0_0_12px_rgba(212,168,87,0.12)]'
+                                : isDone
+                                ? 'bg-[#111925]/85 border-white/10 hover:border-[#d4a857]/45'
+                                : 'bg-[#0e1520]/70 border-white/6 opacity-80 hover:opacity-100 hover:border-[#d4a857]/40'
+                            }`}
+                          >
+                            <span
+                              className={`absolute -left-[15px] top-3 w-3 h-3 rounded-full flex items-center justify-center border ${
+                                isActive
+                                  ? 'bg-[#f5cc74] border-[#fff3d1] shadow-[0_0_8px_#f5cc74]'
+                                  : isDone
+                                  ? 'bg-[#2a7f58] border-[#6ee7b7]'
+                                  : 'bg-[#16202f] border-white/30'
+                              }`}
+                            >
+                              {isDone && <Check className="w-2 h-2 text-[#e8fff4] stroke-[3]" />}
+                            </span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono-tech text-[10px] text-[#d4a857] flex items-center gap-1.5">
+                                <span>{wp.date}</span>
+                                {isActive && (
+                                  <span className="px-1 py-px rounded bg-[#f5cc74]/25 text-[#ffe6a3] text-[8.5px] font-bold">
+                                    HERE
+                                  </span>
+                                )}
+                              </span>
+                              <span className="font-mono-tech text-[9px] uppercase text-[#9eb0c4]">
+                                {wp.status.replace('_', ' ')}
+                              </span>
+                            </div>
+                            {wp.note && <div className="text-[11px] text-[#e5dfd2] mt-0.5 leading-snug">{wp.note}</div>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {renderRelatedSection('Battles Along This Unit’s Path')}
             </div>
@@ -472,12 +525,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 <p className="text-xs leading-relaxed text-[#f2ebd9]">{b.whyItMatters}</p>
               </div>
 
-              <button
-                onClick={() => onJumpToDate(b.date, [b.lon, b.lat], 3.4)}
-                className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
-              >
-                Zoom &amp; Jump to Start of {b.shortName}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => onJumpToDate(b.date, [b.lon, b.lat], 3.4)}
+                  className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-[#141e2c] border border-white/14 text-[11px] font-semibold text-[#dce4ee] hover:border-[#d4a857]/50 hover:text-[#f8db93] transition cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  <span>Jump to Start</span>
+                </button>
+                {onReplayBattle && (
+                  <button
+                    onClick={() => onReplayBattle(b)}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-[#d4a857]/22 border border-[#d4a857]/55 text-[11px] font-semibold text-[#ffe094] hover:bg-[#d4a857]/32 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Replay Campaign</span>
+                  </button>
+                )}
+              </div>
 
               {renderRelatedSection('Forces, Sites & Atolls in This Battle')}
             </div>
