@@ -86,6 +86,7 @@ interface EuropeMapProps {
   showAxisPeak?: boolean;
   ghostBenchmark?: GhostBenchmarkId;
   telemetryOpen?: boolean;
+  telemetryHeight?: number;
   trackedUnitId?: string | null;
   onStopTracking?: () => void;
   rulerActive?: boolean;
@@ -120,6 +121,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   showAxisPeak = false,
   ghostBenchmark = 'peak-1942',
   telemetryOpen = false,
+  telemetryHeight = 0,
   trackedUnitId = null,
   onStopTracking,
   rulerActive = false,
@@ -2463,7 +2465,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         <div
           ref={perfHudRef}
           aria-live="off"
-          className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/90 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md"
+          style={{ left: leftPanelVisible && !presentationMode ? '328px' : '12px' }}
+          className={`pointer-events-none absolute ${
+            showAxisPeak || trackedUnitId || presentationMode ? 'top-[104px]' : 'top-16'
+          } z-30 rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/92 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md transition-all`}
         >
           PERF · MEASURING ENGINE...
         </div>
@@ -2476,14 +2481,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         onNavigateToLonLat={handlePanToLonLat}
         leftSidebarOpen={leftPanelVisible && !presentationMode}
         telemetryOpen={telemetryOpen}
+        telemetryHeight={telemetryHeight}
         presentationMode={presentationMode}
       />
 
       {/* Dynamic Cartographic Scale Bar, Compass Rose & Cursor Lat/Lon Readout */}
       <div
+        style={{
+          bottom: `${presentationMode ? 96 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
+        }}
         className={`hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200 ${
-          presentationMode ? 'bottom-24' : telemetryOpen ? 'bottom-[238px]' : 'bottom-32'
-        } ${rightPanelVisible ? 'right-[412px]' : 'right-16'}`}
+          rightPanelVisible ? 'right-[412px]' : 'right-16'
+        }`}
       >
         <svg
           width="18"
@@ -2522,9 +2531,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       </div>
 
       <div
+        style={{
+          bottom: `${presentationMode ? 96 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
+        }}
         className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
-          presentationMode ? 'bottom-24' : telemetryOpen ? 'bottom-[238px]' : 'bottom-32'
-        } ${rightPanelVisible ? 'right-[364px]' : 'right-4'}`}
+          rightPanelVisible ? 'right-[364px]' : 'right-4'
+        }`}
       >
         {onToggleRuler && (
           <button
