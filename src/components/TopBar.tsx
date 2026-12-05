@@ -16,6 +16,8 @@ import {
   Search,
   Trophy,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { CameraView } from '../types/ww2';
 import { CAMERA_VIEWS } from '../data/operations';
@@ -42,6 +44,8 @@ interface TopBarProps {
   onExportPng: () => void;
   quizOpen: boolean;
   onToggleQuiz: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
   onOpenHelp: () => void;
 }
 
@@ -67,6 +71,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onExportPng,
   quizOpen,
   onToggleQuiz,
+  soundEnabled,
+  onToggleSound,
   onOpenHelp,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -227,6 +233,20 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         </button>
 
         <button
+          onClick={onToggleSound}
+          aria-pressed={soundEnabled}
+          aria-label={soundEnabled ? 'Mute war-room audio cues' : 'Enable subtle war-room audio cues'}
+          title={soundEnabled ? 'War-Room Audio Cues ON (click to mute)' : 'War-Room Audio Cues Muted (click to enable subtle telegraph & chime cues)'}
+          className={`hidden sm:flex p-1.5 rounded-lg border transition cursor-pointer ${
+            soundEnabled
+              ? 'border-[#d4a857]/55 bg-[#d4a857]/18 text-[#f8db93]'
+              : 'border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40'
+          }`}
+        >
+          {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+        </button>
+
+        <button
           onClick={handleExport}
           aria-label="Export High-Resolution Annotated Slide PNG"
           title="Export High-Resolution Annotated Slide PNG (with date, chapter & legend)"
@@ -302,6 +322,20 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               >
                 <span className="flex items-center gap-2"><Trophy className="w-3.5 h-3.5 text-[#f5cc74]" /> Strategy Quiz</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{quizOpen ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onToggleSound();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#f5cc74]" /> : <VolumeX className="w-3.5 h-3.5 text-[#9aa6b5]" />}
+                  Audio Cues
+                </span>
+                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{soundEnabled ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 role="menuitem"
