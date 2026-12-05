@@ -40,6 +40,7 @@ import {
   drawSelectedUnitOdyssey,
 } from '../map/drawEntities';
 import { computeRouteMetrics } from '../utils/ruler';
+import { buildStaticFrameSignature, buildUnitSampleCacheKey } from '../utils/perfUtils';
 import { TacticalMinimap } from './TacticalMinimap';
 import {
   ANSCHLUSS_DAY,
@@ -100,6 +101,8 @@ interface EuropeMapProps {
   reducedMotion?: boolean;
   showPerfHud?: boolean;
 }
+
+const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
 
 export const EuropeMap: React.FC<EuropeMapProps> = ({
   currentDay,
@@ -171,6 +174,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
   const hoverRafRef = useRef<number>(0);
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
+  const unitSampleCacheRef = useRef<{ key: string; units: SampledUnitState[] }>({ key: '', units: [] });
+  const lastStaticSigRef = useRef<string>('');
+  const springsSettledRef = useRef<boolean>(false);
 
   const stateRef = useRef({
     currentDay,
@@ -386,7 +392,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // Live Unit Camera Tracking: gently spring-pan camera onto tracked unit as timeline plays!
       const trackedId = stateRef.current.trackedUnitId;
       if (trackedId) {
-        const uObj = MILITARY_UNITS.find((u) => u.id === trackedId);
+        const uObj = UNIT_BY_ID.get(trackedId);
         if (uObj) {
           const sampledTrack = sampleUnitAtDay(uObj, day);
           if (sampledTrack) {
@@ -415,7 +421,37 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const k = t.k;
       const activePalette = stateRef.current.palette;
       const powerShading = getPowerShading(activePalette);
-      const animSec = stateRef.current.reducedMotion ? 0.35 : nowMs * 0.001;
+      const isReducedMotion = stateRef.current.reducedMotion;
+      const animSec = isReducedMotion ? 0.35 : nowMs * 0.001;
+
+      // Adaptive zero-work idle skip in reduced-motion mode when frame state & springs are settled
+      if (isReducedMotion && !trackedId) {
+        const staticSig = buildStaticFrameSignature({
+          day,
+          tx: t.x,
+          ty: t.y,
+          k,
+          width: sz.width,
+          height: sz.height,
+          dpr,
+          palette: activePalette,
+          layers: ly,
+          selected: sel,
+          hoverCountryId: hoverCountryIdRef.current,
+          showAxisPeak: stateRef.current.showAxisPeak,
+          ghostBenchmark: stateRef.current.ghostBenchmark,
+          presentationMode: stateRef.current.presentationMode,
+          rulerActive: stateRef.current.rulerActive,
+          rulerPointCount: stateRef.current.rulerPoints.length,
+        });
+        if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
+          rafId = requestAnimationFrame(render);
+          return;
+        }
+        lastStaticSigRef.current = staticSig;
+      } else {
+        lastStaticSigRef.current = '';
+      }
 
       // Sync live viewport bounds for TacticalMinimap & dynamic Latitude-Accurate Scale Bar (zero React renders!)
       const vpWx = -t.x / k;
@@ -1213,20 +1249,28 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // ------------------------------------------------------------------
       // GLOBAL MILITARY UNITS (GROUND, PANZER, AIRBORNE, CARRIERS, FLEETS, CONVOYS, SUBS)
       // ------------------------------------------------------------------
+      let allSpringsSettled = true;
       if (ly.units) {
-        const activeUnits: SampledUnitState[] = [];
-        for (const u of MILITARY_UNITS) {
-          if (
-            (u.branch === 'uboat' || u.branch === 'naval_fleet' || u.branch === 'carrier' || u.branch === 'battleship' || u.branch === 'convoy' || u.branch === 'troopship') &&
-            !ly.navalWar
-          ) {
-            continue;
+        const uCacheKey = buildUnitSampleCacheKey(day, ly);
+        let activeUnits: SampledUnitState[];
+        if (unitSampleCacheRef.current.key === uCacheKey) {
+          activeUnits = unitSampleCacheRef.current.units;
+        } else {
+          activeUnits = [];
+          for (const u of MILITARY_UNITS) {
+            if (
+              (u.branch === 'uboat' || u.branch === 'naval_fleet' || u.branch === 'carrier' || u.branch === 'battleship' || u.branch === 'convoy' || u.branch === 'troopship') &&
+              !ly.navalWar
+            ) {
+              continue;
+            }
+            if ((u.branch === 'bomber' || u.branch === 'fighter') && !ly.airWar && !ly.ukBuildup) {
+              continue;
+            }
+            const sampled = sampleUnitAtDay(u, day);
+            if (sampled) activeUnits.push(sampled);
           }
-          if ((u.branch === 'bomber' || u.branch === 'fighter') && !ly.airWar && !ly.ukBuildup) {
-            continue;
-          }
-          const sampled = sampleUnitAtDay(u, day);
-          if (sampled) activeUnits.push(sampled);
+          unitSampleCacheRef.current = { key: uCacheKey, units: activeUnits };
         }
 
         // Map each unit to its best visible wrapped screen coordinate
@@ -1291,8 +1335,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           const targetDy = item.y - item.oy;
           const prev = springs.get(item.su.unit.id);
           if (prev) {
-            const dx = prev.dx + (targetDx - prev.dx) * 0.24;
-            const dy = prev.dy + (targetDy - prev.dy) * 0.24;
+            const ddx = targetDx - prev.dx;
+            const ddy = targetDy - prev.dy;
+            if (Math.abs(ddx) > 0.25 || Math.abs(ddy) > 0.25) allSpringsSettled = false;
+            const dx = prev.dx + ddx * 0.24;
+            const dy = prev.dy + ddy * 0.24;
             prev.dx = dx;
             prev.dy = dy;
             item.x = item.ox + dx;
@@ -1416,6 +1463,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           });
         }
       }
+      springsSettledRef.current = allSpringsSettled;
 
       // ------------------------------------------------------------------
       // GLOBAL BATTLE & TURNING-POINT MARKERS

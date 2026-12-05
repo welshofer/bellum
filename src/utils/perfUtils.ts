@@ -1,0 +1,76 @@
+import { LayerVisibility, SelectedEntity } from '../types/ww2';
+import { GhostBenchmarkId } from '../map/constants';
+import { CartographicPalette } from './colors';
+
+export interface StaticFrameKeyInput {
+  day: number;
+  tx: number;
+  ty: number;
+  k: number;
+  width: number;
+  height: number;
+  dpr: number;
+  palette: CartographicPalette;
+  layers: LayerVisibility;
+  selected: SelectedEntity;
+  hoverCountryId: string | null;
+  showAxisPeak: boolean;
+  ghostBenchmark: GhostBenchmarkId;
+  presentationMode: boolean;
+  rulerActive: boolean;
+  rulerPointCount: number;
+}
+
+/**
+ * Produces a compact deterministic signature for a map frame's non-animated state.
+ * Used in reduced-motion mode to skip redundant full-canvas redraws when idle.
+ */
+export function buildStaticFrameSignature(input: StaticFrameKeyInput): string {
+  const ly = input.layers;
+  const layerMask =
+    (ly.political ? 1 : 0) |
+    (ly.occupationShading ? 2 : 0) |
+    (ly.frontlines ? 4 : 0) |
+    (ly.units ? 8 : 0) |
+    (ly.arrows ? 16 : 0) |
+    (ly.fortifications ? 32 : 0) |
+    (ly.airWar ? 64 : 0) |
+    (ly.navalWar ? 128 : 0) |
+    (ly.battles ? 256 : 0) |
+    (ly.ukBuildup ? 512 : 0) |
+    (ly.geography ? 1024 : 0) |
+    (ly.seasons ? 2048 : 0) |
+    (ly.labels ? 4096 : 0);
+
+  const selKey = input.selected ? `${input.selected.kind}:${input.selected.data.id}` : '';
+  return [
+    input.day.toFixed(2),
+    input.tx.toFixed(1),
+    input.ty.toFixed(1),
+    input.k.toFixed(4),
+    input.width,
+    input.height,
+    input.dpr.toFixed(2),
+    input.palette,
+    layerMask,
+    selKey,
+    input.hoverCountryId || '',
+    input.showAxisPeak ? input.ghostBenchmark : '',
+    input.presentationMode ? '1' : '0',
+    input.rulerActive ? String(input.rulerPointCount) : '',
+  ].join('|');
+}
+
+/**
+ * Produces a cache key for sampling active military units on a given timeline day.
+ */
+export function buildUnitSampleCacheKey(
+  day: number,
+  layers: Pick<LayerVisibility, 'navalWar' | 'airWar' | 'ukBuildup'>
+): string {
+  const mask =
+    (layers.navalWar ? 1 : 0) |
+    (layers.airWar ? 2 : 0) |
+    (layers.ukBuildup ? 4 : 0);
+  return `${day.toFixed(2)}|${mask}`;
+}
