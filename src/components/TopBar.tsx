@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   Compass,
+  Film,
   HelpCircle,
   History,
   Link2,
@@ -44,6 +45,8 @@ interface TopBarProps {
   onExportPng: () => void;
   quizOpen: boolean;
   onToggleQuiz: () => void;
+  storyMode: boolean;
+  onToggleStoryMode: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
   onOpenHelp: () => void;
@@ -71,6 +74,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onExportPng,
   quizOpen,
   onToggleQuiz,
+  storyMode,
+  onToggleStoryMode,
   soundEnabled,
   onToggleSound,
   onOpenHelp,
@@ -205,6 +210,20 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         </button>
 
         <button
+          onClick={onToggleStoryMode}
+          aria-pressed={storyMode}
+          title="Cinematic WWII Documentary Story Mode (auto-plays all 14 chapters with theater camera framing · Shortcut: T)"
+          className={`hidden 2xl:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+            storyMode
+              ? 'bg-[#d4a857] text-[#0c1118] border-[#f6d98c] font-semibold'
+              : 'border-white/10 text-[#9aa6b5] hover:text-[#f8db93] hover:border-[#d4a857]/40'
+          }`}
+        >
+          <Film className="w-3.5 h-3.5" />
+          <span>Story</span>
+        </button>
+
+        <button
           onClick={onToggleQuiz}
           aria-pressed={quizOpen}
           title="Classroom WWII Strategy Quiz Challenge (Shortcut: Q)"
@@ -311,6 +330,17 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               >
                 <span className="flex items-center gap-2"><Video className="w-3.5 h-3.5 text-[#7ec4ff]" /> Auto-Follow Cam</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{autoFollow ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onToggleStoryMode();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+              >
+                <span className="flex items-center gap-2"><Film className="w-3.5 h-3.5 text-[#f5cc74]" /> Story Mode (T)</span>
+                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{storyMode ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 role="menuitem"
