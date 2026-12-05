@@ -73,6 +73,7 @@ export function App() {
   const [rightOpen, setRightOpen] = useState<boolean>(true);
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   const [autoFollow, setAutoFollow] = useState<boolean>(false);
+  const [loopChapter, setLoopChapter] = useState<boolean>(false);
   const [showAxisPeak, setShowAxisPeak] = useState<boolean>(initialParams.peak);
   const [ghostBenchmark, setGhostBenchmark] = useState<GhostBenchmarkId>(initialParams.ghostBenchmark);
   const [showTelemetry, setShowTelemetry] = useState<boolean>(initialParams.stats);
@@ -217,24 +218,31 @@ export function App() {
   }, [activeChapter, autoFollow, flyTo]);
 
   // Smooth 60fps Playback Loop: updates dayRef every frame (zero lag on Canvas!)
-  // and throttles React UI state sync to ~15Hz so React never bottlenecks animation!
+  // Supports optional Loop-Active-Chapter mode & throttles React UI state sync to ~15Hz!
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
     let lastTs = performance.now();
     let lastUiSync = 0;
+    const chStart = parseDateToDay(activeChapter.jumpDate);
+    const chEnd = parseDateToDay(activeChapter.endDate);
 
     const tick = (now: number) => {
       const dt = Math.min((now - lastTs) / 1000, 0.1);
       lastTs = now;
-      const next = dayRef.current + dt * speedDaysPerSec;
-      if (next >= MAX_DAY) {
+      let next = dayRef.current + dt * speedDaysPerSec;
+      if (loopChapter && next >= chEnd) {
+        next = chStart;
+        dayRef.current = next;
+        setCurrentDay(Math.floor(next));
+      } else if (next >= MAX_DAY) {
         dayRef.current = MAX_DAY;
         setCurrentDay(MAX_DAY);
         setIsPlaying(false);
         return;
+      } else {
+        dayRef.current = next;
       }
-      dayRef.current = next;
       if (now - lastUiSync >= 66) {
         lastUiSync = now;
         setCurrentDay(Math.floor(next));
@@ -243,7 +251,7 @@ export function App() {
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, speedDaysPerSec]);
+  }, [activeChapter.endDate, activeChapter.jumpDate, isPlaying, loopChapter, speedDaysPerSec]);
 
   // Open Inspector automatically whenever user clicks an entity on the map
   const handleSelectEntity = useCallback((entity: SelectedEntity) => {
@@ -499,6 +507,8 @@ export function App() {
         setRulerActive((v) => !v);
       } else if (e.key === 'g' || e.key === 'G') {
         setShowAxisPeak((v) => !v);
+      } else if (e.key === 'l' || e.key === 'L') {
+        setLoopChapter((v) => !v);
       } else if (e.key === ']') {
         const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
         if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
@@ -705,6 +715,9 @@ export function App() {
         onChangeSpeed={setSpeedDaysPerSec}
         onSelectBattleDate={handleSelectBattleDate}
         presentationMode={presentationMode}
+        activeChapter={activeChapter}
+        loopChapter={loopChapter}
+        onToggleLoopChapter={() => setLoopChapter((v) => !v)}
       />
 
       {/* Global Atlas Fuzzy Search & Date Jump Command Palette */}
@@ -790,6 +803,7 @@ export function App() {
                 ['F', 'Toggle Presentation Mode'],
                 ['M', 'Distance & WWII Range Ruler'],
                 ['G', 'Toggle Ghost Date Compare'],
+                ['L', 'Loop Active Chapter'],
                 ['Scroll / Drag', 'Zoom & Pan Map Freely'],
                 ['Click Anything', 'Inspect Country / Unit / Battle'],
                 ['Esc', 'Close Selection / Dialog'],
