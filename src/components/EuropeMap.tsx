@@ -11,7 +11,6 @@ import {
 } from '../types/ww2';
 import { getCountryPhaseAtDay } from '../data/countries';
 import { POSTWAR_ZONES } from '../data/frontlines';
-import { getIslandStateAtDay } from '../data/pacificIslands';
 import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
 import {
@@ -35,6 +34,11 @@ import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
 import { drawRulerOverlay } from '../map/drawRuler';
 import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
+import {
+  drawBattleMarkers,
+  drawPacificIslandNodes,
+  drawSelectedUnitOdyssey,
+} from '../map/drawEntities';
 import { computeRouteMetrics } from '../utils/ruler';
 import { TacticalMinimap } from './TacticalMinimap';
 import {
@@ -1151,75 +1155,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             pts: wps.map((w) => ({ day: w.day, worldPt: projectGlobal(w.lon, w.lat) })),
           };
         }
-        const cachedWps = selectedUnitProjRef.current.pts;
-        const fCol = FACTION_COLORS[sel.data.faction] || FACTION_COLORS.allies;
-        if (cachedWps.length >= 2) {
-          for (const shift of overlayTileShifts) {
-            const screenPts = cachedWps.map((w) => ({
-              wp: w,
-              sp: toScreenShift(w.worldPt, shift),
-            }));
-            const anyVis = screenPts.some((p) => onScreen(p.sp[0], p.sp[1], 80));
-            if (!anyVis) continue;
-
-            ctx.save();
-            // Past & Future Campaign Segments
-            for (let i = 0; i < screenPts.length - 1; i++) {
-              const a = screenPts[i];
-              const b = screenPts[i + 1];
-              if (Math.hypot(b.sp[0] - a.sp[0], b.sp[1] - a.sp[1]) > sz.width * 0.85) continue;
-              const isPast = b.wp.day <= day;
-              ctx.beginPath();
-              ctx.moveTo(a.sp[0], a.sp[1]);
-              ctx.lineTo(b.sp[0], b.sp[1]);
-              ctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
-              ctx.lineWidth = isPast ? 5.2 : 3.4;
-              ctx.setLineDash(isPast ? [] : [6, 5]);
-              ctx.stroke();
-
-              ctx.strokeStyle = isPast ? '#ffe082' : fCol.border;
-              ctx.globalAlpha = isPast ? 0.92 : 0.65;
-              ctx.lineWidth = isPast ? 2.6 : 1.7;
-              ctx.stroke();
-            }
-
-            // Dated Milestone Dots along Unit Odyssey
-            ctx.setLineDash([]);
-            ctx.globalAlpha = 1;
-            for (let i = 0; i < screenPts.length; i++) {
-              const p = screenPts[i];
-              if (!onScreen(p.sp[0], p.sp[1], 24)) continue;
-              const isReached = p.wp.day <= day;
-              ctx.beginPath();
-              ctx.arc(p.sp[0], p.sp[1], isReached ? 4.2 : 3.2, 0, Math.PI * 2);
-              ctx.fillStyle = isReached ? '#ffe082' : '#0f1722';
-              ctx.fill();
-              ctx.strokeStyle = isReached ? '#0b1017' : fCol.border;
-              ctx.lineWidth = 1.4;
-              ctx.stroke();
-
-              // Small dated milestone tag (YYYY-MM)
-              const yrMo = sel.data.waypoints[i]?.date.slice(0, 7) || '';
-              if (yrMo) {
-                ctx.font = '700 8px "IBM Plex Mono", monospace';
-                const tw = measureCached(ctx, yrMo) + 6;
-                ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
-                ctx.beginPath();
-                ctx.roundRect(p.sp[0] - tw / 2, p.sp[1] - 18, tw, 12, 3);
-                ctx.fill();
-                ctx.strokeStyle = isReached ? 'rgba(255, 224, 130, 0.6)' : 'rgba(140, 185, 235, 0.4)';
-                ctx.lineWidth = 0.7;
-                ctx.stroke();
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillStyle = isReached ? '#fff2bd' : '#c6d6e8';
-                ctx.fillText(yrMo, p.sp[0], p.sp[1] - 12);
-              }
-            }
-            ctx.restore();
-            break;
-          }
-        }
+        drawSelectedUnitOdyssey({
+          ctx,
+          unit: sel.data,
+          cachedWps: selectedUnitProjRef.current.pts,
+          day,
+          viewportWidth: sz.width,
+          overlayTileShifts,
+          toScreenShift,
+          onScreen,
+          measureCached,
+        });
       }
 
       // Ghost Comparison pill is rendered interactively in React UI (App.tsx) so users can switch dates!
@@ -1250,69 +1196,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       }
       // ------------------------------------------------------------------
       if (ly.frontlines && day >= PACIFIC_NODES_START) {
-        for (const item of bk.pacificIslands) {
-          const ist = getIslandStateAtDay(item.node, day);
-          for (const shift of overlayTileShifts) {
-            const sp = toScreenShift(item.pt, shift);
-            if (!onScreen(sp[0], sp[1], 24)) continue;
-
-            const isContested = ist.owner === 'contested';
-            const fillCol =
-              ist.owner === 'japan'
-                ? '#f0863a'
-                : ist.owner === 'contested'
-                ? '#ffcf48'
-                : '#4da8ff';
-
-            const isIslandSel = sel?.kind === 'island' && sel.data.id === item.node.id;
-            ctx.save();
-            ctx.translate(sp[0], sp[1]);
-            if (isIslandSel) {
-              ctx.beginPath();
-              ctx.arc(0, 0, 10, 0, Math.PI * 2);
-              ctx.strokeStyle = '#ffe082';
-              ctx.lineWidth = 2.0;
-              ctx.stroke();
-            }
-            if (isContested) {
-              const pulse = (animSec * 1.9) % 1;
-              ctx.beginPath();
-              ctx.arc(0, 0, 6 + pulse * 12, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(255, 110, 64, ${(1 - pulse) * 0.92})`;
-              ctx.lineWidth = 2.0;
-              ctx.stroke();
-            }
-            ctx.beginPath();
-            ctx.arc(0, 0, isContested ? 5.6 : 4.2, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(9, 15, 24, 0.85)';
-            ctx.fill();
-            ctx.strokeStyle = isIslandSel ? '#ffffff' : fillCol;
-            ctx.lineWidth = isContested || isIslandSel ? 2.2 : 1.7;
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.arc(0, 0, isContested ? 2.4 : 1.8, 0, Math.PI * 2);
-            ctx.fillStyle = fillCol;
-            ctx.fill();
-            ctx.restore();
-
-            if (k >= 1.0) {
-              hits.push({
-                kind: 'island',
-                x: sp[0],
-                y: sp[1],
-                r: 12,
-                label: `${item.node.name} — ${ist.owner === 'japan' ? 'IMPERIAL JAPAN' : ist.owner === 'contested' ? 'CONTESTED BATTLE!' : 'ALLIED CONTROL'}`,
-                sub: ist.note,
-                entity: {
-                  kind: 'island',
-                  data: item.node,
-                },
-              });
-            }
-            break;
-          }
-        }
+        drawPacificIslandNodes({
+          ctx,
+          baked: bk,
+          selected: sel,
+          day,
+          animSec,
+          k,
+          overlayTileShifts,
+          toScreenShift,
+          onScreen,
+          hits,
+        });
       }
 
       // ------------------------------------------------------------------
@@ -1526,113 +1421,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // GLOBAL BATTLE & TURNING-POINT MARKERS
       // ------------------------------------------------------------------
       if (ly.battles) {
-        for (const item of bk.battles) {
-          const active = day >= item.startDay - 4 && day <= item.endDay + 12;
-          const recent = day > item.endDay + 12 && day <= item.endDay + 75;
-          if (!active && !recent) continue;
-
-          for (const shift of overlayTileShifts) {
-            const sp = toScreenShift(item.pt, shift);
-            if (!onScreen(sp[0], sp[1], 30)) continue;
-
-            const ev = item.battle;
-            const isSelected = sel?.kind === 'battle' && sel.data.id === ev.id;
-            const isAtomic = ev.type === 'atomic';
-
-            ctx.save();
-            ctx.globalAlpha = active ? 1 : 0.42;
-            ctx.translate(sp[0], sp[1]);
-
-            if (active) {
-              // Warm radial battlefield glow aura behind active starburst
-              const auraR = ev.importance === 3 ? 20 : 14;
-              const auraGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, auraR);
-              auraGrad.addColorStop(
-                0,
-                isAtomic
-                  ? 'rgba(255, 245, 160, 0.55)'
-                  : ev.victor === 'axis'
-                  ? 'rgba(235, 72, 72, 0.42)'
-                  : ev.victor === 'ussr'
-                  ? 'rgba(68, 215, 142, 0.38)'
-                  : 'rgba(85, 175, 255, 0.38)'
-              );
-              auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-              ctx.fillStyle = auraGrad;
-              ctx.beginPath();
-              ctx.arc(0, 0, auraR, 0, Math.PI * 2);
-              ctx.fill();
-
-              const p = (animSec * 1.4) % 1;
-              ctx.beginPath();
-              ctx.arc(0, 0, 8 + p * (isAtomic ? 24 : 16), 0, Math.PI * 2);
-              ctx.strokeStyle = isAtomic
-                ? `rgba(255, 240, 140, ${(1 - p) * 0.98})`
-                : ev.type === 'political'
-                ? `rgba(235, 195, 92, ${(1 - p) * 0.9})`
-                : `rgba(255, 118, 72, ${(1 - p) * 0.95})`;
-              ctx.lineWidth = isAtomic ? 2.6 : 2;
-              ctx.stroke();
-            }
-
-            const r = ev.importance === 3 ? 8.5 : 6.8;
-            ctx.beginPath();
-            if (ev.type === 'political') {
-              ctx.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-            } else {
-              for (let i = 0; i < 16; i++) {
-                const rad = i % 2 === 0 ? r * 1.25 : r * 0.58;
-                const a = (i * Math.PI) / 8;
-                if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-                else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-              }
-              ctx.closePath();
-            }
-
-            ctx.fillStyle = isAtomic
-              ? '#fff29e'
-              : ev.type === 'political'
-              ? '#d4a857'
-              : ev.victor === 'axis'
-              ? '#e64548'
-              : ev.victor === 'ussr'
-              ? '#3ec987'
-              : '#4ea8f5';
-            ctx.fill();
-            ctx.strokeStyle = isSelected ? '#ffffff' : '#0b1017';
-            ctx.lineWidth = isSelected ? 2.2 : 1.3;
-            ctx.stroke();
-
-            if (active) {
-              ctx.font = '700 9.5px "Inter", sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'bottom';
-              const txt = ev.shortName;
-              const tw = measureCached(ctx, txt) + 10;
-              ctx.fillStyle = 'rgba(11, 16, 24, 0.92)';
-              ctx.beginPath();
-              ctx.roundRect(-tw / 2, -r - 18, tw, 15, 3);
-              ctx.fill();
-              ctx.strokeStyle = isAtomic ? '#fff099' : 'rgba(212, 168, 87, 0.55)';
-              ctx.lineWidth = 0.9;
-              ctx.stroke();
-              ctx.fillStyle = isAtomic ? '#fff8cc' : '#f8e6bd';
-              ctx.fillText(txt, 0, -r - 6);
-            }
-            ctx.restore();
-
-            hits.push({
-              kind: 'battle',
-              x: sp[0],
-              y: sp[1],
-              r: 16,
-              label: ev.name,
-              sub: `${ev.date} • ${ev.theater}`,
-              entity: { kind: 'battle', data: ev },
-            });
-            break;
-          }
-        }
+        drawBattleMarkers({
+          ctx,
+          baked: bk,
+          selected: sel,
+          day,
+          animSec,
+          overlayTileShifts,
+          toScreenShift,
+          onScreen,
+          measureCached,
+          hits,
+        });
       }
 
       // ------------------------------------------------------------------
