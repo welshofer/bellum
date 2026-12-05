@@ -1,0 +1,212 @@
+import { CartographicPalette, getCountryBaseFill } from '../utils/colors';
+import { BakedGlobalAtlas } from './bakedAtlas';
+import { WORLD_CACHE_SCALE, WORLD_H, WORLD_W } from './projection';
+
+export interface WorldBaseDrawParams {
+  baked: BakedGlobalAtlas;
+  palette: CartographicPalette;
+  showPolitical: boolean;
+  showGeography: boolean;
+  isPostWarEurope: boolean;
+  prePolPartition: boolean;
+  preBessarabia: boolean;
+  preWinterWarEnd: boolean;
+  hasKarafutoJapan: boolean;
+  hasViennaTransylvania: boolean;
+}
+
+/**
+ * Renders the cached ocean radial depth gradient & subtle nautical vignette.
+ * Rebuilt only when the canvas viewport resizes.
+ */
+export function renderOceanCanvas(
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+  dpr: number
+): void {
+  const octx = canvas.getContext('2d');
+  if (!octx) return;
+
+  octx.save();
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const oceanGrad = octx.createRadialGradient(
+    width * 0.5,
+    height * 0.44,
+    width * 0.06,
+    width * 0.5,
+    height * 0.5,
+    width * 0.88
+  );
+  oceanGrad.addColorStop(0, '#142c44');
+  oceanGrad.addColorStop(0.52, '#0c1d30');
+  oceanGrad.addColorStop(0.84, '#081422');
+  oceanGrad.addColorStop(1, '#050c15');
+  octx.fillStyle = oceanGrad;
+  octx.fillRect(0, 0, width, height);
+
+  // Subtle vintage nautical depth-ring vignette
+  const vigGrad = octx.createRadialGradient(
+    width * 0.5,
+    height * 0.5,
+    Math.min(width, height) * 0.36,
+    width * 0.5,
+    height * 0.5,
+    Math.max(width, height) * 0.78
+  );
+  vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vigGrad.addColorStop(1, 'rgba(3, 7, 13, 0.36)');
+  octx.fillStyle = vigGrad;
+  octx.fillRect(0, 0, width, height);
+  octx.restore();
+}
+
+/**
+ * Renders the 4096×2520 cached world-space political & topographic relief base layer.
+ * Rebuilt only across major pre-war / post-war border transitions or palette/layer toggles.
+ */
+export function renderWorldBaseCanvas(
+  canvas: HTMLCanvasElement,
+  params: WorldBaseDrawParams
+): void {
+  const wb = canvas.getContext('2d');
+  if (!wb) return;
+
+  const {
+    baked: bk,
+    palette,
+    showPolitical,
+    showGeography,
+    isPostWarEurope,
+    prePolPartition,
+    preBessarabia,
+    preWinterWarEnd,
+    hasKarafutoJapan,
+    hasViennaTransylvania,
+  } = params;
+
+  wb.save();
+  wb.setTransform(1, 0, 0, 1, 0, 0);
+  wb.clearRect(0, 0, WORLD_W * WORLD_CACHE_SCALE, WORLD_H * WORLD_CACHE_SCALE);
+  wb.scale(WORLD_CACHE_SCALE, WORLD_CACHE_SCALE);
+
+  // 3-tier Continental Shelf Bathymetry Halo & Crisp Coastal Ink Edge
+  wb.strokeStyle = 'rgba(62, 136, 198, 0.08)';
+  wb.lineWidth = 15.0;
+  wb.lineJoin = 'round';
+  wb.stroke(bk.landPath);
+  wb.strokeStyle = 'rgba(76, 158, 220, 0.16)';
+  wb.lineWidth = 6.5;
+  wb.stroke(bk.landPath);
+  wb.strokeStyle = 'rgba(116, 194, 248, 0.32)';
+  wb.lineWidth = 2.0;
+  wb.stroke(bk.landPath);
+  wb.fillStyle = '#182430';
+  wb.fill(bk.landPath);
+
+  if (showPolitical) {
+    for (const c of bk.countries) {
+      wb.fillStyle =
+        palette === 'classic'
+          ? c.baseFill
+          : getCountryBaseFill(c.profile ? c.profile.id : c.id, palette);
+      wb.fill(c.path2D);
+    }
+
+    wb.save();
+    wb.clip(bk.landPath);
+
+    // Japanese South Sakhalin (Karafuto) & Kuril Islands (1931 -> Aug 25, 1945)
+    if (hasKarafutoJapan) {
+      wb.fillStyle = getCountryBaseFill('392', palette);
+      wb.fill(bk.karafutoPath);
+    }
+
+    // Pre-May 1945 Authentic 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy, Finnish Karelia)
+    if (!isPostWarEurope) {
+      if (bk.pol1938Path && prePolPartition) {
+        wb.fillStyle = getCountryBaseFill('616', palette);
+        wb.fill(bk.pol1938Path);
+        wb.strokeStyle = 'rgba(240, 232, 212, 0.45)';
+        wb.lineWidth = 0.7;
+        wb.stroke(bk.pol1938Path);
+      }
+
+      if (bk.ger1938Path) {
+        wb.fillStyle = getCountryBaseFill('276', palette);
+        wb.fill(bk.ger1938Path);
+        wb.strokeStyle = 'rgba(255, 220, 210, 0.45)';
+        wb.lineWidth = 0.75;
+        wb.stroke(bk.ger1938Path);
+      }
+
+      if (bk.austriaPath) {
+        wb.fillStyle = getCountryBaseFill('040', palette);
+        wb.fill(bk.austriaPath);
+      }
+
+      if (bk.rom1938Path && preBessarabia) {
+        wb.fillStyle = getCountryBaseFill('642', palette);
+        wb.fill(bk.rom1938Path);
+      }
+
+      if (bk.fin1938Path && preWinterWarEnd) {
+        wb.fillStyle = getCountryBaseFill('246', palette);
+        wb.fill(bk.fin1938Path);
+      }
+
+      if (hasViennaTransylvania) {
+        wb.fillStyle = getCountryBaseFill('348', palette);
+        wb.fill(bk.transylvaniaPath);
+      }
+    }
+    wb.restore();
+  } else {
+    wb.fillStyle = '#252f3a';
+    wb.fill(bk.landPath);
+  }
+
+  // Baked Shaded Topographic Relief (Mountains, Pripyat Marshes, Ardennes Forest, Qattara, Sahara)
+  if (showGeography) {
+    wb.save();
+    wb.clip(bk.landPath);
+    for (const item of bk.reliefFeatures) {
+      const kind = item.rf.kind;
+      if (kind === 'mountain') {
+        wb.fillStyle = 'rgba(14, 12, 10, 0.24)';
+        wb.fill(item.path2D);
+        wb.strokeStyle = 'rgba(235, 222, 195, 0.14)';
+        wb.lineWidth = 0.85;
+        wb.stroke(item.path2D);
+        wb.strokeStyle = 'rgba(238, 228, 205, 0.34)';
+        wb.lineWidth = 0.7;
+        for (const pk of item.peaks) {
+          wb.beginPath();
+          wb.moveTo(pk[0] - 2.8, pk[1] + 2.0);
+          wb.lineTo(pk[0], pk[1] - 2.2);
+          wb.lineTo(pk[0] + 2.8, pk[1] + 2.0);
+          wb.stroke();
+        }
+      } else if (kind === 'marsh') {
+        wb.fillStyle = 'rgba(22, 72, 82, 0.36)';
+        wb.fill(item.path2D);
+        wb.strokeStyle = 'rgba(110, 190, 200, 0.28)';
+        wb.lineWidth = 0.7;
+        wb.setLineDash([2.5, 2.5]);
+        wb.stroke(item.path2D);
+        wb.setLineDash([]);
+      } else if (kind === 'forest') {
+        wb.fillStyle = 'rgba(16, 56, 26, 0.36)';
+        wb.fill(item.path2D);
+        wb.strokeStyle = 'rgba(92, 168, 102, 0.28)';
+        wb.lineWidth = 0.7;
+        wb.stroke(item.path2D);
+      } else if (kind === 'desert') {
+        wb.fillStyle = 'rgba(204, 164, 98, 0.14)';
+        wb.fill(item.path2D);
+      }
+    }
+    wb.restore();
+  }
+  wb.restore();
+}

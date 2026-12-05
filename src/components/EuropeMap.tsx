@@ -18,7 +18,6 @@ import {
   CartographicPalette,
   FACTION_COLORS,
   POSTWAR_ZONE_COLORS,
-  getCountryBaseFill,
   getPowerShading,
 } from '../utils/colors';
 import { clamp, lerp } from '../utils/time';
@@ -27,12 +26,14 @@ import {
   WORLD_H,
   WORLD_W,
   chooseScaleBar,
-  interpolateGreatCircle,
   invertGlobal,
   kmPerWorldPxAtLat,
   normalizeLon,
   projectGlobal,
 } from '../map/projection';
+import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
+import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
+import { drawRulerOverlay } from '../map/drawRuler';
 import { computeRouteMetrics } from '../utils/ruler';
 import { TacticalMinimap } from './TacticalMinimap';
 import {
@@ -93,6 +94,7 @@ interface EuropeMapProps {
   exportCanvasRef?: React.MutableRefObject<HTMLCanvasElement | null>;
   palette?: CartographicPalette;
   reducedMotion?: boolean;
+  showPerfHud?: boolean;
 }
 
 interface HitTarget {
@@ -126,6 +128,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   exportCanvasRef,
   palette = 'classic',
   reducedMotion = false,
+  showPerfHud = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -143,6 +146,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const scaleBarLineRef = useRef<HTMLDivElement>(null);
   const scaleBarTextRef = useRef<HTMLSpanElement>(null);
   const coordReadoutRef = useRef<HTMLSpanElement>(null);
+  const perfHudRef = useRef<HTMLDivElement>(null);
+  const perfStatsRef = useRef({
+    frames: 0,
+    totalRenderMs: 0,
+    frontHits: 0,
+    frontTotal: 0,
+    lastFlushMs: 0,
+  });
   const viewportBoxRef = useRef<{ wx: number; wy: number; ww: number; wh: number }>({
     wx: 0,
     wy: 0,
@@ -180,6 +191,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     rulerPoints,
     palette,
     reducedMotion,
+    showPerfHud,
   });
   stateRef.current = {
     currentDay,
@@ -195,6 +207,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     rulerPoints,
     palette,
     reducedMotion,
+    showPerfHud,
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
@@ -334,6 +347,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         rafId = requestAnimationFrame(render);
         return;
       }
+      const frameStartMs = performance.now();
 
       const day = dayRef ? dayRef.current : stateRef.current.currentDay;
       const { layers: ly, selected: sel, size: sz } = stateRef.current;
@@ -464,32 +478,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const oceanKey = `${targetW}|${targetH}`;
       if (oceanCacheKeyRef.current !== oceanKey) {
         oceanCacheKeyRef.current = oceanKey;
-        const octx = oceanCanvasRef.current.getContext('2d');
-        if (octx) {
-          octx.save();
-          octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          const oceanGrad = octx.createRadialGradient(
-            sz.width * 0.5, sz.height * 0.44, sz.width * 0.06,
-            sz.width * 0.5, sz.height * 0.5, sz.width * 0.88
-          );
-          oceanGrad.addColorStop(0, '#142c44');
-          oceanGrad.addColorStop(0.52, '#0c1d30');
-          oceanGrad.addColorStop(0.84, '#081422');
-          oceanGrad.addColorStop(1, '#050c15');
-          octx.fillStyle = oceanGrad;
-          octx.fillRect(0, 0, sz.width, sz.height);
-
-          // Subtle vintage nautical depth-ring vignette
-          const vigGrad = octx.createRadialGradient(
-            sz.width * 0.5, sz.height * 0.5, Math.min(sz.width, sz.height) * 0.36,
-            sz.width * 0.5, sz.height * 0.5, Math.max(sz.width, sz.height) * 0.78
-          );
-          vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-          vigGrad.addColorStop(1, 'rgba(3, 7, 13, 0.36)');
-          octx.fillStyle = vigGrad;
-          octx.fillRect(0, 0, sz.width, sz.height);
-          octx.restore();
-        }
+        renderOceanCanvas(oceanCanvasRef.current, sz.width, sz.height, dpr);
       }
 
       // ------------------------------------------------------------------
@@ -499,134 +488,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const worldEraKey = `${activePalette}|${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
       if (worldBaseCacheKeyRef.current !== worldEraKey) {
         worldBaseCacheKeyRef.current = worldEraKey;
-        const wb = worldBaseCanvasRef.current.getContext('2d');
-        if (wb) {
-          wb.save();
-          wb.setTransform(1, 0, 0, 1, 0, 0);
-          wb.clearRect(0, 0, WORLD_W * WORLD_CACHE_SCALE, WORLD_H * WORLD_CACHE_SCALE);
-          wb.scale(WORLD_CACHE_SCALE, WORLD_CACHE_SCALE);
-
-          // 3-tier Continental Shelf Bathymetry Halo & Crisp Coastal Ink Edge
-          wb.strokeStyle = 'rgba(62, 136, 198, 0.08)';
-          wb.lineWidth = 15.0;
-          wb.lineJoin = 'round';
-          wb.stroke(bk.landPath);
-          wb.strokeStyle = 'rgba(76, 158, 220, 0.16)';
-          wb.lineWidth = 6.5;
-          wb.stroke(bk.landPath);
-          wb.strokeStyle = 'rgba(116, 194, 248, 0.32)';
-          wb.lineWidth = 2.0;
-          wb.stroke(bk.landPath);
-          wb.fillStyle = '#182430';
-          wb.fill(bk.landPath);
-
-          if (ly.political) {
-            for (const c of bk.countries) {
-              wb.fillStyle =
-                activePalette === 'classic'
-                  ? c.baseFill
-                  : getCountryBaseFill(c.profile ? c.profile.id : c.id, activePalette);
-              wb.fill(c.path2D);
-            }
-
-            wb.save();
-            wb.clip(bk.landPath);
-
-            // Japanese South Sakhalin (Karafuto) & Kuril Islands (1931 -> Aug 25, 1945)
-            if (hasKarafutoJapan) {
-              wb.fillStyle = getCountryBaseFill('392', activePalette);
-              wb.fill(bk.karafutoPath);
-            }
-
-            // Pre-May 1945 Authentic 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy, Finnish Karelia!)
-            if (!isPostWarEurope) {
-              if (bk.pol1938Path && prePolPartition) {
-                wb.fillStyle = getCountryBaseFill('616', activePalette);
-                wb.fill(bk.pol1938Path);
-                wb.strokeStyle = 'rgba(240, 232, 212, 0.45)';
-                wb.lineWidth = 0.7;
-                wb.stroke(bk.pol1938Path);
-              }
-
-              if (bk.ger1938Path) {
-                wb.fillStyle = getCountryBaseFill('276', activePalette);
-                wb.fill(bk.ger1938Path);
-                wb.strokeStyle = 'rgba(255, 220, 210, 0.45)';
-                wb.lineWidth = 0.75;
-                wb.stroke(bk.ger1938Path);
-              }
-
-              if (bk.austriaPath) {
-                wb.fillStyle = getCountryBaseFill('040');
-                wb.fill(bk.austriaPath);
-              }
-
-              if (bk.rom1938Path && preBessarabia) {
-                wb.fillStyle = getCountryBaseFill('642');
-                wb.fill(bk.rom1938Path);
-              }
-
-              if (bk.fin1938Path && preWinterWarEnd) {
-                wb.fillStyle = getCountryBaseFill('246');
-                wb.fill(bk.fin1938Path);
-              }
-
-              if (hasViennaTransylvania) {
-                wb.fillStyle = getCountryBaseFill('348');
-                wb.fill(bk.transylvaniaPath);
-              }
-            }
-            wb.restore();
-          } else {
-            wb.fillStyle = '#252f3a';
-            wb.fill(bk.landPath);
-          }
-
-          // Baked Shaded Topographic Relief (Mountains, Pripyat Marshes, Ardennes Forest, Qattara, Sahara!)
-          if (ly.geography) {
-            wb.save();
-            wb.clip(bk.landPath);
-            for (const item of bk.reliefFeatures) {
-              const kind = item.rf.kind;
-              if (kind === 'mountain') {
-                wb.fillStyle = 'rgba(14, 12, 10, 0.24)';
-                wb.fill(item.path2D);
-                wb.strokeStyle = 'rgba(235, 222, 195, 0.14)';
-                wb.lineWidth = 0.85;
-                wb.stroke(item.path2D);
-                // Stylized alpine ridge chevrons
-                wb.strokeStyle = 'rgba(238, 228, 205, 0.34)';
-                wb.lineWidth = 0.7;
-                for (const pk of item.peaks) {
-                  wb.beginPath();
-                  wb.moveTo(pk[0] - 2.8, pk[1] + 2.0);
-                  wb.lineTo(pk[0], pk[1] - 2.2);
-                  wb.lineTo(pk[0] + 2.8, pk[1] + 2.0);
-                  wb.stroke();
-                }
-              } else if (kind === 'marsh') {
-                wb.fillStyle = 'rgba(22, 72, 82, 0.36)';
-                wb.fill(item.path2D);
-                wb.strokeStyle = 'rgba(110, 190, 200, 0.28)';
-                wb.lineWidth = 0.7;
-                wb.setLineDash([2.5, 2.5]);
-                wb.stroke(item.path2D);
-                wb.setLineDash([]);
-              } else if (kind === 'forest') {
-                wb.fillStyle = 'rgba(16, 56, 26, 0.36)';
-                wb.fill(item.path2D);
-                wb.strokeStyle = 'rgba(92, 168, 102, 0.28)';
-                wb.lineWidth = 0.7;
-                wb.stroke(item.path2D);
-              } else if (kind === 'desert') {
-                wb.fillStyle = 'rgba(204, 164, 98, 0.14)';
-                wb.fill(item.path2D);
-              }
-            }
-            wb.restore();
-          }
-          wb.restore();
-        }
+        renderWorldBaseCanvas(worldBaseCanvasRef.current, {
+          baked: bk,
+          palette: activePalette,
+          showPolitical: ly.political,
+          showGeography: ly.geography,
+          isPostWarEurope,
+          prePolPartition,
+          preBessarabia,
+          preWinterWarEnd,
+          hasKarafutoJapan,
+          hasViennaTransylvania,
+        });
       }
 
       // Blit cached ocean + world-space political base atlas in ~0.2ms (locked 60–120 FPS pan/zoom!)
@@ -721,9 +594,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // ------------------------------------------------------------------
       // LAYER B: CONTINUOUS SUB-DAY CATMULL-ROM SPLINE FRONTLINES (Cached per day/camera!)
       // ------------------------------------------------------------------
+      let frontCacheHit = false;
       if (ly.frontlines) {
         const frontKey = `${activePalette}|${day.toFixed(2)}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}`;
-        if (frontCacheKeyRef.current !== frontKey) {
+        if (frontCacheKeyRef.current === frontKey) {
+          frontCacheHit = true;
+        } else {
           frontCacheKeyRef.current = frontKey;
           frontHasContentRef.current = false;
           const fctx = frontCanvasRef.current.getContext('2d');
@@ -2011,7 +1887,6 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
         for (const item of positioned) {
           const { su, x, y, shift } = item;
-          const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
           const isSelected = sel?.kind === 'unit' && sel.data.id === su.unit.id;
           const isDeception = su.status === 'deception';
 
@@ -2062,131 +1937,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.stroke();
           }
 
-          const cw = isSelected ? 32 : 28;
-          const ch = isSelected ? 21 : 18;
-          ctx.save();
-          ctx.translate(x, y);
-
-          // Crisp directional heading chevron when unit is actively advancing/sailing!
-          if (su.isMoving) {
-            const rad = (-su.headingDeg * Math.PI) / 180;
-            const distR = Math.max(cw, ch) * 0.64;
-            ctx.save();
-            ctx.rotate(rad);
-            ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
-            ctx.beginPath();
-            ctx.moveTo(distR + 5, 0);
-            ctx.lineTo(distR - 1, -3.5);
-            ctx.lineTo(distR - 1, 3.5);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-          ctx.beginPath();
-          ctx.roundRect(-cw / 2 + 1.5, -ch / 2 + 2, cw, ch, 3);
-          ctx.fill();
-
-          ctx.fillStyle = isDeception ? 'rgba(32, 46, 66, 0.82)' : fCol.bg;
-          ctx.strokeStyle = isSelected ? '#ffe082' : isDeception ? '#f5cb5c' : fCol.border;
-          ctx.lineWidth = isSelected ? 2.3 : 1.4;
-          if (isDeception) ctx.setLineDash([3, 2]);
-          ctx.beginPath();
-          ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 3);
-          ctx.fill();
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
-          ctx.font = '700 7px "IBM Plex Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'bottom';
-          ctx.fillText(su.unit.echelon, 0, -ch / 2 - 1);
-
-          ctx.strokeStyle = fCol.text;
-          ctx.fillStyle = fCol.text;
-          ctx.lineWidth = 1.3;
-          const br = su.unit.branch;
-          if (br === 'panzer' || br === 'mechanized') {
-            ctx.beginPath();
-            ctx.roundRect(-8, -4.2, 16, 8.4, 4.2);
-            ctx.stroke();
-            if (br === 'mechanized') {
-              ctx.beginPath();
-              ctx.moveTo(-10, -6); ctx.lineTo(10, 6);
-              ctx.moveTo(10, -6); ctx.lineTo(-10, 6);
-              ctx.stroke();
-            }
-          } else if (br === 'infantry' || br === 'fortress') {
-            ctx.beginPath();
-            ctx.moveTo(-10, -6); ctx.lineTo(10, 6);
-            ctx.moveTo(10, -6); ctx.lineTo(-10, 6);
-            ctx.stroke();
-            if (br === 'fortress') ctx.fillRect(-3.5, -3.5, 7, 7);
-          } else if (br === 'airborne') {
-            ctx.beginPath();
-            ctx.moveTo(-9, 2);
-            ctx.quadraticCurveTo(-4.5, -5, 0, 1);
-            ctx.quadraticCurveTo(4.5, -5, 9, 2);
-            ctx.stroke();
-          } else if (br === 'mountain') {
-            ctx.beginPath();
-            ctx.moveTo(-7, 5); ctx.lineTo(0, -5); ctx.lineTo(7, 5);
-            ctx.closePath();
-            ctx.fill();
-          } else if (br === 'uboat') {
-            ctx.beginPath();
-            ctx.ellipse(0, 2, 9.5, 3, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillRect(-2, -4.5, 4, 4);
-            ctx.fillRect(0, -7, 1.2, 3);
-          } else if (br === 'carrier') {
-            // Iconic Aircraft Carrier Flat-Top + Island Superstructure!
-            ctx.fillRect(-10.5, 0, 21, 3);
-            ctx.beginPath();
-            ctx.moveTo(-9, 3); ctx.lineTo(9, 3); ctx.lineTo(7, 6); ctx.lineTo(-7, 6);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillRect(3, -4.5, 3.5, 4.5); // Bridge island
-            ctx.fillRect(-7, -2.5, 6, 1.5);  // Parked plane silhouettes
-          } else if (br === 'battleship' || br === 'naval_fleet') {
-            ctx.beginPath();
-            ctx.moveTo(-10, 1.5); ctx.lineTo(10, 1.5); ctx.lineTo(7.5, 5); ctx.lineTo(-8, 5);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillRect(-5, -3.5, 9, 5);
-            ctx.fillRect(-1.5, -6.5, 3, 3);
-          } else if (br === 'convoy' || br === 'troopship') {
-            ctx.beginPath();
-            ctx.moveTo(-9.5, 1.5); ctx.lineTo(9.5, 1.5); ctx.lineTo(7.5, 5); ctx.lineTo(-7.5, 5);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillRect(-5, -4, 3, 5);
-            ctx.fillRect(1, -4, 3, 5);
-          } else if (br === 'bomber' || br === 'fighter') {
-            ctx.beginPath();
-            ctx.moveTo(0, -6); ctx.lineTo(2, -1); ctx.lineTo(9, 1); ctx.lineTo(2, 2.5);
-            ctx.lineTo(0, 6); ctx.lineTo(-2, 2.5); ctx.lineTo(-9, 1); ctx.lineTo(-2, -1);
-            ctx.closePath();
-            ctx.fill();
-          } else {
-            ctx.font = '700 11px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('★', 0, 0.5);
-          }
-
-          ctx.font = '600 7.5px "IBM Plex Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'top';
-          const tag = su.unit.shortCode;
-          const tw = measureCached(ctx, tag) + 6;
-          ctx.fillStyle = 'rgba(9, 14, 21, 0.85)';
-          ctx.fillRect(-tw / 2, ch / 2 + 2, tw, 10.5);
-          ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
-          ctx.fillText(tag, 0, ch / 2 + 3.5);
-          ctx.restore();
+          drawMilitaryUnitBadge({
+            ctx,
+            su,
+            x,
+            y,
+            isSelected,
+            isDeception,
+            measureCached,
+          });
           ctx.restore(); // Restore unit opacity group
 
           hits.push({
@@ -2317,73 +2076,47 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // ------------------------------------------------------------------
       // INTERACTIVE GREAT-CIRCLE DISTANCE & WWII RANGE RULER OVERLAY
       // ------------------------------------------------------------------
-      const rPts = stateRef.current.rulerPoints;
-      if (stateRef.current.rulerActive && rPts.length > 0) {
-        const metrics = computeRouteMetrics(rPts);
-        ctx.save();
-        for (const shift of overlayTileShifts) {
-          for (let i = 0; i < rPts.length - 1; i++) {
-            const arc = interpolateGreatCircle(rPts[i], rPts[i + 1], 28);
-            const screenArc = arc.map(([lo, la]) => toScreenShift(projectGlobal(lo, la), shift));
-            if (!screenArc.some((p) => onScreen(p[0], p[1], 80))) continue;
-
-            ctx.beginPath();
-            for (let j = 0; j < screenArc.length; j++) {
-              if (j === 0) ctx.moveTo(screenArc[j][0], screenArc[j][1]);
-              else ctx.lineTo(screenArc[j][0], screenArc[j][1]);
-            }
-            ctx.strokeStyle = 'rgba(8, 12, 18, 0.78)';
-            ctx.lineWidth = 5;
-            ctx.setLineDash([]);
-            ctx.stroke();
-
-            ctx.strokeStyle = '#ffd666';
-            ctx.lineWidth = 2.4;
-            ctx.setLineDash([7, 4]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            const mid = screenArc[Math.floor(screenArc.length / 2)];
-            const segKm = Math.round(metrics.segmentKm[i]);
-            const segLabel = `${segKm.toLocaleString()} km (${Math.round(segKm * 0.621371).toLocaleString()} mi)`;
-            ctx.font = '700 9.5px "IBM Plex Mono", monospace';
-            const tw = measureCached(ctx, segLabel) + 12;
-            ctx.fillStyle = 'rgba(10, 16, 24, 0.92)';
-            ctx.beginPath();
-            ctx.roundRect(mid[0] - tw / 2, mid[1] - 10, tw, 18, 4);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(255, 214, 102, 0.65)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#fff0b3';
-            ctx.fillText(segLabel, mid[0], mid[1] - 1);
-          }
-
-          for (let i = 0; i < rPts.length; i++) {
-            const sp = toScreenShift(projectGlobal(rPts[i][0], rPts[i][1]), shift);
-            if (!onScreen(sp[0], sp[1], 24)) continue;
-            ctx.beginPath();
-            ctx.arc(sp[0], sp[1], 6, 0, Math.PI * 2);
-            ctx.fillStyle = '#0c131d';
-            ctx.fill();
-            ctx.strokeStyle = '#ffd666';
-            ctx.lineWidth = 2.2;
-            ctx.stroke();
-
-            ctx.font = '700 8px "IBM Plex Mono", monospace';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#fff2c2';
-            ctx.fillText(String(i + 1), sp[0], sp[1] + 0.5);
-          }
-        }
-        ctx.restore();
+      if (stateRef.current.rulerActive && stateRef.current.rulerPoints.length > 0) {
+        drawRulerOverlay({
+          ctx,
+          points: stateRef.current.rulerPoints,
+          overlayTileShifts,
+          toScreenShift,
+          onScreen,
+          measureCached,
+        });
       }
 
       ctx.restore();
       hitTargetsRef.current = hits;
+
+      // Zero-React-re-render Performance Telemetry HUD (toggled via Shift+D)
+      if (stateRef.current.showPerfHud && perfHudRef.current) {
+        const frameMs = performance.now() - frameStartMs;
+        const ps = perfStatsRef.current;
+        ps.frames += 1;
+        ps.totalRenderMs += frameMs;
+        if (ly.frontlines) {
+          ps.frontTotal += 1;
+          if (frontCacheHit) ps.frontHits += 1;
+        }
+        if (ps.lastFlushMs === 0) ps.lastFlushMs = nowMs;
+        const elapsed = nowMs - ps.lastFlushMs;
+        if (elapsed >= 300) {
+          const fps = Math.round((ps.frames * 1000) / Math.max(1, elapsed));
+          const avgMs = (ps.totalRenderMs / Math.max(1, ps.frames)).toFixed(2);
+          const hitPct =
+            ps.frontTotal > 0 ? Math.round((ps.frontHits / ps.frontTotal) * 100) : 100;
+          perfHudRef.current.textContent =
+            `PERF  ${fps} FPS  ·  ${avgMs} ms/frame  ·  CACHE ${hitPct}%  ·  HITS ${hits.length}  ·  ZOOM ${k.toFixed(2)}×`;
+          ps.frames = 0;
+          ps.totalRenderMs = 0;
+          ps.frontHits = 0;
+          ps.frontTotal = 0;
+          ps.lastFlushMs = nowMs;
+        }
+      }
+
       rafId = requestAnimationFrame(render);
     };
 
@@ -2722,6 +2455,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Live Canvas Performance Telemetry HUD (Power-user toggle: Shift+D) */}
+      {showPerfHud && (
+        <div
+          ref={perfHudRef}
+          aria-live="off"
+          className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/90 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md"
+        >
+          PERF · MEASURING ENGINE...
         </div>
       )}
 
