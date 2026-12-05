@@ -156,7 +156,21 @@ export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
   { id: 'tac-qattara-bottleneck', name: 'Qattara Bottleneck (40 mi)', subtitle: 'Impassable salt quicksand blocks flanking south!', lon: 28.70, lat: 30.15, startDate: '1942-06-25', endDate: '1942-11-15', minZoom: 3.6, kind: 'ridge' },
   { id: 'tac-devils-gardens', name: '"Devil’s Gardens" Minefields', subtitle: '500,000 Axis mines breached by Montgomery Oct 23', lon: 28.88, lat: 30.78, startDate: '1942-07-05', endDate: '1942-11-08', minZoom: 4.4, kind: 'fortress' },
 
-  // PACIFIC ICONIC TACTICAL SITES
+  // DUNKIRK, MEDITERRANEAN & EASTERN FRONT ICONIC SITES
+  { id: 'tac-dunkirk-mole', name: 'Dunkirk East Mole', subtitle: 'Narrow wooden pier where ~240,000 troops boarded rescue ships', lon: 2.37, lat: 51.05, startDate: '1940-05-24', endDate: '1940-06-06', minZoom: 4.5, kind: 'harbor' },
+  { id: 'tac-tobruk-perimeter', name: 'Tobruk Fortress Perimeter', subtitle: '30-mile defense ring held 241 days by the "Rats of Tobruk"', lon: 23.96, lat: 32.08, startDate: '1941-04-10', endDate: '1941-12-10', minZoom: 3.8, kind: 'fortress' },
+  { id: 'tac-sevastopol', name: 'Sevastopol Fortress', subtitle: '250-day Black Sea siege pounded by 800mm Dora railway gun', lon: 33.52, lat: 44.61, startDate: '1941-10-30', endDate: '1942-07-08', minZoom: 4.0, kind: 'fortress' },
+  { id: 'tac-prokhorovka', name: 'Prokhorovka Tank Field', subtitle: 'Close-quarters clash of Soviet T-34s & German armor at Kursk', lon: 36.73, lat: 51.04, startDate: '1943-07-05', endDate: '1943-08-23', minZoom: 4.4, kind: 'ridge' },
+  { id: 'tac-monte-cassino', name: 'Monte Cassino Abbey', subtitle: '1,700ft Gustav Line bastion stormed by Polish II Corps (May 1944)', lon: 13.81, lat: 41.49, startDate: '1944-01-17', endDate: '1944-05-25', minZoom: 4.4, kind: 'fortress' },
+  { id: 'tac-anzio', name: 'Anzio Beachhead', subtitle: 'Allied amphibious end-run behind German lines for 4 brutal months', lon: 12.63, lat: 41.45, startDate: '1944-01-22', endDate: '1944-05-30', minZoom: 4.6, kind: 'harbor' },
+  { id: 'tac-auschwitz', name: 'Auschwitz-Birkenau (Liberation)', subtitle: 'Largest Nazi extermination camp complex; freed Jan 27, 1945', lon: 19.20, lat: 50.03, startDate: '1945-01-20', endDate: '1945-05-15', minZoom: 4.0, kind: 'fortress' },
+  { id: 'tac-torgau-elbe', name: 'Torgau Elbe Bridge ("Elbe Day")', subtitle: 'U.S. 69th Inf & Soviet 58th Guards shake hands Apr 25, 1945', lon: 13.01, lat: 51.56, startDate: '1945-04-22', endDate: '1945-05-15', minZoom: 4.4, kind: 'bridge' },
+
+  // BURMA-INDIA & PACIFIC ICONIC TACTICAL SITES
+  { id: 'tac-kohima-court', name: 'Kohima Tennis Court', subtitle: 'Hand-to-hand mountain siege halting Japan’s invasion of India', lon: 94.10, lat: 25.67, startDate: '1944-04-04', endDate: '1944-06-25', minZoom: 3.5, kind: 'ridge' },
+  { id: 'tac-corregidor', name: 'Corregidor ("The Rock")', subtitle: 'Malinta Tunnel island fortress guarding Manila Bay', lon: 120.58, lat: 14.39, startDate: '1941-12-20', endDate: '1942-05-10', minZoom: 3.8, kind: 'fortress' },
+  { id: 'tac-henderson-field', name: 'Henderson Field (Guadalcanal)', subtitle: 'Cactus Air Force dirt strip anchoring the Australia lifeline', lon: 160.05, lat: -9.43, startDate: '1942-08-07', endDate: '1943-02-15', minZoom: 3.4, kind: 'dropzone' },
+  { id: 'tac-tinian-north', name: 'Tinian North Field', subtitle: '4 B-29 runways — busiest airfield on Earth & Enola Gay launch', lon: 145.63, lat: 15.07, startDate: '1944-08-15', endDate: '1945-09-02', minZoom: 3.5, kind: 'dropzone' },
   { id: 'tac-battleship-row', name: 'Battleship Row / Ford Is.', subtitle: 'USS Arizona, Oklahoma & Pacific Fleet moorings', lon: 202.05, lat: 21.36, startDate: '1941-12-01', endDate: '1942-01-15', minZoom: 3.5, kind: 'harbor' },
   { id: 'tac-suribachi', name: 'Mt. Suribachi', subtitle: 'Marines raise U.S. flag Feb 23, 1945', lon: 141.29, lat: 24.75, startDate: '1945-02-19', endDate: '1945-04-05', minZoom: 3.5, kind: 'ridge' },
   { id: 'tac-shuri-line', name: 'Shuri Defense Line', subtitle: 'Deep Okinawan tunnel fortress & Kamikaze defense', lon: 127.72, lat: 26.22, startDate: '1945-04-01', endDate: '1945-06-25', minZoom: 3.5, kind: 'fortress' },
