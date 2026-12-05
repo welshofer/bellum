@@ -31,7 +31,7 @@ import {
 import { getCountryBaseFill } from '../utils/colors';
 import { parseDateToDay } from '../utils/time';
 import { GLOBAL_D3_PROJ, projectGlobal } from './projection';
-import { DDAY_BEACHES, OCEAN_LABELS } from './constants';
+import { DDAY_BEACHES, GHOST_BENCHMARKS, GhostBenchmarkId, OCEAN_LABELS } from './constants';
 import { makePolyPath2D, sampleProjectedKeyframes } from './geometry';
 
 export function buildBakedGlobalAtlas() {
@@ -295,26 +295,46 @@ export function buildBakedGlobalAtlas() {
   const terrains = TERRAIN_ZONES.map((tz) => ({ tz, pt: projectGlobal(tz.lon, tz.lat) }));
   const beaches = DDAY_BEACHES.map((b) => ({ beach: b, pt: projectGlobal(b.lon, b.lat) }));
 
-  // Pre-bake Axis Maximum Extent Ghost Outlines (Nov 18, 1942 — Europe, North Africa, Asia & Pacific!)
-  const peakDay = parseDateToDay('1942-11-18');
-  const peakTrackIds = new Set([
+  // Pre-bake Multi-Date Ghost Comparison Outlines across 4 pivotal WWII benchmarks!
+  const ghostTrackIds = new Set([
     'eastern-front-axis',
     'western-front-axis',
     'north-africa-axis-1940-43',
     'china-japan-1931-45',
     'se-asia-burma-singapore-1941-45',
     'pacific-japan-perimeter-1941-45',
+    'western-front-allies-1944-45',
+    'eastern-front-soviet-1944-45',
   ]);
-  const axisPeakOutlines: { pts: [number, number][]; color: string; isOcean: boolean }[] = [];
-  for (const item of frontlineTracks) {
-    if (!peakTrackIds.has(item.track.id)) continue;
-    const pts = sampleProjectedKeyframes(item.keyframes, peakDay, 0);
-    axisPeakOutlines.push({
-      pts,
-      color: item.track.controller === 'japan' ? '#ff9e52' : '#ff6b72',
-      isOcean: !!item.track.oceanPerimeter,
-    });
+  const ghostOutlinesByBenchmark: Record<
+    GhostBenchmarkId,
+    { pts: [number, number][]; color: string; isOcean: boolean }[]
+  > = {
+    'barbarossa-1941': [],
+    'peak-1942': [],
+    'dday-1944': [],
+    'veday-1945': [],
+  };
+  for (const bm of GHOST_BENCHMARKS) {
+    const out: { pts: [number, number][]; color: string; isOcean: boolean }[] = [];
+    for (const item of frontlineTracks) {
+      if (!ghostTrackIds.has(item.track.id)) continue;
+      if (bm.day < item.startDay || bm.day > item.endDay) continue;
+      const pts = sampleProjectedKeyframes(item.keyframes, bm.day, 0);
+      if (pts.length < 3) continue;
+      const color =
+        item.track.controller === 'japan'
+          ? '#ff9e52'
+          : item.track.controller === 'western_allies'
+          ? '#7ec4ff'
+          : item.track.controller === 'ussr'
+          ? '#5ee8a7'
+          : '#ff6b72';
+      out.push({ pts, color, isOcean: !!item.track.oceanPerimeter });
+    }
+    ghostOutlinesByBenchmark[bm.id] = out;
   }
+  const axisPeakOutlines = ghostOutlinesByBenchmark['peak-1942'];
 
   return {
     landPath,
@@ -344,6 +364,7 @@ export function buildBakedGlobalAtlas() {
     reliefFeatures,
     tacticalLandmarks,
     axisPeakOutlines,
+    ghostOutlinesByBenchmark,
     riversPath,
     ironCurtainPath,
     korea38Path,

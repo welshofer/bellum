@@ -1,5 +1,22 @@
 import { parseDateToDay } from '../utils/time';
 
+export type GhostBenchmarkId = 'barbarossa-1941' | 'peak-1942' | 'dday-1944' | 'veday-1945';
+
+export interface GhostBenchmarkMeta {
+  id: GhostBenchmarkId;
+  shortLabel: string;
+  label: string;
+  date: string;
+  day: number;
+}
+
+export const GHOST_BENCHMARKS: GhostBenchmarkMeta[] = [
+  { id: 'barbarossa-1941', shortLabel: 'Dec ’41', label: 'Gates of Moscow & Pearl Harbor Eve (Dec 5, 1941)', date: '1941-12-05', day: parseDateToDay('1941-12-05') },
+  { id: 'peak-1942', shortLabel: 'Peak ’42', label: 'Axis Maximum Global Extent (Nov 18, 1942)', date: '1942-11-18', day: parseDateToDay('1942-11-18') },
+  { id: 'dday-1944', shortLabel: 'D-Day ’44', label: 'Normandy Eve & Fortress Europe (Jun 6, 1944)', date: '1944-06-06', day: parseDateToDay('1944-06-06') },
+  { id: 'veday-1945', shortLabel: 'V-E ’45', label: 'V-E Day Elbe Linkup & Okinawa (May 8, 1945)', date: '1945-05-08', day: parseDateToDay('1945-05-08') },
+];
+
 export const OCEAN_LABELS: { name: string; lon: number; lat: number; size: number; minZoom?: number }[] = [
   { name: 'NORTH ATLANTIC OCEAN', lon: -36.0, lat: 36.0, size: 12 },
   { name: 'SOUTH ATLANTIC OCEAN', lon: -16.0, lat: -18.0, size: 11 },

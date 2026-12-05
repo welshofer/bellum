@@ -43,6 +43,7 @@ import {
   DDAY_END,
   DDAY_START,
   GLOBAL_HUBS,
+  GhostBenchmarkId,
   IRON_CURTAIN_DAY,
   ITALY_ARM_DAY,
   ITALY_END_DAY,
@@ -81,6 +82,7 @@ interface EuropeMapProps {
   leftPanelVisible?: boolean;
   rightPanelVisible: boolean;
   showAxisPeak?: boolean;
+  ghostBenchmark?: GhostBenchmarkId;
   telemetryOpen?: boolean;
   trackedUnitId?: string | null;
   onStopTracking?: () => void;
@@ -109,6 +111,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   leftPanelVisible = true,
   rightPanelVisible,
   showAxisPeak = false,
+  ghostBenchmark = 'peak-1942',
   telemetryOpen = false,
   trackedUnitId = null,
   onStopTracking,
@@ -161,6 +164,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     size,
     presentationMode,
     showAxisPeak,
+    ghostBenchmark,
     trackedUnitId,
     onStopTracking,
     rulerActive,
@@ -173,6 +177,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     size,
     presentationMode,
     showAxisPeak,
+    ghostBenchmark,
     trackedUnitId,
     onStopTracking,
     rulerActive,
@@ -1339,10 +1344,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
-        // Ghost Axis Peak Extent Overlay (Nov 18, 1942 comparison outline across all theaters!)
+        // Multi-Date Ghost Frontline Comparison Overlay!
         if (stateRef.current.showAxisPeak) {
+          const outlines = bk.ghostOutlinesByBenchmark[stateRef.current.ghostBenchmark] || bk.axisPeakOutlines;
           ctx.save();
-          for (const pk of bk.axisPeakOutlines) {
+          for (const pk of outlines) {
             traceSmoothClosedSpline(ctx, pk.pts, 0.42);
             ctx.strokeStyle = 'rgba(8, 12, 18, 0.65)';
             ctx.lineWidth = 4.0 / k;
@@ -1724,27 +1730,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
       }
 
-      // Ghost Axis Peak Legend Pill when active
-      if (stateRef.current.showAxisPeak) {
-        ctx.save();
-        ctx.font = '700 9.5px "IBM Plex Mono", monospace';
-        const pillTxt = '--- GHOST COMPARISON: AXIS PEAK EXTENT (NOV 1942) ---';
-        const tw = measureCached(ctx, pillTxt) + 18;
-        const px = sz.width / 2 - tw / 2;
-        const py = stateRef.current.presentationMode ? 124 : 90;
-        ctx.fillStyle = 'rgba(42, 14, 18, 0.88)';
-        ctx.beginPath();
-        ctx.roundRect(px, py, tw, 20, 10);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 118, 122, 0.6)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#ffd0d2';
-        ctx.fillText(pillTxt, sz.width / 2, py + 10.2);
-        ctx.restore();
-      }
+      // Ghost Comparison pill is rendered interactively in React UI (App.tsx) so users can switch dates!
 
       // Dynamic Northern Winter Season Atmospheric Indicator Pill (top center below TopBar!)
       if (ly.seasons) {
