@@ -2798,6 +2798,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         )}
         <button
           onClick={() => handleZoomBy(1.45)}
+          aria-label="Zoom In"
           title="Zoom In"
           className="war-panel w-9 h-9 rounded-lg flex items-center justify-center text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74] transition text-lg font-bold cursor-pointer"
         >
@@ -2805,6 +2806,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         </button>
         <button
           onClick={() => handleZoomBy(0.68)}
+          aria-label="Zoom Out"
           title="Zoom Out"
           className="war-panel w-9 h-9 rounded-lg flex items-center justify-center text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74] transition text-lg font-bold cursor-pointer"
         >

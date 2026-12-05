@@ -86,6 +86,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         {!presentationMode && (
           <button
             onClick={onToggleLeft}
+            aria-label="Toggle Chapters, Events, Layers and Legend Sidebar"
+            aria-pressed={leftOpen}
             title="Toggle Chapters, Layers & Legend"
             className={`p-1.5 rounded-lg border transition cursor-pointer ${
               leftOpen
@@ -113,14 +115,16 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       </div>
 
       {/* Center: Quick Theater Camera Focus Pills */}
-      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-1 px-1">
-        {CAMERA_VIEWS.map((cam) => {
+      <nav aria-label="Theater camera presets" className="flex items-center gap-1 overflow-x-auto no-scrollbar py-1 px-1">
+        {CAMERA_VIEWS.map((cam, idx) => {
           const isActive = activeCameraId === cam.id;
+          const hotkey = idx === 9 ? '0' : String(idx + 1);
           return (
             <button
               key={cam.id}
               onClick={() => onSelectCamera(cam)}
-              title={cam.name}
+              aria-pressed={isActive}
+              title={`${cam.name} (Shortcut: ${hotkey})`}
               className={`whitespace-nowrap px-2 py-1 rounded-md text-[10.5px] font-medium transition cursor-pointer ${
                 isActive
                   ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
@@ -131,7 +135,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             </button>
           );
         })}
-      </div>
+      </nav>
 
       {/* Right: Classroom Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
@@ -149,6 +153,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={onToggleAxisPeak}
+          aria-pressed={showAxisPeak}
           title="Compare current frontlines against dashed historical ghost outlines (Dec ’41, Peak ’42, D-Day ’44, V-E ’45 · Shortcut: G)"
           className={`hidden lg:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
             showAxisPeak
@@ -162,7 +167,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={onToggleTelemetry}
-          title="Toggle Live Strategic Telemetry HUD (Carriers, Atlantic Tonnage & War Production)"
+          aria-pressed={showTelemetry}
+          title="Toggle Live Strategic Telemetry HUD (Shortcut: S)"
           className={`hidden lg:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
             showTelemetry
               ? 'bg-[#d4a857]/22 border-[#f0c771]/55 text-[#fae0a2]'
@@ -175,6 +181,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={onToggleAutoFollow}
+          aria-pressed={autoFollow}
           title="Auto-Follow Camera tracks each chapter theater during playback"
           className={`hidden 2xl:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
             autoFollow
@@ -188,7 +195,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={onOpenBookmarks}
-          title="Classroom Lesson Bookmarks & Slide Deck"
+          aria-label="Open Classroom Lesson Bookmarks and Slide Deck"
+          title="Classroom Lesson Bookmarks & Slide Deck (Shortcut: B)"
           className="relative p-1.5 rounded-lg border border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40 transition cursor-pointer"
         >
           <Bookmark className="w-4 h-4" />
@@ -201,6 +209,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={handleExport}
+          aria-label="Export High-Resolution Annotated Slide PNG"
           title="Export High-Resolution Annotated Slide PNG (with date, chapter & legend)"
           className={`hidden sm:flex p-1.5 rounded-lg border transition cursor-pointer ${
             exported
@@ -280,6 +289,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={handleShare}
+          aria-label="Copy shareable lesson link"
           title="Copy shareable lesson link to this exact date & theater!"
           className={`p-1.5 rounded-lg border transition cursor-pointer ${
             copied
@@ -292,6 +302,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={onTogglePresentation}
+          aria-pressed={presentationMode}
           title="Classroom Presentation Mode (Shortcut: F)"
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
             presentationMode
@@ -305,7 +316,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={onOpenHelp}
-          title="Teacher Guide & Keyboard Shortcuts"
+          aria-label="Open Teacher Guide and Keyboard Shortcuts"
+          title="Teacher Guide & Keyboard Shortcuts (Shortcut: ?)"
           className="p-1.5 rounded-lg border border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40 transition cursor-pointer"
         >
           <HelpCircle className="w-4 h-4" />
@@ -314,6 +326,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         {!presentationMode && (
           <button
             onClick={onToggleRight}
+            aria-label="Toggle Classroom Briefing and Dossier Inspector"
+            aria-pressed={rightOpen}
             title="Toggle Classroom Briefing & Inspector"
             className={`p-1.5 rounded-lg border transition cursor-pointer ${
               rightOpen

@@ -115,8 +115,10 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
     <aside className="war-panel absolute top-16 left-3 bottom-32 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden">
       {/* Tab Bar */}
       <div className="flex items-center justify-between border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-2 py-2">
-        <div className="flex items-center gap-0.5">
+        <div role="tablist" aria-label="Classroom sidebar sections" className="flex items-center gap-0.5">
           <button
+            role="tab"
+            aria-selected={tab === 'chapters'}
             onClick={() => setTab('chapters')}
             className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
               tab === 'chapters'
@@ -128,6 +130,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <span>Lessons</span>
           </button>
           <button
+            role="tab"
+            aria-selected={tab === 'events'}
             onClick={() => setTab('events')}
             className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
               tab === 'events'
@@ -139,6 +143,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <span>Events</span>
           </button>
           <button
+            role="tab"
+            aria-selected={tab === 'layers'}
             onClick={() => setTab('layers')}
             className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
               tab === 'layers'
@@ -150,6 +156,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <span>Layers</span>
           </button>
           <button
+            role="tab"
+            aria-selected={tab === 'legend'}
             onClick={() => setTab('legend')}
             className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
               tab === 'legend'
@@ -163,6 +171,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
         </div>
         <button
           onClick={onClose}
+          aria-label="Hide Sidebar"
           title="Hide Sidebar"
           className="p-1 text-[#8995a5] hover:text-[#f4e4bf] transition cursor-pointer"
         >
