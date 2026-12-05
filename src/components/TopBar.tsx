@@ -14,6 +14,7 @@ import {
   PanelLeft,
   PanelRight,
   Search,
+  Trophy,
   Video,
 } from 'lucide-react';
 import { CameraView } from '../types/ww2';
@@ -39,6 +40,8 @@ interface TopBarProps {
   onOpenBookmarks: () => void;
   bookmarkCount: number;
   onExportPng: () => void;
+  quizOpen: boolean;
+  onToggleQuiz: () => void;
   onOpenHelp: () => void;
 }
 
@@ -62,6 +65,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onOpenBookmarks,
   bookmarkCount,
   onExportPng,
+  quizOpen,
+  onToggleQuiz,
   onOpenHelp,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -194,6 +199,20 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         </button>
 
         <button
+          onClick={onToggleQuiz}
+          aria-pressed={quizOpen}
+          title="Classroom WWII Strategy Quiz Challenge (Shortcut: Q)"
+          className={`hidden xl:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+            quizOpen
+              ? 'bg-[#d4a857]/25 border-[#f0c771]/60 text-[#fae0a2]'
+              : 'border-white/10 text-[#9aa6b5] hover:text-[#efeae0]'
+          }`}
+        >
+          <Trophy className="w-3.5 h-3.5 text-[#f5cc74]" />
+          <span>Quiz</span>
+        </button>
+
+        <button
           onClick={onOpenBookmarks}
           aria-label="Open Classroom Lesson Bookmarks and Slide Deck"
           title="Classroom Lesson Bookmarks & Slide Deck (Shortcut: B)"
@@ -272,6 +291,17 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               >
                 <span className="flex items-center gap-2"><Video className="w-3.5 h-3.5 text-[#7ec4ff]" /> Auto-Follow Cam</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{autoFollow ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onToggleQuiz();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+              >
+                <span className="flex items-center gap-2"><Trophy className="w-3.5 h-3.5 text-[#f5cc74]" /> Strategy Quiz</span>
+                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{quizOpen ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 role="menuitem"
