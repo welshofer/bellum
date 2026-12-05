@@ -1902,7 +1902,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           aria-live="off"
           style={{ left: leftPanelVisible && !presentationMode ? '328px' : '12px' }}
           className={`pointer-events-none absolute ${
-            showAxisPeak || trackedUnitId || presentationMode ? 'top-[104px]' : 'top-16'
+            showAxisPeak ? 'top-[126px]' : trackedUnitId || presentationMode ? 'top-[104px]' : 'top-16'
           } z-30 rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/92 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md transition-all`}
         >
           PERF · MEASURING ENGINE...

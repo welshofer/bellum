@@ -1,7 +1,9 @@
 import { COUNTRIES, getCountryPhaseAtDay } from '../data/countries';
 import { BATTLE_EVENTS } from '../data/operations';
 import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIslands';
+import { sampleTelemetryAtDay } from '../data/telemetry';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
+import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
 import { parseDateToDay } from './time';
 
 const DUPLICATE_SUBREPUBLIC_IDS = new Set([
@@ -116,4 +118,65 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
     pacificContested,
     activeBattles,
   };
+}
+
+export interface StrategicDelta {
+  benchmarkId: GhostBenchmarkId;
+  benchmarkShortLabel: string;
+  daysDelta: number;
+  axisNationsDelta: number;
+  alliedNationsDelta: number;
+  usnCarriersDelta: number;
+  ijnCarriersDelta: number;
+  alliedAirDeltaK: number;
+  pacificJapanDelta: number;
+}
+
+const BENCHMARK_SNAPSHOT_CACHE = new Map<
+  GhostBenchmarkId,
+  { snap: GlobalWarSnapshot; tm: ReturnType<typeof sampleTelemetryAtDay>; day: number; shortLabel: string }
+>();
+
+function getBenchmarkBaseline(id: GhostBenchmarkId) {
+  const hit = BENCHMARK_SNAPSHOT_CACHE.get(id);
+  if (hit) return hit;
+  const meta = GHOST_BENCHMARKS.find((b) => b.id === id) || GHOST_BENCHMARKS[1];
+  const entry = {
+    snap: computeGlobalWarSnapshot(meta.day),
+    tm: sampleTelemetryAtDay(meta.day),
+    day: meta.day,
+    shortLabel: meta.shortLabel,
+  };
+  BENCHMARK_SNAPSHOT_CACHE.set(id, entry);
+  return entry;
+}
+
+/**
+ * Computes signed strategic shifts from a historical Ghost Benchmark date to `currentDay`
+ * (positive = increase since benchmark date; negative = decrease since benchmark date).
+ */
+export function computeStrategicDelta(
+  currentDay: number,
+  benchmarkId: GhostBenchmarkId
+): StrategicDelta {
+  const base = getBenchmarkBaseline(benchmarkId);
+  const curSnap = computeGlobalWarSnapshot(currentDay);
+  const curTm = sampleTelemetryAtDay(currentDay);
+
+  return {
+    benchmarkId,
+    benchmarkShortLabel: base.shortLabel,
+    daysDelta: Math.round(currentDay - base.day),
+    axisNationsDelta: curSnap.axis - base.snap.axis,
+    alliedNationsDelta: curSnap.allied - base.snap.allied,
+    usnCarriersDelta: Math.round(curTm.usnCarriers - base.tm.usnCarriers),
+    ijnCarriersDelta: Math.round(curTm.ijnCarriers - base.tm.ijnCarriers),
+    alliedAirDeltaK: Math.round(curTm.alliedAircraftK - base.tm.alliedAircraftK),
+    pacificJapanDelta: curSnap.pacificJapan - base.snap.pacificJapan,
+  };
+}
+
+export function formatSignedDelta(n: number, suffix = ''): string {
+  if (n > 0) return `+${n}${suffix}`;
+  return `${n}${suffix}`;
 }

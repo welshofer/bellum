@@ -22,6 +22,7 @@ import { DispatchToast } from './components/DispatchToast';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
+import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
 import { readStorage, writeStorage } from './utils/storage';
 import {
   isSoundEnabled,
@@ -236,6 +237,11 @@ export function App() {
     }
     return CLASSROOM_CHAPTERS[0];
   }, [currentDay]);
+
+  const ghostDelta = useMemo(
+    () => (showAxisPeak ? computeStrategicDelta(currentDay, ghostBenchmark) : null),
+    [currentDay, ghostBenchmark, showAxisPeak]
+  );
 
   const handleExportPng = useCallback(() => {
     const canvas = mapCanvasRef.current;
@@ -794,7 +800,7 @@ export function App() {
       {factionSpotlight !== 'all' && !trackedUnit && !quizOpen && !tourOpen && (
         <div
           className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl ${
-            showAxisPeak ? 'top-[104px]' : 'top-16'
+            showAxisPeak ? 'top-[126px]' : 'top-16'
           }`}
         >
           <span className="font-mono-tech text-[10px] font-semibold text-[#f8db93] uppercase">
@@ -825,40 +831,61 @@ export function App() {
         </div>
       )}
 
-      {/* Interactive Multi-Date Ghost Frontline Comparison Bar */}
+      {/* Interactive Multi-Date Ghost Frontline Comparison Bar + Live Then-vs-Now Deltas */}
       {showAxisPeak && !trackedUnit && !quizOpen && !tourOpen && (
         <div
-          className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full border border-[#ff7a7d]/45 bg-[#1d0d12]/90 px-2.5 py-1 backdrop-blur-md shadow-xl ${
+          className={`absolute left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 rounded-2xl border border-[#ff7a7d]/45 bg-[#1d0d12]/92 px-3 py-1.5 backdrop-blur-md shadow-xl ${
             presentationMode ? 'top-26' : 'top-16'
           }`}
         >
-          <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#ff9ea2] px-1">
-            Ghost Outline:
-          </span>
-          {GHOST_BENCHMARKS.map((bm) => {
-            const active = ghostBenchmark === bm.id;
-            return (
-              <button
-                key={bm.id}
-                onClick={() => setGhostBenchmark(bm.id)}
-                title={bm.label}
-                className={`px-2 py-0.5 rounded-full font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
-                  active
-                    ? 'bg-[#c43b42] text-white shadow'
-                    : 'text-[#d9b8ba] hover:text-white hover:bg-white/10'
-                }`}
-              >
-                {bm.shortLabel}
-              </button>
-            );
-          })}
-          <button
-            onClick={() => setShowAxisPeak(false)}
-            title="Hide Ghost Comparison Overlay (Shortcut: G)"
-            className="p-0.5 ml-0.5 text-[#c99] hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#ff9ea2] px-1">
+              Ghost Outline:
+            </span>
+            {GHOST_BENCHMARKS.map((bm) => {
+              const active = ghostBenchmark === bm.id;
+              return (
+                <button
+                  key={bm.id}
+                  onClick={() => setGhostBenchmark(bm.id)}
+                  title={bm.label}
+                  className={`px-2 py-0.5 rounded-full font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-[#c43b42] text-white shadow'
+                      : 'text-[#d9b8ba] hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {bm.shortLabel}
+                </button>
+              );
+            })}
+            <button
+              onClick={() => setShowAxisPeak(false)}
+              title="Hide Ghost Comparison Overlay (Shortcut: G)"
+              className="p-0.5 ml-0.5 text-[#c99] hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3 && (
+            <div className="hidden md:flex items-center gap-2.5 text-[9.5px] font-mono-tech text-[#e6c9ca] border-t border-white/10 pt-1">
+              <span className="text-[#a88c8e]">vs {ghostDelta.benchmarkShortLabel}:</span>
+              <span className={ghostDelta.axisNationsDelta <= 0 ? 'text-[#6be0a6]' : 'text-[#ff8a8d]'}>
+                Axis {formatSignedDelta(ghostDelta.axisNationsDelta)}
+              </span>
+              <span className={ghostDelta.usnCarriersDelta >= 0 ? 'text-[#7ec4ff]' : 'text-[#ff9c59]'}>
+                USN CV {formatSignedDelta(ghostDelta.usnCarriersDelta)}
+              </span>
+              <span className={ghostDelta.alliedAirDeltaK >= 0 ? 'text-[#f5cc74]' : 'text-[#d9b8ba]'}>
+                Air {formatSignedDelta(ghostDelta.alliedAirDeltaK, 'k/yr')}
+              </span>
+              {ghostDelta.pacificJapanDelta !== 0 && (
+                <span className={ghostDelta.pacificJapanDelta <= 0 ? 'text-[#6be0a6]' : 'text-[#ff9c59]'}>
+                  IJN Atolls {formatSignedDelta(ghostDelta.pacificJapanDelta)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
 
