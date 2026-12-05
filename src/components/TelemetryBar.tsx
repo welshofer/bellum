@@ -1,18 +1,124 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Anchor, BarChart3, Eye, EyeOff, Factory, Plane, X } from 'lucide-react';
-import { sampleTelemetryAtDay } from '../data/telemetry';
-import { formatDayShort } from '../utils/time';
+import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../data/telemetry';
+import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayShort, parseDateToDay } from '../utils/time';
 
 interface TelemetryBarProps {
   currentDay: number;
+  onChangeDay?: (day: number) => void;
   isOpen: boolean;
   onClose: () => void;
   leftSidebarOpen: boolean;
   rightSidebarOpen: boolean;
 }
 
+const CHART_W = 160;
+const CHART_H = 26;
+
+function buildLineAndArea(values: number[], maxVal: number): { line: string; area: string } {
+  const safeMax = Math.max(1, maxVal);
+  const pts = TELEMETRY_SERIES.map((pt, idx) => {
+    const x = ((pt.day - MIN_DAY) / TOTAL_DAYS) * CHART_W;
+    const y = CHART_H - 2 - (values[idx] / safeMax) * (CHART_H - 4);
+    return [Number(x.toFixed(1)), Number(y.toFixed(1))] as const;
+  });
+  const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]},${p[1]}`).join(' ');
+  const lastX = pts[pts.length - 1]?.[0] ?? CHART_W;
+  const firstX = pts[0]?.[0] ?? 0;
+  const area = `${line} L${lastX},${CHART_H} L${firstX},${CHART_H} Z`;
+  return { line, area };
+}
+
+const SPARKLINES = {
+  usnCarriers: buildLineAndArea(TELEMETRY_SERIES.map((p) => p.usnCarriers), 30),
+  ijnCarriers: buildLineAndArea(TELEMETRY_SERIES.map((p) => p.ijnCarriers), 30),
+  alliedBuilt: buildLineAndArea(TELEMETRY_SERIES.map((p) => p.alliedBuiltK), 1300),
+  atlanticSunk: buildLineAndArea(TELEMETRY_SERIES.map((p) => p.atlanticSunkK), 1300),
+  alliedAir: buildLineAndArea(TELEMETRY_SERIES.map((p) => p.alliedAircraftK), 205),
+  axisAir: buildLineAndArea(TELEMETRY_SERIES.map((p) => p.axisAircraftK), 205),
+  casualties: buildLineAndArea(TELEMETRY_SERIES.map((p) => p.casualtiesM), 78),
+};
+
+const QUICK_INFLECTIONS = [
+  { label: 'Pearl Harbor', day: parseDateToDay('1941-12-07') },
+  { label: 'Midway', day: parseDateToDay('1942-06-07') },
+  { label: 'Black May ’43', day: parseDateToDay('1943-05-24') },
+  { label: 'D-Day', day: parseDateToDay('1944-06-06') },
+];
+
+interface InteractiveSparklineProps {
+  primaryPath: { line: string; area: string };
+  primaryColor: string;
+  secondaryPath?: { line: string; area: string };
+  secondaryColor?: string;
+  playheadX: number;
+  onScrubDay?: (day: number) => void;
+  ariaLabel: string;
+}
+
+const InteractiveSparkline: React.FC<InteractiveSparklineProps> = ({
+  primaryPath,
+  primaryColor,
+  secondaryPath,
+  secondaryColor,
+  playheadX,
+  onScrubDay,
+  ariaLabel,
+}) => {
+  const draggingRef = useRef(false);
+
+  const scrubFromClientX = (svgEl: SVGSVGElement, clientX: number) => {
+    if (!onScrubDay) return;
+    const rect = svgEl.getBoundingClientRect();
+    const frac = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    onScrubDay(Math.round(MIN_DAY + frac * TOTAL_DAYS));
+  };
+
+  return (
+    <svg
+      viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={ariaLabel}
+      onMouseDown={(e) => {
+        draggingRef.current = true;
+        scrubFromClientX(e.currentTarget, e.clientX);
+      }}
+      onMouseMove={(e) => {
+        if (draggingRef.current) scrubFromClientX(e.currentTarget, e.clientX);
+      }}
+      onMouseUp={() => {
+        draggingRef.current = false;
+      }}
+      onMouseLeave={() => {
+        draggingRef.current = false;
+      }}
+      className="w-full h-7 rounded bg-[#08101a]/85 border border-white/6 cursor-ew-resize overflow-visible"
+    >
+      <path d={primaryPath.area} fill={primaryColor} fillOpacity="0.18" />
+      {secondaryPath && secondaryColor && (
+        <>
+          <path d={secondaryPath.area} fill={secondaryColor} fillOpacity="0.16" />
+          <path d={secondaryPath.line} fill="none" stroke={secondaryColor} strokeWidth="1.5" />
+        </>
+      )}
+      <path d={primaryPath.line} fill="none" stroke={primaryColor} strokeWidth="1.6" />
+      <line
+        x1={playheadX}
+        y1={0}
+        x2={playheadX}
+        y2={CHART_H}
+        stroke="#ffe082"
+        strokeWidth="1.4"
+      />
+      <circle cx={playheadX} cy={3} r="2.1" fill="#ffe082" />
+    </svg>
+  );
+};
+
 export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   currentDay,
+  onChangeDay,
   isOpen,
   onClose,
   leftSidebarOpen,
@@ -20,19 +126,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
 }) => {
   const [showCasualties, setShowCasualties] = useState(true);
 
+  const playheadX = useMemo(
+    () => Number((((clamp(currentDay, MIN_DAY, MAX_DAY) - MIN_DAY) / TOTAL_DAYS) * CHART_W).toFixed(1)),
+    [currentDay]
+  );
+
   if (!isOpen) return null;
 
   const tm = sampleTelemetryAtDay(currentDay);
-  const totalCarriers = Math.max(1, tm.usnCarriers + tm.ijnCarriers);
-  const usnPct = (tm.usnCarriers / totalCarriers) * 100;
-
-  const maxShipping = Math.max(1250, tm.atlanticSunkK, tm.alliedBuiltK);
-  const sunkPct = Math.min(100, (tm.atlanticSunkK / maxShipping) * 100);
-  const builtPct = Math.min(100, (tm.alliedBuiltK / maxShipping) * 100);
   const atlanticWinning = tm.alliedBuiltK >= tm.atlanticSunkK;
-
-  const totalAir = Math.max(1, tm.axisAircraftK + tm.alliedAircraftK);
-  const alliedAirPct = (tm.alliedAircraftK / totalAir) * 100;
 
   return (
     <div
@@ -48,11 +150,25 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
           <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-[#e6bd6b] shrink-0">
             Strategic Balance · {formatDayShort(currentDay)}
           </span>
-          <span className="text-[11px] text-[#b8c4d4] truncate hidden xl:inline">
+          <span className="text-[11px] text-[#b8c4d4] truncate hidden 2xl:inline">
             — {tm.eraSummary}
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          {onChangeDay && (
+            <div className="hidden xl:flex items-center gap-1 mr-1">
+              {QUICK_INFLECTIONS.map((inf) => (
+                <button
+                  key={inf.label}
+                  onClick={() => onChangeDay(inf.day)}
+                  title={`Jump telemetry & map to ${inf.label}`}
+                  className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-[#d4a857]/20 border border-white/10 hover:border-[#d4a857]/45 font-mono-tech text-[9px] text-[#b5c2d1] hover:text-[#f8db93] transition cursor-pointer"
+                >
+                  {inf.label}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             onClick={() => setShowCasualties((v) => !v)}
             title={showCasualties ? 'Hide cumulative casualty estimate' : 'Show cumulative casualty estimate'}
@@ -72,7 +188,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
       </div>
 
       <div className={`grid gap-2.5 ${showCasualties ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-3'}`}>
-        {/* 1. Pacific Fleet Carriers */}
+        {/* 1. Pacific Fleet Carriers Sparkline */}
         <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1">
@@ -84,17 +200,22 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
               <strong className="text-[#ff9c59]">{tm.ijnCarriers}</strong>
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-[#1a2433]">
-            <div style={{ width: `${usnPct}%` }} className="bg-[#3d9cf0] transition-all duration-200" />
-            <div style={{ width: `${100 - usnPct}%` }} className="bg-[#e87932] transition-all duration-200" />
-          </div>
+          <InteractiveSparkline
+            primaryPath={SPARKLINES.usnCarriers}
+            primaryColor="#3d9cf0"
+            secondaryPath={SPARKLINES.ijnCarriers}
+            secondaryColor="#e87932"
+            playheadX={playheadX}
+            onScrubDay={onChangeDay}
+            ariaLabel="Pacific Fleet Carriers 1931 to 1946 trend chart"
+          />
           <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span>USN / Allied</span>
-            <span>Imp. Japan</span>
+            <span className="text-[#7ac8ff]">USN / Allied</span>
+            <span className="text-[#ff9c59]">Imp. Japan</span>
           </div>
         </div>
 
-        {/* 2. Battle of the Atlantic Tonnage */}
+        {/* 2. Battle of the Atlantic Tonnage Sparkline */}
         <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1">
@@ -104,21 +225,22 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
               {tm.alliedBuiltK}k / -{tm.atlanticSunkK}k
             </span>
           </div>
-          <div className="space-y-1">
-            <div className="h-1 w-full rounded-full bg-[#1a2433] overflow-hidden">
-              <div style={{ width: `${builtPct}%` }} className="h-full bg-[#44cf95] transition-all duration-200" />
-            </div>
-            <div className="h-1 w-full rounded-full bg-[#1a2433] overflow-hidden">
-              <div style={{ width: `${sunkPct}%` }} className="h-full bg-[#e64b4e] transition-all duration-200" />
-            </div>
-          </div>
-          <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-0.5">
-            <span>Built (Liberty)</span>
-            <span>U-Boat Sunk (GRT/mo)</span>
+          <InteractiveSparkline
+            primaryPath={SPARKLINES.alliedBuilt}
+            primaryColor="#44cf95"
+            secondaryPath={SPARKLINES.atlanticSunk}
+            secondaryColor="#e64b4e"
+            playheadX={playheadX}
+            onScrubDay={onChangeDay}
+            ariaLabel="Battle of the Atlantic shipping built vs sunk trend chart"
+          />
+          <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
+            <span className="text-[#6fe8b6]">Built (Liberty)</span>
+            <span className="text-[#ff7878]">U-Boat Sunk</span>
           </div>
         </div>
 
-        {/* 3. Arsenal of Democracy Air Production */}
+        {/* 3. Arsenal of Democracy Air Production Sparkline */}
         <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1">
@@ -130,31 +252,38 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
               <strong className="text-[#f2787a]">{tm.axisAircraftK}k</strong>
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-[#1a2433]">
-            <div style={{ width: `${alliedAirPct}%` }} className="bg-[#4fa8f5] transition-all duration-200" />
-            <div style={{ width: `${100 - alliedAirPct}%` }} className="bg-[#cf3e44] transition-all duration-200" />
-          </div>
+          <InteractiveSparkline
+            primaryPath={SPARKLINES.alliedAir}
+            primaryColor="#4fa8f5"
+            secondaryPath={SPARKLINES.axisAir}
+            secondaryColor="#cf3e44"
+            playheadX={playheadX}
+            onScrubDay={onChangeDay}
+            ariaLabel="Annual aircraft production Allies vs Axis trend chart"
+          />
           <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span>Allies + USSR</span>
-            <span>Axis Powers</span>
+            <span className="text-[#7ec4ff]">Allies + USSR</span>
+            <span className="text-[#f2787a]">Axis Powers</span>
           </div>
         </div>
 
-        {/* 4. Cumulative Global Human Toll (optional classroom toggle) */}
+        {/* 4. Cumulative Global Human Toll Sparkline */}
         {showCasualties && (
           <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5 flex flex-col justify-between">
-            <div className="text-[9.5px] font-mono-tech text-[#9aa6b5]">EST. GLOBAL DEATHS</div>
-            <div className="flex items-baseline justify-between gap-1 mt-0.5">
-              <span className="font-mono-tech text-sm font-bold text-[#f4d799]">
-                ~{tm.casualtiesM.toFixed(1)}M
-              </span>
-              <span className="text-[8.5px] text-[#8d99a8]">Military &amp; Civilian</span>
+            <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+              <span>EST. GLOBAL DEATHS</span>
+              <strong className="text-[#f4d799]">~{tm.casualtiesM.toFixed(1)}M</strong>
             </div>
-            <div className="h-1 w-full rounded-full bg-[#1a2433] overflow-hidden mt-1">
-              <div
-                style={{ width: `${Math.min(100, (tm.casualtiesM / 75) * 100)}%` }}
-                className="h-full bg-gradient-to-r from-[#d4a857] to-[#e05252] transition-all duration-200"
-              />
+            <InteractiveSparkline
+              primaryPath={SPARKLINES.casualties}
+              primaryColor="#e06b52"
+              playheadX={playheadX}
+              onScrubDay={onChangeDay}
+              ariaLabel="Estimated cumulative global World War II deaths curve"
+            />
+            <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8d99a8] mt-1">
+              <span>Click chart to scrub</span>
+              <span>Mil. &amp; Civilian</span>
             </div>
           </div>
         )}

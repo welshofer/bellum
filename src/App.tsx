@@ -456,6 +456,10 @@ export function App() {
       {/* Collapsible Live Strategic Telemetry Bar (Carriers, Atlantic Tonnage & War Production) */}
       <TelemetryBar
         currentDay={currentDay}
+        onChangeDay={(d) => {
+          setIsPlaying(false);
+          setDayBoth(d);
+        }}
         isOpen={showTelemetry && !presentationMode}
         onClose={() => setShowTelemetry(false)}
         leftSidebarOpen={!presentationMode && leftOpen}
