@@ -5,11 +5,14 @@ import { BATTLE_EVENTS } from '../src/data/operations';
 import { MILITARY_UNITS } from '../src/data/units';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import {
+  computeBattleReplayPlan,
+  computeUnitItineraryState,
   getRelatedBattlesForCountry,
   getRelatedBattlesForIsland,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
 } from '../src/utils/relations';
+import { parseDateToDay } from '../src/utils/time';
 
 describe('historical entity cross-link relations', () => {
   it('links major battles to nearby active units, sites, and atolls', () => {
@@ -43,5 +46,25 @@ describe('historical entity cross-link relations', () => {
     assert.ok(poland);
     const rel = getRelatedBattlesForCountry(poland);
     assert.ok(rel.length >= 2, 'Expected multiple events linked to Poland');
+  });
+
+  it('tracks unit itinerary completion and generates battle replay plans', () => {
+    const enterprise = MILITARY_UNITS.find((u) => u.name.toLowerCase().includes('enterprise'));
+    assert.ok(enterprise);
+    const before = computeUnitItineraryState(enterprise, parseDateToDay('1938-01-01'));
+    assert.equal(before.activeIndex, -1);
+    assert.equal(before.progressPct, 0);
+
+    const mid = computeUnitItineraryState(enterprise, parseDateToDay('1943-06-01'));
+    assert.ok(mid.activeIndex >= 1);
+    assert.ok(mid.progressPct > 0 && mid.progressPct <= 100);
+    assert.equal(mid.statuses[mid.activeIndex], 'active');
+
+    const dday = BATTLE_EVENTS.find((b) => b.name.toLowerCase().includes('normandy'));
+    assert.ok(dday);
+    const plan = computeBattleReplayPlan(dday);
+    assert.equal(plan.startDay, parseDateToDay(dday.date) - 3);
+    assert.equal(plan.speedDaysPerSec, 1.5);
+    assert.equal(plan.zoom, 3.8);
   });
 });

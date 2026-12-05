@@ -11,7 +11,7 @@ import { MILITARY_UNITS, getUnitParsedWaypoints, sampleUnitAtDay } from '../data
 import { PACIFIC_ISLAND_NODES } from '../data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../data/terrainAndTactical';
 import { haversineKm } from '../map/projection';
-import { parseDateToDay } from './time';
+import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './time';
 
 export interface RelatedLink {
   id: string;
@@ -224,4 +224,73 @@ export function getRelatedBattlesForCountry(country: CountryProfile, limit = 5):
   }
   matched.sort((a, b) => a.score - b.score || a.day - b.day);
   return matched.slice(0, limit).map((x) => x.link);
+}
+
+export interface UnitItineraryState {
+  activeIndex: number; // -1 if before first waypoint
+  completedCount: number;
+  totalCount: number;
+  progressPct: number;
+  statuses: ('completed' | 'active' | 'upcoming')[];
+}
+
+/**
+ * Computes timeline completion and per-waypoint state for a military unit on a given day.
+ */
+export function computeUnitItineraryState(unit: MilitaryUnit, currentDay: number): UnitItineraryState {
+  const wps = getUnitParsedWaypoints(unit.id);
+  const totalCount = wps.length;
+  if (totalCount === 0) {
+    return { activeIndex: -1, completedCount: 0, totalCount: 0, progressPct: 0, statuses: [] };
+  }
+
+  let activeIndex = -1;
+  for (let i = 0; i < totalCount; i++) {
+    if (currentDay >= wps[i].day) {
+      activeIndex = i;
+    } else {
+      break;
+    }
+  }
+
+  const firstDay = wps[0].day;
+  const lastDay = wps[totalCount - 1].day;
+  const progressPct =
+    currentDay < firstDay
+      ? 0
+      : currentDay >= lastDay
+      ? 100
+      : Math.round(((currentDay - firstDay) / Math.max(1, lastDay - firstDay)) * 100);
+
+  const statuses: ('completed' | 'active' | 'upcoming')[] = wps.map((_, idx) => {
+    if (activeIndex < 0) return 'upcoming';
+    if (idx < activeIndex) return 'completed';
+    if (idx === activeIndex) return 'active';
+    return 'upcoming';
+  });
+
+  const completedCount = activeIndex < 0 ? 0 : activeIndex + 1;
+  return { activeIndex, completedCount, totalCount, progressPct, statuses };
+}
+
+export interface BattleReplayPlan {
+  startDay: number;
+  startDateISO: string;
+  center: [number, number];
+  zoom: number;
+  speedDaysPerSec: number;
+}
+
+/**
+ * Generates a slow-motion tactical campaign replay framing for any historical battle.
+ */
+export function computeBattleReplayPlan(battle: BattleEvent): BattleReplayPlan {
+  const startDay = clamp(parseDateToDay(battle.date) - 3, MIN_DAY, MAX_DAY);
+  return {
+    startDay,
+    startDateISO: formatDayISO(startDay),
+    center: [battle.lon, battle.lat],
+    zoom: 3.8,
+    speedDaysPerSec: 1.5,
+  };
 }

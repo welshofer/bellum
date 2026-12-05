@@ -23,6 +23,7 @@ import { StoryCaptionCard } from './components/StoryCaptionCard';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
+import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
 import { readStorage, writeStorage } from './utils/storage';
@@ -453,6 +454,22 @@ export function App() {
     [flyTo, setDayBoth]
   );
 
+  const handleReplayBattle = useCallback(
+    (b: BattleEvent) => {
+      const plan = computeBattleReplayPlan(b);
+      setTrackedUnitId(null);
+      setActiveDispatch(null);
+      setDayBoth(plan.startDay);
+      flyTo(plan.center, plan.zoom, 'custom');
+      setSpeedDaysPerSec(plan.speedDaysPerSec);
+      setIsPlaying(true);
+      setShareToast(`Replaying ${b.shortName} (${plan.speedDaysPerSec} d/s)`);
+      window.clearTimeout(shareToastTimerRef.current);
+      shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2400);
+    },
+    [flyTo, setDayBoth]
+  );
+
   const handleInspectUnitFromOOB = useCallback(
     (u: MilitaryUnit, track = false) => {
       const live = sampleUnitAtDay(u, dayRef.current);
@@ -850,6 +867,7 @@ export function App() {
         trackedUnitId={trackedUnitId}
         onToggleTrackUnit={handleToggleTrackUnit}
         onPlayUnitOdyssey={handlePlayUnitOdyssey}
+        onReplayBattle={handleReplayBattle}
       />
 
       {/* Share Deep-Link Confirmation Toast */}
