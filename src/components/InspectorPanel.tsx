@@ -19,11 +19,12 @@ import {
   ClassroomChapter,
   SelectedEntity,
 } from '../types/ww2';
-import { COUNTRIES, getCountryPhaseAtDay } from '../data/countries';
+import { getCountryPhaseAtDay } from '../data/countries';
 import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from '../data/operations';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { getIslandStateAtDay } from '../data/pacificIslands';
 import { normalizeLon } from '../map/projection';
+import { computeGlobalWarSnapshot } from '../utils/theaterStats';
 import {
   RelatedLink,
   getRelatedBattlesForIsland,
@@ -49,7 +50,7 @@ const PARSED_NAVAL_ROUTES = NAVAL_ROUTES.map((n) => ({
   startDay: parseDateToDay(n.startDate),
   endDay: parseDateToDay(n.endDate),
 }));
-const DUPLICATE_SUBREPUBLIC_IDS = new Set(['804', '112', '498', '191', '070', '705', '499', '807']);
+const PACIFIC_WAR_DAY = parseDateToDay('1941-12-01');
 
 interface InspectorPanelProps {
   currentDay: number;
@@ -76,36 +77,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   onToggleTrackUnit,
   onPlayUnitOdyssey,
 }) => {
-  // Compute real-time GLOBAL geopolitical balance across tracked major WWII nations!
-  const balance = useMemo(() => {
-    let allied = 0;
-    let axis = 0;
-    let soviet = 0;
-    let neutral = 0;
-    for (const c of COUNTRIES) {
-      // Skip duplicate constituent USSR republics / Yugoslav sub-republics so each nation counts once
-      if (DUPLICATE_SUBREPUBLIC_IDS.has(c.id)) continue;
-      const ph = getCountryPhaseAtDay(c, currentDay);
-      if (
-        ph.occupier === 'germany' ||
-        ph.occupier === 'japan' ||
-        ph.occupier === 'italy' ||
-        ph.occupier === 'axis_minor'
-      ) {
-        axis++;
-      } else if (ph.alignment === 'axis' || ph.alignment === 'axis_cobelligerent') {
-        axis++;
-      } else if (ph.alignment === 'soviet' || ph.occupier === 'ussr') {
-        soviet++;
-      } else if (ph.alignment === 'allied' || ph.alignment === 'allied_zones') {
-        allied++;
-      } else {
-        neutral++;
-      }
-    }
-    const total = Math.max(1, allied + axis + soviet + neutral);
-    return { allied, axis, soviet, neutral, total };
-  }, [currentDay]);
+  // Real-time GLOBAL geopolitical balance, deployed units & Pacific atoll control
+  const snapshot = useMemo(() => computeGlobalWarSnapshot(currentDay), [currentDay]);
 
   // Active events & operations right now on the map (pre-parsed numeric bounds -> 0 date parses!)
   const activeNow = useMemo(() => {
@@ -726,23 +699,54 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               </p>
             </div>
 
-            {/* Live Global Political Control Meter */}
-            <div className="rounded-lg bg-[#121b27] border border-white/10 p-3">
-              <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase text-[#98a6b8] mb-2">
-                <span>Global Nations Status</span>
-                <span>{formatDayShort(currentDay)}</span>
+            {/* Live Global Political Control & Force Deployment Meter */}
+            <div className="rounded-lg bg-[#121b27] border border-white/10 p-3 space-y-2.5">
+              <div>
+                <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase text-[#98a6b8] mb-2">
+                  <span>Global Nations Status</span>
+                  <span>{formatDayShort(currentDay)}</span>
+                </div>
+                <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-[#0a1018]">
+                  <div style={{ width: `${(snapshot.axis / snapshot.totalNations) * 100}%` }} className="bg-[#c93b3e] transition-all duration-300" title="Axis / Occupied" />
+                  <div style={{ width: `${(snapshot.allied / snapshot.totalNations) * 100}%` }} className="bg-[#3b84c7] transition-all duration-300" title="Western Allies" />
+                  <div style={{ width: `${(snapshot.soviet / snapshot.totalNations) * 100}%` }} className="bg-[#349467] transition-all duration-300" title="USSR / Soviet Sphere" />
+                  <div style={{ width: `${(snapshot.neutral / snapshot.totalNations) * 100}%` }} className="bg-[#64707d] transition-all duration-300" title="Neutral" />
+                </div>
+                <div className="grid grid-cols-4 gap-1 mt-2 text-[10px] font-mono-tech">
+                  <div className="text-[#ff8587]">Axis {snapshot.axis}</div>
+                  <div className="text-[#7bc2ff]">Allies {snapshot.allied}</div>
+                  <div className="text-[#6be0a6]">USSR {snapshot.soviet}</div>
+                  <div className="text-[#a5b0bd]">Neut {snapshot.neutral}</div>
+                </div>
               </div>
-              <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-[#0a1018]">
-                <div style={{ width: `${(balance.axis / balance.total) * 100}%` }} className="bg-[#c93b3e] transition-all duration-300" title="Axis / Occupied" />
-                <div style={{ width: `${(balance.allied / balance.total) * 100}%` }} className="bg-[#3b84c7] transition-all duration-300" title="Western Allies" />
-                <div style={{ width: `${(balance.soviet / balance.total) * 100}%` }} className="bg-[#349467] transition-all duration-300" title="USSR / Soviet Sphere" />
-                <div style={{ width: `${(balance.neutral / balance.total) * 100}%` }} className="bg-[#64707d] transition-all duration-300" title="Neutral" />
-              </div>
-              <div className="grid grid-cols-4 gap-1 mt-2 text-[10px] font-mono-tech">
-                <div className="text-[#ff8587]">Axis {balance.axis}</div>
-                <div className="text-[#7bc2ff]">Allies {balance.allied}</div>
-                <div className="text-[#6be0a6]">USSR {balance.soviet}</div>
-                <div className="text-[#a5b0bd]">Neut {balance.neutral}</div>
+
+              <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-white/8 text-center">
+                <div className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6">
+                  <div className="font-mono-tech text-xs font-bold text-[#f5d58c]">
+                    {snapshot.totalActiveUnits}
+                  </div>
+                  <div className="font-mono-tech text-[8.5px] text-[#8d9aa9] uppercase">
+                    Active Units
+                  </div>
+                </div>
+                <div className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6">
+                  <div className="font-mono-tech text-xs font-bold text-[#ff8e90]">
+                    {snapshot.occupiedCount}
+                  </div>
+                  <div className="font-mono-tech text-[8.5px] text-[#8d9aa9] uppercase">
+                    Occupied
+                  </div>
+                </div>
+                <div className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6">
+                  <div className="font-mono-tech text-xs font-bold text-[#7bc2ff]">
+                    {currentDay >= PACIFIC_WAR_DAY
+                      ? `${snapshot.pacificAllied}/${snapshot.pacificAllied + snapshot.pacificJapan + snapshot.pacificContested}`
+                      : snapshot.activeBattles}
+                  </div>
+                  <div className="font-mono-tech text-[8.5px] text-[#8d9aa9] uppercase">
+                    {currentDay >= PACIFIC_WAR_DAY ? 'Allied Atolls' : 'Active Clashes'}
+                  </div>
+                </div>
               </div>
             </div>
 
