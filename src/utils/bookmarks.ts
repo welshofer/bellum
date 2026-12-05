@@ -92,22 +92,26 @@ function sanitizeBookmark(raw: unknown, idx: number): LessonBookmark | null {
   if (!Number.isFinite(parsedDay)) return null;
 
   if (!Array.isArray(r.center) || r.center.length !== 2) return null;
-  const lon = Number(r.center[0]);
-  const lat = Number(r.center[1]);
+  if (typeof r.center[0] !== 'number' || typeof r.center[1] !== 'number') return null;
+  const lon = r.center[0];
+  const lat = r.center[1];
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
 
-  const zoomNum = Number(r.zoom);
+  const zoomNum = typeof r.zoom === 'number' ? r.zoom : Number(r.zoom);
   const safeZoom = Number.isFinite(zoomNum) ? clamp(zoomNum, 0.5, 12) : 2.2;
   const ghostId =
     typeof r.ghostBenchmark === 'string' && VALID_GHOST_IDS.has(r.ghostBenchmark)
       ? (r.ghostBenchmark as GhostBenchmarkId)
       : 'peak-1942';
 
+  const rawId = typeof r.id === 'string' ? r.id.trim().slice(0, 64) : '';
+  const safeId =
+    rawId.length > 0 && rawId !== '__proto__' && rawId !== 'constructor' && rawId !== 'prototype'
+      ? rawId
+      : `bm-${Date.now()}-${idx}`;
+
   return {
-    id:
-      typeof r.id === 'string' && r.id.trim().length > 0
-        ? r.id.trim().slice(0, 64)
-        : `bm-${Date.now()}-${idx}`,
+    id: safeId,
     title: r.title.trim().slice(0, 120),
     note: typeof r.note === 'string' ? r.note.trim().slice(0, 400) : '',
     date: formatDayISO(clamp(parsedDay, MIN_DAY, MAX_DAY)),

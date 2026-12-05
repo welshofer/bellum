@@ -253,7 +253,7 @@ export function searchAtlas(
   limit = 24
 ): SearchEntry[] {
   const index = getSearchIndex();
-  const q = query.trim().toLowerCase();
+  const q = query.slice(0, 160).trim().toLowerCase();
 
   const filtered = category === 'all' ? index : index.filter((e) => e.category === category);
   if (!q) {
@@ -264,7 +264,7 @@ export function searchAtlas(
       'battle:battle-stalingrad',
       'battle:battle-midway',
       'unit:us-enterprise-cv6',
-      'unit:us-1st-infantry',
+      'unit:us-1-inf-big-red-one',
       'fort:maginot-main',
       'ch:ch-04-blitzkrieg-britain',
       'ch:ch-10-imphal-saipan-dday',
@@ -281,7 +281,7 @@ export function searchAtlas(
     return filtered.slice(0, limit);
   }
 
-  const tokens = q.split(/\s+/).filter(Boolean);
+  const tokens = q.split(/\s+/).filter(Boolean).slice(0, 10);
   const scored: { entry: SearchEntry; score: number }[] = [];
 
   for (const entry of filtered) {
