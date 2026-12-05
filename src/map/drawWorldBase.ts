@@ -1,10 +1,12 @@
 import { CartographicPalette, getCountryBaseFill } from '../utils/colors';
+import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { WORLD_CACHE_SCALE, WORLD_H, WORLD_W } from './projection';
 
 export interface WorldBaseDrawParams {
   baked: BakedGlobalAtlas;
   palette: CartographicPalette;
+  mapTheme?: MapThemeId;
   showPolitical: boolean;
   showGeography: boolean;
   isPostWarEurope: boolean;
@@ -23,11 +25,13 @@ export function renderOceanCanvas(
   canvas: HTMLCanvasElement,
   width: number,
   height: number,
-  dpr: number
+  dpr: number,
+  mapTheme: MapThemeId = 'obsidian'
 ): void {
   const octx = canvas.getContext('2d');
   if (!octx) return;
 
+  const theme = getMapTheme(mapTheme);
   octx.save();
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const oceanGrad = octx.createRadialGradient(
@@ -38,10 +42,10 @@ export function renderOceanCanvas(
     height * 0.5,
     width * 0.88
   );
-  oceanGrad.addColorStop(0, '#142c44');
-  oceanGrad.addColorStop(0.52, '#0c1d30');
-  oceanGrad.addColorStop(0.84, '#081422');
-  oceanGrad.addColorStop(1, '#050c15');
+  oceanGrad.addColorStop(0, theme.oceanStops[0]);
+  oceanGrad.addColorStop(0.52, theme.oceanStops[1]);
+  oceanGrad.addColorStop(0.84, theme.oceanStops[2]);
+  oceanGrad.addColorStop(1, theme.oceanStops[3]);
   octx.fillStyle = oceanGrad;
   octx.fillRect(0, 0, width, height);
 
@@ -55,7 +59,7 @@ export function renderOceanCanvas(
     Math.max(width, height) * 0.78
   );
   vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vigGrad.addColorStop(1, 'rgba(3, 7, 13, 0.36)');
+  vigGrad.addColorStop(1, theme.vignetteOuter);
   octx.fillStyle = vigGrad;
   octx.fillRect(0, 0, width, height);
   octx.restore();
@@ -75,6 +79,7 @@ export function renderWorldBaseCanvas(
   const {
     baked: bk,
     palette,
+    mapTheme = 'obsidian',
     showPolitical,
     showGeography,
     isPostWarEurope,
@@ -84,6 +89,7 @@ export function renderWorldBaseCanvas(
     hasKarafutoJapan,
     hasViennaTransylvania,
   } = params;
+  const theme = getMapTheme(mapTheme);
 
   wb.save();
   wb.setTransform(1, 0, 0, 1, 0, 0);
@@ -91,17 +97,17 @@ export function renderWorldBaseCanvas(
   wb.scale(WORLD_CACHE_SCALE, WORLD_CACHE_SCALE);
 
   // 3-tier Continental Shelf Bathymetry Halo & Crisp Coastal Ink Edge
-  wb.strokeStyle = 'rgba(62, 136, 198, 0.08)';
+  wb.strokeStyle = theme.shelfOuter;
   wb.lineWidth = 15.0;
   wb.lineJoin = 'round';
   wb.stroke(bk.landPath);
-  wb.strokeStyle = 'rgba(76, 158, 220, 0.16)';
+  wb.strokeStyle = theme.shelfMid;
   wb.lineWidth = 6.5;
   wb.stroke(bk.landPath);
-  wb.strokeStyle = 'rgba(116, 194, 248, 0.32)';
+  wb.strokeStyle = theme.shelfInner;
   wb.lineWidth = 2.0;
   wb.stroke(bk.landPath);
-  wb.fillStyle = '#182430';
+  wb.fillStyle = theme.landBase;
   wb.fill(bk.landPath);
 
   if (showPolitical) {
@@ -162,7 +168,7 @@ export function renderWorldBaseCanvas(
     }
     wb.restore();
   } else {
-    wb.fillStyle = '#252f3a';
+    wb.fillStyle = theme.nonPoliticalLand;
     wb.fill(bk.landPath);
   }
 
