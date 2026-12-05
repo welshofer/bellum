@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3Selection from 'd3-selection';
 import * as d3Zoom from 'd3-zoom';
 import 'd3-transition';
-import { Home, Ruler, Trash2, Undo2, X } from 'lucide-react';
+import { Home, MapPin, Ruler, Trash2, Undo2, X } from 'lucide-react';
 
 import {
   CountryProfile,
@@ -19,7 +19,7 @@ import {
   POSTWAR_ZONE_COLORS,
   getPowerShading,
 } from '../utils/colors';
-import { clamp, lerp } from '../utils/time';
+import { clamp, formatDayISO, lerp } from '../utils/time';
 import {
   WORLD_CACHE_SCALE,
   WORLD_H,
@@ -33,6 +33,13 @@ import {
 import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
 import { drawRulerOverlay } from '../map/drawRuler';
+import { drawMapAnnotations } from '../map/drawAnnotations';
+import {
+  ANNOTATION_COLORS,
+  AnnotationColor,
+  MapAnnotation,
+  createAnnotation,
+} from '../utils/annotations';
 import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
 import { clampTooltipPosition, pickBestHitTarget } from '../map/hitTest';
 import {
@@ -98,6 +105,10 @@ interface EuropeMapProps {
   onStopTracking?: () => void;
   rulerActive?: boolean;
   onToggleRuler?: () => void;
+  annotateActive?: boolean;
+  onToggleAnnotate?: () => void;
+  annotations?: MapAnnotation[];
+  onChangeAnnotations?: (next: MapAnnotation[]) => void;
   cameraSnapshotRef?: React.MutableRefObject<{ center: [number, number]; zoom: number }>;
   exportCanvasRef?: React.MutableRefObject<HTMLCanvasElement | null>;
   palette?: CartographicPalette;
@@ -129,6 +140,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   onStopTracking,
   rulerActive = false,
   onToggleRuler,
+  annotateActive = false,
+  onToggleAnnotate,
+  annotations = [],
+  onChangeAnnotations,
   cameraSnapshotRef,
   exportCanvasRef,
   palette = 'classic',
@@ -148,6 +163,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const [size, setSize] = useState({ width: 1200, height: 760 });
   const [rulerPoints, setRulerPoints] = useState<[number, number][]>([]);
+  const [pinDraftLabel, setPinDraftLabel] = useState('');
+  const [pinDraftColor, setPinDraftColor] = useState<AnnotationColor>('gold');
   const tooltipRef = useRef<HTMLDivElement>(null);
   const tooltipBadgeRef = useRef<HTMLDivElement>(null);
   const tooltipTitleRef = useRef<HTMLDivElement>(null);
@@ -201,6 +218,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    annotateActive,
+    annotations,
+    pinDraftLabel,
+    pinDraftColor,
+    onChangeAnnotations,
     palette,
     reducedMotion,
     showPerfHud,
@@ -219,6 +241,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    annotateActive,
+    annotations,
+    pinDraftLabel,
+    pinDraftColor,
+    onChangeAnnotations,
     palette,
     reducedMotion,
     showPerfHud,
@@ -462,6 +489,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           rulerPointCount: stateRef.current.rulerPoints.length,
           factionSpotlight: stateRef.current.factionSpotlight,
           mapTheme: activeTheme,
+          annotationCount: stateRef.current.annotations.length,
         });
         if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
           rafId = requestAnimationFrame(render);
@@ -1521,6 +1549,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         });
       }
 
+      // ------------------------------------------------------------------
+      // TEACHER CUSTOM CLASSROOM MAP PINS & ANNOTATIONS
+      // ------------------------------------------------------------------
+      if (stateRef.current.annotations.length > 0) {
+        drawMapAnnotations({
+          ctx,
+          annotations: stateRef.current.annotations,
+          overlayTileShifts,
+          toScreenShift,
+          onScreen,
+          measureCached,
+        });
+      }
+
       ctx.restore();
       hitTargetsRef.current = hits;
 
@@ -1602,7 +1644,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     if (!info) {
       el.style.display = 'none';
       if (canvasRef.current) {
-        canvasRef.current.style.cursor = stateRef.current.rulerActive ? 'crosshair' : 'grab';
+        canvasRef.current.style.cursor =
+          stateRef.current.rulerActive || stateRef.current.annotateActive ? 'crosshair' : 'grab';
       }
       return;
     }
@@ -1634,7 +1677,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       coordReadoutRef.current.textContent = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
     }
 
-    if (stateRef.current.rulerActive) {
+    if (stateRef.current.rulerActive || stateRef.current.annotateActive) {
       hoverCountryIdRef.current = null;
       updateTooltipDOM(null);
       return;
@@ -1703,6 +1746,27 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       return;
     }
 
+    // In Annotate Mode, clicking drops a persisted numbered classroom pin directly on the map
+    if (stateRef.current.annotateActive && stateRef.current.onChangeAnnotations) {
+      const t = transformRef.current;
+      const wx = (x - t.x) / t.k;
+      const wy = (y - t.y) / t.k;
+      const [rawLon, lat] = invertGlobal(wx, wy);
+      const lon = normalizeLon(rawLon);
+      const existing = stateRef.current.annotations;
+      const pin = createAnnotation({
+        lon,
+        lat,
+        label: stateRef.current.pinDraftLabel,
+        color: stateRef.current.pinDraftColor,
+        dateISO: formatDayISO(dayRef ? dayRef.current : stateRef.current.currentDay),
+        index: existing.length + 1,
+      });
+      stateRef.current.onChangeAnnotations([...existing, pin]);
+      setPinDraftLabel('');
+      return;
+    }
+
     const bestHit = pickBestHitTarget(hitTargetsRef.current, x, y);
     if (bestHit) {
       onSelect(bestHit.entity);
@@ -1756,7 +1820,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (stateRef.current.rulerActive || !canvasRef.current || !zoomBehaviorRef.current) return;
+    if (stateRef.current.rulerActive || stateRef.current.annotateActive || !canvasRef.current || !zoomBehaviorRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -1913,6 +1977,115 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         </div>
       )}
 
+      {/* Classroom Map Pin Annotation Studio */}
+      {annotateActive && !rulerActive && (
+        <div
+          className={`war-panel absolute top-16 z-30 w-[290px] rounded-xl p-3 border border-[#d4a857]/55 space-y-2.5 transition-all ${
+            rightPanelVisible ? 'right-[366px]' : 'right-4'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#f5cc74]" />
+              <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#f5cc74]">
+                Classroom Map Pins ({annotations.length})
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {annotations.length > 0 && onChangeAnnotations && (
+                <>
+                  <button
+                    onClick={() => onChangeAnnotations(annotations.slice(0, -1))}
+                    title="Undo last pin"
+                    className="p-1 rounded text-[#9aa6b5] hover:text-[#f5cc74] cursor-pointer"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => onChangeAnnotations([])}
+                    title="Clear all pins"
+                    className="p-1 rounded text-[#9aa6b5] hover:text-[#ff8587] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+              {onToggleAnnotate && (
+                <button
+                  onClick={onToggleAnnotate}
+                  title="Exit Pin Mode (A or Esc)"
+                  className="p-1 rounded text-[#9aa6b5] hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <input
+              type="text"
+              value={pinDraftLabel}
+              onChange={(e) => setPinDraftLabel(e.target.value)}
+              maxLength={60}
+              placeholder="Next pin label (optional)…"
+              className="w-full rounded-lg bg-[#0b121c] border border-white/12 px-2.5 py-1.5 text-[11px] text-[#f4efe4] placeholder-[#748294] focus:outline-none focus:border-[#d4a857]/60"
+            />
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5">
+                {(['gold', 'crimson', 'cyan', 'emerald'] as AnnotationColor[]).map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setPinDraftColor(c)}
+                    title={ANNOTATION_COLORS[c].name}
+                    style={{ backgroundColor: ANNOTATION_COLORS[c].fill }}
+                    className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
+                      pinDraftColor === c ? 'border-white scale-110' : 'border-black/40 opacity-75 hover:opacity-100'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="font-mono-tech text-[9.5px] text-[#9aa6b5]">
+                Click map to drop
+              </span>
+            </div>
+          </div>
+
+          {annotations.length > 0 && (
+            <div className="max-h-36 overflow-y-auto space-y-1 pt-1.5 border-t border-white/10">
+              {annotations.map((pin, idx) => (
+                <div
+                  key={pin.id}
+                  className="flex items-center justify-between gap-1.5 rounded-md bg-[#0f1724]/90 border border-white/8 px-2 py-1"
+                >
+                  <button
+                    onClick={() => handlePanToLonLat(pin.lon, pin.lat)}
+                    className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full text-[9px] font-mono-tech font-bold text-[#090f17] flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: ANNOTATION_COLORS[pin.color].fill }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span className="text-[11px] text-[#ebe5d8] truncate">{pin.label}</span>
+                  </button>
+                  {onChangeAnnotations && (
+                    <button
+                      onClick={() => onChangeAnnotations(annotations.filter((p) => p.id !== pin.id))}
+                      title="Delete pin"
+                      className="p-0.5 text-[#8a97a8] hover:text-[#ff8587] cursor-pointer shrink-0"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Live Canvas Performance Telemetry HUD (Power-user toggle: Shift+D) */}
       {showPerfHud && (
         <div
@@ -1991,6 +2164,26 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           rightPanelVisible ? 'right-[364px]' : 'right-4'
         }`}
       >
+        {onToggleAnnotate && (
+          <button
+            onClick={onToggleAnnotate}
+            title="Classroom Map Annotation Pins (Shortcut: A)"
+            aria-label="Toggle Classroom Map Annotation Pins"
+            aria-pressed={annotateActive}
+            className={`war-panel relative w-9 h-9 rounded-lg flex items-center justify-center transition cursor-pointer ${
+              annotateActive
+                ? 'border-[#f5cc74]/85 bg-[#d4a857]/22 text-[#fff0b3]'
+                : 'text-[#efeae0] hover:border-[#d4a857]/60 hover:text-[#f5cc74]'
+            }`}
+          >
+            <MapPin className="w-4 h-4" />
+            {annotations.length > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[#d4a857] text-[#090f17] font-mono-tech text-[8.5px] font-bold flex items-center justify-center">
+                {annotations.length}
+              </span>
+            )}
+          </button>
+        )}
         {onToggleRuler && (
           <button
             onClick={onToggleRuler}

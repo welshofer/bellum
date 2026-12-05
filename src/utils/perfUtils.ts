@@ -23,6 +23,7 @@ export interface StaticFrameKeyInput {
   rulerPointCount: number;
   factionSpotlight?: FactionSpotlight;
   mapTheme?: MapThemeId;
+  annotationCount?: number;
 }
 
 /**
@@ -64,6 +65,7 @@ export function buildStaticFrameSignature(input: StaticFrameKeyInput): string {
     input.rulerActive ? String(input.rulerPointCount) : '',
     input.factionSpotlight || 'all',
     input.mapTheme || 'obsidian',
+    String(input.annotationCount ?? 0),
   ].join('|');
 }
 

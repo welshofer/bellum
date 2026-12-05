@@ -22,6 +22,7 @@ import { DispatchToast } from './components/DispatchToast';
 import { StoryCaptionCard } from './components/StoryCaptionCard';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
+import { MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotations';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
 import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
@@ -148,6 +149,8 @@ export function App() {
   const mapZoomControlRef = useRef<{ zoomBy: (factor: number) => void } | null>(null);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
+  const [annotateActive, setAnnotateActive] = useState<boolean>(false);
+  const [annotations, setAnnotations] = useState<MapAnnotation[]>(() => loadAnnotations());
   const [factionSpotlight, setFactionSpotlight] = useState<FactionSpotlight>('all');
   const [mapTheme, setMapTheme] = useState<MapThemeId>(() =>
     readStorage<MapThemeId>('map_theme', 'obsidian', isValidMapTheme)
@@ -630,6 +633,27 @@ export function App() {
     setActiveSlideId((prev) => (prev === id ? null : prev));
   }, []);
 
+  const handleChangeAnnotations = useCallback((next: MapAnnotation[]) => {
+    setAnnotations(next);
+    saveAnnotations(next);
+  }, []);
+
+  const handleToggleRuler = useCallback(() => {
+    setRulerActive((v) => {
+      const next = !v;
+      if (next) setAnnotateActive(false);
+      return next;
+    });
+  }, []);
+
+  const handleToggleAnnotate = useCallback(() => {
+    setAnnotateActive((v) => {
+      const next = !v;
+      if (next) setRulerActive(false);
+      return next;
+    });
+  }, []);
+
   const handleReplaceBookmarks = useCallback((items: LessonBookmark[]) => {
     setBookmarks(items);
     saveBookmarks(items);
@@ -680,7 +704,9 @@ export function App() {
       } else if (e.key === 'f' || e.key === 'F') {
         setPresentationMode((p) => !p);
       } else if (e.key === 'm' || e.key === 'M') {
-        setRulerActive((v) => !v);
+        handleToggleRuler();
+      } else if (e.key === 'a' || e.key === 'A') {
+        handleToggleAnnotate();
       } else if (e.key === 'g' || e.key === 'G') {
         setShowAxisPeak((v) => !v);
       } else if (e.key === 'l' || e.key === 'L') {
@@ -706,6 +732,7 @@ export function App() {
         setLayers(DEFAULT_LAYERS);
         setFactionSpotlight('all');
         setRulerActive(false);
+        setAnnotateActive(false);
         setShareToast('All map layers & filters restored');
         window.clearTimeout(shareToastTimerRef.current);
         shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2200);
@@ -735,6 +762,7 @@ export function App() {
         }
         else if (tourOpen) handleDismissTour();
         else if (helpOpen) setHelpOpen(false);
+        else if (annotateActive) setAnnotateActive(false);
         else if (rulerActive) setRulerActive(false);
         else if (trackedUnitId) setTrackedUnitId(null);
         else setSelected(null);
@@ -742,7 +770,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, bookmarksOpen, handleDismissTour, handleSelectCamera, handleSelectChapter, handleToggleStoryMode, helpOpen, quizOpen, rulerActive, searchOpen, setDayBoth, storyMode, tourOpen, trackedUnitId]);
+  }, [activeChapter.id, annotateActive, bookmarksOpen, handleDismissTour, handleSelectCamera, handleSelectChapter, handleToggleAnnotate, handleToggleRuler, handleToggleStoryMode, helpOpen, quizOpen, rulerActive, searchOpen, setDayBoth, storyMode, tourOpen, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -769,7 +797,11 @@ export function App() {
         trackedUnitId={trackedUnitId}
         onStopTracking={() => setTrackedUnitId(null)}
         rulerActive={rulerActive}
-        onToggleRuler={() => setRulerActive((v) => !v)}
+        onToggleRuler={handleToggleRuler}
+        annotateActive={annotateActive}
+        onToggleAnnotate={handleToggleAnnotate}
+        annotations={annotations}
+        onChangeAnnotations={handleChangeAnnotations}
         cameraSnapshotRef={cameraSnapshotRef}
         exportCanvasRef={mapCanvasRef}
         palette={palette}
