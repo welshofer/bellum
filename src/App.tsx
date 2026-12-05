@@ -7,7 +7,7 @@ import {
   LayerVisibility,
   SelectedEntity,
 } from './types/ww2';
-import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from './data/operations';
+import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operations';
 import { MILITARY_UNITS } from './data/units';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
@@ -516,6 +516,17 @@ export function App() {
         setShowAxisPeak((v) => !v);
       } else if (e.key === 'l' || e.key === 'L') {
         setLoopChapter((v) => !v);
+      } else if (e.key === 's' || e.key === 'S') {
+        setShowTelemetry((v) => !v);
+      } else if (e.key === 'b' || e.key === 'B') {
+        setBookmarksOpen((v) => !v);
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setHelpOpen((v) => !v);
+      } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const idx = e.key === '0' ? 9 : Number(e.key) - 1;
+        const cam = CAMERA_VIEWS[idx];
+        if (cam) handleSelectCamera(cam);
       } else if (e.key === ']') {
         const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
         if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
@@ -533,10 +544,15 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, bookmarksOpen, handleSelectChapter, helpOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
+  }, [activeChapter.id, bookmarksOpen, handleSelectCamera, handleSelectChapter, helpOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
+      {/* Visually hidden live region for screen-reader chapter & timeline announcements */}
+      <div className="sr-only" role="status" aria-live="polite">
+        Chapter {activeChapter.number}: {activeChapter.title}. Current date: {formatDayISO(currentDay)}.
+      </div>
+
       {/* Core Full-Viewport Interactive Cartographic Canvas */}
       <EuropeMap
         currentDay={currentDay}
@@ -775,6 +791,9 @@ export function App() {
       {/* Teacher Quick Guide & Keyboard Shortcuts Modal */}
       {helpOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Classroom Teaching Guide and Keyboard Shortcuts"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           onClick={() => setHelpOpen(false)}
         >
@@ -827,6 +846,9 @@ export function App() {
                 ['M', 'Distance & WWII Range Ruler'],
                 ['G', 'Toggle Ghost Date Compare'],
                 ['L', 'Loop Active Chapter'],
+                ['S / B', 'Stats HUD / Lesson Deck'],
+                ['1–9, 0', 'Jump to Theater Camera'],
+                ['?', 'Open This Shortcuts Guide'],
                 ['Scroll / Drag', 'Zoom & Pan Map Freely'],
                 ['Click Anything', 'Inspect Country / Unit / Battle'],
                 ['Esc', 'Close Selection / Dialog'],
