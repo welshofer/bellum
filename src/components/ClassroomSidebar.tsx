@@ -1,18 +1,49 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BookMarked,
   ChevronLeft,
   ChevronRight,
+  Flame,
   Info,
   Layers,
+  Search,
+  Star,
   X,
 } from 'lucide-react';
-import { ClassroomChapter, LayerVisibility } from '../types/ww2';
-import { CLASSROOM_CHAPTERS } from '../data/operations';
+import { BattleEvent, ClassroomChapter, LayerVisibility } from '../types/ww2';
+import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
+import { parseDateToDay } from '../utils/time';
+
+const CHRONO_BATTLES = [...BATTLE_EVENTS]
+  .map((b) => ({ b, day: parseDateToDay(b.date) }))
+  .sort((a, b) => a.day - b.day);
+
+const EVENT_THEATER_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'europe', label: 'Europe' },
+  { id: 'east', label: 'East Front' },
+  { id: 'pacific', label: 'Pacific' },
+  { id: 'asia', label: 'China/Asia' },
+  { id: 'africa', label: 'Africa/Med' },
+  { id: 'atlantic', label: 'Atlantic' },
+];
+
+function matchesTheaterFilter(theater: string, filterId: string): boolean {
+  if (filterId === 'all') return true;
+  const t = theater.toLowerCase();
+  if (filterId === 'europe') return t.includes('west') || t.includes('europe') || t.includes('france') || t.includes('britain') || t.includes('germany') || t.includes('normandy') || t.includes('poland') || t.includes('nordic') || t.includes('balkan');
+  if (filterId === 'east') return t.includes('east') || t.includes('soviet') || t.includes('russia') || t.includes('stalingrad') || t.includes('poland') || t.includes('finland');
+  if (filterId === 'pacific') return t.includes('pacific') || t.includes('japan') || t.includes('philippines') || t.includes('midway') || t.includes('guadalcanal');
+  if (filterId === 'asia') return t.includes('china') || t.includes('asia') || t.includes('burma') || t.includes('india') || t.includes('manchuria') || t.includes('malaya');
+  if (filterId === 'africa') return t.includes('africa') || t.includes('med') || t.includes('italy') || t.includes('egypt') || t.includes('sicily') || t.includes('ethiopia');
+  if (filterId === 'atlantic') return t.includes('atlantic');
+  return true;
+}
 
 interface ClassroomSidebarProps {
   activeChapter: ClassroomChapter;
   onSelectChapter: (ch: ClassroomChapter) => void;
+  onSelectBattle?: (battle: BattleEvent) => void;
   layers: LayerVisibility;
   onToggleLayer: (key: keyof LayerVisibility) => void;
   onApplyLayerPreset: (preset: 'all' | 'political' | 'sea_air' | 'land_tactical') => void;
@@ -39,13 +70,33 @@ const LAYER_ITEMS: { key: keyof LayerVisibility; label: string; desc: string }[]
 export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   activeChapter,
   onSelectChapter,
+  onSelectBattle,
   layers,
   onToggleLayer,
   onApplyLayerPreset,
   isOpen,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'chapters' | 'layers' | 'legend'>('chapters');
+  const [tab, setTab] = useState<'chapters' | 'events' | 'layers' | 'legend'>('chapters');
+  const [eventQuery, setEventQuery] = useState('');
+  const [eventTheater, setEventTheater] = useState('all');
+  const [onlyMajorEvents, setOnlyMajorEvents] = useState(false);
+
+  const filteredEvents = useMemo(() => {
+    const q = eventQuery.trim().toLowerCase();
+    return CHRONO_BATTLES.filter(({ b }) => {
+      if (onlyMajorEvents && b.importance < 3) return false;
+      if (!matchesTheaterFilter(b.theater, eventTheater)) return false;
+      if (!q) return true;
+      return (
+        b.name.toLowerCase().includes(q) ||
+        b.shortName.toLowerCase().includes(q) ||
+        b.theater.toLowerCase().includes(q) ||
+        b.date.includes(q) ||
+        b.commanders.toLowerCase().includes(q)
+      );
+    });
+  }, [eventQuery, eventTheater, onlyMajorEvents]);
 
   if (!isOpen) return null;
 
@@ -55,21 +106,32 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
     <aside className="war-panel absolute top-16 left-3 bottom-32 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden">
       {/* Tab Bar */}
       <div className="flex items-center justify-between border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-2 py-2">
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             onClick={() => setTab('chapters')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
               tab === 'chapters'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8]'
             }`}
           >
             <BookMarked className="w-3.5 h-3.5" />
-            <span>Chapters</span>
+            <span>Lessons</span>
+          </button>
+          <button
+            onClick={() => setTab('events')}
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
+              tab === 'events'
+                ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5" />
+            <span>Events</span>
           </button>
           <button
             onClick={() => setTab('layers')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
               tab === 'layers'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8]'
@@ -80,14 +142,14 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
           </button>
           <button
             onClick={() => setTab('legend')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition cursor-pointer ${
               tab === 'legend'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8]'
             }`}
           >
             <Info className="w-3.5 h-3.5" />
-            <span>Legend</span>
+            <span>Key</span>
           </button>
         </div>
         <button
@@ -154,7 +216,102 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
         </div>
       )}
 
-      {/* TAB 2: LAYER CONTROLS */}
+      {/* TAB 2: FILTERABLE BATTLES & TURNING POINTS WAR DIARY */}
+      {tab === 'events' && (
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="p-2.5 border-b border-white/8 bg-[#101824]/80 space-y-2">
+            <div className="flex items-center gap-1.5 rounded-lg bg-[#0a111a] border border-white/10 px-2 py-1">
+              <Search className="w-3.5 h-3.5 text-[#8d9aa9] shrink-0" />
+              <input
+                type="text"
+                value={eventQuery}
+                onChange={(e) => setEventQuery(e.target.value)}
+                placeholder="Filter battles, years, commanders…"
+                className="flex-1 bg-transparent text-[11px] text-[#f4efe4] placeholder-[#748294] focus:outline-none"
+              />
+              {eventQuery && (
+                <button
+                  onClick={() => setEventQuery('')}
+                  className="text-[#8d9aa9] hover:text-white cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {EVENT_THEATER_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setEventTheater(f.id)}
+                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] transition cursor-pointer ${
+                    eventTheater === f.id
+                      ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'
+                      : 'bg-[#131d2b] text-[#96a4b5] border border-white/8 hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-mono-tech text-[#8d9aa9]">
+              <span>{filteredEvents.length} events shown</span>
+              <button
+                onClick={() => setOnlyMajorEvents((v) => !v)}
+                className={`flex items-center gap-1 px-1.5 py-0.5 rounded border transition cursor-pointer ${
+                  onlyMajorEvents
+                    ? 'border-[#ffe082]/55 bg-[#ffe082]/15 text-[#ffe082]'
+                    : 'border-white/10 text-[#96a4b5] hover:text-white'
+                }`}
+              >
+                <Star className="w-2.5 h-2.5" />
+                <span>Turning Points</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {filteredEvents.map(({ b }) => {
+              const dotCol =
+                b.type === 'atomic'
+                  ? '#fff099'
+                  : b.victor === 'axis'
+                  ? '#e64548'
+                  : b.victor === 'ussr'
+                  ? '#3ec987'
+                  : b.victor === 'political'
+                  ? '#d4a857'
+                  : '#4ea8f5';
+              return (
+                <button
+                  key={b.id}
+                  onClick={() => onSelectBattle?.(b)}
+                  className="w-full text-left rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] text-[#d4a857]">
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dotCol }} />
+                      {b.date}
+                    </span>
+                    <span className="font-mono-tech text-[9px] text-[#8d9aa9] truncate">
+                      {b.theater}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1 mt-0.5">
+                    <span className="text-[11.5px] font-semibold text-[#f3eee2] truncate">
+                      {b.name}
+                    </span>
+                    {b.importance === 3 && (
+                      <Star className="w-3 h-3 text-[#ffe082] fill-[#ffe082]/40 shrink-0" />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: LAYER CONTROLS */}
       {tab === 'layers' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <div className="grid grid-cols-2 gap-1.5">
