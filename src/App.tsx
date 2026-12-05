@@ -1004,63 +1004,64 @@ export function App() {
         />
       )}
 
-      {/* Floating Classroom Slide Deck Presenter Mini-Bar */}
+      {/* Floating Classroom Slide Deck Presenter Mini-Bar (bounded cleanly inside open map viewport) */}
       {presentingDeck && !storyMode && !bookmarksOpen && bookmarks.length > 0 && (() => {
         const slideIdx = Math.max(
           0,
           bookmarks.findIndex((b) => b.id === activeSlideId)
         );
         const slide = bookmarks[slideIdx] || bookmarks[0];
-        const bottomPx =
-          presentationMode
-            ? 100
-            : showTelemetry
-            ? 126 + Math.max(122, telemetryHeight) + 12
-            : 132;
+        const topPx = showAxisPeak ? 126 : trackedUnit ? 104 : 64;
+        const leftPx = !presentationMode && leftOpen ? 328 : 16;
+        const rightPx = (!presentationMode && rightOpen) || (presentationMode && selected !== null) ? 366 : 16;
         return (
           <div
-            role="region"
-            aria-label="Classroom Slide Deck Presenter"
-            style={{ bottom: `${bottomPx}px` }}
-            className="war-panel absolute left-1/2 -translate-x-1/2 z-30 w-[520px] max-w-[calc(100vw-24px)] rounded-xl border border-[#d4a857]/60 px-3.5 py-2 shadow-2xl flex items-center justify-between gap-3 transition-all"
+            style={{ top: `${topPx}px`, left: `${leftPx}px`, right: `${rightPx}px` }}
+            className="pointer-events-none absolute z-30 flex justify-center transition-all"
           >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 font-mono-tech text-[9.5px] text-[#f0c771] uppercase">
-                <Bookmark className="w-3 h-3 shrink-0" />
-                <span>Slide {slideIdx + 1} / {bookmarks.length}</span>
-                <span>·</span>
-                <span>{slide.date}</span>
+            <div
+              role="region"
+              aria-label="Classroom Slide Deck Presenter"
+              className="pointer-events-auto war-panel w-full max-w-[460px] rounded-xl border border-[#d4a857]/60 px-3.5 py-2 shadow-2xl flex items-center justify-between gap-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 font-mono-tech text-[9.5px] text-[#f0c771] uppercase">
+                  <Bookmark className="w-3 h-3 shrink-0" />
+                  <span>Slide {slideIdx + 1} / {bookmarks.length}</span>
+                  <span>·</span>
+                  <span>{slide.date}</span>
+                </div>
+                <div className="text-xs font-bold text-[#f7f2e7] truncate mt-0.5">{slide.title}</div>
+                {slide.note && (
+                  <div className="text-[11px] text-[#b9c5d4] truncate">{slide.note}</div>
+                )}
               </div>
-              <div className="text-xs font-bold text-[#f7f2e7] truncate mt-0.5">{slide.title}</div>
-              {slide.note && (
-                <div className="text-[11px] text-[#b9c5d4] truncate">{slide.note}</div>
-              )}
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                disabled={slideIdx <= 0}
-                onClick={() => handleApplyBookmark(bookmarks[slideIdx - 1])}
-                aria-label="Previous slide"
-                className="p-1.5 rounded-lg border border-white/12 text-[#dce4ee] hover:border-[#d4a857]/55 hover:text-[#ffe082] disabled:opacity-30 cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                disabled={slideIdx >= bookmarks.length - 1}
-                onClick={() => handleApplyBookmark(bookmarks[slideIdx + 1])}
-                aria-label="Next slide"
-                className="p-1.5 rounded-lg border border-white/12 text-[#dce4ee] hover:border-[#d4a857]/55 hover:text-[#ffe082] disabled:opacity-30 cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setPresentingDeck(false)}
-                title="Exit Slide Presenter (Esc)"
-                aria-label="Exit Slide Presenter"
-                className="p-1.5 rounded-lg text-[#95a3b4] hover:text-white hover:bg-white/8 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  disabled={slideIdx <= 0}
+                  onClick={() => handleApplyBookmark(bookmarks[slideIdx - 1])}
+                  aria-label="Previous slide"
+                  className="p-1.5 rounded-lg border border-white/12 text-[#dce4ee] hover:border-[#d4a857]/55 hover:text-[#ffe082] disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  disabled={slideIdx >= bookmarks.length - 1}
+                  onClick={() => handleApplyBookmark(bookmarks[slideIdx + 1])}
+                  aria-label="Next slide"
+                  className="p-1.5 rounded-lg border border-white/12 text-[#dce4ee] hover:border-[#d4a857]/55 hover:text-[#ffe082] disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setPresentingDeck(false)}
+                  title="Exit Slide Presenter (Esc)"
+                  aria-label="Exit Slide Presenter"
+                  className="p-1.5 rounded-lg text-[#95a3b4] hover:text-white hover:bg-white/8 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         );

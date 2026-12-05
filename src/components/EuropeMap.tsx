@@ -2114,7 +2114,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       {/* Dynamic Cartographic Scale Bar, Compass Rose & Cursor Lat/Lon Readout */}
       <div
         style={{
-          bottom: `${presentationMode ? 96 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
+          bottom: `${presentationMode ? 128 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
         }}
         className={`hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200 ${
           rightPanelVisible ? 'right-[412px]' : 'right-16'
@@ -2158,7 +2158,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       <div
         style={{
-          bottom: `${presentationMode ? 96 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
+          bottom: `${presentationMode ? 128 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
         }}
         className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
           rightPanelVisible ? 'right-[364px]' : 'right-4'
