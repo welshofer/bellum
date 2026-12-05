@@ -26,7 +26,7 @@ export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = ({
     <aside
       role="region"
       aria-label="Cinematic WWII Documentary Story Mode"
-      className="war-panel war-fade-in absolute bottom-28 left-1/2 -translate-x-1/2 z-30 w-[680px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#d4a857]/50 px-4 py-3 shadow-2xl"
+      className="war-panel war-fade-in absolute bottom-[128px] left-1/2 -translate-x-1/2 z-30 w-[560px] max-w-[calc(100vw-380px)] min-w-[300px] rounded-2xl border border-[#d4a857]/50 px-4 py-3 shadow-2xl"
     >
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2 min-w-0">
