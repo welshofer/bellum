@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Navigation, X } from 'lucide-react';
 import {
+  BattleEvent,
   CameraView,
   ClassroomChapter,
   LayerVisibility,
@@ -17,6 +18,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { SearchModal } from './components/SearchModal';
+import { DispatchToast } from './components/DispatchToast';
 import { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
@@ -37,6 +39,9 @@ const DEFAULT_LAYERS: LayerVisibility = {
 };
 
 const CHAPTER_JUMP_DAYS = CLASSROOM_CHAPTERS.map((ch) => parseDateToDay(ch.jumpDate));
+const MAJOR_DISPATCH_EVENTS = BATTLE_EVENTS.filter((b) => b.importance === 3)
+  .map((b) => ({ b, day: parseDateToDay(b.date) }))
+  .sort((a, b) => a.day - b.day);
 
 export function App() {
   // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
@@ -76,6 +81,9 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
+  const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
+  const lastDispatchCheckDayRef = useRef<number>(initialParams.day);
+  const dispatchTimerRef = useRef<number>(0);
 
   const camSeqRef = useRef(initialParams.cam ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
@@ -117,6 +125,26 @@ export function App() {
     setActiveCameraId(cameraId);
     setTargetCamera({ center, zoom, seq: camSeqRef.current });
   }, []);
+
+  // Trigger Live War Dispatch Toast when crossing Tier-3 turning points during playback
+  useEffect(() => {
+    const prevDay = lastDispatchCheckDayRef.current;
+    lastDispatchCheckDayRef.current = currentDay;
+    if (!isPlaying || currentDay <= prevDay || currentDay - prevDay > 45) return;
+
+    const crossed = MAJOR_DISPATCH_EVENTS.find(
+      (ev) => ev.day > prevDay && ev.day <= currentDay
+    );
+    if (crossed) {
+      setActiveDispatch(crossed.b);
+      window.clearTimeout(dispatchTimerRef.current);
+      dispatchTimerRef.current = window.setTimeout(() => {
+        setActiveDispatch(null);
+      }, 4800);
+    }
+  }, [currentDay, isPlaying]);
+
+  useEffect(() => () => window.clearTimeout(dispatchTimerRef.current), []);
 
   // Optional Auto-Follow Camera during playback
   useEffect(() => {
@@ -226,6 +254,18 @@ export function App() {
   const trackedUnit = useMemo(
     () => (trackedUnitId ? MILITARY_UNITS.find((u) => u.id === trackedUnitId) || null : null),
     [trackedUnitId]
+  );
+
+  const handleInspectBattle = useCallback(
+    (b: BattleEvent) => {
+      setIsPlaying(false);
+      setActiveDispatch(null);
+      setDayBoth(parseDateToDay(b.date));
+      flyTo([b.lon, b.lat], 3.3, 'custom');
+      setSelected({ kind: 'battle', data: b });
+      setRightOpen(true);
+    },
+    [flyTo, setDayBoth]
   );
 
   const handleSelectBattleDate = useCallback(
@@ -409,10 +449,11 @@ export function App() {
         onOpenHelp={() => setHelpOpen(true)}
       />
 
-      {/* Left Classroom Chapters, Layers & Legend Sidebar */}
+      {/* Left Classroom Chapters, Events, Layers & Legend Sidebar */}
       <ClassroomSidebar
         activeChapter={activeChapter}
         onSelectChapter={handleSelectChapter}
+        onSelectBattle={handleInspectBattle}
         layers={layers}
         onToggleLayer={handleToggleLayer}
         onApplyLayerPreset={handleApplyLayerPreset}
@@ -489,6 +530,16 @@ export function App() {
           </button>
         </div>
       )}
+
+      {/* Live War Dispatch Toast during playback when major turning points ignite */}
+      <DispatchToast
+        battle={activeDispatch}
+        onInspect={handleInspectBattle}
+        onDismiss={() => setActiveDispatch(null)}
+        offsetTopClass={
+          trackedUnit || showAxisPeak || presentationMode ? 'top-[108px]' : 'top-16'
+        }
+      />
 
       {/* Presentation Mode Floating Chapter Banner (top center below TopBar) */}
       {presentationMode && (
