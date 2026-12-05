@@ -3,6 +3,7 @@ import {
   BookMarked,
   ChevronLeft,
   ChevronRight,
+  Download,
   Flame,
   Info,
   Layers,
@@ -400,6 +401,48 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 </button>
               );
             })}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t border-white/10 bg-[#0c131d]/90">
+            <span className="font-mono-tech text-[9px] text-[#8d9aa9] uppercase">
+              Export Filtered ({filteredEvents.length})
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                disabled={filteredEvents.length === 0}
+                onClick={() => {
+                  const list = filteredEvents.map((x) => x.b);
+                  void import('../utils/exportData').then(({ downloadTextFile, eventsToCsv }) => {
+                    downloadTextFile(
+                      eventsToCsv(list),
+                      `bellum-ww2-events-${list.length}.csv`,
+                      'text/csv;charset=utf-8'
+                    );
+                  });
+                }}
+                title="Export filtered events as spreadsheet-safe CSV"
+                className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
+              >
+                <Download className="w-2.5 h-2.5" /> CSV
+              </button>
+              <button
+                disabled={filteredEvents.length === 0}
+                onClick={() => {
+                  const list = filteredEvents.map((x) => x.b);
+                  void import('../utils/exportData').then(({ downloadTextFile, eventsToMarkdown }) => {
+                    downloadTextFile(
+                      eventsToMarkdown(list),
+                      `bellum-ww2-events-${list.length}.md`,
+                      'text/markdown;charset=utf-8'
+                    );
+                  });
+                }}
+                title="Export filtered events as Markdown study table"
+                className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
+              >
+                <Download className="w-2.5 h-2.5" /> MD
+              </button>
+            </div>
           </div>
         </div>
       )}
