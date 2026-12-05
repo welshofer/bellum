@@ -25,11 +25,15 @@ import {
   WORLD_CACHE_SCALE,
   WORLD_H,
   WORLD_W,
+  chooseScaleBar,
   interpolateGreatCircle,
   invertGlobal,
+  kmPerWorldPxAtLat,
+  normalizeLon,
   projectGlobal,
 } from '../map/projection';
 import { computeRouteMetrics } from '../utils/ruler';
+import { TacticalMinimap } from './TacticalMinimap';
 import {
   ANSCHLUSS_DAY,
   BLACK_PIT_END,
@@ -74,6 +78,7 @@ interface EuropeMapProps {
   onSelect: (entity: SelectedEntity) => void;
   targetCamera: { center: [number, number]; zoom: number; seq: number } | null;
   presentationMode: boolean;
+  leftPanelVisible?: boolean;
   rightPanelVisible: boolean;
   showAxisPeak?: boolean;
   telemetryOpen?: boolean;
@@ -101,6 +106,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   onSelect,
   targetCamera,
   presentationMode,
+  leftPanelVisible = true,
   rightPanelVisible,
   showAxisPeak = false,
   telemetryOpen = false,
@@ -122,6 +128,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const tooltipBadgeRef = useRef<HTMLDivElement>(null);
   const tooltipTitleRef = useRef<HTMLDivElement>(null);
   const tooltipSubRef = useRef<HTMLDivElement>(null);
+  const scaleBarLineRef = useRef<HTMLDivElement>(null);
+  const scaleBarTextRef = useRef<HTMLSpanElement>(null);
+  const coordReadoutRef = useRef<HTMLSpanElement>(null);
+  const viewportBoxRef = useRef<{ wx: number; wy: number; ww: number; wh: number }>({
+    wx: 0,
+    wy: 0,
+    ww: WORLD_W,
+    wh: WORLD_H,
+  });
+  const lastScaleKeyRef = useRef<string>('');
 
   const transformRef = useRef<d3Zoom.ZoomTransform>(d3Zoom.zoomIdentity);
   const initializedViewRef = useRef<boolean>(false);
@@ -366,6 +382,30 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const t = transformRef.current;
       const k = t.k;
       const animSec = nowMs * 0.001;
+
+      // Sync live viewport bounds for TacticalMinimap & dynamic Latitude-Accurate Scale Bar (zero React renders!)
+      const vpWx = -t.x / k;
+      const vpWy = -t.y / k;
+      const vpWw = sz.width / k;
+      const vpWh = sz.height / k;
+      viewportBoxRef.current.wx = vpWx;
+      viewportBoxRef.current.wy = vpWy;
+      viewportBoxRef.current.ww = vpWw;
+      viewportBoxRef.current.wh = vpWh;
+
+      const centerLat = invertGlobal(vpWx + vpWw / 2, vpWy + vpWh / 2)[1];
+      const scaleKey = `${k.toFixed(3)}|${Math.round(centerLat)}`;
+      if (lastScaleKeyRef.current !== scaleKey) {
+        lastScaleKeyRef.current = scaleKey;
+        const kmPerScreenPx = kmPerWorldPxAtLat(centerLat) / k;
+        const sb = chooseScaleBar(kmPerScreenPx, 108);
+        if (scaleBarLineRef.current) {
+          scaleBarLineRef.current.style.width = `${Math.round(sb.widthPx)}px`;
+        }
+        if (scaleBarTextRef.current) {
+          scaleBarTextRef.current.textContent = `${sb.km.toLocaleString()} km · ${sb.miles.toLocaleString()} mi`;
+        }
+      }
       const isPostWarEurope = day > VE_DAY;
       const prePolPartition = day < POLAND_END;
       const preBessarabia = day < ROM_BESS_DAY;
@@ -2359,6 +2399,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
+    // Live zero-re-render Lat/Lon cursor coordinate telemetry
+    if (coordReadoutRef.current) {
+      const t = transformRef.current;
+      const [rawLon, lat] = invertGlobal((x - t.x) / t.k, (y - t.y) / t.k);
+      const lon = normalizeLon(rawLon);
+      coordReadoutRef.current.textContent = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+    }
+
     if (stateRef.current.rulerActive) {
       hoverCountryIdRef.current = null;
       updateTooltipDOM(null);
@@ -2467,6 +2515,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       .transition()
       .duration(280)
       .call(zoomBehaviorRef.current.scaleBy, factor);
+  };
+
+  const handlePanToLonLat = (lon: number, lat: number) => {
+    if (!canvasRef.current || !zoomBehaviorRef.current) return;
+    stateRef.current.onStopTracking?.();
+    const curK = transformRef.current.k;
+    const [wx, wy] = projectGlobal(lon, lat);
+    const tx = size.width / 2 - wx * curK;
+    const ty = size.height / 2 - wy * curK;
+    const nextT = d3Zoom.zoomIdentity.translate(tx, ty).scale(curK);
+    transformRef.current = nextT;
+    d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, nextT);
   };
 
   void currentDay;
@@ -2602,6 +2662,58 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           )}
         </div>
       )}
+
+      {/* Interactive Tactical Overview Minimap */}
+      <TacticalMinimap
+        baked={baked}
+        viewportRef={viewportBoxRef}
+        onNavigateToLonLat={handlePanToLonLat}
+        leftSidebarOpen={leftPanelVisible && !presentationMode}
+        telemetryOpen={telemetryOpen}
+        presentationMode={presentationMode}
+      />
+
+      {/* Dynamic Cartographic Scale Bar, Compass Rose & Cursor Lat/Lon Readout */}
+      <div
+        className={`hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200 ${
+          presentationMode ? 'bottom-24' : telemetryOpen ? 'bottom-[238px]' : 'bottom-32'
+        } ${rightPanelVisible ? 'right-[412px]' : 'right-16'}`}
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="text-[#d4a857] shrink-0"
+        >
+          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+          <polygon points="12,3 14.3,12 12,10.5 9.7,12" fill="#f3d28e" />
+          <polygon points="12,21 14.3,12 12,13.5 9.7,12" fill="currentColor" fillOpacity="0.45" />
+          <text x="12" y="2.4" textAnchor="middle" fontSize="4.2" fill="#f3d28e" fontFamily="monospace">N</text>
+        </svg>
+
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center gap-1.5">
+            <div
+              ref={scaleBarLineRef}
+              style={{ width: '76px' }}
+              className="h-1.5 border-x border-b border-[#e8c67a] bg-gradient-to-r from-[#d4a857]/40 to-transparent"
+            />
+            <span
+              ref={scaleBarTextRef}
+              className="font-mono-tech text-[9.5px] text-[#e8dfcd] whitespace-nowrap"
+            >
+              1,000 km · 621 mi
+            </span>
+          </div>
+          <span
+            ref={coordReadoutRef}
+            className="font-mono-tech text-[9px] text-[#8ea0b5] tracking-wide"
+          >
+            48.86°N  2.35°E
+          </span>
+        </div>
+      </div>
 
       <div
         className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${

@@ -366,6 +366,7 @@ export function App() {
         onSelect={handleSelectEntity}
         targetCamera={targetCamera}
         presentationMode={presentationMode}
+        leftPanelVisible={!presentationMode && leftOpen}
         rightPanelVisible={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
         showAxisPeak={showAxisPeak}
         telemetryOpen={showTelemetry && !presentationMode}
