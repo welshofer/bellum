@@ -32,9 +32,10 @@ import {
   isSoundEnabled,
   playChapterChime,
   playClick,
-  playDispatch,
   setSoundEnabled as setSoundEngineEnabled,
 } from './utils/sound';
+import { useTimelinePlayback } from './hooks/useTimelinePlayback';
+import { useAtlasHotkeys } from './hooks/useAtlasHotkeys';
 import type { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
@@ -68,9 +69,6 @@ const DEFAULT_LAYERS: LayerVisibility = {
 };
 
 const CHAPTER_JUMP_DAYS = CLASSROOM_CHAPTERS.map((ch) => parseDateToDay(ch.jumpDate));
-const MAJOR_DISPATCH_EVENTS = BATTLE_EVENTS.filter((b) => b.importance === 3)
-  .map((b) => ({ b, day: parseDateToDay(b.date) }))
-  .sort((a, b) => a.day - b.day);
 
 export function App() {
   // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
@@ -174,8 +172,6 @@ export function App() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
-  const lastDispatchCheckDayRef = useRef<number>(initialParams.day);
-  const dispatchTimerRef = useRef<number>(0);
   const shareToastTimerRef = useRef<number>(0);
 
   const camSeqRef = useRef(initialParams.cam || initialParams.viewport ? 1 : 0);
@@ -297,27 +293,7 @@ export function App() {
     [flyTo, setDayBoth]
   );
 
-  // Trigger Live War Dispatch Toast when crossing Tier-3 turning points during playback
-  useEffect(() => {
-    const prevDay = lastDispatchCheckDayRef.current;
-    lastDispatchCheckDayRef.current = currentDay;
-    if (!isPlaying || currentDay <= prevDay || currentDay - prevDay > 45) return;
-
-    const crossed = MAJOR_DISPATCH_EVENTS.find(
-      (ev) => ev.day > prevDay && ev.day <= currentDay
-    );
-    if (crossed) {
-      playDispatch();
-      setActiveDispatch(crossed.b);
-      window.clearTimeout(dispatchTimerRef.current);
-      dispatchTimerRef.current = window.setTimeout(() => {
-        setActiveDispatch(null);
-      }, 4800);
-    }
-  }, [currentDay, isPlaying]);
-
   useEffect(() => () => {
-    window.clearTimeout(dispatchTimerRef.current);
     window.clearTimeout(shareToastTimerRef.current);
   }, []);
 
@@ -337,41 +313,17 @@ export function App() {
     }
   }, [activeChapter, autoFollow, flyTo, storyMode]);
 
-  // Smooth 60fps Playback Loop: updates dayRef every frame (zero lag on Canvas!)
-  // Supports optional Loop-Active-Chapter mode & throttles React UI state sync to ~15Hz!
-  useEffect(() => {
-    if (!isPlaying) return;
-    let rafId = 0;
-    let lastTs = performance.now();
-    let lastUiSync = 0;
-    const chStart = parseDateToDay(activeChapter.jumpDate);
-    const chEnd = parseDateToDay(activeChapter.endDate);
-
-    const tick = (now: number) => {
-      const dt = Math.min((now - lastTs) / 1000, 0.1);
-      lastTs = now;
-      let next = dayRef.current + dt * speedDaysPerSec;
-      if (loopChapter && next >= chEnd) {
-        next = chStart;
-        dayRef.current = next;
-        setCurrentDay(Math.floor(next));
-      } else if (next >= MAX_DAY) {
-        dayRef.current = MAX_DAY;
-        setCurrentDay(MAX_DAY);
-        setIsPlaying(false);
-        return;
-      } else {
-        dayRef.current = next;
-      }
-      if (now - lastUiSync >= 66) {
-        lastUiSync = now;
-        setCurrentDay(Math.floor(next));
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [activeChapter.endDate, activeChapter.jumpDate, isPlaying, loopChapter, speedDaysPerSec]);
+  useTimelinePlayback({
+    currentDay,
+    dayRef,
+    isPlaying,
+    speedDaysPerSec,
+    loopChapter,
+    activeChapter,
+    setCurrentDay,
+    setIsPlaying,
+    setActiveDispatch,
+  });
 
   // Open Inspector automatically whenever user clicks an entity on the map
   const handleSelectEntity = useCallback((entity: SelectedEntity) => {
@@ -690,55 +642,36 @@ export function App() {
     });
   }, [activeChapter.camera.center, activeChapter.camera.zoom, activeChapter.suggestedSpeed, flyTo]);
 
-  // Classroom Keyboard Shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setSearchOpen((v) => !v);
-        return;
-      }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === '/') {
-        e.preventDefault();
-        setSearchOpen(true);
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        setIsPlaying((p) => !p);
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        setDayBoth(dayRef.current + (e.shiftKey ? 1 : 7));
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        setDayBoth(dayRef.current - (e.shiftKey ? 1 : 7));
-      } else if (e.key === 'f' || e.key === 'F') {
-        setPresentationMode((p) => !p);
-      } else if (e.key === 'm' || e.key === 'M') {
-        handleToggleRuler();
-      } else if (e.key === 'a' || e.key === 'A') {
-        handleToggleAnnotate();
-      } else if (e.key === 'g' || e.key === 'G') {
-        setShowAxisPeak((v) => !v);
-      } else if (e.key === 'l' || e.key === 'L') {
-        setLoopChapter((v) => !v);
-      } else if (e.key === 's' || e.key === 'S') {
-        setShowTelemetry((v) => !v);
-      } else if (e.key === 'b' || e.key === 'B') {
-        setBookmarksOpen((v) => !v);
-      } else if (e.key === 'q' || e.key === 'Q') {
-        setQuizOpen((v) => !v);
-      } else if (e.key === 't' || e.key === 'T') {
-        handleToggleStoryMode();
-      } else if ((e.key === '+' || e.key === '=') && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
-        mapZoomControlRef.current?.zoomBy(1.4);
-      } else if ((e.key === '-' || e.key === '_') && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
-        mapZoomControlRef.current?.zoomBy(0.7);
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        if (CAMERA_VIEWS[0]) handleSelectCamera(CAMERA_VIEWS[0]);
-      } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) {
+  // Classroom Keyboard Shortcuts (extracted hook)
+  const hotkeyOptions = useMemo(
+    () => ({
+      activeChapterId: activeChapter.id,
+      dayRef,
+      mapZoomControlRef,
+      searchOpen,
+      bookmarksOpen,
+      quizOpen,
+      storyMode,
+      presentingDeck,
+      tourOpen,
+      helpOpen,
+      annotateActive,
+      rulerActive,
+      trackedUnitId,
+      setDayBoth,
+      onToggleSearch: () => setSearchOpen((v) => !v),
+      onOpenSearch: () => setSearchOpen(true),
+      onTogglePlay: () => setIsPlaying((p) => !p),
+      onTogglePresentation: () => setPresentationMode((p) => !p),
+      onToggleRuler: handleToggleRuler,
+      onToggleAnnotate: handleToggleAnnotate,
+      onToggleAxisPeak: () => setShowAxisPeak((v) => !v),
+      onToggleLoopChapter: () => setLoopChapter((v) => !v),
+      onToggleTelemetry: () => setShowTelemetry((v) => !v),
+      onToggleBookmarks: () => setBookmarksOpen((v) => !v),
+      onToggleQuiz: () => setQuizOpen((v) => !v),
+      onToggleStoryMode: handleToggleStoryMode,
+      onResetAllLayers: () => {
         setLayers(DEFAULT_LAYERS);
         setFactionSpotlight('all');
         setRulerActive(false);
@@ -746,42 +679,49 @@ export function App() {
         setShareToast('All map layers & filters restored');
         window.clearTimeout(shareToastTimerRef.current);
         shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2200);
-      } else if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
-        setShowPerfHud((v) => !v);
-      } else if (e.key === '?') {
-        e.preventDefault();
-        setHelpOpen((v) => !v);
-      } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const idx = e.key === '0' ? 9 : Number(e.key) - 1;
-        const cam = CAMERA_VIEWS[idx];
-        if (cam) handleSelectCamera(cam);
-      } else if (e.key === ']') {
-        const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
-        if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
-      } else if (e.key === '[') {
-        const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
-        if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
-      } else if (e.key === 'Escape') {
-        if (searchOpen) setSearchOpen(false);
-        else if (bookmarksOpen) setBookmarksOpen(false);
-        else if (quizOpen) setQuizOpen(false);
-        else if (storyMode) {
-          setStoryMode(false);
-          setIsPlaying(false);
-          setPresentationMode(false);
-        }
-        else if (presentingDeck) setPresentingDeck(false);
-        else if (tourOpen) handleDismissTour();
-        else if (helpOpen) setHelpOpen(false);
-        else if (annotateActive) setAnnotateActive(false);
-        else if (rulerActive) setRulerActive(false);
-        else if (trackedUnitId) setTrackedUnitId(null);
-        else setSelected(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, annotateActive, bookmarksOpen, handleDismissTour, handleSelectCamera, handleSelectChapter, handleToggleAnnotate, handleToggleRuler, handleToggleStoryMode, helpOpen, presentingDeck, quizOpen, rulerActive, searchOpen, setDayBoth, storyMode, tourOpen, trackedUnitId]);
+      },
+      onTogglePerfHud: () => setShowPerfHud((v) => !v),
+      onToggleHelp: () => setHelpOpen((v) => !v),
+      onSelectCamera: handleSelectCamera,
+      onSelectChapter: handleSelectChapter,
+      onCloseSearch: () => setSearchOpen(false),
+      onCloseBookmarks: () => setBookmarksOpen(false),
+      onCloseQuiz: () => setQuizOpen(false),
+      onExitStoryMode: () => {
+        setStoryMode(false);
+        setIsPlaying(false);
+        setPresentationMode(false);
+      },
+      onExitDeckPresentation: () => setPresentingDeck(false),
+      onDismissTour: handleDismissTour,
+      onCloseHelp: () => setHelpOpen(false),
+      onExitAnnotate: () => setAnnotateActive(false),
+      onExitRuler: () => setRulerActive(false),
+      onStopTracking: () => setTrackedUnitId(null),
+      onClearSelection: () => setSelected(null),
+    }),
+    [
+      activeChapter.id,
+      annotateActive,
+      bookmarksOpen,
+      handleDismissTour,
+      handleSelectCamera,
+      handleSelectChapter,
+      handleToggleAnnotate,
+      handleToggleRuler,
+      handleToggleStoryMode,
+      helpOpen,
+      presentingDeck,
+      quizOpen,
+      rulerActive,
+      searchOpen,
+      setDayBoth,
+      storyMode,
+      tourOpen,
+      trackedUnitId,
+    ]
+  );
+  useAtlasHotkeys(hotkeyOptions);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -1296,6 +1236,7 @@ export function App() {
                 ['[ / ]', 'Prev / Next Lesson Chapter'],
                 ['F', 'Toggle Presentation Mode'],
                 ['M', 'Distance & WWII Range Ruler'],
+                ['A', 'Classroom Map Annotation Pins'],
                 ['G', 'Toggle Ghost Date Compare'],
                 ['L', 'Loop Active Chapter'],
                 ['S / B', 'Stats HUD / Lesson Deck'],
