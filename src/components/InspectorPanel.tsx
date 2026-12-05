@@ -6,8 +6,11 @@ import {
   Crosshair,
   Flame,
   GraduationCap,
+  Link2,
   MapPin,
+  Navigation,
   Plane,
+  Play,
   Shield,
   Sparkles,
   X,
@@ -21,6 +24,13 @@ import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from 
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { getIslandStateAtDay } from '../data/pacificIslands';
 import { normalizeLon } from '../map/projection';
+import {
+  RelatedLink,
+  getRelatedBattlesForIsland,
+  getRelatedBattlesForLandmark,
+  getRelatedBattlesForUnit,
+  getRelatedForBattle,
+} from '../utils/relations';
 import { ALIGNMENT_FILL, ALIGNMENT_LABEL, FACTION_COLORS, POSTWAR_ZONE_COLORS } from '../utils/colors';
 import { formatDayShort, parseDateToDay } from '../utils/time';
 
@@ -49,6 +59,9 @@ interface InspectorPanelProps {
   onJumpToDate: (dateStr: string, focusCoords?: [number, number], zoom?: number) => void;
   isOpen: boolean;
   onClose: () => void;
+  trackedUnitId?: string | null;
+  onToggleTrackUnit?: (unitId: string) => void;
+  onPlayUnitOdyssey?: (unitId: string) => void;
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
@@ -59,6 +72,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   onJumpToDate,
   isOpen,
   onClose,
+  trackedUnitId = null,
+  onToggleTrackUnit,
+  onPlayUnitOdyssey,
 }) => {
   // Compute real-time GLOBAL geopolitical balance across tracked major WWII nations!
   const balance = useMemo(() => {
@@ -107,6 +123,46 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
       .map((item) => item.route);
     return { battles, units, air, naval };
   }, [currentDay]);
+
+  const relatedLinks = useMemo<RelatedLink[]>(() => {
+    if (!selected) return [];
+    if (selected.kind === 'battle') return getRelatedForBattle(selected.data);
+    if (selected.kind === 'unit') return getRelatedBattlesForUnit(selected.data);
+    if (selected.kind === 'island') return getRelatedBattlesForIsland(selected.data);
+    if (selected.kind === 'landmark') return getRelatedBattlesForLandmark(selected.data);
+    return [];
+  }, [selected]);
+
+  const renderRelatedSection = (heading: string) => {
+    if (relatedLinks.length === 0) return null;
+    return (
+      <div className="pt-2 border-t border-white/10 space-y-1.5">
+        <div className="flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8]">
+          <Link2 className="w-3 h-3 text-[#d4a857]" />
+          <span>{heading}</span>
+        </div>
+        {relatedLinks.map((rl) => (
+          <button
+            key={rl.id}
+            onClick={() => {
+              onSelect(rl.entity);
+              if (rl.jumpDate) onJumpToDate(rl.jumpDate, rl.coords, rl.zoom);
+              else if (rl.coords) onJumpToDate(formatDayShort(currentDay) ? '' : '', rl.coords, rl.zoom);
+            }}
+            className="w-full text-left flex items-center justify-between gap-2 rounded-lg bg-[#111925]/85 hover:bg-[#192638] border border-white/8 hover:border-[#d4a857]/40 px-2.5 py-1.5 transition cursor-pointer"
+          >
+            <div className="min-w-0">
+              <div className="text-[11.5px] font-medium text-[#ede8db] truncate">{rl.label}</div>
+              <div className="text-[10px] text-[#8d9aa9] truncate">{rl.sub}</div>
+            </div>
+            <span className="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-white/8 text-[#f0c771] uppercase shrink-0">
+              {rl.badge}
+            </span>
+          </button>
+        ))}
+      </div>
+    );
+  };
 
   if (!isOpen) return null;
 
@@ -303,6 +359,31 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 <p className="text-xs leading-relaxed text-[#f2ebd9]">{u.classroomNote}</p>
               </div>
 
+              <div className="grid grid-cols-2 gap-2">
+                {onToggleTrackUnit && (
+                  <button
+                    onClick={() => onToggleTrackUnit(u.id)}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                      trackedUnitId === u.id
+                        ? 'bg-[#3b82c4]/30 border-[#78c4ff]/70 text-[#d8efff]'
+                        : 'bg-[#141e2c] border-white/12 text-[#d4dde8] hover:border-[#d4a857]/45 hover:text-[#f8db93]'
+                    }`}
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>{trackedUnitId === u.id ? 'Tracking On' : 'Track Camera'}</span>
+                  </button>
+                )}
+                {onPlayUnitOdyssey && (
+                  <button
+                    onClick={() => onPlayUnitOdyssey(u.id)}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-[11px] font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Play Odyssey</span>
+                  </button>
+                )}
+              </div>
+
               {/* Campaign Waypoints */}
               <div>
                 <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-2">
@@ -326,6 +407,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   ))}
                 </div>
               </div>
+
+              {renderRelatedSection('Battles Along This Unit’s Path')}
             </div>
           );
         })()}
@@ -372,8 +455,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 onClick={() => onJumpToDate(b.date, [b.lon, b.lat], 3.4)}
                 className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
               >
-                Zoom & Jump to Start of {b.shortName}
+                Zoom &amp; Jump to Start of {b.shortName}
               </button>
+
+              {renderRelatedSection('Forces, Sites & Atolls in This Battle')}
             </div>
           );
         })()}
@@ -567,6 +652,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               >
                 Zoom to Battle for {isl.name}
               </button>
+
+              {renderRelatedSection('Related Pacific Battles')}
             </div>
           );
         })()}
@@ -616,6 +703,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               >
                 Tactical Zoom to {lm.name}
               </button>
+
+              {renderRelatedSection('Connected Campaigns')}
             </div>
           );
         })()}

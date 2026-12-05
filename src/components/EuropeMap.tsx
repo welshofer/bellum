@@ -74,6 +74,8 @@ interface EuropeMapProps {
   rightPanelVisible: boolean;
   showAxisPeak?: boolean;
   telemetryOpen?: boolean;
+  trackedUnitId?: string | null;
+  onStopTracking?: () => void;
 }
 
 interface HitTarget {
@@ -97,6 +99,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   rightPanelVisible,
   showAxisPeak = false,
   telemetryOpen = false,
+  trackedUnitId = null,
+  onStopTracking,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -126,8 +130,26 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const hoverRafRef = useRef<number>(0);
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
 
-  const stateRef = useRef({ currentDay, layers, selected, size, presentationMode, showAxisPeak });
-  stateRef.current = { currentDay, layers, selected, size, presentationMode, showAxisPeak };
+  const stateRef = useRef({
+    currentDay,
+    layers,
+    selected,
+    size,
+    presentationMode,
+    showAxisPeak,
+    trackedUnitId,
+    onStopTracking,
+  });
+  stateRef.current = {
+    currentDay,
+    layers,
+    selected,
+    size,
+    presentationMode,
+    showAxisPeak,
+    trackedUnitId,
+    onStopTracking,
+  };
 
   const baked = useMemo(() => getBakedAtlas(), []);
 
@@ -157,6 +179,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       .scaleExtent([0.45, 16])
       .on('zoom', (event) => {
         transformRef.current = event.transform;
+        const srcType = event.sourceEvent?.type;
+        if (
+          stateRef.current.trackedUnitId &&
+          (srcType === 'mousemove' || srcType === 'touchmove')
+        ) {
+          stateRef.current.onStopTracking?.();
+        }
       });
     zoomBehaviorRef.current = zb;
     sel.call(zb);
@@ -286,6 +315,34 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       if (!ctx) {
         rafId = requestAnimationFrame(render);
         return;
+      }
+
+      // Live Unit Camera Tracking: gently spring-pan camera onto tracked unit as timeline plays!
+      const trackedId = stateRef.current.trackedUnitId;
+      if (trackedId) {
+        const uObj = MILITARY_UNITS.find((u) => u.id === trackedId);
+        if (uObj) {
+          const sampledTrack = sampleUnitAtDay(uObj, day);
+          if (sampledTrack) {
+            const curT = transformRef.current;
+            const curK = curT.k;
+            const [ux, uy] = projectGlobal(sampledTrack.lon, sampledTrack.lat);
+            // Pick wrapped horizontal copy closest to current viewport center so Pacific wraps smoothly
+            const curCenterWx = (sz.width / 2 - curT.x) / curK;
+            const wrapShift = Math.round((curCenterWx - ux) / WORLD_W) * WORLD_W;
+            const desiredTx = sz.width / 2 - (ux + wrapShift) * curK;
+            const desiredTy = sz.height / 2 - uy * curK;
+            const nx = curT.x + (desiredTx - curT.x) * 0.14;
+            const ny = curT.y + (desiredTy - curT.y) * 0.14;
+            if (Math.hypot(nx - curT.x, ny - curT.y) > 0.15) {
+              const nextT = d3Zoom.zoomIdentity.translate(nx, ny).scale(curK);
+              transformRef.current = nextT;
+              if (zoomBehaviorRef.current) {
+                d3Selection.select(canvas).property('__zoom', nextT);
+              }
+            }
+          }
+        }
       }
 
       const t = transformRef.current;
