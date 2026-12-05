@@ -69,8 +69,12 @@ export function App() {
   const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(12);
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
   const [selected, setSelected] = useState<SelectedEntity>(null);
-  const [leftOpen, setLeftOpen] = useState<boolean>(true);
-  const [rightOpen, setRightOpen] = useState<boolean>(true);
+  const [leftOpen, setLeftOpen] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 1024
+  );
+  const [rightOpen, setRightOpen] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 1200
+  );
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   const [autoFollow, setAutoFollow] = useState<boolean>(false);
   const [loopChapter, setLoopChapter] = useState<boolean>(false);
@@ -258,6 +262,9 @@ export function App() {
     setSelected(entity);
     if (entity) {
       setRightOpen(true);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setLeftOpen(false);
+      }
     }
   }, []);
 
@@ -568,9 +575,25 @@ export function App() {
         presentationMode={presentationMode}
         onTogglePresentation={() => setPresentationMode((p) => !p)}
         leftOpen={leftOpen}
-        onToggleLeft={() => setLeftOpen((v) => !v)}
+        onToggleLeft={() => {
+          setLeftOpen((v) => {
+            const next = !v;
+            if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
+              setRightOpen(false);
+            }
+            return next;
+          });
+        }}
         rightOpen={rightOpen}
-        onToggleRight={() => setRightOpen((v) => !v)}
+        onToggleRight={() => {
+          setRightOpen((v) => {
+            const next = !v;
+            if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
+              setLeftOpen(false);
+            }
+            return next;
+          });
+        }}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenBookmarks={() => setBookmarksOpen(true)}
         bookmarkCount={bookmarks.length}

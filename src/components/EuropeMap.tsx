@@ -2608,7 +2608,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           hoverCountryIdRef.current = null;
         }}
         onClick={handleClick}
-        className="block w-full h-full cursor-grab active:cursor-grabbing"
+        className="block w-full h-full touch-none cursor-grab active:cursor-grabbing"
       />
 
       <div
