@@ -453,13 +453,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           octx.save();
           octx.setTransform(dpr, 0, 0, dpr, 0, 0);
           const oceanGrad = octx.createRadialGradient(
-            sz.width * 0.5, sz.height * 0.45, sz.width * 0.08,
-            sz.width * 0.5, sz.height * 0.5, sz.width * 0.9
+            sz.width * 0.5, sz.height * 0.44, sz.width * 0.06,
+            sz.width * 0.5, sz.height * 0.5, sz.width * 0.88
           );
-          oceanGrad.addColorStop(0, '#12273c');
-          oceanGrad.addColorStop(0.55, '#0c1c2d');
-          oceanGrad.addColorStop(1, '#07111c');
+          oceanGrad.addColorStop(0, '#142c44');
+          oceanGrad.addColorStop(0.52, '#0c1d30');
+          oceanGrad.addColorStop(0.84, '#081422');
+          oceanGrad.addColorStop(1, '#050c15');
           octx.fillStyle = oceanGrad;
+          octx.fillRect(0, 0, sz.width, sz.height);
+
+          // Subtle vintage nautical depth-ring vignette
+          const vigGrad = octx.createRadialGradient(
+            sz.width * 0.5, sz.height * 0.5, Math.min(sz.width, sz.height) * 0.36,
+            sz.width * 0.5, sz.height * 0.5, Math.max(sz.width, sz.height) * 0.78
+          );
+          vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          vigGrad.addColorStop(1, 'rgba(3, 7, 13, 0.36)');
+          octx.fillStyle = vigGrad;
           octx.fillRect(0, 0, sz.width, sz.height);
           octx.restore();
         }
@@ -479,12 +490,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           wb.clearRect(0, 0, WORLD_W * WORLD_CACHE_SCALE, WORLD_H * WORLD_CACHE_SCALE);
           wb.scale(WORLD_CACHE_SCALE, WORLD_CACHE_SCALE);
 
-          // Continental shelf bathymetry double-halo glow
-          wb.strokeStyle = 'rgba(72, 148, 208, 0.12)';
-          wb.lineWidth = 8.5;
+          // 3-tier Continental Shelf Bathymetry Halo & Crisp Coastal Ink Edge
+          wb.strokeStyle = 'rgba(62, 136, 198, 0.08)';
+          wb.lineWidth = 15.0;
+          wb.lineJoin = 'round';
           wb.stroke(bk.landPath);
-          wb.strokeStyle = 'rgba(92, 174, 232, 0.28)';
-          wb.lineWidth = 2.8;
+          wb.strokeStyle = 'rgba(76, 158, 220, 0.16)';
+          wb.lineWidth = 6.5;
+          wb.stroke(bk.landPath);
+          wb.strokeStyle = 'rgba(116, 194, 248, 0.32)';
+          wb.lineWidth = 2.0;
           wb.stroke(bk.landPath);
           wb.fillStyle = '#182430';
           wb.fill(bk.landPath);
@@ -969,6 +984,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               const isSel = selectedCountryId === c.profile.id;
               const isHov = hoverCountryIdRef.current === c.profile.id;
               if (isSel || isHov) {
+                // Subtle warm gold wash + crisp outer ink rim on hovered/selected country
+                if (isSel) {
+                  ctx.fillStyle = 'rgba(245, 204, 116, 0.13)';
+                  ctx.fill(c.path2D);
+                } else {
+                  ctx.fillStyle = 'rgba(245, 215, 145, 0.06)';
+                  ctx.fill(c.path2D);
+                }
                 ctx.strokeStyle = isSel ? '#f5cc74' : 'rgba(245, 215, 145, 0.85)';
                 ctx.lineWidth = (isSel ? 2.2 : 1.4) / k;
                 ctx.stroke(c.path2D);
@@ -2181,6 +2204,25 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.translate(sp[0], sp[1]);
 
             if (active) {
+              // Warm radial battlefield glow aura behind active starburst
+              const auraR = ev.importance === 3 ? 20 : 14;
+              const auraGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, auraR);
+              auraGrad.addColorStop(
+                0,
+                isAtomic
+                  ? 'rgba(255, 245, 160, 0.55)'
+                  : ev.victor === 'axis'
+                  ? 'rgba(235, 72, 72, 0.42)'
+                  : ev.victor === 'ussr'
+                  ? 'rgba(68, 215, 142, 0.38)'
+                  : 'rgba(85, 175, 255, 0.38)'
+              );
+              auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              ctx.fillStyle = auraGrad;
+              ctx.beginPath();
+              ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+              ctx.fill();
+
               const p = (animSec * 1.4) % 1;
               ctx.beginPath();
               ctx.arc(0, 0, 8 + p * (isAtomic ? 24 : 16), 0, Math.PI * 2);

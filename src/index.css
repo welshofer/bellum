@@ -61,11 +61,31 @@ html, body, #root {
 
 /* Glassmorphic command panels */
 .war-panel {
-  background: var(--bg-panel);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(180deg, rgba(16, 24, 36, 0.94) 0%, rgba(11, 17, 26, 0.92) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow:
+    0 14px 44px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(245, 216, 148, 0.08);
+}
+
+/* Hide scrollbars cleanly for horizontal pill strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Crisp accessible brass keyboard focus rings */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid rgba(243, 210, 142, 0.85);
+  outline-offset: 2px;
 }
 
 /* Timeline scrubber range input */
