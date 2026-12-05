@@ -10,6 +10,7 @@ import {
   Link2,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   PanelLeft,
   PanelRight,
   Search,
@@ -65,6 +66,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 }) => {
   const [copied, setCopied] = useState(false);
   const [exported, setExported] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
 
   const handleShare = () => {
     onCopyShareLink();
@@ -208,6 +210,73 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         >
           {exported ? <Check className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
         </button>
+
+        {/* Responsive Overflow Tools Menu (ensures Compare, Stats, Auto & PNG Export work on tablets & 1024px projectors!) */}
+        <div className="relative 2xl:hidden">
+          <button
+            onClick={() => setToolsMenuOpen((v) => !v)}
+            aria-expanded={toolsMenuOpen}
+            aria-label="More Atlas Tools"
+            title="More Tools (Compare, Stats, Auto-Follow, Export)"
+            className={`p-1.5 rounded-lg border transition cursor-pointer ${
+              toolsMenuOpen
+                ? 'border-[#d4a857]/60 bg-[#d4a857]/20 text-[#f8db93]'
+                : 'border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40'
+            }`}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+          {toolsMenuOpen && (
+            <div
+              role="menu"
+              className="war-panel absolute right-0 top-full mt-2 w-48 rounded-xl p-1.5 border border-[#d4a857]/40 shadow-2xl space-y-0.5 z-50"
+            >
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onToggleAxisPeak();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+              >
+                <span className="flex items-center gap-2"><History className="w-3.5 h-3.5 text-[#ff8a8d]" /> Ghost Compare</span>
+                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{showAxisPeak ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onToggleTelemetry();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+              >
+                <span className="flex items-center gap-2"><BarChart3 className="w-3.5 h-3.5 text-[#f0c771]" /> Telemetry HUD</span>
+                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{showTelemetry ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  onToggleAutoFollow();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+              >
+                <span className="flex items-center gap-2"><Video className="w-3.5 h-3.5 text-[#7ec4ff]" /> Auto-Follow Cam</span>
+                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{autoFollow ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  handleExport();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5 text-[#6be0a6]" /> Export Slide PNG
+              </button>
+            </div>
+          )}
+        </div>
 
         <button
           onClick={handleShare}

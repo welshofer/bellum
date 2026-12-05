@@ -136,11 +136,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   const tm = sampleTelemetryAtDay(currentDay);
   const atlanticWinning = tm.alliedBuiltK >= tm.atlanticSunkK;
 
+  const isCompact = typeof window !== 'undefined' && window.innerWidth < 1024;
+
   return (
     <div
       style={{
-        left: leftSidebarOpen ? '326px' : '12px',
-        right: rightSidebarOpen ? '366px' : '12px',
+        left: !isCompact && leftSidebarOpen ? '326px' : '12px',
+        right: !isCompact && rightSidebarOpen ? '366px' : '12px',
       }}
       className="war-panel absolute bottom-[126px] z-20 rounded-xl px-3.5 py-2.5 transition-all"
     >
