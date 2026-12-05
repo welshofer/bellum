@@ -268,6 +268,116 @@ export const FORTIFICATIONS: FortificationLine[] = [
     classroomNote:
       'Keeping China supplied and in the war tied down over 1 million Japanese troops on the Asian mainland.',
   },
+  {
+    id: 'panther-wotan-line',
+    name: 'Panther–Wotan Line (Ostwall / Dnieper Wall)',
+    subtitle: 'Hitler’s "Eastern Wall" Along the Dnieper River',
+    builtBy: 'germany',
+    style: 'siegfried',
+    startDate: '1943-08-11',
+    breachedDate: '1943-11-06',
+    endDate: '1944-02-28',
+    coordinates: [
+      [28.19, 59.38], // Narva (Gulf of Finland)
+      [28.33, 57.82], // Pskov / Lake Peipus
+      [30.20, 55.19], // Vitebsk
+      [30.97, 52.43], // Gomel / Upper Dnieper
+      [30.52, 50.45], // Kiev (Dnieper West Bank)
+      [33.42, 49.06], // Kremenchuk
+      [35.14, 47.84], // Zaporizhzhia
+      [35.37, 46.84], // Melitopol (Sea of Azov)
+    ],
+    description:
+      'Ordered by Hitler after defeat at Kursk, this 1,400-km defensive belt anchored on the massive Dnieper River was meant to freeze the Eastern Front permanently—yet Red Army storm-crossings shattered it across multiple bridgeheads within weeks, liberating Kiev in November 1943!',
+    classroomNote:
+      'Hitler initially resisted building defensive lines in the East fearing they would sap German offensive spirit—so when the Wehrmacht retreated to the Dnieper in autumn 1943, most Panther–Wotan bunkers existed only on paper!',
+  },
+  {
+    id: 'red-ball-express',
+    name: 'The Red Ball Express (Allied Truck Highway)',
+    subtitle: 'Nonstop One-Way Logistics Loop: Normandy → Frontlines',
+    builtBy: 'allies',
+    style: 'field_line',
+    startDate: '1944-08-25',
+    breachedDate: undefined,
+    endDate: '1944-11-16',
+    coordinates: [
+      [-1.62, 49.64], // Cherbourg Port
+      [-1.09, 49.12], // Saint-Lô (Normandy depot)
+      [0.09, 48.43],  // Alençon
+      [1.49, 48.45],  // Chartres
+      [2.13, 48.80],  // Versailles / Paris bypass
+      [3.32, 49.38],  // Soissons (Northern branch)
+      [4.03, 49.26],  // Reims
+      [5.39, 49.16],  // Verdun (Patton's Third Army depot)
+    ],
+    description:
+      'With French railways destroyed by pre-D-Day bombing, nearly 6,000 cargo trucks drove 24/7 along closed one-way loop roads marked with red balls—hauling 412,000 tons of gasoline, rations, and ammunition to keep Allied armored spearheads rolling toward Germany.',
+    classroomNote:
+      'Roughly 75% of Red Ball Express drivers were African-American soldiers serving in segregated Quartermaster Truck Companies—performing one of the war’s most decisive logistical feats.',
+  },
+  {
+    id: 'persian-corridor',
+    name: 'The Persian Corridor (U.S. → USSR Lend-Lease Artery)',
+    subtitle: 'Rail & Truck Supply Lifeline Across Iran to the Caspian Sea',
+    builtBy: 'allies',
+    style: 'field_line',
+    startDate: '1941-10-01',
+    endDate: '1945-05-08',
+    coordinates: [
+      [48.27, 30.34], // Abadan / Khorramshahr (Persian Gulf)
+      [48.67, 31.32], // Ahvaz
+      [49.69, 34.09], // Arak / Zagros Mountains
+      [51.39, 35.69], // Tehran
+      [53.06, 36.56], // Sari / Trans-Iranian Railway
+      [54.07, 36.90], // Bandar-e Shah (Caspian Sea port to USSR!)
+    ],
+    description:
+      'Following the August 1941 Anglo-Soviet securing of Iran, U.S. and British engineers expanded ports, highways, and the Trans-Iranian Railway to move over 4.1 million tons of Studebaker trucks, Bell P-39 fighters, locomotives, and Spam straight into the Soviet Union!',
+    classroomNote:
+      'Unlike the deadly Arctic Murmansk convoys hunted by U-boats, the Persian Corridor was ice-free and safe from Axis attacks—delivering over a quarter of all U.S. Lend-Lease aid to the USSR!',
+  },
+  {
+    id: 'kokoda-track-line',
+    name: 'Kokoda Track & Owen Stanley Defense Line',
+    subtitle: 'Mountain Jungle Spine Guarding Port Moresby, Papua',
+    builtBy: 'australia',
+    style: 'field_line',
+    startDate: '1942-07-21',
+    breachedDate: '1942-09-17',
+    endDate: '1942-11-16',
+    coordinates: [
+      [148.40, -8.67], // Buna / Gona (Japanese north coast landing)
+      [147.74, -8.88], // Kokoda Plateau
+      [147.73, -8.98], // Isurava Ridge
+      [147.55, -9.23], // Imita Ridge (Japan's furthest advance!)
+      [147.18, -9.44], // Port Moresby
+    ],
+    description:
+      'A razor-thin mud footpath winding 96 km over 7,000-foot rainforest peaks across Papua. Outnumbered young Australian militia ("Chocos") and veteran AIF troops—assisted by heroic Papuan stretcher-bearers ("Fuzzy Wuzzy Angels")—halted Japan within 30 miles of Port Moresby!',
+    classroomNote:
+      'Together with Guadalcanal, the Kokoda Track marked the absolute southernmost limit of Imperial Japan’s land advance toward Australia.',
+  },
+  {
+    id: 'singapore-johore-defenses',
+    name: 'Fortress Singapore & Johore Strait Defenses',
+    subtitle: 'British Coastal Naval Bastion & Malaya Jungle Approaches',
+    builtBy: 'uk',
+    style: 'atlantic_wall',
+    startDate: '1938-02-14',
+    breachedDate: '1942-02-08',
+    endDate: '1942-02-15',
+    coordinates: [
+      [103.65, 1.44], // Kranji / Sarimbun (NW Johore Strait)
+      [103.77, 1.45], // Woodlands Causeway
+      [103.99, 1.38], // Changi Naval Battery
+      [103.83, 1.25], // Fort Siloso / Sentosa 15-inch Coast Guns
+    ],
+    description:
+      'Built as the "Gibraltar of the East" with giant 15-inch coastal guns pointing out to sea to protect the Royal Navy’s Far East dockyard—yet left lightly fortified along the narrow northern Johore Strait where Yamashita’s Japanese troops crossed in assault boats in Feb 1942.',
+    classroomNote:
+      'Mythbuster: Singapore’s big coastal guns COULD actually turn 360° inland—but they mainly had armor-piercing shells built for battleships rather than high-explosive shells needed against jungle infantry!',
+  },
 ];
 
 export interface RiverFeature {
