@@ -10,6 +10,7 @@ import {
   Minimize2,
   PanelLeft,
   PanelRight,
+  Search,
   Video,
 } from 'lucide-react';
 import { CameraView } from '../types/ww2';
@@ -31,6 +32,7 @@ interface TopBarProps {
   onToggleLeft: () => void;
   rightOpen: boolean;
   onToggleRight: () => void;
+  onOpenSearch: () => void;
   onOpenHelp: () => void;
 }
 
@@ -50,6 +52,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onToggleLeft,
   rightOpen,
   onToggleRight,
+  onOpenSearch,
   onOpenHelp,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -115,6 +118,18 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
       {/* Right: Classroom Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          onClick={onOpenSearch}
+          title="Search Battles, Units, Countries, Forts & Dates (⌘K or /)"
+          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-white/12 bg-[#0d1521]/80 text-[11px] font-medium text-[#c5cfd9] hover:text-[#f8db93] hover:border-[#d4a857]/45 transition cursor-pointer"
+        >
+          <Search className="w-3.5 h-3.5 text-[#d4a857]" />
+          <span className="hidden xl:inline">Search</span>
+          <kbd className="hidden 2xl:inline font-mono-tech text-[9.5px] text-[#8d9aa9] bg-white/6 px-1 rounded">
+            ⌘K
+          </kbd>
+        </button>
+
         <button
           onClick={onToggleAxisPeak}
           title="Overlay dashed ghost outline of Axis Maximum Extent (Nov 18, 1942) for classroom comparison!"
