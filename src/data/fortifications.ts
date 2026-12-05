@@ -2,26 +2,6 @@ import { FortificationLine } from '../types/ww2';
 
 export const FORTIFICATIONS: FortificationLine[] = [
   {
-    id: 'mannerheim-line',
-    name: 'The Mannerheim Line',
-    subtitle: 'Finnish Karelian Isthmus Winter War Defenses',
-    builtBy: 'allies',
-    style: 'field_line',
-    startDate: '1939-11-30',
-    breachedDate: '1940-02-11',
-    endDate: '1940-03-13',
-    coordinates: [
-      [28.90, 60.45],
-      [29.35, 60.55],
-      [29.85, 60.62],
-      [30.52, 60.60],
-    ],
-    description:
-      'A network of Finnish concrete pillboxes, trenches, and frozen lakes across the Karelian Isthmus where vastly outnumbered Finnish ski troops held off the Red Army for over 2 months in -40°C Arctic cold.',
-    classroomNote:
-      'Although the Soviets eventually broke through in February 1940, Finland’s fierce defense preserved its independence—and misled Hitler into fatally underestimating the Red Army in 1941.',
-  },
-  {
     id: 'maginot-main',
     name: 'Maginot Line (Main Fortresses)',
     subtitle: 'French Heavy Concrete Super-Fortifications',
@@ -150,21 +130,22 @@ export const FORTIFICATIONS: FortificationLine[] = [
   {
     id: 'mannerheim-line',
     name: 'Mannerheim Line',
-    subtitle: 'Finnish Karelian Isthmus Defense Line',
+    subtitle: 'Finnish Karelian Isthmus Winter War Defense Line',
     builtBy: 'finland',
     style: 'field_line',
     startDate: '1939-11-30',
-    breachedDate: '1940-02-15',
+    breachedDate: '1940-02-11',
     endDate: '1940-03-13',
     coordinates: [
       [28.80, 60.35], // Gulf of Finland
-      [29.42, 60.50], // Summa sector
-      [30.10, 60.62], // Taipale / Lake Ladoga
+      [29.35, 60.50], // Summa sector
+      [29.85, 60.58], // Muolaa / Lake Suvanto
+      [30.48, 60.62], // Taipale / Lake Ladoga
     ],
     description:
-      'A 135-km defensive belt of bunkers, trenches, and frozen lakes across the narrow Karelian Isthmus where vastly outnumbered Finnish defenders halted the Red Army for over two months during the brutal Winter War.',
+      'A 135-km defensive belt of concrete pillboxes, trenches, and frozen lakes across the narrow Karelian Isthmus where vastly outnumbered Finnish ski troops held off the Red Army for over two months in -40°C Arctic cold during the Winter War.',
     classroomNote:
-      'Named after Marshal Mannerheim, this modest line became legendary because Finnish winter tactics and terrain made it feel impenetrable to Soviet attackers.',
+      'Although the Soviets eventually broke through in February 1940, Finland’s fierce defense preserved its independence—and misled Hitler into fatally underestimating the Red Army in 1941.',
   },
   {
     id: 'stalin-line',
