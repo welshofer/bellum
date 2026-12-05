@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { BattleEvent, ClassroomChapter, LayerVisibility } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
+import { CartographicPalette, getPowerShading } from '../utils/colors';
 import { parseDateToDay } from '../utils/time';
 
 const CHRONO_BATTLES = [...BATTLE_EVENTS]
@@ -47,6 +48,10 @@ interface ClassroomSidebarProps {
   layers: LayerVisibility;
   onToggleLayer: (key: keyof LayerVisibility) => void;
   onApplyLayerPreset: (preset: 'all' | 'political' | 'sea_air' | 'land_tactical') => void;
+  palette: CartographicPalette;
+  onTogglePalette: () => void;
+  reducedMotion: boolean;
+  onToggleReducedMotion: () => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -74,6 +79,10 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   layers,
   onToggleLayer,
   onApplyLayerPreset,
+  palette,
+  onTogglePalette,
+  reducedMotion,
+  onToggleReducedMotion,
   isOpen,
   onClose,
 }) => {
@@ -314,6 +323,37 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
       {/* TAB 3: LAYER CONTROLS */}
       {tab === 'layers' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          {/* Accessibility & Theme Controls */}
+          <div className="rounded-lg bg-[#0d1521]/85 border border-[#d4a857]/25 p-2 space-y-1.5">
+            <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-[#d4a857]">
+              Accessibility &amp; Classroom Display
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={onTogglePalette}
+                aria-pressed={palette === 'colorblind'}
+                className={`px-2 py-1.5 rounded-md border text-[10px] font-semibold transition cursor-pointer ${
+                  palette === 'colorblind'
+                    ? 'bg-[#009e73]/25 border-[#4de8d4]/60 text-[#bdfbf2]'
+                    : 'bg-[#141e2c] border-white/10 text-[#cdd5e0] hover:border-[#d4a857]/40'
+                }`}
+              >
+                {palette === 'colorblind' ? 'Colorblind: ON' : 'Colorblind Safe'}
+              </button>
+              <button
+                onClick={onToggleReducedMotion}
+                aria-pressed={reducedMotion}
+                className={`px-2 py-1.5 rounded-md border text-[10px] font-semibold transition cursor-pointer ${
+                  reducedMotion
+                    ? 'bg-[#d4a857]/25 border-[#f0c771]/60 text-[#fae0a2]'
+                    : 'bg-[#141e2c] border-white/10 text-[#cdd5e0] hover:border-[#d4a857]/40'
+                }`}
+              >
+                {reducedMotion ? 'Motion: Reduced' : 'Reduce Motion'}
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5">
             <button
               onClick={() => onApplyLayerPreset('all')}
@@ -397,16 +437,19 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
           <div>
             <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
-              Consistent Military Occupier Shading
+              Consistent Military Occupier Shading ({palette === 'colorblind' ? 'Colorblind-Safe' : 'Classic'})
             </div>
             <div className="space-y-1.5">
-              {[
-                { stripe: 'rgba(248,84,90,0.85)', border: '#ff666b', label: 'German Occupation / Front' },
-                { stripe: 'rgba(255,134,70,0.88)', border: '#ff9452', label: 'Japanese Conquest & Pacific Perimeter' },
-                { stripe: 'rgba(84,228,156,0.82)', border: '#5ee8a7', label: 'Soviet (USSR) Control / Zone' },
-                { stripe: 'rgba(110,194,255,0.82)', border: '#78c4ff', label: 'Western Allied Liberation / Zones' },
-                { stripe: 'rgba(244,150,92,0.82)', border: '#f09c66', label: 'Italian Occupation (Ethiopia / Balkans)' },
-              ].map((row) => (
+              {(() => {
+                const ps = getPowerShading(palette);
+                return [
+                  { stripe: ps.germany.hatch, border: ps.germany.stroke, label: 'German Occupation / Front' },
+                  { stripe: ps.japan.hatch, border: ps.japan.stroke, label: 'Japanese Conquest & Pacific Perimeter' },
+                  { stripe: ps.ussr.hatch, border: ps.ussr.stroke, label: 'Soviet (USSR) Control / Zone' },
+                  { stripe: ps.western_allies.hatch, border: ps.western_allies.stroke, label: 'Western Allied Liberation / Zones' },
+                  { stripe: ps.italy.hatch, border: ps.italy.stroke, label: 'Italian Occupation (Ethiopia / Balkans)' },
+                ];
+              })().map((row) => (
                 <div key={row.label} className="flex items-center gap-2.5">
                   <span
                     className="w-4 h-3 rounded-sm shrink-0"

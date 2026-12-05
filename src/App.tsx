@@ -22,6 +22,8 @@ import { DispatchToast } from './components/DispatchToast';
 import { BookmarkDeckModal } from './components/BookmarkDeckModal';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { exportAnnotatedMapPng } from './utils/exportSnapshot';
+import { CartographicPalette } from './utils/colors';
+import { readStorage, writeStorage } from './utils/storage';
 import { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
@@ -92,12 +94,42 @@ export function App() {
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
+  const [palette, setPalette] = useState<CartographicPalette>(() =>
+    readStorage<CartographicPalette>(
+      'palette',
+      'classic',
+      (v): v is CartographicPalette => v === 'classic' || v === 'colorblind'
+    )
+  );
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
+    const defaultRm =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return readStorage<boolean>('reduced_motion', defaultRm, (v): v is boolean => typeof v === 'boolean');
+  });
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
   const lastDispatchCheckDayRef = useRef<number>(initialParams.day);
   const dispatchTimerRef = useRef<number>(0);
 
   const camSeqRef = useRef(initialParams.cam ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
+
+  const handleTogglePalette = useCallback(() => {
+    setPalette((prev) => {
+      const next: CartographicPalette = prev === 'classic' ? 'colorblind' : 'classic';
+      writeStorage('palette', next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleReducedMotion = useCallback(() => {
+    setReducedMotion((prev) => {
+      const next = !prev;
+      writeStorage('reduced_motion', next);
+      return next;
+    });
+  }, []);
 
   const handleCopyShareLink = useCallback(() => {
     const shareUrl = buildAtlasShareUrl(window.location.href, {
@@ -508,6 +540,8 @@ export function App() {
         onToggleRuler={() => setRulerActive((v) => !v)}
         cameraSnapshotRef={cameraSnapshotRef}
         exportCanvasRef={mapCanvasRef}
+        palette={palette}
+        reducedMotion={reducedMotion}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -542,6 +576,10 @@ export function App() {
         layers={layers}
         onToggleLayer={handleToggleLayer}
         onApplyLayerPreset={handleApplyLayerPreset}
+        palette={palette}
+        onTogglePalette={handleTogglePalette}
+        reducedMotion={reducedMotion}
+        onToggleReducedMotion={handleToggleReducedMotion}
         isOpen={!presentationMode && leftOpen}
         onClose={() => setLeftOpen(false)}
       />

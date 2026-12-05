@@ -15,10 +15,11 @@ import { getIslandStateAtDay } from '../data/pacificIslands';
 import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
 import {
+  CartographicPalette,
   FACTION_COLORS,
   POSTWAR_ZONE_COLORS,
-  POWER_SHADING,
   getCountryBaseFill,
+  getPowerShading,
 } from '../utils/colors';
 import { clamp, lerp } from '../utils/time';
 import {
@@ -90,6 +91,8 @@ interface EuropeMapProps {
   onToggleRuler?: () => void;
   cameraSnapshotRef?: React.MutableRefObject<{ center: [number, number]; zoom: number }>;
   exportCanvasRef?: React.MutableRefObject<HTMLCanvasElement | null>;
+  palette?: CartographicPalette;
+  reducedMotion?: boolean;
 }
 
 interface HitTarget {
@@ -121,6 +124,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   onToggleRuler,
   cameraSnapshotRef,
   exportCanvasRef,
+  palette = 'classic',
+  reducedMotion = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -173,6 +178,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    palette,
+    reducedMotion,
   });
   stateRef.current = {
     currentDay,
@@ -186,6 +193,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    palette,
+    reducedMotion,
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
@@ -264,33 +273,38 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     d3Selection
       .select(canvasRef.current)
       .transition()
-      .duration(780)
+      .duration(stateRef.current.reducedMotion ? 160 : 780)
       .call(zoomBehaviorRef.current.transform, newTransform);
   }, [targetCamera, size.width, size.height]);
 
-  // Cached consistent occupier hatch patterns
+  // Cached consistent occupier hatch patterns (rebuilt cleanly whenever palette switches!)
   const patternsRef = useRef<Record<string, CanvasPattern | null>>({});
   useEffect(() => {
+    const ps = getPowerShading(palette);
     patternsRef.current = {
-      germany: createHatchPattern(POWER_SHADING.germany.hatch, 7, 1.5, -45),
-      japan: createHatchPattern(POWER_SHADING.japan.hatch, 7, 1.5, 45),
-      ussr: createHatchPattern(POWER_SHADING.ussr.hatch, 8, 1.4, -45),
-      western_allies: createHatchPattern(POWER_SHADING.western_allies.hatch, 8, 1.4, -45),
-      italy: createHatchPattern(POWER_SHADING.italy.hatch, 8, 1.5, -45),
-      vichy: createHatchPattern(POWER_SHADING.vichy.hatch, 9, 1.2, 45),
-      axis_minor: createHatchPattern(POWER_SHADING.axis_ally.hatch, 9, 1.3, -45),
+      germany: createHatchPattern(ps.germany.hatch, 7, 1.5, -45),
+      japan: createHatchPattern(ps.japan.hatch, 7, 1.5, 45),
+      ussr: createHatchPattern(ps.ussr.hatch, 8, 1.4, -45),
+      western_allies: createHatchPattern(ps.western_allies.hatch, 8, 1.4, -45),
+      italy: createHatchPattern(ps.italy.hatch, 8, 1.5, -45),
+      vichy: createHatchPattern(ps.vichy.hatch, 9, 1.2, 45),
+      axis_minor: createHatchPattern(ps.axis_ally.hatch, 9, 1.3, -45),
       allied_zones: createHatchPattern('rgba(160, 185, 230, 0.35)', 9, 1.3, -45),
       usa_zone: createHatchPattern(POSTWAR_ZONE_COLORS.usa.hatch, 8, 1.4, -45),
       uk_zone: createHatchPattern(POSTWAR_ZONE_COLORS.uk.hatch, 8, 1.4, -45),
       france_zone: createHatchPattern(POSTWAR_ZONE_COLORS.france.hatch, 8, 1.4, -45),
-      ussr_zone: createHatchPattern(POSTWAR_ZONE_COLORS.ussr.hatch, 8, 1.4, -45),
+      ussr_zone: createHatchPattern(ps.ussr.hatch, 8, 1.4, -45),
       blackPit: createHatchPattern('rgba(225, 65, 65, 0.25)', 10, 1.2, 45),
     };
-    const hc = document.createElement('canvas');
-    hc.width = 2;
-    hc.height = 2;
-    hitCtxRef.current = hc.getContext('2d');
-  }, []);
+    worldBaseCacheKeyRef.current = '';
+    frontCacheKeyRef.current = '';
+    if (!hitCtxRef.current) {
+      const hc = document.createElement('canvas');
+      hc.width = 2;
+      hc.height = 2;
+      hitCtxRef.current = hc.getContext('2d');
+    }
+  }, [palette]);
 
   // =========================================================================
   // MAIN LOCKED-60-FPS SEAMLESS GLOBAL RENDER LOOP (Auto-pauses when tab hidden)
@@ -390,7 +404,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       const t = transformRef.current;
       const k = t.k;
-      const animSec = nowMs * 0.001;
+      const activePalette = stateRef.current.palette;
+      const powerShading = getPowerShading(activePalette);
+      const animSec = stateRef.current.reducedMotion ? 0.35 : nowMs * 0.001;
 
       // Sync live viewport bounds for TacticalMinimap & dynamic Latitude-Accurate Scale Bar (zero React renders!)
       const vpWx = -t.x / k;
@@ -480,7 +496,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // LAYER A2: WORLD-SPACE POLITICAL BASE ATLAS (4096×2520 — ZERO pan/zoom re-rasterization!)
       // Redraws ONLY ~4 times across the entire 1931-1946 era!
       // ------------------------------------------------------------------
-      const worldEraKey = `${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
+      const worldEraKey = `${activePalette}|${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
       if (worldBaseCacheKeyRef.current !== worldEraKey) {
         worldBaseCacheKeyRef.current = worldEraKey;
         const wb = worldBaseCanvasRef.current.getContext('2d');
@@ -506,7 +522,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
           if (ly.political) {
             for (const c of bk.countries) {
-              wb.fillStyle = c.baseFill;
+              wb.fillStyle =
+                activePalette === 'classic'
+                  ? c.baseFill
+                  : getCountryBaseFill(c.profile ? c.profile.id : c.id, activePalette);
               wb.fill(c.path2D);
             }
 
@@ -515,14 +534,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
             // Japanese South Sakhalin (Karafuto) & Kuril Islands (1931 -> Aug 25, 1945)
             if (hasKarafutoJapan) {
-              wb.fillStyle = getCountryBaseFill('392');
+              wb.fillStyle = getCountryBaseFill('392', activePalette);
               wb.fill(bk.karafutoPath);
             }
 
             // Pre-May 1945 Authentic 1938 European Borders (East Prussia, Silesia, 1938 Poland Kresy, Finnish Karelia!)
             if (!isPostWarEurope) {
               if (bk.pol1938Path && prePolPartition) {
-                wb.fillStyle = getCountryBaseFill('616');
+                wb.fillStyle = getCountryBaseFill('616', activePalette);
                 wb.fill(bk.pol1938Path);
                 wb.strokeStyle = 'rgba(240, 232, 212, 0.45)';
                 wb.lineWidth = 0.7;
@@ -530,7 +549,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               }
 
               if (bk.ger1938Path) {
-                wb.fillStyle = getCountryBaseFill('276');
+                wb.fillStyle = getCountryBaseFill('276', activePalette);
                 wb.fill(bk.ger1938Path);
                 wb.strokeStyle = 'rgba(255, 220, 210, 0.45)';
                 wb.lineWidth = 0.75;
@@ -631,7 +650,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         // 1. Live Crisp Country-Level Occupation & Coalition Shading (~12 active countries, 0.3ms!)
         if (ly.political && ly.occupationShading) {
           if (day >= MUNICH_DAY && day < PRAGUE_DAY) {
-            ctx.fillStyle = POWER_SHADING.germany.fill;
+            ctx.fillStyle = powerShading.germany.fill;
             ctx.fill(bk.sudetenPath);
             if (patternsRef.current.germany) {
               ctx.fillStyle = patternsRef.current.germany;
@@ -652,7 +671,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               day >= VICHY_START &&
               day <= VICHY_NAFRICA_END
             ) {
-              ctx.fillStyle = POWER_SHADING.vichy.fill;
+              ctx.fillStyle = powerShading.vichy.fill;
               ctx.fill(c.path2D);
               continue;
             }
@@ -661,18 +680,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               const pKey = phase.occupier === 'axis_minor' ? 'axis_minor' : phase.occupier;
               const style =
                 phase.occupier === 'germany'
-                  ? POWER_SHADING.germany
+                  ? powerShading.germany
                   : phase.occupier === 'japan'
-                  ? POWER_SHADING.japan
+                  ? powerShading.japan
                   : phase.occupier === 'ussr'
-                  ? POWER_SHADING.ussr
+                  ? powerShading.ussr
                   : phase.occupier === 'western_allies'
-                  ? POWER_SHADING.western_allies
+                  ? powerShading.western_allies
                   : phase.occupier === 'italy'
-                  ? POWER_SHADING.italy
+                  ? powerShading.italy
                   : phase.occupier === 'vichy'
-                  ? POWER_SHADING.vichy
-                  : POWER_SHADING.axis_ally;
+                  ? powerShading.vichy
+                  : powerShading.axis_ally;
 
               ctx.fillStyle = style.fill;
               ctx.fill(c.path2D);
@@ -682,13 +701,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 ctx.fill(c.path2D);
               }
             } else if (phase.alignment === 'axis_cobelligerent') {
-              ctx.fillStyle = POWER_SHADING.axis_ally.fill;
+              ctx.fillStyle = powerShading.axis_ally.fill;
               ctx.fill(c.path2D);
             }
           }
 
           if (bk.italyPath && day >= ITALY_ARM_DAY && day <= ITALY_END_DAY) {
-            ctx.fillStyle = POWER_SHADING.germany.fill;
+            ctx.fillStyle = powerShading.germany.fill;
             ctx.fill(bk.italyPath);
             if (patternsRef.current.germany) {
               ctx.fillStyle = patternsRef.current.germany;
@@ -703,7 +722,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // LAYER B: CONTINUOUS SUB-DAY CATMULL-ROM SPLINE FRONTLINES (Cached per day/camera!)
       // ------------------------------------------------------------------
       if (ly.frontlines) {
-        const frontKey = `${day.toFixed(2)}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}`;
+        const frontKey = `${activePalette}|${day.toFixed(2)}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}`;
         if (frontCacheKeyRef.current !== frontKey) {
           frontCacheKeyRef.current = frontKey;
           frontHasContentRef.current = false;
@@ -758,16 +777,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 const ctrl = item.track.controller;
                 const style =
                   ctrl === 'germany'
-                    ? POWER_SHADING.germany
+                    ? powerShading.germany
                     : ctrl === 'japan'
-                    ? POWER_SHADING.japan
+                    ? powerShading.japan
                     : ctrl === 'western_allies'
-                    ? POWER_SHADING.western_allies
+                    ? powerShading.western_allies
                     : ctrl === 'ussr'
-                    ? POWER_SHADING.ussr
+                    ? powerShading.ussr
                     : ctrl === 'italy'
-                    ? POWER_SHADING.italy
-                    : POWER_SHADING.vichy;
+                    ? powerShading.italy
+                    : powerShading.vichy;
 
                 fctx.fillStyle = style.fill;
                 fctx.fill();

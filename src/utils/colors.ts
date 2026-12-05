@@ -130,8 +130,75 @@ export const COUNTRY_BASE_FILL: Record<string, string> = {
   '682': '#56595a', // Saudi Arabia
 };
 
-export function getCountryBaseFill(countryId: string): string {
-  return COUNTRY_BASE_FILL[countryId] || '#3d454f';
+export type CartographicPalette = 'classic' | 'colorblind';
+
+const COLORBLIND_POWER_SHADING: typeof POWER_SHADING = {
+  germany: {
+    fill: 'rgba(213, 94, 0, 0.46)',
+    hatch: 'rgba(255, 136, 48, 0.68)',
+    stroke: '#ff8a33',
+    label: 'German Military Occupation / Control',
+  },
+  japan: {
+    fill: 'rgba(230, 159, 0, 0.46)',
+    hatch: 'rgba(255, 208, 72, 0.68)',
+    stroke: '#ffd24d',
+    label: 'Imperial Japanese Occupation / Conquest',
+  },
+  ussr: {
+    fill: 'rgba(0, 158, 138, 0.46)',
+    hatch: 'rgba(72, 232, 212, 0.62)',
+    stroke: '#4de8d4',
+    label: 'Soviet (USSR) Military Occupation / Control',
+  },
+  western_allies: {
+    fill: 'rgba(0, 114, 178, 0.46)',
+    hatch: 'rgba(86, 180, 233, 0.62)',
+    stroke: '#5ec0f5',
+    label: 'Western Allied Liberation / Control',
+  },
+  italy: {
+    fill: 'rgba(204, 121, 167, 0.46)',
+    hatch: 'rgba(240, 166, 206, 0.62)',
+    stroke: '#f0a6ce',
+    label: 'Italian Military Occupation',
+  },
+  vichy: {
+    fill: 'rgba(122, 82, 168, 0.48)',
+    hatch: 'rgba(202, 168, 240, 0.50)',
+    stroke: '#d2b0f5',
+    label: 'Vichy Regime Control (1940–1942)',
+  },
+  axis_ally: {
+    fill: 'rgba(213, 94, 0, 0.28)',
+    hatch: 'rgba(245, 146, 78, 0.45)',
+    stroke: '#f29b5c',
+    label: 'Axis Coalition Ally / Co-Belligerent',
+  },
+};
+
+export function getPowerShading(palette: CartographicPalette = 'classic') {
+  return palette === 'colorblind' ? COLORBLIND_POWER_SHADING : POWER_SHADING;
+}
+
+export function getCountryBaseFill(
+  countryId: string,
+  palette: CartographicPalette = 'classic'
+): string {
+  const classic = COUNTRY_BASE_FILL[countryId] || '#3d454f';
+  if (palette === 'classic') return classic;
+  // Okabe-Ito colorblind-safe base fills for key warring powers (high luminance & hue separation)
+  if (countryId === '276') return '#8c420c'; // Germany (Vermilion-Brown)
+  if (countryId === '392') return '#9c6e0a'; // Japan (Ochre-Gold)
+  if (countryId === '380' || countryId === '434' || countryId === '232' || countryId === '706') {
+    return '#7d4b6a'; // Italy (Rose-Plum)
+  }
+  if (
+    ['643', '804', '112', '398', '268', '051', '031', '860', '795', '417', '762'].includes(countryId)
+  ) {
+    return '#156663'; // USSR (Deep Cyan-Teal)
+  }
+  return classic;
 }
 
 /**
