@@ -106,13 +106,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const hitCtxRef = useRef<CanvasRenderingContext2D | null>(null);
 
   const [size, setSize] = useState({ width: 1200, height: 760 });
-  const [hoverInfo, setHoverInfo] = useState<{
-    x: number;
-    y: number;
-    title: string;
-    subtitle: string;
-    badge?: string;
-  } | null>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const tooltipBadgeRef = useRef<HTMLDivElement>(null);
+  const tooltipTitleRef = useRef<HTMLDivElement>(null);
+  const tooltipSubRef = useRef<HTMLDivElement>(null);
 
   const transformRef = useRef<d3Zoom.ZoomTransform>(d3Zoom.zoomIdentity);
   const initializedViewRef = useRef<boolean>(false);
@@ -121,6 +118,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const hoverCountryIdRef = useRef<string | null>(null);
   const oceanCacheKeyRef = useRef<string>('');
   const worldBaseCacheKeyRef = useRef<string>('');
+  const frontCacheKeyRef = useRef<string>('');
+  const frontHasContentRef = useRef<boolean>(false);
+  const textWidthCacheRef = useRef<Map<string, number>>(new Map());
+  const selectedUnitProjRef = useRef<{ id: string; pts: { day: number; worldPt: [number, number] }[] } | null>(null);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const hoverRafRef = useRef<number>(0);
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
 
   const stateRef = useRef({ currentDay, layers, selected, size, presentationMode, showAxisPeak });
@@ -218,12 +221,28 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   }, []);
 
   // =========================================================================
-  // MAIN LOCKED-60-FPS SEAMLESS GLOBAL RENDER LOOP
+  // MAIN LOCKED-60-FPS SEAMLESS GLOBAL RENDER LOOP (Auto-pauses when tab hidden)
   // =========================================================================
   useEffect(() => {
     let rafId = 0;
+    let isDisposed = false;
+
+    const measureCached = (c: CanvasRenderingContext2D, text: string): number => {
+      const key = `${c.font}|${text}`;
+      const cache = textWidthCacheRef.current;
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      const w = c.measureText(text).width;
+      if (cache.size > 1500) cache.clear();
+      cache.set(key, w);
+      return w;
+    };
 
     const render = (nowMs: number) => {
+      if (isDisposed || document.hidden) {
+        rafId = 0;
+        return;
+      }
       const canvas = canvasRef.current;
       if (!canvas) {
         rafId = requestAnimationFrame(render);
@@ -260,6 +279,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       if (frontCanvasRef.current.width !== targetW || frontCanvasRef.current.height !== targetH) {
         frontCanvasRef.current.width = targetW;
         frontCanvasRef.current.height = targetH;
+        frontCacheKeyRef.current = '';
       }
 
       const ctx = canvas.getContext('2d');
@@ -533,135 +553,143 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       }
 
       // ------------------------------------------------------------------
-      // LAYER B: CONTINUOUS SUB-DAY CATMULL-ROM SPLINE FRONTLINES (Zero stepping!)
+      // LAYER B: CONTINUOUS SUB-DAY CATMULL-ROM SPLINE FRONTLINES (Cached per day/camera!)
       // ------------------------------------------------------------------
       if (ly.frontlines) {
-        const fctx = frontCanvasRef.current.getContext('2d');
-        if (fctx) {
-          fctx.setTransform(1, 0, 0, 1, 0, 0);
-          fctx.clearRect(0, 0, targetW, targetH);
+        const frontKey = `${day.toFixed(2)}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}`;
+        if (frontCacheKeyRef.current !== frontKey) {
+          frontCacheKeyRef.current = frontKey;
+          frontHasContentRef.current = false;
+          const fctx = frontCanvasRef.current.getContext('2d');
+          if (fctx) {
+            fctx.setTransform(1, 0, 0, 1, 0, 0);
+            fctx.clearRect(0, 0, targetW, targetH);
 
-          let drewLandFront = false;
-          for (const shift of tileShifts) {
-            fctx.save();
-            fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            fctx.translate(t.x + shift * k, t.y);
-            fctx.scale(k, k);
-
-            for (const item of bk.frontlineTracks) {
-              if (item.track.oceanPerimeter) continue;
-              if (day < item.startDay || day > item.endDay) continue;
-              const pts = sampleProjectedKeyframes(item.keyframes, day, 0.38);
-              if (pts.length < 3) continue;
-              drewLandFront = true;
-
-              const trackClip =
-                item.track.id === 'china-japan-1931-45'
-                  ? bk.chinaPath
-                  : item.track.id === 'manchuria-soviet-1945'
-                  ? bk.manchuriaSovietClipPath
-                  : item.track.id === 'se-asia-burma-singapore-1941-45'
-                  ? bk.seAsiaClipPath
-                  : item.track.id === 'north-africa-axis-1940-43' || item.track.id === 'north-africa-allies-1940-43'
-                  ? bk.northAfricaClipPath
-                  : item.track.id === 'east-africa-italy-1935-41' || item.track.id === 'east-africa-allies-1941'
-                  ? bk.eastAfricaClipPath
-                  : item.track.id === 'yugoslav-partisans-1942-45'
-                  ? bk.yugoslaviaClipPath
-                  : null;
-
-              fctx.save();
-              if (trackClip) fctx.clip(trackClip);
-
-              const splineTension = item.track.controller === 'vichy' ? 0.2 : 0.42;
-              traceSmoothClosedSpline(fctx, pts, splineTension);
-
-              if (item.track.clearsOpposing) {
-                fctx.save();
-                fctx.globalCompositeOperation = 'destination-out';
-                fctx.fillStyle = '#000';
-                fctx.fill();
-                fctx.restore();
-              }
-
-              const ctrl = item.track.controller;
-              const style =
-                ctrl === 'germany'
-                  ? POWER_SHADING.germany
-                  : ctrl === 'japan'
-                  ? POWER_SHADING.japan
-                  : ctrl === 'western_allies'
-                  ? POWER_SHADING.western_allies
-                  : ctrl === 'ussr'
-                  ? POWER_SHADING.ussr
-                  : ctrl === 'italy'
-                  ? POWER_SHADING.italy
-                  : POWER_SHADING.vichy;
-
-              fctx.fillStyle = style.fill;
-              fctx.fill();
-
-              if (ly.occupationShading && ctrl !== 'vichy') {
-                const pat = patternsRef.current[ctrl];
-                if (pat) {
-                  fctx.fillStyle = pat;
-                  fctx.fill();
-                }
-              }
-
-              fctx.save();
-              fctx.lineJoin = 'round';
-              if (ctrl !== 'vichy') {
-                fctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
-                fctx.lineWidth = 3.2 / k;
-                fctx.stroke();
-              }
-              fctx.strokeStyle = style.stroke;
-              fctx.lineWidth = (ctrl === 'vichy' ? 1.5 : 2.0) / k;
-              if (ctrl === 'vichy') fctx.setLineDash([4 / k, 3 / k]);
-              fctx.stroke();
-              fctx.restore();
-              fctx.restore();
-            }
-            fctx.restore();
-          }
-
-          if (drewLandFront) {
-            fctx.save();
-            fctx.globalCompositeOperation = 'destination-out';
+            let drewLandFront = false;
             for (const shift of tileShifts) {
-              if (!bk.switzerlandPath) continue;
+              fctx.save();
               fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
               fctx.translate(t.x + shift * k, t.y);
               fctx.scale(k, k);
+
+              for (const item of bk.frontlineTracks) {
+                if (item.track.oceanPerimeter) continue;
+                if (day < item.startDay || day > item.endDay) continue;
+                const pts = sampleProjectedKeyframes(item.keyframes, day, 0.38);
+                if (pts.length < 3) continue;
+                drewLandFront = true;
+
+                const trackClip =
+                  item.track.id === 'china-japan-1931-45'
+                    ? bk.chinaPath
+                    : item.track.id === 'manchuria-soviet-1945'
+                    ? bk.manchuriaSovietClipPath
+                    : item.track.id === 'se-asia-burma-singapore-1941-45'
+                    ? bk.seAsiaClipPath
+                    : item.track.id === 'north-africa-axis-1940-43' || item.track.id === 'north-africa-allies-1940-43'
+                    ? bk.northAfricaClipPath
+                    : item.track.id === 'east-africa-italy-1935-41' || item.track.id === 'east-africa-allies-1941'
+                    ? bk.eastAfricaClipPath
+                    : item.track.id === 'yugoslav-partisans-1942-45'
+                    ? bk.yugoslaviaClipPath
+                    : null;
+
+                fctx.save();
+                if (trackClip) fctx.clip(trackClip);
+
+                const splineTension = item.track.controller === 'vichy' ? 0.2 : 0.42;
+                traceSmoothClosedSpline(fctx, pts, splineTension);
+
+                if (item.track.clearsOpposing) {
+                  fctx.save();
+                  fctx.globalCompositeOperation = 'destination-out';
+                  fctx.fillStyle = '#000';
+                  fctx.fill();
+                  fctx.restore();
+                }
+
+                const ctrl = item.track.controller;
+                const style =
+                  ctrl === 'germany'
+                    ? POWER_SHADING.germany
+                    : ctrl === 'japan'
+                    ? POWER_SHADING.japan
+                    : ctrl === 'western_allies'
+                    ? POWER_SHADING.western_allies
+                    : ctrl === 'ussr'
+                    ? POWER_SHADING.ussr
+                    : ctrl === 'italy'
+                    ? POWER_SHADING.italy
+                    : POWER_SHADING.vichy;
+
+                fctx.fillStyle = style.fill;
+                fctx.fill();
+
+                if (ly.occupationShading && ctrl !== 'vichy') {
+                  const pat = patternsRef.current[ctrl];
+                  if (pat) {
+                    fctx.fillStyle = pat;
+                    fctx.fill();
+                  }
+                }
+
+                fctx.save();
+                fctx.lineJoin = 'round';
+                if (ctrl !== 'vichy') {
+                  fctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
+                  fctx.lineWidth = 3.2 / k;
+                  fctx.stroke();
+                }
+                fctx.strokeStyle = style.stroke;
+                fctx.lineWidth = (ctrl === 'vichy' ? 1.5 : 2.0) / k;
+                if (ctrl === 'vichy') fctx.setLineDash([4 / k, 3 / k]);
+                fctx.stroke();
+                fctx.restore();
+                fctx.restore();
+              }
+              fctx.restore();
+            }
+
+            if (drewLandFront) {
+              frontHasContentRef.current = true;
+              fctx.save();
+              fctx.globalCompositeOperation = 'destination-out';
+              for (const shift of tileShifts) {
+                if (!bk.switzerlandPath) continue;
+                fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                fctx.translate(t.x + shift * k, t.y);
+                fctx.scale(k, k);
+                fctx.fillStyle = '#000';
+                fctx.fill(bk.switzerlandPath);
+              }
+              fctx.restore();
+
+              const combinedLand = new Path2D();
+              const dm = new DOMMatrix();
+              for (const shift of tileShifts) {
+                dm.a = dpr * k;
+                dm.b = 0;
+                dm.c = 0;
+                dm.d = dpr * k;
+                dm.e = dpr * (t.x + shift * k);
+                dm.f = dpr * t.y;
+                combinedLand.addPath(bk.landPath, dm);
+              }
+              fctx.save();
+              fctx.setTransform(1, 0, 0, 1, 0, 0);
+              fctx.globalCompositeOperation = 'destination-in';
               fctx.fillStyle = '#000';
-              fctx.fill(bk.switzerlandPath);
+              fctx.fill(combinedLand);
+              fctx.restore();
             }
-            fctx.restore();
-
-            const combinedLand = new Path2D();
-            const dm = new DOMMatrix();
-            for (const shift of tileShifts) {
-              dm.a = dpr * k;
-              dm.b = 0;
-              dm.c = 0;
-              dm.d = dpr * k;
-              dm.e = dpr * (t.x + shift * k);
-              dm.f = dpr * t.y;
-              combinedLand.addPath(bk.landPath, dm);
-            }
-            fctx.save();
-            fctx.setTransform(1, 0, 0, 1, 0, 0);
-            fctx.globalCompositeOperation = 'destination-in';
-            fctx.fillStyle = '#000';
-            fctx.fill(combinedLand);
-            fctx.restore();
-
-            ctx.save();
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
-            ctx.drawImage(frontCanvasRef.current, 0, 0);
-            ctx.restore();
           }
+        }
+
+        if (frontHasContentRef.current) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(frontCanvasRef.current, 0, 0);
+          ctx.restore();
         }
 
         // 3. Pacific Ocean Defensive Perimeter (Smooth Organic Spline!)
@@ -1429,7 +1457,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               const sp = toScreenShift(item.pt, shift);
               if (!onScreen(sp[0], sp[1])) continue;
               const yOff = item.site.id === 'uk-solent-mulberry' ? -20 : 20;
-              const tw = ctx.measureText(item.site.label).width + 8;
+              const tw = measureCached(ctx, item.site.label) + 8;
               ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
               ctx.beginPath();
               ctx.roundRect(sp[0] - tw / 2, sp[1] + yOff - 6, tw, 12, 3);
@@ -1466,7 +1494,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.stroke();
 
             ctx.font = '700 8.5px "IBM Plex Mono", monospace';
-            const tw = ctx.measureText(item.lm.name).width + 8;
+            const tw = measureCached(ctx, item.lm.name) + 8;
             ctx.fillStyle = 'rgba(9, 14, 22, 0.88)';
             ctx.beginPath();
             ctx.roundRect(7, -7, tw, 13, 3);
@@ -1495,13 +1523,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       // Interactive Complete Multi-Year Unit Journey Trail ("Follow This Unit"!)
       if (sel?.kind === 'unit') {
-        const wps = getUnitParsedWaypoints(sel.data.id);
+        if (!selectedUnitProjRef.current || selectedUnitProjRef.current.id !== sel.data.id) {
+          const wps = getUnitParsedWaypoints(sel.data.id);
+          selectedUnitProjRef.current = {
+            id: sel.data.id,
+            pts: wps.map((w) => ({ day: w.day, worldPt: projectGlobal(w.lon, w.lat) })),
+          };
+        }
+        const cachedWps = selectedUnitProjRef.current.pts;
         const fCol = FACTION_COLORS[sel.data.faction] || FACTION_COLORS.allies;
-        if (wps.length >= 2) {
+        if (cachedWps.length >= 2) {
           for (const shift of overlayTileShifts) {
-            const screenPts = wps.map((w) => ({
+            const screenPts = cachedWps.map((w) => ({
               wp: w,
-              sp: toScreenShift(projectGlobal(w.lon, w.lat), shift),
+              sp: toScreenShift(w.worldPt, shift),
             }));
             const anyVis = screenPts.some((p) => onScreen(p.sp[0], p.sp[1], 80));
             if (!anyVis) continue;
@@ -1546,7 +1581,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               const yrMo = sel.data.waypoints[i]?.date.slice(0, 7) || '';
               if (yrMo) {
                 ctx.font = '700 8px "IBM Plex Mono", monospace';
-                const tw = ctx.measureText(yrMo).width + 6;
+                const tw = measureCached(ctx, yrMo) + 6;
                 ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
                 ctx.beginPath();
                 ctx.roundRect(p.sp[0] - tw / 2, p.sp[1] - 18, tw, 12, 3);
@@ -1571,7 +1606,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         ctx.save();
         ctx.font = '700 9.5px "IBM Plex Mono", monospace';
         const pillTxt = '--- GHOST COMPARISON: AXIS PEAK EXTENT (NOV 1942) ---';
-        const tw = ctx.measureText(pillTxt).width + 18;
+        const tw = measureCached(ctx, pillTxt) + 18;
         const px = sz.width / 2 - tw / 2;
         const py = stateRef.current.presentationMode ? 124 : 90;
         ctx.fillStyle = 'rgba(42, 14, 18, 0.88)';
@@ -1595,7 +1630,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.save();
           ctx.font = '600 9.5px "IBM Plex Mono", monospace';
           const pillTxt = `❄ ${winter.label}`;
-          const tw = ctx.measureText(pillTxt).width + 18;
+          const tw = measureCached(ctx, pillTxt) + 18;
           const px = sz.width / 2 - tw / 2;
           const py = stateRef.current.presentationMode ? 98 : 64;
           ctx.fillStyle = 'rgba(14, 28, 46, 0.86)';
@@ -1975,7 +2010,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
           const tag = su.unit.shortCode;
-          const tw = ctx.measureText(tag).width + 6;
+          const tw = measureCached(ctx, tag) + 6;
           ctx.fillStyle = 'rgba(9, 14, 21, 0.85)';
           ctx.fillRect(-tw / 2, ch / 2 + 2, tw, 10.5);
           ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
@@ -2062,7 +2097,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.textAlign = 'center';
               ctx.textBaseline = 'bottom';
               const txt = ev.shortName;
-              const tw = ctx.measureText(txt).width + 10;
+              const tw = measureCached(ctx, txt) + 10;
               ctx.fillStyle = 'rgba(11, 16, 24, 0.92)';
               ctx.beginPath();
               ctx.roundRect(-tw / 2, -r - 18, tw, 15, 3);
@@ -2094,9 +2129,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       rafId = requestAnimationFrame(render);
     };
 
+    const handleVisibility = () => {
+      if (!document.hidden && !isDisposed && rafId === 0) {
+        rafId = requestAnimationFrame(render);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
     rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      isDisposed = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      cancelAnimationFrame(rafId);
+    };
   }, [baked, dayRef]);
+
+  // Cleanup any pending hover RAF on unmount
+  useEffect(() => () => {
+    if (hoverRafRef.current) cancelAnimationFrame(hoverRafRef.current);
+  }, []);
 
   // ULTRA-FAST WRAPPED Global Country Hit-Testing (< 0.05ms!)
   const findCountryAtScreen = (sx: number, sy: number): CountryProfile | null => {
@@ -2118,45 +2168,86 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     return null;
   };
 
+  // Zero-React-re-render imperative tooltip updater (coalesced cleanly to 1x per frame!)
+  const updateTooltipDOM = (
+    info: { x: number; y: number; title: string; subtitle: string; badge?: string } | null
+  ) => {
+    const el = tooltipRef.current;
+    if (!el) return;
+    if (!info) {
+      el.style.display = 'none';
+      if (canvasRef.current) canvasRef.current.style.cursor = 'grab';
+      return;
+    }
+    const sz = stateRef.current.size;
+    el.style.display = 'block';
+    el.style.transform = `translate3d(${Math.min(info.x + 16, sz.width - 270)}px, ${Math.max(12, info.y - 68)}px, 0)`;
+    if (tooltipBadgeRef.current) {
+      tooltipBadgeRef.current.textContent = info.badge || '';
+      tooltipBadgeRef.current.style.display = info.badge ? 'block' : 'none';
+    }
+    if (tooltipTitleRef.current) tooltipTitleRef.current.textContent = info.title;
+    if (tooltipSubRef.current) tooltipSubRef.current.textContent = info.subtitle;
+    if (canvasRef.current) canvasRef.current.style.cursor = 'pointer';
+  };
+
   const handlePointerMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    const targets = hitTargetsRef.current;
-    for (let i = targets.length - 1; i >= 0; i--) {
-      const h = targets[i];
-      if (Math.hypot(x - h.x, y - h.y) <= h.r) {
-        hoverCountryIdRef.current = null;
-        setHoverInfo({
+    if (hoverRafRef.current) cancelAnimationFrame(hoverRafRef.current);
+    hoverRafRef.current = requestAnimationFrame(() => {
+      hoverRafRef.current = 0;
+      const targets = hitTargetsRef.current;
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const h = targets[i];
+        if (Math.hypot(x - h.x, y - h.y) <= h.r) {
+          hoverCountryIdRef.current = null;
+          updateTooltipDOM({
+            x,
+            y,
+            title: h.label,
+            subtitle: h.sub,
+            badge: h.kind.replace('_', ' ').toUpperCase(),
+          });
+          return;
+        }
+      }
+
+      const country = findCountryAtScreen(x, y);
+      if (country) {
+        hoverCountryIdRef.current = country.id;
+        const phase = getCountryPhaseAtDay(country, dayRef ? dayRef.current : stateRef.current.currentDay);
+        updateTooltipDOM({
           x,
           y,
-          title: h.label,
-          subtitle: h.sub,
-          badge: h.kind.replace('_', ' ').toUpperCase(),
+          title: country.name,
+          subtitle: `${phase.statusLabel} • ${phase.leader}`,
+          badge: phase.officialName,
         });
-        return;
+      } else {
+        hoverCountryIdRef.current = null;
+        updateTooltipDOM(null);
       }
-    }
+    });
+  };
 
-    const country = findCountryAtScreen(x, y);
-    if (country) {
-      hoverCountryIdRef.current = country.id;
-      const phase = getCountryPhaseAtDay(country, dayRef ? dayRef.current : stateRef.current.currentDay);
-      setHoverInfo({
-        x,
-        y,
-        title: country.name,
-        subtitle: `${phase.statusLabel} • ${phase.leader}`,
-        badge: phase.officialName,
-      });
-    } else {
-      hoverCountryIdRef.current = null;
-      setHoverInfo(null);
-    }
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
   };
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Ignore drag-pan releases (> 5px movement) so panning never accidentally selects/deselects!
+    if (pointerDownPosRef.current) {
+      const moved = Math.hypot(
+        e.clientX - pointerDownPosRef.current.x,
+        e.clientY - pointerDownPosRef.current.y
+      );
+      pointerDownPosRef.current = null;
+      if (moved > 5) return;
+    }
+
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -2205,33 +2296,33 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-[#08121d]">
       <canvas
         ref={canvasRef}
+        onPointerDown={handlePointerDown}
         onMouseMove={handlePointerMove}
         onMouseLeave={() => {
-          setHoverInfo(null);
+          if (hoverRafRef.current) {
+            cancelAnimationFrame(hoverRafRef.current);
+            hoverRafRef.current = 0;
+          }
+          updateTooltipDOM(null);
           hoverCountryIdRef.current = null;
         }}
         onClick={handleClick}
         className="block w-full h-full cursor-grab active:cursor-grabbing"
       />
 
-      {hoverInfo && (
+      <div
+        ref={tooltipRef}
+        style={{ display: 'none', top: 0, left: 0 }}
+        className="pointer-events-none absolute z-30 max-w-xs rounded-lg border border-[#d4a857]/40 bg-[#0c131d]/95 px-3 py-2 shadow-2xl backdrop-blur-md will-change-transform"
+      >
         <div
-          className="pointer-events-none absolute z-30 max-w-xs rounded-lg border border-[#d4a857]/40 bg-[#0c131d]/95 px-3 py-2 shadow-2xl backdrop-blur-md"
-          style={{
-            left: Math.min(hoverInfo.x + 16, size.width - 270),
-            top: Math.max(12, hoverInfo.y - 68),
-          }}
-        >
-          {hoverInfo.badge && (
-            <div className="font-mono-tech text-[10px] tracking-wider text-[#d4a857] uppercase mb-0.5 truncate">
-              {hoverInfo.badge}
-            </div>
-          )}
-          <div className="text-xs font-semibold text-[#f4efe4] leading-snug">{hoverInfo.title}</div>
-          <div className="text-[11px] text-[#a9b4c2] leading-snug mt-0.5">{hoverInfo.subtitle}</div>
-          <div className="text-[9.5px] text-[#d4a857]/75 mt-1 font-mono-tech">Click to inspect details</div>
-        </div>
-      )}
+          ref={tooltipBadgeRef}
+          className="font-mono-tech text-[10px] tracking-wider text-[#d4a857] uppercase mb-0.5 truncate"
+        />
+        <div ref={tooltipTitleRef} className="text-xs font-semibold text-[#f4efe4] leading-snug" />
+        <div ref={tooltipSubRef} className="text-[11px] text-[#a9b4c2] leading-snug mt-0.5" />
+        <div className="text-[9.5px] text-[#d4a857]/75 mt-1 font-mono-tech">Click to inspect details</div>
+      </div>
 
       <div
         className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
