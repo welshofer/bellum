@@ -21,6 +21,7 @@ import { SearchModal } from './components/SearchModal';
 import { DispatchToast } from './components/DispatchToast';
 import { BookmarkDeckModal } from './components/BookmarkDeckModal';
 import { QuizModal } from './components/QuizModal';
+import { QuickStartTour } from './components/QuickStartTour';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { exportAnnotatedMapPng } from './utils/exportSnapshot';
 import { CartographicPalette } from './utils/colors';
@@ -115,6 +116,12 @@ export function App() {
   const [bookmarksOpen, setBookmarksOpen] = useState<boolean>(false);
   const [quizOpen, setQuizOpen] = useState<boolean>(false);
   const [showPerfHud, setShowPerfHud] = useState<boolean>(false);
+  const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    const hasDeepLink =
+      typeof window !== 'undefined' && window.location.search.length > 1;
+    if (hasDeepLink) return false;
+    return !readStorage<boolean>('tour_dismissed', false, (v): v is boolean => typeof v === 'boolean');
+  });
   const [bookmarks, setBookmarks] = useState<LessonBookmark[]>(() => loadBookmarks());
   const [activeSlideId, setActiveSlideId] = useState<string | null>(null);
   const cameraSnapshotRef = useRef<{ center: [number, number]; zoom: number }>({
@@ -172,6 +179,11 @@ export function App() {
       if (next) playClick();
       return next;
     });
+  }, []);
+
+  const handleDismissTour = useCallback(() => {
+    setTourOpen(false);
+    writeStorage('tour_dismissed', true);
   }, []);
 
   const handleCopyShareLink = useCallback(() => {
@@ -591,6 +603,7 @@ export function App() {
         if (searchOpen) setSearchOpen(false);
         else if (bookmarksOpen) setBookmarksOpen(false);
         else if (quizOpen) setQuizOpen(false);
+        else if (tourOpen) handleDismissTour();
         else if (helpOpen) setHelpOpen(false);
         else if (rulerActive) setRulerActive(false);
         else if (trackedUnitId) setTrackedUnitId(null);
@@ -599,7 +612,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, bookmarksOpen, handleSelectCamera, handleSelectChapter, helpOpen, quizOpen, rulerActive, searchOpen, setDayBoth, trackedUnitId]);
+  }, [activeChapter.id, bookmarksOpen, handleDismissTour, handleSelectCamera, handleSelectChapter, helpOpen, quizOpen, rulerActive, searchOpen, setDayBoth, tourOpen, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -844,6 +857,32 @@ export function App() {
         }}
       />
 
+      {/* Interactive First-Time Quick-Start Tour */}
+      <QuickStartTour
+        isOpen={tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode}
+        onDismiss={handleDismissTour}
+        onTryDDay={() => {
+          setIsPlaying(false);
+          setDayBoth(parseDateToDay('1944-06-06'));
+          flyTo([-0.75, 49.6], 6.4, 'west-uk');
+        }}
+        onTrySearch={() => {
+          handleDismissTour();
+          setSearchOpen(true);
+        }}
+        onTryCompareStats={() => {
+          setDayBoth(parseDateToDay('1945-04-15'));
+          setShowAxisPeak(true);
+          setGhostBenchmark('peak-1942');
+          setShowTelemetry(true);
+        }}
+        onTryQuiz={() => {
+          handleDismissTour();
+          setIsPlaying(false);
+          setQuizOpen(true);
+        }}
+      />
+
       {/* Interactive Classroom WWII Strategy Quiz Challenge */}
       <QuizModal
         isOpen={quizOpen}
@@ -883,7 +922,7 @@ export function App() {
           onClick={() => setHelpOpen(false)}
         >
           <div
-            className="war-panel max-w-lg w-full rounded-2xl p-6 space-y-4 border-[#d4a857]/40"
+            className="war-panel war-fade-in max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-4 border-[#d4a857]/40"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -948,6 +987,21 @@ export function App() {
                   <span className="text-[#b8c2cf] font-sans text-[11px]">{desc}</span>
                 </div>
               ))}
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-white/10">
+              <span className="text-[11px] text-[#8d9aa9]">
+                New to BELLUM? Take the 4-step interactive walkthrough.
+              </span>
+              <button
+                onClick={() => {
+                  setHelpOpen(false);
+                  setTourOpen(true);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[#d4a857]/50 bg-[#d4a857]/15 text-[#fae0a2] hover:bg-[#d4a857]/25 text-xs font-semibold transition cursor-pointer"
+              >
+                Replay Quick-Start Tour
+              </button>
             </div>
           </div>
         </div>
