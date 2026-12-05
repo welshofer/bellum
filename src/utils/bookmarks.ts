@@ -149,3 +149,32 @@ export function loadBookmarks(): LessonBookmark[] {
 export function saveBookmarks(items: LessonBookmark[]): boolean {
   return writeStorage(BOOKMARKS_KEY, items.slice(0, MAX_BOOKMARKS));
 }
+
+export function reorderBookmark(
+  items: LessonBookmark[],
+  fromIdx: number,
+  toIdx: number
+): LessonBookmark[] {
+  if (
+    fromIdx < 0 ||
+    toIdx < 0 ||
+    fromIdx >= items.length ||
+    toIdx >= items.length ||
+    fromIdx === toIdx
+  ) {
+    return items;
+  }
+  const next = items.slice();
+  const [moved] = next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, moved);
+  return next;
+}
+
+export function updateBookmarkNote(
+  items: LessonBookmark[],
+  id: string,
+  note: string
+): LessonBookmark[] {
+  const cleanNote = note.trim().slice(0, 400);
+  return items.map((item) => (item.id === id ? { ...item, note: cleanNote } : item));
+}

@@ -1,16 +1,27 @@
 import React, { useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bookmark,
   BookmarkPlus,
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
+  Pencil,
+  Play,
   Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { LessonBookmark, STARTER_LECTURE_DECK, parseBookmarksJson } from '../utils/bookmarks';
+import {
+  LessonBookmark,
+  STARTER_LECTURE_DECK,
+  parseBookmarksJson,
+  reorderBookmark,
+  updateBookmarkNote,
+} from '../utils/bookmarks';
 
 interface BookmarkDeckModalProps {
   isOpen: boolean;
@@ -23,6 +34,7 @@ interface BookmarkDeckModalProps {
   onApplyBookmark: (bm: LessonBookmark) => void;
   onDeleteBookmark: (id: string) => void;
   onReplaceBookmarks: (items: LessonBookmark[]) => void;
+  onStartDeckPresentation?: () => void;
 }
 
 export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
@@ -36,9 +48,12 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   onApplyBookmark,
   onDeleteBookmark,
   onReplaceBookmarks,
+  onStartDeckPresentation,
 }) => {
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingNote, setEditingNote] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -197,22 +212,86 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                     <div className="text-xs font-semibold text-[#f7f2e7] mt-0.5 truncate">
                       {bm.title}
                     </div>
-                    {bm.note && (
+                    {editingId !== bm.id && bm.note && (
                       <div className="text-[11px] text-[#a5b2c2] mt-0.5 leading-snug">
                         {bm.note}
                       </div>
                     )}
                   </button>
-                  <button
-                    onClick={() => onDeleteBookmark(bm.id)}
-                    title="Delete slide"
-                    className="p-1.5 text-[#7f8c9b] hover:text-[#ff8587] cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      disabled={i === 0}
+                      onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i - 1))}
+                      title="Move slide up"
+                      aria-label={`Move slide ${i + 1} up`}
+                      className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      disabled={i === bookmarks.length - 1}
+                      onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i + 1))}
+                      title="Move slide down"
+                      aria-label={`Move slide ${i + 1} down`}
+                      className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingId(bm.id);
+                        setEditingNote(bm.note);
+                      }}
+                      title="Edit slide talking-point note"
+                      aria-label={`Edit note for slide ${i + 1}`}
+                      className="p-1 text-[#7f8c9b] hover:text-[#7ec4ff] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onDeleteBookmark(bm.id)}
+                      title="Delete slide"
+                      aria-label={`Delete slide ${i + 1}`}
+                      className="p-1 text-[#7f8c9b] hover:text-[#ff8587] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               );
             })
+          )}
+          {editingId && (
+            <div className="rounded-xl p-3 border border-[#7ec4ff]/50 bg-[#0d1826] space-y-2">
+              <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#7ec4ff]">
+                Editing Teacher Talking Point
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={editingNote}
+                  onChange={(e) => setEditingNote(e.target.value)}
+                  maxLength={350}
+                  placeholder="Enter classroom talking point…"
+                  className="flex-1 rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
+                />
+                <button
+                  onClick={() => {
+                    onReplaceBookmarks(updateBookmarkNote(bookmarks, editingId, editingNote));
+                    setEditingId(null);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#2a6046] text-[#d9ffeb] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" /> Save
+                </button>
+                <button
+                  onClick={() => setEditingId(null)}
+                  className="px-2 py-1 rounded-lg border border-white/12 text-xs text-[#9aa6b5] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
@@ -241,6 +320,14 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                 >
                   Next <ChevronRight className="w-3.5 h-3.5" />
                 </button>
+                {onStartDeckPresentation && (
+                  <button
+                    onClick={onStartDeckPresentation}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#d4a857] text-[#0c1118] text-[11px] font-bold hover:brightness-110 transition cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current" /> Present Deck
+                  </button>
+                )}
               </>
             )}
             {importError && (
