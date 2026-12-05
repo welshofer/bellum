@@ -19,6 +19,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { DispatchToast } from './components/DispatchToast';
+import { StoryCaptionCard } from './components/StoryCaptionCard';
 import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
@@ -104,6 +105,7 @@ export function App() {
       : window.innerWidth >= 1200
   );
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
+  const [storyMode, setStoryMode] = useState<boolean>(false);
   const [autoFollow, setAutoFollow] = useState<boolean>(false);
   const [loopChapter, setLoopChapter] = useState<boolean>(false);
   const [showAxisPeak, setShowAxisPeak] = useState<boolean>(initialParams.peak);
@@ -313,17 +315,21 @@ export function App() {
     window.clearTimeout(shareToastTimerRef.current);
   }, []);
 
-  // Optional Auto-Follow Camera during playback
+  // Optional Auto-Follow Camera & Story Mode dynamic chapter pacing during playback
   useEffect(() => {
-    if (!autoFollow) {
+    if (!autoFollow && !storyMode) {
       lastChapterIdRef.current = activeChapter.id;
       return;
     }
     if (activeChapter.id !== lastChapterIdRef.current) {
       lastChapterIdRef.current = activeChapter.id;
       flyTo(activeChapter.camera.center, activeChapter.camera.zoom, 'auto');
+      if (storyMode) {
+        setSpeedDaysPerSec(activeChapter.suggestedSpeed);
+        playChapterChime();
+      }
     }
-  }, [activeChapter, autoFollow, flyTo]);
+  }, [activeChapter, autoFollow, flyTo, storyMode]);
 
   // Smooth 60fps Playback Loop: updates dayRef every frame (zero lag on Canvas!)
   // Supports optional Loop-Active-Chapter mode & throttles React UI state sync to ~15Hz!
@@ -611,6 +617,27 @@ export function App() {
     saveBookmarks(items);
   }, []);
 
+  const handleToggleStoryMode = useCallback(() => {
+    setStoryMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setPresentationMode(true);
+        setAutoFollow(true);
+        setSelected(null);
+        setQuizOpen(false);
+        setTourOpen(false);
+        setSpeedDaysPerSec(activeChapter.suggestedSpeed);
+        flyTo(activeChapter.camera.center, activeChapter.camera.zoom, 'auto');
+        setIsPlaying(true);
+        playChapterChime();
+      } else {
+        setIsPlaying(false);
+        setPresentationMode(false);
+      }
+      return next;
+    });
+  }, [activeChapter.camera.center, activeChapter.camera.zoom, activeChapter.suggestedSpeed, flyTo]);
+
   // Classroom Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -646,6 +673,8 @@ export function App() {
         setBookmarksOpen((v) => !v);
       } else if (e.key === 'q' || e.key === 'Q') {
         setQuizOpen((v) => !v);
+      } else if (e.key === 't' || e.key === 'T') {
+        handleToggleStoryMode();
       } else if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
         setShowPerfHud((v) => !v);
       } else if (e.key === '?') {
@@ -665,6 +694,11 @@ export function App() {
         if (searchOpen) setSearchOpen(false);
         else if (bookmarksOpen) setBookmarksOpen(false);
         else if (quizOpen) setQuizOpen(false);
+        else if (storyMode) {
+          setStoryMode(false);
+          setIsPlaying(false);
+          setPresentationMode(false);
+        }
         else if (tourOpen) handleDismissTour();
         else if (helpOpen) setHelpOpen(false);
         else if (rulerActive) setRulerActive(false);
@@ -674,7 +708,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, bookmarksOpen, handleDismissTour, handleSelectCamera, handleSelectChapter, helpOpen, quizOpen, rulerActive, searchOpen, setDayBoth, tourOpen, trackedUnitId]);
+  }, [activeChapter.id, bookmarksOpen, handleDismissTour, handleSelectCamera, handleSelectChapter, handleToggleStoryMode, helpOpen, quizOpen, rulerActive, searchOpen, setDayBoth, storyMode, tourOpen, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -753,6 +787,8 @@ export function App() {
           setIsPlaying(false);
           setQuizOpen((v) => !v);
         }}
+        storyMode={storyMode}
+        onToggleStoryMode={handleToggleStoryMode}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         onOpenHelp={() => setHelpOpen(true)}
@@ -911,8 +947,8 @@ export function App() {
         }
       />
 
-      {/* Presentation Mode Floating Chapter Banner (top center below TopBar) */}
-      {presentationMode && (
+      {/* Presentation Mode Floating Chapter Banner (hidden when full Story Mode lower-third is shown) */}
+      {presentationMode && !storyMode && (
         <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-20 rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl">
           <span className="font-mono-tech text-[10px] text-[#d4a857] uppercase tracking-wider mr-2">
             Ch. {activeChapter.number}
@@ -921,6 +957,31 @@ export function App() {
             {activeChapter.title}
           </span>
         </div>
+      )}
+
+      {/* Cinematic Documentary Story Mode Lower-Third Card */}
+      {storyMode && (
+        <StoryCaptionCard
+          chapter={activeChapter}
+          isPlaying={isPlaying}
+          onTogglePlay={() => {
+            if (dayRef.current >= MAX_DAY - 1) setDayBoth(MIN_DAY);
+            setIsPlaying((p) => !p);
+          }}
+          onPrevChapter={() => {
+            const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
+            if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
+          }}
+          onNextChapter={() => {
+            const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
+            if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
+          }}
+          onExit={() => {
+            setStoryMode(false);
+            setIsPlaying(false);
+            setPresentationMode(false);
+          }}
+        />
       )}
 
       {/* Collapsible Live Strategic Telemetry Bar (Carriers, Atlantic Tonnage & War Production) */}
@@ -1096,6 +1157,7 @@ export function App() {
                 ['L', 'Loop Active Chapter'],
                 ['S / B', 'Stats HUD / Lesson Deck'],
                 ['Q', 'WWII Strategy Quiz Mode'],
+                ['T', 'Cinematic Documentary Story Mode'],
                 ['Shift + D', 'Live Canvas Perf HUD'],
                 ['1–9, 0', 'Jump to Theater Camera'],
                 ['?', 'Open This Shortcuts Guide'],
