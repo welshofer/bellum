@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, X } from 'lucide-react';
+import { Keyboard, Navigation, X } from 'lucide-react';
 import {
   CameraView,
   ClassroomChapter,
@@ -7,6 +7,7 @@ import {
   SelectedEntity,
 } from './types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from './data/operations';
+import { MILITARY_UNITS } from './data/units';
 import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from './utils/time';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
@@ -65,6 +66,7 @@ export function App() {
   } | null>(initialParams.cam ? { center: initialParams.cam.center, zoom: initialParams.cam.zoom, seq: 1 } : null);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
 
   const camSeqRef = useRef(initialParams.cam ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
@@ -174,12 +176,46 @@ export function App() {
 
   const handleJumpToDate = useCallback(
     (dateStr: string, coords?: [number, number], zoom?: number) => {
-      setDayBoth(parseDateToDay(dateStr));
+      if (dateStr) setDayBoth(parseDateToDay(dateStr));
       if (coords) {
         flyTo(coords, zoom ?? 2.8, 'custom');
       }
     },
     [flyTo, setDayBoth]
+  );
+
+  const handleToggleTrackUnit = useCallback(
+    (unitId: string) => {
+      setTrackedUnitId((prev) => {
+        if (prev === unitId) return null;
+        const u = MILITARY_UNITS.find((item) => item.id === unitId);
+        if (u && u.waypoints.length > 0) {
+          const wp = u.waypoints[0];
+          flyTo([wp.lon, wp.lat], 2.8, 'custom');
+        }
+        return unitId;
+      });
+    },
+    [flyTo]
+  );
+
+  const handlePlayUnitOdyssey = useCallback(
+    (unitId: string) => {
+      const u = MILITARY_UNITS.find((item) => item.id === unitId);
+      if (!u || u.waypoints.length === 0) return;
+      const wp0 = u.waypoints[0];
+      setDayBoth(parseDateToDay(wp0.date));
+      flyTo([wp0.lon, wp0.lat], 2.9, 'custom');
+      setTrackedUnitId(unitId);
+      setSpeedDaysPerSec(16);
+      setIsPlaying(true);
+    },
+    [flyTo, setDayBoth]
+  );
+
+  const trackedUnit = useMemo(
+    () => (trackedUnitId ? MILITARY_UNITS.find((u) => u.id === trackedUnitId) || null : null),
+    [trackedUnitId]
   );
 
   const handleSelectBattleDate = useCallback(
@@ -307,12 +343,13 @@ export function App() {
       } else if (e.key === 'Escape') {
         if (searchOpen) setSearchOpen(false);
         else if (helpOpen) setHelpOpen(false);
+        else if (trackedUnitId) setTrackedUnitId(null);
         else setSelected(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeChapter.id, handleSelectChapter, helpOpen, searchOpen, setDayBoth]);
+  }, [activeChapter.id, handleSelectChapter, helpOpen, searchOpen, setDayBoth, trackedUnitId]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -328,6 +365,8 @@ export function App() {
         rightPanelVisible={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
         showAxisPeak={showAxisPeak}
         telemetryOpen={showTelemetry && !presentationMode}
+        trackedUnitId={trackedUnitId}
+        onStopTracking={() => setTrackedUnitId(null)}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -374,7 +413,26 @@ export function App() {
           if (presentationMode) setSelected(null);
           else setRightOpen(false);
         }}
+        trackedUnitId={trackedUnitId}
+        onToggleTrackUnit={handleToggleTrackUnit}
+        onPlayUnitOdyssey={handlePlayUnitOdyssey}
       />
+
+      {/* Live Unit Camera Tracking Pill */}
+      {trackedUnit && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl">
+          <Navigation className="w-3.5 h-3.5 text-[#78c4ff] animate-pulse" />
+          <span className="font-mono-tech text-[10.5px] font-semibold text-[#d8efff]">
+            TRACKING {trackedUnit.shortCode} · {trackedUnit.name}
+          </span>
+          <button
+            onClick={() => setTrackedUnitId(null)}
+            className="ml-1 rounded-full px-2 py-0.5 bg-white/10 hover:bg-white/20 font-mono-tech text-[9.5px] text-[#ffe082] cursor-pointer"
+          >
+            STOP
+          </button>
+        </div>
+      )}
 
       {/* Presentation Mode Floating Chapter Banner (top center below TopBar) */}
       {presentationMode && (
