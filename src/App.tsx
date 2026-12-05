@@ -18,6 +18,7 @@ import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { SearchModal } from './components/SearchModal';
 import { SearchEntry } from './utils/searchIndex';
+import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
 const DEFAULT_LAYERS: LayerVisibility = {
   political: true,
@@ -41,7 +42,13 @@ export function App() {
   // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
   const initialParams = useMemo(() => {
     if (typeof window === 'undefined') {
-      return { day: MIN_DAY, cam: null as CameraView | null, peak: false, stats: false };
+      return {
+        day: MIN_DAY,
+        cam: null as CameraView | null,
+        peak: false,
+        ghostBenchmark: 'peak-1942' as GhostBenchmarkId,
+        stats: false,
+      };
     }
     return parseAtlasUrlParams(window.location.search);
   }, []);
@@ -57,6 +64,7 @@ export function App() {
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   const [autoFollow, setAutoFollow] = useState<boolean>(false);
   const [showAxisPeak, setShowAxisPeak] = useState<boolean>(initialParams.peak);
+  const [ghostBenchmark, setGhostBenchmark] = useState<GhostBenchmarkId>(initialParams.ghostBenchmark);
   const [showTelemetry, setShowTelemetry] = useState<boolean>(initialParams.stats);
   const [activeCameraId, setActiveCameraId] = useState<string>(initialParams.cam?.id || 'global-world');
   const [targetCamera, setTargetCamera] = useState<{
@@ -77,13 +85,14 @@ export function App() {
       day: dayRef.current,
       activeCameraId,
       showAxisPeak,
+      ghostBenchmark,
       showTelemetry,
     });
     window.history.replaceState({}, '', shareUrl);
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(shareUrl).catch(() => {});
     }
-  }, [activeCameraId, showAxisPeak, showTelemetry]);
+  }, [activeCameraId, ghostBenchmark, showAxisPeak, showTelemetry]);
 
   const setDayBoth = useCallback((d: number) => {
     const clamped = clamp(d, MIN_DAY, MAX_DAY);
@@ -337,6 +346,8 @@ export function App() {
         setPresentationMode((p) => !p);
       } else if (e.key === 'm' || e.key === 'M') {
         setRulerActive((v) => !v);
+      } else if (e.key === 'g' || e.key === 'G') {
+        setShowAxisPeak((v) => !v);
       } else if (e.key === ']') {
         const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
         if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
@@ -369,6 +380,7 @@ export function App() {
         leftPanelVisible={!presentationMode && leftOpen}
         rightPanelVisible={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
         showAxisPeak={showAxisPeak}
+        ghostBenchmark={ghostBenchmark}
         telemetryOpen={showTelemetry && !presentationMode}
         trackedUnitId={trackedUnitId}
         onStopTracking={() => setTrackedUnitId(null)}
@@ -437,6 +449,43 @@ export function App() {
             className="ml-1 rounded-full px-2 py-0.5 bg-white/10 hover:bg-white/20 font-mono-tech text-[9.5px] text-[#ffe082] cursor-pointer"
           >
             STOP
+          </button>
+        </div>
+      )}
+
+      {/* Interactive Multi-Date Ghost Frontline Comparison Bar */}
+      {showAxisPeak && !trackedUnit && (
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full border border-[#ff7a7d]/45 bg-[#1d0d12]/90 px-2.5 py-1 backdrop-blur-md shadow-xl ${
+            presentationMode ? 'top-26' : 'top-16'
+          }`}
+        >
+          <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#ff9ea2] px-1">
+            Ghost Outline:
+          </span>
+          {GHOST_BENCHMARKS.map((bm) => {
+            const active = ghostBenchmark === bm.id;
+            return (
+              <button
+                key={bm.id}
+                onClick={() => setGhostBenchmark(bm.id)}
+                title={bm.label}
+                className={`px-2 py-0.5 rounded-full font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
+                  active
+                    ? 'bg-[#c43b42] text-white shadow'
+                    : 'text-[#d9b8ba] hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {bm.shortLabel}
+              </button>
+            );
+          })}
+          <button
+            onClick={() => setShowAxisPeak(false)}
+            title="Hide Ghost Comparison Overlay (Shortcut: G)"
+            className="p-0.5 ml-0.5 text-[#c99] hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -548,6 +597,7 @@ export function App() {
                 ['[ / ]', 'Prev / Next Lesson Chapter'],
                 ['F', 'Toggle Presentation Mode'],
                 ['M', 'Distance & WWII Range Ruler'],
+                ['G', 'Toggle Ghost Date Compare'],
                 ['Scroll / Drag', 'Zoom & Pan Map Freely'],
                 ['Click Anything', 'Inspect Country / Unit / Battle'],
                 ['Esc', 'Close Selection / Dialog'],

@@ -34,7 +34,12 @@ describe('URL state parsing & serialization', () => {
     assert.equal(parsed.day, parseDateToDay('1944-06-06'));
     assert.equal(parsed.cam?.id, 'west-uk');
     assert.equal(parsed.peak, true);
+    assert.equal(parsed.ghostBenchmark, 'peak-1942');
     assert.equal(parsed.stats, true);
+
+    const parsedGhost = parseAtlasUrlParams('?date=1945-04-01&ghost=dday-1944');
+    assert.equal(parsedGhost.peak, true);
+    assert.equal(parsedGhost.ghostBenchmark, 'dday-1944');
   });
 
   it('rejects malicious, malformed, or out-of-range inputs safely', () => {

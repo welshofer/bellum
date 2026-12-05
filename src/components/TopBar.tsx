@@ -132,7 +132,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <button
           onClick={onToggleAxisPeak}
-          title="Overlay dashed ghost outline of Axis Maximum Extent (Nov 18, 1942) for classroom comparison!"
+          title="Compare current frontlines against dashed historical ghost outlines (Dec ’41, Peak ’42, D-Day ’44, V-E ’45 · Shortcut: G)"
           className={`hidden lg:flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
             showAxisPeak
               ? 'bg-[#c43b42]/28 border-[#ff7a7d]/60 text-[#ffd2d4]'
@@ -140,7 +140,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           }`}
         >
           <History className="w-3.5 h-3.5" />
-          <span>Peak ’42</span>
+          <span>Compare</span>
         </button>
 
         <button
