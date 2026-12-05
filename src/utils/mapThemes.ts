@@ -79,5 +79,5 @@ export function isValidMapTheme(value: unknown): value is MapThemeId {
 }
 
 export function getMapTheme(id?: MapThemeId): MapThemeSpec {
-  return (id && MAP_THEMES[id]) || MAP_THEMES.obsidian;
+  return isValidMapTheme(id) ? MAP_THEMES[id] : MAP_THEMES.obsidian;
 }

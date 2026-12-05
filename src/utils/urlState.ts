@@ -157,7 +157,15 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
 }
 
 export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInput): string {
-  const url = new URL(baseHref);
+  let url: URL;
+  try {
+    url = new URL(baseHref);
+  } catch {
+    return '';
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return '';
+  }
   url.searchParams.set('date', formatDayISO(clamp(input.day, MIN_DAY, MAX_DAY)));
 
   const hasPresetCam =

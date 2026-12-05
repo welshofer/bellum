@@ -85,11 +85,14 @@ export function createAnnotation(input: {
   index?: number;
 }): MapAnnotation {
   const num = input.index ?? 1;
-  const safeDay = clamp(parseDateToDay(input.dateISO), MIN_DAY, MAX_DAY);
+  const parsedDay = parseDateToDay(input.dateISO);
+  const safeDay = Number.isFinite(parsedDay) ? clamp(parsedDay, MIN_DAY, MAX_DAY) : MIN_DAY;
+  const safeLon = Number.isFinite(input.lon) ? clamp(input.lon, -180, 360) : 0;
+  const safeLat = Number.isFinite(input.lat) ? clamp(input.lat, -62, 78) : 0;
   return {
     id: `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    lon: Number(clamp(input.lon, -180, 360).toFixed(3)),
-    lat: Number(clamp(input.lat, -62, 78).toFixed(3)),
+    lon: Number(safeLon.toFixed(3)),
+    lat: Number(safeLat.toFixed(3)),
     label: sanitizeLabel(input.label, `Pin #${num}`),
     color: input.color && VALID_COLORS.has(input.color) ? input.color : 'gold',
     dateISO: formatDayISO(safeDay),
