@@ -10,7 +10,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { ClassroomChapter } from '../types/ww2';
-import { BATTLE_EVENTS } from '../data/operations';
+import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
+import { buildWarIntensityProfile, intensityToColor } from '../utils/timelineHeatmap';
 import {
   MAX_DATE_STR,
   MAX_DAY,
@@ -63,6 +64,13 @@ const QUICK_DATE_CHIPS = [
 const YEAR_TICKS_PCT = [1934, 1936, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946].map((yr) => ({
   yr,
   pct: ((parseDateToDay(`${yr}-01-01`) - MIN_DAY) / TOTAL_DAYS) * 100,
+}));
+
+const WAR_HEATMAP = buildWarIntensityProfile(BATTLE_EVENTS, 64);
+
+const CHAPTER_NOTCHES_PCT = CLASSROOM_CHAPTERS.slice(1).map((ch) => ({
+  id: ch.id,
+  pct: ((parseDateToDay(ch.jumpDate) - MIN_DAY) / TOTAL_DAYS) * 100,
 }));
 
 const ERA_SEGMENTS_PCT = [
@@ -375,8 +383,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           })}
         </div>
 
-        {/* Era-Colored Background Track */}
-        <div className="relative h-2 w-full rounded-full overflow-hidden bg-[#1a2433] mt-1">
+        {/* Era-Colored Background Track + Combat Intensity Heatmap + Chapter Notches */}
+        <div className="relative h-2.5 w-full rounded-full overflow-hidden bg-[#1a2433] mt-1">
           {ERA_SEGMENTS_PCT.map((seg) => (
             <div
               key={seg.label}
@@ -385,7 +393,28 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
                 width: `${seg.wPct}%`,
                 backgroundColor: seg.color,
               }}
-              className="absolute top-0 bottom-0 opacity-45"
+              className="absolute top-0 bottom-0 opacity-35"
+            />
+          ))}
+          {/* Combat Intensity Heatmap Waveform Strip (1931–1946) */}
+          <div className="pointer-events-none absolute inset-0 flex items-end">
+            {WAR_HEATMAP.map((b, i) => (
+              <div
+                key={i}
+                style={{
+                  width: `${b.widthPct}%`,
+                  height: `${Math.max(18, Math.round(b.intensity * 100))}%`,
+                  backgroundColor: intensityToColor(b.intensity),
+                }}
+              />
+            ))}
+          </div>
+          {/* Chapter Boundary Dividers */}
+          {CHAPTER_NOTCHES_PCT.map((n) => (
+            <div
+              key={n.id}
+              style={{ left: `${n.pct}%` }}
+              className="pointer-events-none absolute top-0 bottom-0 w-px bg-black/45"
             />
           ))}
           {/* Chapter Loop Window Highlight */}
@@ -398,7 +427,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           {/* Active Progress Fill */}
           <div
             style={{ width: `${progressPct}%` }}
-            className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-[#d4a857]/80 via-[#f2c86b] to-[#ffe6a6]"
+            className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-[#d4a857]/75 via-[#f2c86b]/85 to-[#ffe6a6]"
           />
         </div>
 
