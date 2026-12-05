@@ -27,13 +27,14 @@ import { normalizeLon } from '../map/projection';
 import { computeGlobalWarSnapshot } from '../utils/theaterStats';
 import {
   RelatedLink,
+  getRelatedBattlesForCountry,
   getRelatedBattlesForIsland,
   getRelatedBattlesForLandmark,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
 } from '../utils/relations';
 import { ALIGNMENT_FILL, ALIGNMENT_LABEL, FACTION_COLORS, POSTWAR_ZONE_COLORS } from '../utils/colors';
-import { formatDayShort, parseDateToDay } from '../utils/time';
+import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayShort, parseDateToDay } from '../utils/time';
 
 const PARSED_BATTLES = BATTLE_EVENTS.map((b) => ({
   battle: b,
@@ -103,6 +104,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
     if (selected.kind === 'unit') return getRelatedBattlesForUnit(selected.data);
     if (selected.kind === 'island') return getRelatedBattlesForIsland(selected.data);
     if (selected.kind === 'landmark') return getRelatedBattlesForLandmark(selected.data);
+    if (selected.kind === 'country') return getRelatedBattlesForCountry(selected.data);
     return [];
   }, [selected]);
 
@@ -230,10 +232,54 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 <p className="text-xs leading-relaxed text-[#f2ebd9]">{phase.keyFact}</p>
               </div>
 
-              {/* Interactive Timeline of This Country (1938-1946) */}
+              {/* Interactive Visual 1931–1946 Fate Timeline Bar + Clickable Phase List */}
               <div>
-                <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-2">
-                  {c.name} Across 1931–1946 (Click to Jump)
+                <div className="flex items-center justify-between font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-1.5">
+                  <span>{c.name} Fate (1931–1946)</span>
+                  <span className="text-[#d4a857]">Click segment</span>
+                </div>
+                <div className="relative h-4 w-full rounded-md overflow-hidden bg-[#0a1018] border border-white/12 mb-2.5 flex">
+                  {c.phases.map((ph, idx) => {
+                    const sDay = clamp(parseDateToDay(ph.start), MIN_DAY, MAX_DAY);
+                    const eDay = clamp(parseDateToDay(ph.end), MIN_DAY, MAX_DAY);
+                    const widthPct = Math.max(2, ((eDay - sDay) / TOTAL_DAYS) * 100);
+                    const leftPct = ((sDay - MIN_DAY) / TOTAL_DAYS) * 100;
+                    const isCur = currentDay >= sDay && currentDay <= eDay;
+                    const segColor = ph.occupier === 'germany'
+                      ? '#c43b42'
+                      : ph.occupier === 'japan'
+                      ? '#d9692b'
+                      : ph.occupier === 'ussr'
+                      ? '#2f9968'
+                      : ph.occupier === 'vichy'
+                      ? '#8c5296'
+                      : ALIGNMENT_FILL[ph.alignment];
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => onJumpToDate(ph.start, c.labelCoords, 2.3)}
+                        title={`${ph.start.slice(0, 7)} → ${ph.end.slice(0, 7)}: ${ph.statusLabel}`}
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          backgroundColor: segColor,
+                        }}
+                        className={`absolute top-0 bottom-0 border-r border-black/45 transition-opacity cursor-pointer ${
+                          isCur ? 'opacity-100 ring-1 ring-inset ring-[#ffe082]' : 'opacity-75 hover:opacity-100'
+                        }`}
+                      />
+                    );
+                  })}
+                  <div
+                    style={{ left: `${((clamp(currentDay, MIN_DAY, MAX_DAY) - MIN_DAY) / TOTAL_DAYS) * 100}%` }}
+                    className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#ffe082] shadow-[0_0_6px_#ffe082] z-10"
+                  />
+                </div>
+                <div className="flex justify-between font-mono-tech text-[8.5px] text-[#788596] -mt-1.5 mb-2">
+                  <span>1931</span>
+                  <span>1939</span>
+                  <span>1942</span>
+                  <span>1946</span>
                 </div>
                 <div className="space-y-1.5">
                   {c.phases.map((ph, idx) => {
@@ -264,6 +310,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   })}
                 </div>
               </div>
+
+              {renderRelatedSection(`Key Events in ${c.name}`)}
             </div>
           );
         })()}

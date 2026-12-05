@@ -1,5 +1,6 @@
 import {
   BattleEvent,
+  CountryProfile,
   MilitaryUnit,
   PacificIslandNode,
   SelectedEntity,
@@ -189,5 +190,38 @@ export function getRelatedBattlesForLandmark(landmark: TacticalLandmark, limit =
     }
   }
   matched.sort((a, b) => a.dist - b.dist);
+  return matched.slice(0, limit).map((x) => x.link);
+}
+
+/**
+ * Finds the most prominent historical battles/crises tied geographically or by name to a country.
+ */
+export function getRelatedBattlesForCountry(country: CountryProfile, limit = 5): RelatedLink[] {
+  const nameLower = country.name.toLowerCase();
+  const matched: { link: RelatedLink; score: number; day: number }[] = [];
+  for (const item of PARSED_BATTLES) {
+    const dist = haversineKm(country.labelCoords, [item.b.lon, item.b.lat]);
+    const textHit =
+      item.b.name.toLowerCase().includes(nameLower) ||
+      item.b.theater.toLowerCase().includes(nameLower);
+    if (dist <= 950 || textHit) {
+      const score = (textHit ? 0 : 400) + dist - item.b.importance * 120;
+      matched.push({
+        score,
+        day: item.startDay,
+        link: {
+          id: `b:${item.b.id}`,
+          label: item.b.name,
+          sub: `${item.b.date} · ${item.b.theater}`,
+          badge: 'EVENT',
+          entity: { kind: 'battle', data: item.b },
+          jumpDate: item.b.date,
+          coords: [item.b.lon, item.b.lat],
+          zoom: 3.3,
+        },
+      });
+    }
+  }
+  matched.sort((a, b) => a.score - b.score || a.day - b.day);
   return matched.slice(0, limit).map((x) => x.link);
 }

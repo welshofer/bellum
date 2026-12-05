@@ -1,9 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { COUNTRIES } from '../src/data/countries';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { MILITARY_UNITS } from '../src/data/units';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import {
+  getRelatedBattlesForCountry,
   getRelatedBattlesForIsland,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
@@ -34,5 +36,12 @@ describe('historical entity cross-link relations', () => {
     assert.ok(iwo);
     const rel = getRelatedBattlesForIsland(iwo);
     assert.ok(rel.length >= 1);
+  });
+
+  it('links countries to iconic events in their territory', () => {
+    const poland = COUNTRIES.find((c) => c.id === '616');
+    assert.ok(poland);
+    const rel = getRelatedBattlesForCountry(poland);
+    assert.ok(rel.length >= 2, 'Expected multiple events linked to Poland');
   });
 });
