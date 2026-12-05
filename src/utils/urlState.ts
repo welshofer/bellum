@@ -1,34 +1,111 @@
-import { CameraView } from '../types/ww2';
-import { CAMERA_VIEWS } from '../data/operations';
+import { CameraView, SelectedEntity } from '../types/ww2';
+import { BATTLE_EVENTS, CAMERA_VIEWS } from '../data/operations';
+import { COUNTRIES } from '../data/countries';
+import { MILITARY_UNITS } from '../data/units';
+import { PACIFIC_ISLAND_NODES } from '../data/pacificIslands';
+import { TACTICAL_LANDMARKS } from '../data/terrainAndTactical';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
+import { CartographicPalette } from './colors';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './time';
+
+export interface CustomViewport {
+  center: [number, number];
+  zoom: number;
+}
 
 export interface ParsedAtlasUrlState {
   day: number;
   cam: CameraView | null;
+  viewport: CustomViewport | null;
   peak: boolean;
   ghostBenchmark: GhostBenchmarkId;
   stats: boolean;
+  palette: CartographicPalette | null;
+  entity: SelectedEntity;
 }
 
 export interface SerializeAtlasUrlInput {
   day: number;
   activeCameraId?: string;
+  viewport?: CustomViewport | null;
   showAxisPeak: boolean;
   ghostBenchmark?: GhostBenchmarkId;
   showTelemetry: boolean;
+  palette?: CartographicPalette;
+  selected?: SelectedEntity;
 }
 
 const STRICT_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const SAFE_ID_RE = /^[a-z0-9_-]{1,48}$/i;
+const SAFE_ID_RE = /^[a-z0-9_-]{1,64}$/i;
 const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
+
+function parseFiniteNum(raw: string | null): number | null {
+  if (!raw || raw.length > 16) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function encodeEntityParam(entity: SelectedEntity): string | null {
+  if (!entity) return null;
+  switch (entity.kind) {
+    case 'battle':
+      return `battle:${entity.data.id}`;
+    case 'unit':
+      return `unit:${entity.data.id}`;
+    case 'country':
+      return `country:${entity.data.id}`;
+    case 'island':
+      return `island:${entity.data.id}`;
+    case 'landmark':
+      return `landmark:${entity.data.id}`;
+    default:
+      return null;
+  }
+}
+
+export function resolveEntityParam(raw: string | null): SelectedEntity {
+  if (!raw || raw.length > 80) return null;
+  const sep = raw.indexOf(':');
+  if (sep <= 0) return null;
+  const kind = raw.slice(0, sep);
+  const id = raw.slice(sep + 1);
+  if (!SAFE_ID_RE.test(id)) return null;
+
+  switch (kind) {
+    case 'battle': {
+      const found = BATTLE_EVENTS.find((b) => b.id === id);
+      return found ? { kind: 'battle', data: found } : null;
+    }
+    case 'unit': {
+      const found = MILITARY_UNITS.find((u) => u.id === id);
+      return found ? { kind: 'unit', data: found } : null;
+    }
+    case 'country': {
+      const found = COUNTRIES.find((c) => c.id === id);
+      return found ? { kind: 'country', data: found } : null;
+    }
+    case 'island': {
+      const found = PACIFIC_ISLAND_NODES.find((i) => i.id === id);
+      return found ? { kind: 'island', data: found } : null;
+    }
+    case 'landmark': {
+      const found = TACTICAL_LANDMARKS.find((l) => l.id === id);
+      return found ? { kind: 'landmark', data: found } : null;
+    }
+    default:
+      return null;
+  }
+}
 
 export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
   let day = MIN_DAY;
   let cam: CameraView | null = null;
+  let viewport: CustomViewport | null = null;
   let peak = false;
   let ghostBenchmark: GhostBenchmarkId = 'peak-1942';
   let stats = false;
+  let palette: CartographicPalette | null = null;
+  let entity: SelectedEntity = null;
 
   try {
     const sp = new URLSearchParams(search);
@@ -48,6 +125,15 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
       cam = CAMERA_VIEWS.find((c) => c.id === camParam) || null;
     }
 
+    const lon = parseFiniteNum(sp.get('lon'));
+    const lat = parseFiniteNum(sp.get('lat'));
+    const z = parseFiniteNum(sp.get('z'));
+    if (lon !== null && lat !== null && z !== null) {
+      if (lon >= -180 && lon <= 360 && lat >= -65 && lat <= 80 && z >= 0.4 && z <= 24) {
+        viewport = { center: [lon, lat], zoom: z };
+      }
+    }
+
     const ghostParam = sp.get('ghost');
     if (ghostParam && VALID_GHOST_IDS.has(ghostParam)) {
       ghostBenchmark = ghostParam as GhostBenchmarkId;
@@ -56,21 +142,50 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
       peak = sp.get('peak') === '1';
     }
     stats = sp.get('stats') === '1';
+
+    const palParam = sp.get('palette');
+    if (palParam === 'colorblind' || palParam === 'classic') {
+      palette = palParam;
+    }
+
+    entity = resolveEntityParam(sp.get('entity'));
   } catch {
     // Fallback safely to defaults on malformed search strings
   }
 
-  return { day, cam, peak, ghostBenchmark, stats };
+  return { day, cam, viewport, peak, ghostBenchmark, stats, palette, entity };
 }
 
 export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInput): string {
   const url = new URL(baseHref);
   url.searchParams.set('date', formatDayISO(clamp(input.day, MIN_DAY, MAX_DAY)));
 
-  if (input.activeCameraId && SAFE_ID_RE.test(input.activeCameraId) && CAMERA_VIEWS.some((c) => c.id === input.activeCameraId)) {
+  const hasPresetCam =
+    Boolean(input.activeCameraId) &&
+    SAFE_ID_RE.test(input.activeCameraId || '') &&
+    CAMERA_VIEWS.some((c) => c.id === input.activeCameraId);
+
+  if (hasPresetCam && input.activeCameraId) {
     url.searchParams.set('cam', input.activeCameraId);
+    url.searchParams.delete('lon');
+    url.searchParams.delete('lat');
+    url.searchParams.delete('z');
   } else {
     url.searchParams.delete('cam');
+    if (
+      input.viewport &&
+      Number.isFinite(input.viewport.center[0]) &&
+      Number.isFinite(input.viewport.center[1]) &&
+      Number.isFinite(input.viewport.zoom)
+    ) {
+      url.searchParams.set('lon', clamp(input.viewport.center[0], -180, 360).toFixed(2));
+      url.searchParams.set('lat', clamp(input.viewport.center[1], -65, 80).toFixed(2));
+      url.searchParams.set('z', clamp(input.viewport.zoom, 0.4, 24).toFixed(2));
+    } else {
+      url.searchParams.delete('lon');
+      url.searchParams.delete('lat');
+      url.searchParams.delete('z');
+    }
   }
 
   if (input.showAxisPeak) {
@@ -87,6 +202,13 @@ export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInp
 
   if (input.showTelemetry) url.searchParams.set('stats', '1');
   else url.searchParams.delete('stats');
+
+  if (input.palette === 'colorblind') url.searchParams.set('palette', 'colorblind');
+  else url.searchParams.delete('palette');
+
+  const entityCode = encodeEntityParam(input.selected ?? null);
+  if (entityCode) url.searchParams.set('entity', entityCode);
+  else url.searchParams.delete('entity');
 
   return url.toString();
 }

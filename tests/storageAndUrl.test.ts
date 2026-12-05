@@ -2,6 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { safeParseJSON } from '../src/utils/storage';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from '../src/utils/urlState';
+import { BATTLE_EVENTS } from '../src/data/operations';
+import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
+import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
 describe('safe storage JSON parser', () => {
@@ -30,12 +33,13 @@ describe('safe storage JSON parser', () => {
 
 describe('URL state parsing & serialization', () => {
   it('parses valid share parameters accurately', () => {
-    const parsed = parseAtlasUrlParams('?date=1944-06-06&cam=west-uk&peak=1&stats=1');
+    const parsed = parseAtlasUrlParams('?date=1944-06-06&cam=west-uk&peak=1&stats=1&palette=colorblind');
     assert.equal(parsed.day, parseDateToDay('1944-06-06'));
     assert.equal(parsed.cam?.id, 'west-uk');
     assert.equal(parsed.peak, true);
     assert.equal(parsed.ghostBenchmark, 'peak-1942');
     assert.equal(parsed.stats, true);
+    assert.equal(parsed.palette, 'colorblind');
 
     const parsedGhost = parseAtlasUrlParams('?date=1945-04-01&ghost=dday-1944');
     assert.equal(parsedGhost.peak, true);
@@ -43,11 +47,16 @@ describe('URL state parsing & serialization', () => {
   });
 
   it('rejects malicious, malformed, or out-of-range inputs safely', () => {
-    const parsed = parseAtlasUrlParams('?date=<script>alert(1)</script>&cam=../../etc/passwd&peak=yes&stats=true');
+    const parsed = parseAtlasUrlParams(
+      '?date=<script>alert(1)</script>&cam=../../etc/passwd&peak=yes&stats=true&lon=9999&lat=NaN&z=-5&entity=battle:../evil&palette=hack'
+    );
     assert.equal(parsed.day, MIN_DAY);
     assert.equal(parsed.cam, null);
+    assert.equal(parsed.viewport, null);
     assert.equal(parsed.peak, false);
     assert.equal(parsed.stats, false);
+    assert.equal(parsed.palette, null);
+    assert.equal(parsed.entity, null);
 
     const outOfRange = parseAtlasUrlParams('?date=1800-01-01');
     assert.equal(outOfRange.day, MIN_DAY);
@@ -67,7 +76,39 @@ describe('URL state parsing & serialization', () => {
     assert.equal(parsed.stats, false);
   });
 
-  it('drops custom/unknown camera IDs when serializing share URLs', () => {
+  it('round-trips custom lon/lat/zoom framing and deep-linked entities', () => {
+    const battle = BATTLE_EVENTS.find((b) => b.id === 'ev-midway')!;
+    const url = buildAtlasShareUrl('https://bellum.example/?cam=custom', {
+      day: parseDateToDay('1942-06-04'),
+      activeCameraId: 'custom',
+      viewport: { center: [182.63, 28.21], zoom: 3.45 },
+      showAxisPeak: false,
+      showTelemetry: true,
+      palette: 'colorblind',
+      selected: { kind: 'battle', data: battle },
+    });
+    const u = new URL(url);
+    assert.equal(u.searchParams.get('cam'), null);
+    assert.equal(u.searchParams.get('lon'), '182.63');
+    assert.equal(u.searchParams.get('lat'), '28.21');
+    assert.equal(u.searchParams.get('z'), '3.45');
+    assert.equal(u.searchParams.get('entity'), 'battle:ev-midway');
+    assert.equal(u.searchParams.get('palette'), 'colorblind');
+
+    const parsed = parseAtlasUrlParams(u.search);
+    assert.deepEqual(parsed.viewport, { center: [182.63, 28.21], zoom: 3.45 });
+    assert.equal(parsed.entity?.kind, 'battle');
+    assert.equal(parsed.entity?.kind === 'battle' ? parsed.entity.data.id : null, 'ev-midway');
+    assert.equal(parsed.palette, 'colorblind');
+
+    // Verify island and landmark deep links resolve too
+    const islParsed = parseAtlasUrlParams(`?entity=island:${PACIFIC_ISLAND_NODES[0].id}`);
+    assert.equal(islParsed.entity?.kind, 'island');
+    const lmParsed = parseAtlasUrlParams(`?entity=landmark:${TACTICAL_LANDMARKS[0].id}`);
+    assert.equal(lmParsed.entity?.kind, 'landmark');
+  });
+
+  it('drops custom/unknown camera IDs when no viewport is provided', () => {
     const url = buildAtlasShareUrl('https://bellum.example/?cam=custom', {
       day: parseDateToDay('1942-11-18'),
       activeCameraId: 'custom',
