@@ -80,6 +80,25 @@ export function kmPerWorldPxAtLat(lat: number): number {
   return (earthCircumferenceKm * Math.cos(rad)) / WORLD_W;
 }
 
+const NICE_SCALE_KM = [10, 20, 50, 100, 200, 250, 500, 1000, 2000, 4000, 5000];
+
+export function chooseScaleBar(
+  kmPerScreenPx: number,
+  maxWidthPx = 112
+): { km: number; miles: number; widthPx: number } {
+  const safeKmPx = Math.max(0.05, kmPerScreenPx);
+  let chosenKm = NICE_SCALE_KM[0];
+  for (const step of NICE_SCALE_KM) {
+    if (step / safeKmPx <= maxWidthPx) {
+      chosenKm = step;
+    } else {
+      break;
+    }
+  }
+  const widthPx = clamp(chosenKm / safeKmPx, 28, maxWidthPx);
+  return { km: chosenKm, miles: Math.round(kmToMiles(chosenKm)), widthPx };
+}
+
 /** Interpolates a shortest-path great-circle arc between two [lon, lat] points, unwrapping longitudes continuously. */
 export function interpolateGreatCircle(
   a: [number, number],

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   WORLD_W,
+  chooseScaleBar,
   haversineKm,
   interpolateGreatCircle,
   invertGlobal,
@@ -54,6 +55,13 @@ describe('global Miller projection & geodesics', () => {
     assert.ok(Math.abs(kmToNauticalMiles(100) - 53.9957) < 0.01);
     assert.ok(kmPerWorldPxAtLat(0) > kmPerWorldPxAtLat(60));
     assert.equal(normalizeLon(202), -158);
+
+    const globalScale = chooseScaleBar(20, 112);
+    assert.equal(globalScale.km, 2000);
+    assert.ok(globalScale.widthPx <= 112 && globalScale.widthPx >= 28);
+
+    const tacticalScale = chooseScaleBar(0.6, 112);
+    assert.equal(tacticalScale.km, 50);
   });
 
   it('interpolates continuous great-circle arcs across the Pacific date line', () => {
