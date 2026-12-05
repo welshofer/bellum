@@ -63,9 +63,12 @@ export function App() {
       return {
         day: MIN_DAY,
         cam: null as CameraView | null,
+        viewport: null as { center: [number, number]; zoom: number } | null,
         peak: false,
         ghostBenchmark: 'peak-1942' as GhostBenchmarkId,
         stats: false,
+        palette: null as CartographicPalette | null,
+        entity: null as SelectedEntity,
       };
     }
     return parseAtlasUrlParams(window.location.search);
@@ -76,12 +79,16 @@ export function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(12);
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
-  const [selected, setSelected] = useState<SelectedEntity>(null);
+  const [selected, setSelected] = useState<SelectedEntity>(initialParams.entity);
   const [leftOpen, setLeftOpen] = useState<boolean>(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 1024
   );
   const [rightOpen, setRightOpen] = useState<boolean>(() =>
-    typeof window === 'undefined' ? true : window.innerWidth >= 1200
+    initialParams.entity
+      ? true
+      : typeof window === 'undefined'
+      ? true
+      : window.innerWidth >= 1200
   );
   const [presentationMode, setPresentationMode] = useState<boolean>(false);
   const [autoFollow, setAutoFollow] = useState<boolean>(false);
@@ -89,12 +96,20 @@ export function App() {
   const [showAxisPeak, setShowAxisPeak] = useState<boolean>(initialParams.peak);
   const [ghostBenchmark, setGhostBenchmark] = useState<GhostBenchmarkId>(initialParams.ghostBenchmark);
   const [showTelemetry, setShowTelemetry] = useState<boolean>(initialParams.stats);
-  const [activeCameraId, setActiveCameraId] = useState<string>(initialParams.cam?.id || 'global-world');
+  const [activeCameraId, setActiveCameraId] = useState<string>(
+    initialParams.cam?.id || (initialParams.viewport ? 'custom' : 'global-world')
+  );
   const [targetCamera, setTargetCamera] = useState<{
     center: [number, number];
     zoom: number;
     seq: number;
-  } | null>(initialParams.cam ? { center: initialParams.cam.center, zoom: initialParams.cam.zoom, seq: 1 } : null);
+  } | null>(
+    initialParams.cam
+      ? { center: initialParams.cam.center, zoom: initialParams.cam.zoom, seq: 1 }
+      : initialParams.viewport
+      ? { center: initialParams.viewport.center, zoom: initialParams.viewport.zoom, seq: 1 }
+      : null
+  );
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [bookmarksOpen, setBookmarksOpen] = useState<boolean>(false);
@@ -110,6 +125,7 @@ export function App() {
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [palette, setPalette] = useState<CartographicPalette>(() =>
+    initialParams.palette ??
     readStorage<CartographicPalette>(
       'palette',
       'classic',
@@ -125,10 +141,12 @@ export function App() {
   });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
+  const [shareToast, setShareToast] = useState<string | null>(null);
   const lastDispatchCheckDayRef = useRef<number>(initialParams.day);
   const dispatchTimerRef = useRef<number>(0);
+  const shareToastTimerRef = useRef<number>(0);
 
-  const camSeqRef = useRef(initialParams.cam ? 1 : 0);
+  const camSeqRef = useRef(initialParams.cam || initialParams.viewport ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
 
   const handleTogglePalette = useCallback(() => {
@@ -160,15 +178,22 @@ export function App() {
     const shareUrl = buildAtlasShareUrl(window.location.href, {
       day: dayRef.current,
       activeCameraId,
+      viewport: cameraSnapshotRef.current,
       showAxisPeak,
       ghostBenchmark,
       showTelemetry,
+      palette,
+      selected,
     });
     window.history.replaceState({}, '', shareUrl);
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(shareUrl).catch(() => {});
     }
-  }, [activeCameraId, ghostBenchmark, showAxisPeak, showTelemetry]);
+    const entityNote = selected ? ` · ${selected.data.name}` : '';
+    setShareToast(`Deep link copied (${formatDayISO(dayRef.current)}${entityNote})`);
+    window.clearTimeout(shareToastTimerRef.current);
+    shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
+  }, [activeCameraId, ghostBenchmark, palette, selected, showAxisPeak, showTelemetry]);
 
   const setDayBoth = useCallback((d: number) => {
     const clamped = clamp(d, MIN_DAY, MAX_DAY);
@@ -228,7 +253,10 @@ export function App() {
     }
   }, [currentDay, isPlaying]);
 
-  useEffect(() => () => window.clearTimeout(dispatchTimerRef.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(dispatchTimerRef.current);
+    window.clearTimeout(shareToastTimerRef.current);
+  }, []);
 
   // Optional Auto-Follow Camera during playback
   useEffect(() => {
@@ -684,6 +712,17 @@ export function App() {
         onToggleTrackUnit={handleToggleTrackUnit}
         onPlayUnitOdyssey={handlePlayUnitOdyssey}
       />
+
+      {/* Share Deep-Link Confirmation Toast */}
+      {shareToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 rounded-full border border-[#5ee8a7]/55 bg-[#0c1f19]/92 px-4 py-1.5 font-mono-tech text-[11px] text-[#aef8d3] shadow-2xl backdrop-blur-md"
+        >
+          ✓ {shareToast}
+        </div>
+      )}
 
       {/* Live Unit Camera Tracking Pill */}
       {trackedUnit && (
