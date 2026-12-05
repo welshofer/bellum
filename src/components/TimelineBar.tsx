@@ -1,17 +1,24 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Calendar,
   ChevronLeft,
   ChevronRight,
   FastForward,
   Pause,
   Play,
+  Repeat,
   RotateCcw,
 } from 'lucide-react';
+import { ClassroomChapter } from '../types/ww2';
 import { BATTLE_EVENTS } from '../data/operations';
 import {
+  MAX_DATE_STR,
   MAX_DAY,
+  MIN_DATE_STR,
   MIN_DAY,
   TOTAL_DAYS,
+  clamp,
+  formatDayISO,
   formatDayLong,
   formatDayShort,
   getWarPhase,
@@ -27,6 +34,9 @@ interface TimelineBarProps {
   onChangeSpeed: (s: number) => void;
   onSelectBattleDate: (battleId: string) => void;
   presentationMode: boolean;
+  activeChapter: ClassroomChapter;
+  loopChapter: boolean;
+  onToggleLoopChapter: () => void;
 }
 
 const SPEED_OPTIONS = [
@@ -35,6 +45,19 @@ const SPEED_OPTIONS = [
   { label: '2×', daysPerSec: 16, title: 'Standard Lecture Pace (16 days/sec)' },
   { label: '4×', daysPerSec: 45, title: 'Fast Overview (1.5 months/sec)' },
   { label: '8×', daysPerSec: 120, title: 'Full Global Timelapse (~4 months/sec)' },
+];
+
+const QUICK_DATE_CHIPS = [
+  { label: 'Mukden ’31', iso: '1931-09-18' },
+  { label: 'Poland ’39', iso: '1939-09-01' },
+  { label: 'Blitzkrieg ’40', iso: '1940-05-10' },
+  { label: 'Barbarossa ’41', iso: '1941-06-22' },
+  { label: 'Pearl Harbor', iso: '1941-12-07' },
+  { label: 'Midway ’42', iso: '1942-06-04' },
+  { label: 'Stalingrad', iso: '1942-11-19' },
+  { label: 'D-Day ’44', iso: '1944-06-06' },
+  { label: 'V-E Day', iso: '1945-05-08' },
+  { label: 'V-J Day', iso: '1945-09-02' },
 ];
 
 const YEAR_TICKS_PCT = [1934, 1936, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946].map((yr) => ({
@@ -69,9 +92,21 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   onChangeSpeed,
   onSelectBattleDate,
   presentationMode,
+  activeChapter,
+  loopChapter,
+  onToggleLoopChapter,
 }) => {
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [hoverPreview, setHoverPreview] = useState<{ pct: number; day: number; nearest?: string } | null>(null);
+
   const phase = getWarPhase(currentDay);
   const progressPct = ((currentDay - MIN_DAY) / TOTAL_DAYS) * 100;
+
+  const chapterWindowPct = useMemo(() => {
+    const s = ((parseDateToDay(activeChapter.jumpDate) - MIN_DAY) / TOTAL_DAYS) * 100;
+    const e = ((parseDateToDay(activeChapter.endDate) - MIN_DAY) / TOTAL_DAYS) * 100;
+    return { left: clamp(s, 0, 100), width: clamp(e - s, 0.5, 100 - s) };
+  }, [activeChapter.endDate, activeChapter.jumpDate]);
 
   const majorPins = useMemo(() => {
     const raw = BATTLE_EVENTS.filter((e) => e.importance === 3)
@@ -109,14 +144,78 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
     }
   };
 
+  const handleTrackHover = (e: React.MouseEvent<HTMLInputElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const frac = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    const hoverDay = Math.round(MIN_DAY + frac * TOTAL_DAYS);
+    let nearest: string | undefined;
+    let bestDist = 28;
+    for (const item of SORTED_BATTLES) {
+      const dist = Math.abs(item.d - hoverDay);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = item.e.shortName;
+      }
+    }
+    setHoverPreview({ pct: frac * 100, day: hoverDay, nearest });
+  };
+
   return (
     <div
       className={`war-panel absolute bottom-3 left-3 right-3 z-30 rounded-xl px-4 transition-all ${
         presentationMode ? 'py-2.5' : 'py-3'
       }`}
     >
+      {/* Quick Date Picker Popover */}
+      {datePickerOpen && (
+        <div
+          role="dialog"
+          aria-label="Jump directly to any WWII date"
+          className="war-panel absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-[330px] max-w-[calc(100vw-32px)] rounded-xl p-3 border border-[#d4a857]/45 shadow-2xl space-y-2.5 z-40"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#d4a857]">
+              Jump Directly To Date
+            </span>
+            <button
+              onClick={() => setDatePickerOpen(false)}
+              className="text-[10px] font-mono-tech text-[#9aa6b5] hover:text-white cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+          <input
+            type="date"
+            min={MIN_DATE_STR}
+            max={MAX_DATE_STR}
+            value={formatDayISO(currentDay)}
+            onChange={(e) => {
+              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
+                onChangeDay(clamp(parseDateToDay(e.target.value), MIN_DAY, MAX_DAY));
+                setDatePickerOpen(false);
+              }
+            }}
+            className="w-full rounded-lg bg-[#0a111a] border border-white/15 px-2.5 py-1.5 font-mono-tech text-xs text-[#f7f2e7] focus:border-[#d4a857] focus:outline-none"
+          />
+          <div className="flex flex-wrap gap-1">
+            {QUICK_DATE_CHIPS.map((chip) => (
+              <button
+                key={chip.iso}
+                onClick={() => {
+                  onChangeDay(parseDateToDay(chip.iso));
+                  setDatePickerOpen(false);
+                }}
+                className="px-2 py-0.5 rounded bg-[#141e2c] hover:bg-[#d4a857]/25 border border-white/10 hover:border-[#d4a857]/50 font-mono-tech text-[9.5px] text-[#dce4ee] hover:text-[#f8db93] transition cursor-pointer"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-        {/* Left: Playback & Stepper */}
+        {/* Left: Playback, Stepper & Chapter Loop */}
         <div className="flex items-center gap-2">
           <button
             onClick={onTogglePlay}
@@ -131,6 +230,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
             <button
               onClick={() => stepToAdjacentEvent(-1)}
               title="Previous Major Event"
+              aria-label="Previous Major Event"
               className="p-1.5 text-[#b5bfcc] hover:text-[#f5cc74] transition cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -152,6 +252,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
             <button
               onClick={() => stepToAdjacentEvent(1)}
               title="Next Major Event"
+              aria-label="Next Major Event"
               className="p-1.5 text-[#b5bfcc] hover:text-[#f5cc74] transition cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
@@ -159,21 +260,40 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           </div>
 
           <button
+            onClick={onToggleLoopChapter}
+            aria-pressed={loopChapter}
+            title={`Loop Active Chapter Ch.${activeChapter.number} (${activeChapter.dateRange}) during playback · Shortcut: L`}
+            className={`p-1.5 rounded-lg border transition cursor-pointer ${
+              loopChapter
+                ? 'border-[#d4a857]/65 bg-[#d4a857]/22 text-[#f8db93]'
+                : 'border-white/10 bg-[#0b111a]/60 text-[#9ba6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40'
+            }`}
+          >
+            <Repeat className="w-3.5 h-3.5" />
+          </button>
+
+          <button
             onClick={() => onChangeDay(MIN_DAY)}
             title="Reset to September 1, 1931 (Manchuria Crisis)"
+            aria-label="Reset timeline to 1931"
             className="p-1.5 rounded-lg border border-white/10 bg-[#0b111a]/60 text-[#9ba6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40 transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Center: Live Date & War Era Display */}
+        {/* Center: Clickable Live Date & War Era Display */}
         <div className="flex items-center gap-3">
-          <div className="text-right sm:text-center">
-            <div className="font-mono-tech text-lg sm:text-xl font-semibold tracking-tight text-[#f7f2e7] leading-none">
+          <button
+            onClick={() => setDatePickerOpen((v) => !v)}
+            title="Click to jump directly to any date (1931–1946)"
+            className="group flex items-center gap-2 rounded-lg px-2 py-0.5 hover:bg-white/6 transition cursor-pointer"
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#d4a857]/80 group-hover:text-[#f8db93]" />
+            <span className="font-mono-tech text-lg sm:text-xl font-semibold tracking-tight text-[#f7f2e7] leading-none">
               {formatDayLong(currentDay)}
-            </div>
-          </div>
+            </span>
+          </button>
           <div
             className="hidden md:flex items-center gap-2 rounded-full px-3 py-1 border text-[10px] font-mono-tech font-semibold tracking-wider uppercase"
             style={{
@@ -212,8 +332,19 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
         </div>
       </div>
 
-      {/* Interactive Scrubber Bar with Era Color Segments & Turning-Point Pins */}
+      {/* Interactive Scrubber Bar with Era Color Segments, Chapter Loop Highlight & Turning-Point Pins */}
       <div className="relative pt-3 pb-4 select-none">
+        {/* Live Scrubber Hover Date Preview Bubble */}
+        {hoverPreview && (
+          <div
+            style={{ left: `${clamp(hoverPreview.pct, 6, 94)}%` }}
+            className="pointer-events-none absolute -top-7 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0c131d]/95 border border-[#d4a857]/55 px-2 py-0.5 font-mono-tech text-[10px] text-[#f7e7c4] shadow-xl z-40"
+          >
+            {formatDayShort(hoverPreview.day)}
+            {hoverPreview.nearest ? ` · ${hoverPreview.nearest}` : ''}
+          </div>
+        )}
+
         {/* Turning-Point Milestone Pins */}
         <div className="absolute top-0 left-0 right-0 h-3 pointer-events-none">
           {majorPins.map((pin) => {
@@ -227,7 +358,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
                 }}
                 title={`${pin.shortName} (${formatDayShort(pin.day)})`}
                 style={{ left: `${pin.pct}%`, transform: `translate(-50%, ${pin.stagger}px)` }}
-                className={`pointer-events-auto group absolute top-0.5 flex flex-col items-center cursor-pointer hover:z-40`}
+                className="pointer-events-auto group absolute top-0.5 flex flex-col items-center cursor-pointer hover:z-40"
               >
                 <span
                   className={`block rounded-full transition-all ${
@@ -257,6 +388,13 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
               className="absolute top-0 bottom-0 opacity-45"
             />
           ))}
+          {/* Chapter Loop Window Highlight */}
+          {loopChapter && (
+            <div
+              style={{ left: `${chapterWindowPct.left}%`, width: `${chapterWindowPct.width}%` }}
+              className="absolute top-0 bottom-0 bg-[#ffe082]/30 border-x border-[#ffe082]"
+            />
+          )}
           {/* Active Progress Fill */}
           <div
             style={{ width: `${progressPct}%` }}
@@ -272,6 +410,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           step={1}
           value={Math.round(currentDay)}
           onChange={(e) => onChangeDay(Number(e.target.value))}
+          onMouseMove={handleTrackHover}
+          onMouseLeave={() => setHoverPreview(null)}
           aria-label="Timeline date scrubber (1931 to 1946)"
           className="timeline-slider absolute left-0 right-0 top-3 w-full h-4 z-20"
         />
