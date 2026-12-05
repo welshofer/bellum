@@ -1,0 +1,179 @@
+import { SampledUnitState } from '../data/units';
+import { FACTION_COLORS } from '../utils/colors';
+
+export interface DrawUnitBadgeParams {
+  ctx: CanvasRenderingContext2D;
+  su: SampledUnitState;
+  x: number;
+  y: number;
+  isSelected: boolean;
+  isDeception: boolean;
+  measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
+}
+
+/**
+ * Draws a crisp NATO/WWII military unit badge (ground, panzer, airborne, mountain,
+ * carrier flat-top, battleship, U-boat, convoy, or bomber/fighter) with heading chevron & code plate.
+ */
+export function drawMilitaryUnitBadge({
+  ctx,
+  su,
+  x,
+  y,
+  isSelected,
+  isDeception,
+  measureCached,
+}: DrawUnitBadgeParams): void {
+  const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
+  const cw = isSelected ? 32 : 28;
+  const ch = isSelected ? 21 : 18;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Crisp directional heading chevron when unit is actively advancing/sailing
+  if (su.isMoving) {
+    const rad = (-su.headingDeg * Math.PI) / 180;
+    const distR = Math.max(cw, ch) * 0.64;
+    ctx.save();
+    ctx.rotate(rad);
+    ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
+    ctx.beginPath();
+    ctx.moveTo(distR + 5, 0);
+    ctx.lineTo(distR - 1, -3.5);
+    ctx.lineTo(distR - 1, 3.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Drop shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath();
+  ctx.roundRect(-cw / 2 + 1.5, -ch / 2 + 2, cw, ch, 3);
+  ctx.fill();
+
+  // Counter body
+  ctx.fillStyle = isDeception ? 'rgba(32, 46, 66, 0.82)' : fCol.bg;
+  ctx.strokeStyle = isSelected ? '#ffe082' : isDeception ? '#f5cb5c' : fCol.border;
+  ctx.lineWidth = isSelected ? 2.3 : 1.4;
+  if (isDeception) ctx.setLineDash([3, 2]);
+  ctx.beginPath();
+  ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Echelon marker above counter
+  ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
+  ctx.font = '700 7px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(su.unit.echelon, 0, -ch / 2 - 1);
+
+  // Branch symbol inside counter
+  ctx.strokeStyle = fCol.text;
+  ctx.fillStyle = fCol.text;
+  ctx.lineWidth = 1.3;
+  const br = su.unit.branch;
+  if (br === 'panzer' || br === 'mechanized') {
+    ctx.beginPath();
+    ctx.roundRect(-8, -4.2, 16, 8.4, 4.2);
+    ctx.stroke();
+    if (br === 'mechanized') {
+      ctx.beginPath();
+      ctx.moveTo(-10, -6);
+      ctx.lineTo(10, 6);
+      ctx.moveTo(10, -6);
+      ctx.lineTo(-10, 6);
+      ctx.stroke();
+    }
+  } else if (br === 'infantry' || br === 'fortress') {
+    ctx.beginPath();
+    ctx.moveTo(-10, -6);
+    ctx.lineTo(10, 6);
+    ctx.moveTo(10, -6);
+    ctx.lineTo(-10, 6);
+    ctx.stroke();
+    if (br === 'fortress') ctx.fillRect(-3.5, -3.5, 7, 7);
+  } else if (br === 'airborne') {
+    ctx.beginPath();
+    ctx.moveTo(-9, 2);
+    ctx.quadraticCurveTo(-4.5, -5, 0, 1);
+    ctx.quadraticCurveTo(4.5, -5, 9, 2);
+    ctx.stroke();
+  } else if (br === 'mountain') {
+    ctx.beginPath();
+    ctx.moveTo(-7, 5);
+    ctx.lineTo(0, -5);
+    ctx.lineTo(7, 5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (br === 'uboat') {
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 9.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-2, -4.5, 4, 4);
+    ctx.fillRect(0, -7, 1.2, 3);
+  } else if (br === 'carrier') {
+    ctx.fillRect(-10.5, 0, 21, 3);
+    ctx.beginPath();
+    ctx.moveTo(-9, 3);
+    ctx.lineTo(9, 3);
+    ctx.lineTo(7, 6);
+    ctx.lineTo(-7, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(3, -4.5, 3.5, 4.5);
+    ctx.fillRect(-7, -2.5, 6, 1.5);
+  } else if (br === 'battleship' || br === 'naval_fleet') {
+    ctx.beginPath();
+    ctx.moveTo(-10, 1.5);
+    ctx.lineTo(10, 1.5);
+    ctx.lineTo(7.5, 5);
+    ctx.lineTo(-8, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-5, -3.5, 9, 5);
+    ctx.fillRect(-1.5, -6.5, 3, 3);
+  } else if (br === 'convoy' || br === 'troopship') {
+    ctx.beginPath();
+    ctx.moveTo(-9.5, 1.5);
+    ctx.lineTo(9.5, 1.5);
+    ctx.lineTo(7.5, 5);
+    ctx.lineTo(-7.5, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-5, -4, 3, 5);
+    ctx.fillRect(1, -4, 3, 5);
+  } else if (br === 'bomber' || br === 'fighter') {
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(2, -1);
+    ctx.lineTo(9, 1);
+    ctx.lineTo(2, 2.5);
+    ctx.lineTo(0, 6);
+    ctx.lineTo(-2, 2.5);
+    ctx.lineTo(-9, 1);
+    ctx.lineTo(-2, -1);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.font = '700 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', 0, 0.5);
+  }
+
+  // Short code tag underneath counter
+  ctx.font = '600 7.5px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const tag = su.unit.shortCode;
+  const tw = measureCached(ctx, tag) + 6;
+  ctx.fillStyle = 'rgba(9, 14, 21, 0.85)';
+  ctx.fillRect(-tw / 2, ch / 2 + 2, tw, 10.5);
+  ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
+  ctx.fillText(tag, 0, ch / 2 + 3.5);
+  ctx.restore();
+}

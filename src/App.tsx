@@ -99,6 +99,7 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [bookmarksOpen, setBookmarksOpen] = useState<boolean>(false);
   const [quizOpen, setQuizOpen] = useState<boolean>(false);
+  const [showPerfHud, setShowPerfHud] = useState<boolean>(false);
   const [bookmarks, setBookmarks] = useState<LessonBookmark[]>(() => loadBookmarks());
   const [activeSlideId, setActiveSlideId] = useState<string | null>(null);
   const cameraSnapshotRef = useRef<{ center: [number, number]; zoom: number }>({
@@ -543,6 +544,8 @@ export function App() {
         setBookmarksOpen((v) => !v);
       } else if (e.key === 'q' || e.key === 'Q') {
         setQuizOpen((v) => !v);
+      } else if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        setShowPerfHud((v) => !v);
       } else if (e.key === '?') {
         e.preventDefault();
         setHelpOpen((v) => !v);
@@ -599,6 +602,7 @@ export function App() {
         exportCanvasRef={mapCanvasRef}
         palette={palette}
         reducedMotion={reducedMotion}
+        showPerfHud={showPerfHud}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -890,6 +894,7 @@ export function App() {
                 ['L', 'Loop Active Chapter'],
                 ['S / B', 'Stats HUD / Lesson Deck'],
                 ['Q', 'WWII Strategy Quiz Mode'],
+                ['Shift + D', 'Live Canvas Perf HUD'],
                 ['1–9, 0', 'Jump to Theater Camera'],
                 ['?', 'Open This Shortcuts Guide'],
                 ['Scroll / Drag', 'Zoom & Pan Map Freely'],
