@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Anchor, BarChart3, Eye, EyeOff, Factory, Plane, X } from 'lucide-react';
 import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../data/telemetry';
 import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayShort, parseDateToDay } from '../utils/time';
@@ -10,6 +10,7 @@ interface TelemetryBarProps {
   onClose: () => void;
   leftSidebarOpen: boolean;
   rightSidebarOpen: boolean;
+  onHeightChange?: (heightPx: number) => void;
 }
 
 const CHART_W = 160;
@@ -123,8 +124,24 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   onClose,
   leftSidebarOpen,
   rightSidebarOpen,
+  onHeightChange,
 }) => {
   const [showCasualties, setShowCasualties] = useState(true);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      onHeightChange?.(0);
+      return;
+    }
+    const el = panelRef.current;
+    if (!el || !onHeightChange) return;
+    const report = () => onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    report();
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isOpen, onHeightChange, showCasualties, leftSidebarOpen, rightSidebarOpen]);
 
   const playheadX = useMemo(
     () => Number((((clamp(currentDay, MIN_DAY, MAX_DAY) - MIN_DAY) / TOTAL_DAYS) * CHART_W).toFixed(1)),
@@ -137,19 +154,21 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   const atlanticWinning = tm.alliedBuiltK >= tm.atlanticSunkK;
 
   const isCompact = typeof window !== 'undefined' && window.innerWidth < 1024;
+  const bothSidebars = !isCompact && leftSidebarOpen && rightSidebarOpen;
 
   return (
     <div
+      ref={panelRef}
       style={{
         left: !isCompact && leftSidebarOpen ? '326px' : '12px',
         right: !isCompact && rightSidebarOpen ? '366px' : '12px',
       }}
       className="war-panel absolute bottom-[126px] z-20 rounded-xl px-3.5 py-2.5 transition-all"
     >
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 overflow-hidden">
           <BarChart3 className="w-3.5 h-3.5 text-[#e6bd6b] shrink-0" />
-          <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-[#e6bd6b] shrink-0">
+          <span className="font-mono-tech text-[10px] font-bold uppercase tracking-widest text-[#e6bd6b] truncate">
             Strategic Balance · {formatDayShort(currentDay)}
           </span>
           <span className="text-[11px] text-[#b8c4d4] truncate hidden 2xl:inline">
@@ -158,7 +177,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {onChangeDay && (
-            <div className="hidden xl:flex items-center gap-1 mr-1">
+            <div className={`${bothSidebars ? 'hidden 2xl:flex' : 'hidden xl:flex'} items-center gap-1 mr-1`}>
               {QUICK_INFLECTIONS.map((inf) => (
                 <button
                   key={inf.label}
@@ -189,7 +208,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         </div>
       </div>
 
-      <div className={`grid gap-2.5 ${showCasualties ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-3'}`}>
+      <div
+        className={`grid gap-2 ${
+          showCasualties
+            ? bothSidebars
+              ? 'grid-cols-2 2xl:grid-cols-4'
+              : 'grid-cols-2 xl:grid-cols-4'
+            : 'grid-cols-3'
+        }`}
+      >
         {/* 1. Pacific Fleet Carriers Sparkline */}
         <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">

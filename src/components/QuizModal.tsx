@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, CheckCircle2, Compass, RotateCcw, Trophy, X, XCircle } from 'lucide-react';
 import { QUIZ_QUESTIONS, QuizDifficulty, QuizQuestion } from '../data/quizQuestions';
 import { readStorage, writeStorage } from '../utils/storage';
@@ -33,13 +33,19 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   }, [difficulty]);
 
   const current = deck[idx] || deck[0];
+  const lastFocusedKeyRef = useRef<string>('');
 
-  // Auto-frame the live map onto each question's historical date & theater!
+  // Auto-frame the live map once per question change (guarded against parent callback churn)
   useEffect(() => {
-    if (isOpen && current && !finished) {
-      onFocusQuestion(current.date, current.camera.center, current.camera.zoom);
+    if (!isOpen || finished || !current) {
+      lastFocusedKeyRef.current = '';
+      return;
     }
-  }, [current, finished, isOpen, onFocusQuestion]);
+    const key = `${difficulty}:${current.id}`;
+    if (lastFocusedKeyRef.current === key) return;
+    lastFocusedKeyRef.current = key;
+    onFocusQuestion(current.date, current.camera.center, current.camera.zoom);
+  }, [current, difficulty, finished, isOpen, onFocusQuestion]);
 
   if (!isOpen || !current) return null;
 

@@ -9,6 +9,7 @@ interface TacticalMinimapProps {
   onNavigateToLonLat: (lon: number, lat: number) => void;
   leftSidebarOpen: boolean;
   telemetryOpen: boolean;
+  telemetryHeight?: number;
   presentationMode: boolean;
 }
 
@@ -21,6 +22,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   onNavigateToLonLat,
   leftSidebarOpen,
   telemetryOpen,
+  telemetryHeight = 0,
   presentationMode,
 }) => {
   const [expanded, setExpanded] = useState(true);
@@ -106,13 +108,13 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     onNavigateToLonLat(lon, lat);
   };
 
-  const bottomClass = telemetryOpen ? 'bottom-[238px]' : 'bottom-32';
+  const bottomPx = telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128;
   const leftStyle = leftSidebarOpen ? '326px' : '12px';
 
   return (
     <div
-      style={{ left: leftStyle }}
-      className={`hidden md:block absolute ${bottomClass} z-20 transition-all duration-200`}
+      style={{ left: leftStyle, bottom: `${bottomPx}px` }}
+      className="hidden md:block absolute z-20 transition-all duration-200"
     >
       {expanded ? (
         <div className="war-panel rounded-xl overflow-hidden border border-[#d4a857]/30 shadow-xl">

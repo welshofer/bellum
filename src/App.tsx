@@ -97,6 +97,7 @@ export function App() {
   const [showAxisPeak, setShowAxisPeak] = useState<boolean>(initialParams.peak);
   const [ghostBenchmark, setGhostBenchmark] = useState<GhostBenchmarkId>(initialParams.ghostBenchmark);
   const [showTelemetry, setShowTelemetry] = useState<boolean>(initialParams.stats);
+  const [telemetryHeight, setTelemetryHeight] = useState<number>(0);
   const [activeCameraId, setActiveCameraId] = useState<string>(
     initialParams.cam?.id || (initialParams.viewport ? 'custom' : 'global-world')
   );
@@ -245,6 +246,15 @@ export function App() {
     setActiveCameraId(cameraId);
     setTargetCamera({ center, zoom, seq: camSeqRef.current });
   }, []);
+
+  const handleFocusQuizQuestion = useCallback(
+    (date: string, center: [number, number], zoom: number) => {
+      setIsPlaying(false);
+      setDayBoth(parseDateToDay(date));
+      flyTo(center, zoom, 'custom');
+    },
+    [flyTo, setDayBoth]
+  );
 
   // Trigger Live War Dispatch Toast when crossing Tier-3 turning points during playback
   useEffect(() => {
@@ -635,6 +645,7 @@ export function App() {
         showAxisPeak={showAxisPeak}
         ghostBenchmark={ghostBenchmark}
         telemetryOpen={showTelemetry && !presentationMode}
+        telemetryHeight={telemetryHeight}
         trackedUnitId={trackedUnitId}
         onStopTracking={() => setTrackedUnitId(null)}
         rulerActive={rulerActive}
@@ -754,7 +765,7 @@ export function App() {
       )}
 
       {/* Interactive Multi-Date Ghost Frontline Comparison Bar */}
-      {showAxisPeak && !trackedUnit && (
+      {showAxisPeak && !trackedUnit && !quizOpen && !tourOpen && (
         <div
           className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full border border-[#ff7a7d]/45 bg-[#1d0d12]/90 px-2.5 py-1 backdrop-blur-md shadow-xl ${
             presentationMode ? 'top-26' : 'top-16'
@@ -823,6 +834,7 @@ export function App() {
         onClose={() => setShowTelemetry(false)}
         leftSidebarOpen={!presentationMode && leftOpen}
         rightSidebarOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
+        onHeightChange={setTelemetryHeight}
       />
 
       {/* Bottom Interactive Timeline Scrubber (1931–1946) */}
@@ -887,11 +899,7 @@ export function App() {
       <QuizModal
         isOpen={quizOpen}
         onClose={() => setQuizOpen(false)}
-        onFocusQuestion={(date, center, zoom) => {
-          setIsPlaying(false);
-          setDayBoth(parseDateToDay(date));
-          flyTo(center, zoom, 'custom');
-        }}
+        onFocusQuestion={handleFocusQuizQuestion}
       />
 
       {/* Teacher Lesson Bookmarks & Snapshot Slide Deck Modal */}
