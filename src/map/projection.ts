@@ -1,0 +1,105 @@
+import * as d3Geo from 'd3-geo';
+import { clamp } from '../utils/time';
+
+// =========================================================================
+// GLOBAL MILLER CYLINDRICAL PROJECTION (Fixed World Width = 2048px)
+// Resolution-independent -> Path2D baked ONCE at startup, tiles seamlessly across ±180° Pacific!
+// =========================================================================
+export const WORLD_W = 2048;
+export const WORLD_H = 1260;
+export const WORLD_CACHE_SCALE = 2; // Fixed 4096×2520 world-space political base cache (0ms pan/zoom!)
+
+const SCALE = WORLD_W / (2 * Math.PI);
+const HALF_W = WORLD_W / 2;
+const HALF_H = WORLD_H * 0.56; // Shifts equator slightly down since Antarctica is omitted
+const EARTH_RADIUS_KM = 6371.0088;
+
+const rawMiller = ((lambda: number, phi: number): [number, number] => [
+  lambda,
+  1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * clamp(phi, -1.35, 1.42))),
+]) as d3Geo.GeoRawProjection;
+
+rawMiller.invert = (x: number, y: number): [number, number] => [
+  x,
+  2.5 * Math.atan(Math.exp(0.8 * y)) - (5 * Math.PI) / 8,
+];
+
+export const GLOBAL_D3_PROJ = d3Geo
+  .geoProjection(rawMiller)
+  .scale(SCALE)
+  .translate([HALF_W, HALF_H])
+  .precision(0.35);
+
+// Instant analytical projection supporting continuous unwrapped longitudes (e.g. Pearl Harbor = 202.05°)!
+export function projectGlobal(lon: number, lat: number): [number, number] {
+  const radLon = (lon * Math.PI) / 180;
+  const radLat = (clamp(lat, -62, 78) * Math.PI) / 180;
+  const x = HALF_W + radLon * SCALE;
+  const y = HALF_H - 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * radLat)) * SCALE;
+  return [x, y];
+}
+
+export function invertGlobal(wx: number, wy: number): [number, number] {
+  const lon = (((wx - HALF_W) / SCALE) * 180) / Math.PI;
+  const yNorm = (HALF_H - wy) / SCALE;
+  const radLat = 2.5 * Math.atan(Math.exp(0.8 * yNorm)) - (5 * Math.PI) / 8;
+  const lat = (radLat * 180) / Math.PI;
+  return [lon, lat];
+}
+
+export function normalizeLon(lon: number): number {
+  let wrapped = ((lon + 180) % 360 + 360) % 360 - 180;
+  if (wrapped === -180 && lon > 0) wrapped = 180;
+  return wrapped;
+}
+
+/** Geodesic great-circle distance in kilometers (Haversine formula). */
+export function haversineKm(a: [number, number], b: [number, number]): number {
+  const lat1 = (a[1] * Math.PI) / 180;
+  const lat2 = (b[1] * Math.PI) / 180;
+  const dLat = ((b[1] - a[1]) * Math.PI) / 180;
+  const dLon = ((normalizeLon(b[0]) - normalizeLon(a[0])) * Math.PI) / 180;
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLon = Math.sin(dLon / 2);
+  const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLon * sinDLon;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function kmToMiles(km: number): number {
+  return km * 0.621371;
+}
+
+export function kmToNauticalMiles(km: number): number {
+  return km * 0.539957;
+}
+
+/** True ground kilometers per world-pixel horizontally at a given latitude. */
+export function kmPerWorldPxAtLat(lat: number): number {
+  const rad = (clamp(lat, -78, 78) * Math.PI) / 180;
+  const earthCircumferenceKm = 2 * Math.PI * EARTH_RADIUS_KM;
+  return (earthCircumferenceKm * Math.cos(rad)) / WORLD_W;
+}
+
+/** Interpolates a shortest-path great-circle arc between two [lon, lat] points, unwrapping longitudes continuously. */
+export function interpolateGreatCircle(
+  a: [number, number],
+  b: [number, number],
+  segments = 32
+): [number, number][] {
+  const interp = d3Geo.geoInterpolate([normalizeLon(a[0]), a[1]], [normalizeLon(b[0]), b[1]]);
+  const pts: [number, number][] = [];
+  let prevLon = a[0];
+  for (let i = 0; i <= segments; i++) {
+    const raw = interp(i / segments);
+    let lon = raw[0];
+    if (i === 0) {
+      lon = a[0];
+    } else {
+      while (lon - prevLon > 180) lon -= 360;
+      while (lon - prevLon < -180) lon += 360;
+    }
+    prevLon = lon;
+    pts.push([lon, raw[1]]);
+  }
+  return pts;
+}

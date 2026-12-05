@@ -1,0 +1,95 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  WORLD_W,
+  haversineKm,
+  interpolateGreatCircle,
+  invertGlobal,
+  kmPerWorldPxAtLat,
+  kmToMiles,
+  kmToNauticalMiles,
+  normalizeLon,
+  projectGlobal,
+} from '../src/map/projection';
+import { pointInRing, sampleProjectedKeyframes } from '../src/map/geometry';
+import { isHandledByMorphTrack } from '../src/map/constants';
+import { parseDateToDay } from '../src/utils/time';
+
+describe('global Miller projection & geodesics', () => {
+  it('round-trips projectGlobal and invertGlobal accurately including >180 unwrapped Pacific', () => {
+    const points: [number, number][] = [
+      [-74.01, 40.71], // New York
+      [2.35, 48.86],   // Paris
+      [37.62, 55.76],  // Moscow
+      [139.69, 35.69], // Tokyo
+      [202.05, 21.35], // Unwrapped Pearl Harbor
+      [151.21, -33.87],// Sydney
+    ];
+    for (const [lon, lat] of points) {
+      const [wx, wy] = projectGlobal(lon, lat);
+      const [rLon, rLat] = invertGlobal(wx, wy);
+      assert.ok(Math.abs(rLon - lon) < 1e-6, `Lon roundtrip mismatch for ${lon}: ${rLon}`);
+      assert.ok(Math.abs(rLat - lat) < 1e-6, `Lat roundtrip mismatch for ${lat}: ${rLat}`);
+    }
+    // Verify 360-degree wrap shifts x by exact WORLD_W
+    const [x1] = projectGlobal(-157.95, 21.35);
+    const [x2] = projectGlobal(202.05, 21.35);
+    assert.ok(Math.abs((x2 - x1) - WORLD_W) < 1e-6);
+  });
+
+  it('computes accurate great-circle Haversine distances and unit conversions', () => {
+    // London (-0.13, 51.51) to New York (-74.01, 40.71) ≈ 5,570 km
+    const lonNy = haversineKm([-0.13, 51.51], [-74.01, 40.71]);
+    assert.ok(lonNy > 5520 && lonNy < 5620, `Expected ~5570km, got ${lonNy}`);
+
+    // Paris to Berlin ≈ 878 km
+    const parBer = haversineKm([2.35, 48.86], [13.4, 52.52]);
+    assert.ok(parBer > 850 && parBer < 910, `Expected ~878km, got ${parBer}`);
+
+    // Tokyo to unwrapped Pearl Harbor (202.05) ≈ 6,200 km
+    const tokPh = haversineKm([139.69, 35.69], [202.05, 21.35]);
+    assert.ok(tokPh > 6100 && tokPh < 6300, `Expected ~6200km, got ${tokPh}`);
+
+    assert.ok(Math.abs(kmToMiles(100) - 62.1371) < 0.01);
+    assert.ok(Math.abs(kmToNauticalMiles(100) - 53.9957) < 0.01);
+    assert.ok(kmPerWorldPxAtLat(0) > kmPerWorldPxAtLat(60));
+    assert.equal(normalizeLon(202), -158);
+  });
+
+  it('interpolates continuous great-circle arcs across the Pacific date line', () => {
+    const arc = interpolateGreatCircle([139.69, 35.69], [202.05, 21.35], 16);
+    assert.equal(arc.length, 17);
+    for (let i = 1; i < arc.length; i++) {
+      assert.ok(Math.abs(arc[i][0] - arc[i - 1][0]) < 20, 'Expected no 360° seam jump in arc');
+    }
+  });
+});
+
+describe('map geometry helpers & morph rules', () => {
+  it('checks pointInRing accurately for convex polygons', () => {
+    const sq: [number, number][] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    assert.equal(pointInRing([5, 5], sq), true);
+    assert.equal(pointInRing([15, 5], sq), false);
+  });
+
+  it('interpolates projected keyframes smoothly with binary search', () => {
+    const kfs = [
+      { day: 100, pts: [[0, 0], [10, 0], [10, 10]] as [number, number][] },
+      { day: 200, pts: [[10, 0], [20, 0], [20, 10]] as [number, number][] },
+      { day: 300, pts: [[30, 0], [40, 0], [40, 10]] as [number, number][] },
+    ];
+    assert.deepEqual(sampleProjectedKeyframes(kfs, 50), kfs[0].pts);
+    assert.deepEqual(sampleProjectedKeyframes(kfs, 350), kfs[2].pts);
+    const mid = sampleProjectedKeyframes(kfs, 150, 0);
+    assert.deepEqual(mid[0], [5, 0]);
+    const mid2 = sampleProjectedKeyframes(kfs, 250, 0);
+    assert.deepEqual(mid2[0], [20, 0]);
+  });
+
+  it('identifies morph-handled countries accurately by date', () => {
+    assert.equal(isHandledByMorphTrack('250', parseDateToDay('1940-05-01')), false);
+    assert.equal(isHandledByMorphTrack('250', parseDateToDay('1940-06-14')), true);
+    assert.equal(isHandledByMorphTrack('250', parseDateToDay('1945-06-01')), false);
+    assert.equal(isHandledByMorphTrack('156', parseDateToDay('1937-08-01')), true);
+  });
+});

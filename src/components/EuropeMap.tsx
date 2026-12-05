@@ -1,13 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as d3Geo from 'd3-geo';
 import * as d3Selection from 'd3-selection';
 import * as d3Zoom from 'd3-zoom';
 import 'd3-transition';
-import { feature, mesh } from 'topojson-client';
-import type { Topology, GeometryCollection } from 'topojson-specification';
-import countriesAtlas from 'world-atlas/countries-50m.json';
-import landAtlas from 'world-atlas/land-50m.json';
-import borders1938Raw from '../data/borders1938.json';
 
 import {
   CountryProfile,
@@ -15,45 +9,59 @@ import {
   SelectedEntity,
 } from '../types/ww2';
 import { getCountryById, getCountryPhaseAtDay } from '../data/countries';
-import {
-  FORTIFICATIONS,
-  KEY_CITIES,
-  MAJOR_RIVERS,
-  TERRAIN_ZONES,
-} from '../data/fortifications';
-import {
-  ENCIRCLEMENT_POCKETS,
-  FRONTLINE_TRACKS,
-  IRON_CURTAIN_LINE,
-  KARAFUTO_KURILS_POLYGON,
-  KOREA_38TH_PARALLEL,
-  NORTHERN_TRANSYLVANIA_POLYGON,
-  POSTWAR_ZONES,
-  SUDETENLAND_POLYGON,
-  alignRingToPrevious,
-  resampleClosedRing,
-} from '../data/frontlines';
-import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIslands';
-import {
-  PARSED_TACTICAL_LANDMARKS,
-  RELIEF_FEATURES,
-  getNorthernWinterIntensity,
-} from '../data/terrainAndTactical';
+import { POSTWAR_ZONES } from '../data/frontlines';
+import { getIslandStateAtDay } from '../data/pacificIslands';
+import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
-import {
-  AIR_OPERATIONS,
-  BATTLE_EVENTS,
-  FORCE_ARROWS,
-  NAVAL_ROUTES,
-  UK_STAGING_MARKERS,
-} from '../data/operations';
 import {
   FACTION_COLORS,
   POSTWAR_ZONE_COLORS,
   POWER_SHADING,
   getCountryBaseFill,
 } from '../utils/colors';
-import { clamp, lerp, parseDateToDay } from '../utils/time';
+import { clamp, lerp } from '../utils/time';
+import {
+  WORLD_CACHE_SCALE,
+  WORLD_H,
+  WORLD_W,
+  invertGlobal,
+  projectGlobal,
+} from '../map/projection';
+import {
+  ANSCHLUSS_DAY,
+  BLACK_PIT_END,
+  BLACK_PIT_START,
+  BOB_END,
+  BOB_START,
+  DDAY_END,
+  DDAY_START,
+  GLOBAL_HUBS,
+  IRON_CURTAIN_DAY,
+  ITALY_ARM_DAY,
+  ITALY_END_DAY,
+  KARAFUTO_END,
+  KOREA_SPLIT_DAY,
+  MUNICH_DAY,
+  PACIFIC_NODES_START,
+  POLAND_END,
+  PRAGUE_DAY,
+  ROM_BESS_DAY,
+  VE_DAY,
+  VICHY_END,
+  VICHY_NAFRICA_END,
+  VICHY_START,
+  VIENNA_AWARD_END,
+  VIENNA_AWARD_START,
+  WINTER_WAR_END,
+  isHandledByMorphTrack,
+} from '../map/constants';
+import {
+  createHatchPattern,
+  pointInRing,
+  sampleProjectedKeyframes,
+  traceSmoothClosedSpline,
+} from '../map/geometry';
+import { getBakedAtlas } from '../map/bakedAtlas';
 
 interface EuropeMapProps {
   currentDay: number;
@@ -76,583 +84,6 @@ interface HitTarget {
   label: string;
   sub: string;
   entity: SelectedEntity;
-}
-
-// =========================================================================
-// GLOBAL MILLER CYLINDRICAL PROJECTION (Fixed World Width = 2048px)
-// Resolution-independent -> Path2D baked ONCE at startup, tiles seamlessly across ±180° Pacific!
-// =========================================================================
-const WORLD_W = 2048;
-const WORLD_H = 1260;
-const SCALE = WORLD_W / (2 * Math.PI);
-const HALF_W = WORLD_W / 2;
-const HALF_H = WORLD_H * 0.56; // Shifts equator slightly down since Antarctica is omitted
-
-const rawMiller = ((lambda: number, phi: number): [number, number] => [
-  lambda,
-  1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * clamp(phi, -1.35, 1.42))),
-]) as d3Geo.GeoRawProjection;
-
-rawMiller.invert = (x: number, y: number): [number, number] => [
-  x,
-  2.5 * Math.atan(Math.exp(0.8 * y)) - (5 * Math.PI) / 8,
-];
-
-const GLOBAL_D3_PROJ = d3Geo
-  .geoProjection(rawMiller)
-  .scale(SCALE)
-  .translate([HALF_W, HALF_H])
-  .precision(0.35);
-
-// Instant analytical projection supporting continuous unwrapped longitudes (e.g. Pearl Harbor = 202.05°)!
-function projectGlobal(lon: number, lat: number): [number, number] {
-  const radLon = (lon * Math.PI) / 180;
-  const radLat = (clamp(lat, -62, 78) * Math.PI) / 180;
-  const x = HALF_W + radLon * SCALE;
-  const y = HALF_H - 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * radLat)) * SCALE;
-  return [x, y];
-}
-
-function invertGlobal(wx: number, wy: number): [number, number] {
-  const lon = (((wx - HALF_W) / SCALE) * 180) / Math.PI;
-  const yNorm = (HALF_H - wy) / SCALE;
-  const radLat = 2.5 * Math.atan(Math.exp(0.8 * yNorm)) - (5 * Math.PI) / 8;
-  const lat = (radLat * 180) / Math.PI;
-  return [lon, lat];
-}
-
-const OCEAN_LABELS: { name: string; lon: number; lat: number; size: number; minZoom?: number }[] = [
-  { name: 'NORTH ATLANTIC OCEAN', lon: -36.0, lat: 36.0, size: 12 },
-  { name: 'SOUTH ATLANTIC OCEAN', lon: -16.0, lat: -18.0, size: 11 },
-  { name: 'PACIFIC OCEAN', lon: 175.0, lat: 12.0, size: 13 },
-  { name: 'SOUTH PACIFIC OCEAN', lon: 205.0, lat: -22.0, size: 11 },
-  { name: 'INDIAN OCEAN', lon: 76.0, lat: -14.0, size: 12 },
-  { name: 'NORTH SEA', lon: 3.3, lat: 56.2, size: 9, minZoom: 2.0 },
-  { name: 'ENGLISH CHANNEL', lon: -1.8, lat: 49.95, size: 8, minZoom: 2.8 },
-  { name: 'MEDITERRANEAN SEA', lon: 15.0, lat: 35.2, size: 10, minZoom: 1.5 },
-  { name: 'SOUTH CHINA SEA', lon: 114.0, lat: 13.5, size: 9.5, minZoom: 1.3 },
-  { name: 'PHILIPPINE SEA', lon: 134.0, lat: 19.0, size: 9.5, minZoom: 1.3 },
-  { name: 'CORAL SEA', lon: 156.0, lat: -16.5, size: 9.5, minZoom: 1.3 },
-  { name: 'SEA OF JAPAN', lon: 134.5, lat: 39.5, size: 8.5, minZoom: 1.8 },
-  { name: 'BAY OF BENGAL', lon: 88.5, lat: 13.5, size: 9.5, minZoom: 1.5 },
-  { name: 'BARENTS SEA', lon: 34.0, lat: 71.8, size: 9, minZoom: 1.8 },
-];
-
-const GLOBAL_HUBS = new Set([
-  'New York', 'San Francisco', 'London', 'Berlin', 'Moscow', 'Cairo',
-  'New Delhi', 'Chongqing', 'Beijing', 'Tokyo', 'Singapore', 'Manila',
-  'Sydney', 'Pearl Harbor', 'Stalingrad',
-]);
-
-const DDAY_BEACHES: { name: string; lon: number; lat: number }[] = [
-  { name: 'UTAH', lon: -1.17, lat: 49.41 },
-  { name: 'OMAHA', lon: -0.88, lat: 49.37 },
-  { name: 'GOLD', lon: -0.57, lat: 49.34 },
-  { name: 'JUNO', lon: -0.45, lat: 49.33 },
-  { name: 'SWORD', lon: -0.27, lat: 49.29 },
-];
-
-// Precomputed Date Constants
-const VE_DAY = parseDateToDay('1945-05-08');
-const VJ_DAY = parseDateToDay('1945-09-02');
-const ANSCHLUSS_DAY = parseDateToDay('1938-03-12');
-const MUNICH_DAY = parseDateToDay('1938-10-01');
-const PRAGUE_DAY = parseDateToDay('1939-03-15');
-const POLAND_START = parseDateToDay('1939-09-01');
-const POLAND_END = parseDateToDay('1939-10-06');
-const NORWAY_START = parseDateToDay('1940-04-09');
-const NORWAY_END = parseDateToDay('1940-06-11');
-const WEST_START = parseDateToDay('1940-05-10');
-const VICHY_START = parseDateToDay('1940-06-22');
-const VICHY_END = parseDateToDay('1942-11-10');
-const ROM_BESS_DAY = parseDateToDay('1940-06-28');
-const BALKANS_START = parseDateToDay('1941-04-06');
-const BALKANS_END = parseDateToDay('1941-06-05');
-const BARBAROSSA_DAY = parseDateToDay('1941-06-22');
-const ITALY_ARM_DAY = parseDateToDay('1943-09-08');
-const ITALY_END_DAY = parseDateToDay('1945-05-02');
-const IRON_CURTAIN_DAY = parseDateToDay('1946-03-05');
-const KOREA_SPLIT_DAY = parseDateToDay('1945-08-15');
-const BOB_START = parseDateToDay('1940-07-01');
-const BOB_END = parseDateToDay('1940-11-15');
-const DDAY_START = parseDateToDay('1944-06-05');
-const DDAY_END = parseDateToDay('1944-07-25');
-const BLACK_PIT_START = parseDateToDay('1940-08-01');
-const BLACK_PIT_END = parseDateToDay('1943-05-24');
-const CHINA_START = parseDateToDay('1931-09-18');
-const SE_ASIA_START = parseDateToDay('1941-12-08');
-const AFRICA_START = parseDateToDay('1940-09-13');
-const AFRICA_END = parseDateToDay('1943-05-13');
-const EAST_AFRICA_START = parseDateToDay('1935-10-03');
-const EAST_AFRICA_END = parseDateToDay('1941-11-27');
-const WINTER_WAR_END = parseDateToDay('1940-03-13');
-const KARAFUTO_END = parseDateToDay('1945-08-25');
-const VIENNA_AWARD_START = parseDateToDay('1940-08-30');
-const VIENNA_AWARD_END = parseDateToDay('1944-10-25');
-const PACIFIC_NODES_START = parseDateToDay('1941-11-15');
-
-function createHatchPattern(
-  color: string,
-  spacing = 8,
-  lineWidth = 1.5,
-  angleDeg = -45
-): CanvasPattern | null {
-  const c = document.createElement('canvas');
-  c.width = spacing * 2;
-  c.height = spacing * 2;
-  const g = c.getContext('2d');
-  if (!g) return null;
-  g.strokeStyle = color;
-  g.lineWidth = lineWidth;
-  g.beginPath();
-  if (angleDeg < 0) {
-    g.moveTo(-spacing, spacing * 2);
-    g.lineTo(spacing * 2, -spacing);
-    g.moveTo(0, spacing * 3);
-    g.lineTo(spacing * 3, 0);
-    g.moveTo(-spacing * 2, spacing);
-    g.lineTo(spacing, -spacing * 2);
-  } else {
-    g.moveTo(-spacing, -spacing);
-    g.lineTo(spacing * 2, spacing * 2);
-    g.moveTo(spacing, -spacing);
-    g.lineTo(spacing * 3, spacing);
-    g.moveTo(-spacing, spacing);
-    g.lineTo(spacing, spacing * 3);
-  }
-  g.stroke();
-  return g.createPattern(c, 'repeat');
-}
-
-function makePolyPath2D(pts: [number, number][]): Path2D {
-  const p = new Path2D();
-  for (let i = 0; i < pts.length; i++) {
-    if (i === 0) p.moveTo(pts[i][0], pts[i][1]);
-    else p.lineTo(pts[i][0], pts[i][1]);
-  }
-  p.closePath();
-  return p;
-}
-
-// Taut closed Catmull-Rom cubic Bezier spline so morphing frontlines flow organically like ink!
-function traceSmoothClosedSpline(
-  ctx: CanvasRenderingContext2D,
-  pts: [number, number][],
-  tension = 0.42
-) {
-  const n = pts.length;
-  if (n < 3) return;
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  const s = tension / 6;
-  for (let i = 0; i < n; i++) {
-    const p0 = pts[(i - 1 + n) % n];
-    const p1 = pts[i];
-    const p2 = pts[(i + 1) % n];
-    const p3 = pts[(i + 2) % n];
-    const cp1x = p1[0] + (p2[0] - p0[0]) * s;
-    const cp1y = p1[1] + (p2[1] - p0[1]) * s;
-    const cp2x = p2[0] - (p3[0] - p1[0]) * s;
-    const cp2y = p2[1] - (p3[1] - p1[1]) * s;
-    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2[0], p2[1]);
-  }
-  ctx.closePath();
-}
-
-const WORLD_CACHE_SCALE = 2; // Fixed 4096×2520 world-space political base cache (0ms pan/zoom!)
-
-function pointInRing(pt: [number, number], ring: [number, number][]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0];
-    const yi = ring[i][1];
-    const xj = ring[j][0];
-    const yj = ring[j][1];
-    const intersect =
-      yi > pt[1] !== yj > pt[1] &&
-      pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi + 1e-12) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-// Countries whose active wartime occupation is painted smoothly by a morphing frontline track
-function isHandledByMorphTrack(countryId: string, day: number): boolean {
-  if (countryId === '156' && day >= CHINA_START && day <= VJ_DAY) return true; // China/Manchuria smooth sweep
-  if ((countryId === '104' || countryId === '458' || countryId === '702') && day >= SE_ASIA_START && day <= VJ_DAY) {
-    return true; // Burma, Malaya, Singapore smooth sweep
-  }
-  if (day > VE_DAY) return false;
-  if (countryId === '250' || countryId === '056' || countryId === '528' || countryId === '442') {
-    return day >= WEST_START;
-  }
-  if (countryId === '616') return day >= POLAND_START;
-  if (countryId === '804' || countryId === '112' || countryId === '643') return day >= BARBAROSSA_DAY;
-  if (countryId === '233' || countryId === '428' || countryId === '440') return day >= BARBAROSSA_DAY;
-  if (countryId === '578') return day >= NORWAY_START && day <= NORWAY_END;
-  if (
-    countryId === '688' || countryId === '191' || countryId === '070' ||
-    countryId === '705' || countryId === '499' || countryId === '807' || countryId === '300'
-  ) {
-    return day >= BALKANS_START && day <= BALKANS_END;
-  }
-  if ((countryId === '434' || countryId === '818' || countryId === '788') && day >= AFRICA_START && day <= AFRICA_END) {
-    return true;
-  }
-  if (countryId === '231' && day >= EAST_AFRICA_START && day <= EAST_AFRICA_END) {
-    return true; // East African Campaign morphing tracks
-  }
-  return false;
-}
-
-// =========================================================================
-// PRE-BAKE ALL GLOBAL GEOMETRY ONCE AT MODULE INIT (ZERO RESIZE RE-BAKING!)
-// =========================================================================
-function buildBakedGlobalAtlas() {
-  const topoCountries = countriesAtlas as unknown as Topology<{
-    countries: GeometryCollection<{ name: string }>;
-  }>;
-  const topoLand = landAtlas as unknown as Topology<{
-    land: GeometryCollection;
-  }>;
-  const allCountries = feature(topoCountries, topoCountries.objects.countries);
-  const allLand = feature(topoLand, topoLand.objects.land);
-
-  const pathStr = d3Geo.geoPath(GLOBAL_D3_PROJ);
-
-  // Exclude Antarctica ('010') so the entire inhabited globe fills the canvas dramatically!
-  const filteredCountries = allCountries.features.filter((f) => String(f.id).padStart(3, '0') !== '010');
-
-  const landNoAntarctica: GeoJSON.FeatureCollection = {
-    type: 'FeatureCollection',
-    features: allLand.features.map((lf) => {
-      if (lf.geometry.type !== 'MultiPolygon') return lf;
-      return {
-        ...lf,
-        geometry: {
-          type: 'MultiPolygon',
-          coordinates: lf.geometry.coordinates.filter((poly) => {
-            const ring = poly[0];
-            for (let i = 0; i < ring.length; i += Math.max(1, Math.floor(ring.length / 8))) {
-              if (ring[i][1] > -61) return true;
-            }
-            return false;
-          }),
-        },
-      };
-    }),
-  };
-
-  const landPath = new Path2D(pathStr(landNoAntarctica) || '');
-  const graticulePath = new Path2D(pathStr(d3Geo.geoGraticule().step([20, 20])()) || '');
-
-  // Historical Border Meshes: Dissolve modern post-WWII internal borders (India/Pakistan/Bangladesh, USSR republics, Yugoslavia, unified pre-1939 Czechoslovakia & unified pre-Aug 1945 Korea!)
-  const INDIA_BLOC = new Set(['356', '586', '050']);
-  const USSR_BASE_BLOC = new Set(['643', '804', '112', '398', '268', '051', '031', '860', '795', '417', '762']);
-  const USSR_EXPANDED_BLOC = new Set([...USSR_BASE_BLOC, '233', '428', '440', '498']);
-  const YUGO_BLOC = new Set(['688', '191', '070', '705', '499', '807']);
-  const CZECH_BLOC = new Set(['203', '703']);
-  const KOREA_BLOC = new Set(['408', '410']);
-
-  const buildHistoricalBorderMesh = (dissolveCzech: boolean, dissolveKorea: boolean, dissolveBaltics: boolean) => {
-    const ussrSet = dissolveBaltics ? USSR_EXPANDED_BLOC : USSR_BASE_BLOC;
-    const sameBloc = (idA: string, idB: string) =>
-      (INDIA_BLOC.has(idA) && INDIA_BLOC.has(idB)) ||
-      (ussrSet.has(idA) && ussrSet.has(idB)) ||
-      (YUGO_BLOC.has(idA) && YUGO_BLOC.has(idB)) ||
-      (dissolveCzech && CZECH_BLOC.has(idA) && CZECH_BLOC.has(idB)) ||
-      (dissolveKorea && KOREA_BLOC.has(idA) && KOREA_BLOC.has(idB));
-
-    const m = mesh(topoCountries, topoCountries.objects.countries, (a, b) => {
-      const idA = a.id ? String(a.id).padStart(3, '0') : '';
-      const idB = b.id ? String(b.id).padStart(3, '0') : '';
-      if (idA === '010' || idB === '010') return false;
-      if (a === b) return true; // Keep crisp coastlines
-      return !sameBloc(idA, idB);
-    });
-    return new Path2D(pathStr(m) || '');
-  };
-
-  const bordersPre1939Path = buildHistoricalBorderMesh(true, true, false);
-  const bordersWartimePath = buildHistoricalBorderMesh(false, true, true);
-  const bordersPostWarPath = buildHistoricalBorderMesh(true, false, true);
-
-  const countries = filteredCountries.map((f) => {
-    const cid = f.id ? String(f.id).padStart(3, '0') : '';
-    const profile = getCountryById(cid || undefined, f.properties?.name);
-    const d = pathStr(f) || '';
-    const bounds = pathStr.bounds(f);
-    const p2d = new Path2D(d);
-    return {
-      id: cid || f.properties?.name || '',
-      name: f.properties?.name || '',
-      profile,
-      baseFill: profile ? getCountryBaseFill(profile.id) : getCountryBaseFill(cid),
-      path2D: p2d,
-      bbox: [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]] as [number, number, number, number],
-    };
-  });
-
-  const germanyPath = countries.find((c) => c.id === '276')?.path2D || null;
-  const austriaPath = countries.find((c) => c.id === '040')?.path2D || null;
-  const switzerlandPath = countries.find((c) => c.id === '756')?.path2D || null;
-  const italyPath = countries.find((c) => c.id === '380')?.path2D || null;
-  const chinaPath = countries.find((c) => c.id === '156')?.path2D || null;
-
-  const combinePaths = (ids: string[]): Path2D | null => {
-    const p = new Path2D();
-    let count = 0;
-    for (const id of ids) {
-      const found = countries.find((c) => c.id === id);
-      if (found) {
-        p.addPath(found.path2D);
-        count++;
-      }
-    }
-    return count > 0 ? p : null;
-  };
-  const manchuriaSovietClipPath = combinePaths(['156', '408']);
-  const seAsiaClipPath = combinePaths(['104', '458', '702', '356']);
-  const northAfricaClipPath = combinePaths(['434', '818', '788']);
-  const eastAfricaClipPath = combinePaths(['231', '232', '706']);
-  const yugoslaviaClipPath = combinePaths(['688', '191', '070', '705', '499', '807']);
-
-  const b1938 = borders1938Raw as unknown as GeoJSON.FeatureCollection;
-  const ger1938F = b1938.features.find((f) => f.properties?.name === 'Germany') || null;
-  const pol1938F = b1938.features.find((f) => f.properties?.name === 'Poland') || null;
-  const rom1938F = b1938.features.find((f) => f.properties?.name === 'Romania') || null;
-  const fin1938F = b1938.features.find((f) => f.properties?.name === 'Finland') || null;
-
-  const ger1938Path = ger1938F ? new Path2D(pathStr(ger1938F) || '') : null;
-  const pol1938Path = pol1938F ? new Path2D(pathStr(pol1938F) || '') : null;
-  const rom1938Path = rom1938F ? new Path2D(pathStr(rom1938F) || '') : null;
-  const fin1938Path = fin1938F ? new Path2D(pathStr(fin1938F) || '') : null;
-
-  const sudetenPath = makePolyPath2D(SUDETENLAND_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
-  const karafutoPath = makePolyPath2D(KARAFUTO_KURILS_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
-  const transylvaniaPath = makePolyPath2D(NORTHERN_TRANSYLVANIA_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
-  const pacificIslands = PACIFIC_ISLAND_NODES.map((node) => ({
-    node,
-    pt: projectGlobal(node.lon, node.lat),
-  }));
-
-  const reliefFeatures = RELIEF_FEATURES.map((rf) => ({
-    rf,
-    path2D: makePolyPath2D(rf.polygon.map(([lon, lat]) => projectGlobal(lon, lat))),
-    peaks: (rf.peaks || []).map(([lon, lat]) => projectGlobal(lon, lat)),
-  }));
-
-  const tacticalLandmarks = PARSED_TACTICAL_LANDMARKS.map((item) => ({
-    ...item,
-    pt: projectGlobal(item.lm.lon, item.lm.lat),
-  }));
-
-  const riversPath = new Path2D();
-  for (const r of MAJOR_RIVERS) {
-    r.coordinates.forEach(([lon, lat], idx) => {
-      const p = projectGlobal(lon, lat);
-      if (idx === 0) riversPath.moveTo(p[0], p[1]);
-      else riversPath.lineTo(p[0], p[1]);
-    });
-  }
-
-  const ironCurtainPath = new Path2D();
-  IRON_CURTAIN_LINE.forEach(([lon, lat], i) => {
-    const p = projectGlobal(lon, lat);
-    if (i === 0) ironCurtainPath.moveTo(p[0], p[1]);
-    else ironCurtainPath.lineTo(p[0], p[1]);
-  });
-
-  const korea38Path = new Path2D();
-  KOREA_38TH_PARALLEL.forEach(([lon, lat], i) => {
-    const p = projectGlobal(lon, lat);
-    if (i === 0) korea38Path.moveTo(p[0], p[1]);
-    else korea38Path.lineTo(p[0], p[1]);
-  });
-
-  const postwarZones = POSTWAR_ZONES.map((z) => ({
-    zone: z,
-    isAustria: z.id.includes('austria'),
-    path2D: makePolyPath2D(z.coordinates.map(([lon, lat]) => projectGlobal(lon, lat))),
-    labelPt: projectGlobal(z.labelCoords[0], z.labelCoords[1]),
-  }));
-
-  const frontlineTracks = FRONTLINE_TRACKS.map((tr) => {
-    const numVerts = tr.oceanPerimeter ? 44 : 52;
-    let prevResampled: [number, number][] | null = null;
-    const keyframes = tr.keyframes.map((kf) => {
-      let resampled = resampleClosedRing(kf.ring, numVerts);
-      if (prevResampled) {
-        resampled = alignRingToPrevious(prevResampled, resampled);
-      }
-      prevResampled = resampled;
-      return {
-        day: parseDateToDay(kf.date),
-        pts: resampled.map(([lon, lat]) => projectGlobal(lon, lat)),
-      };
-    });
-    return {
-      track: tr,
-      startDay: parseDateToDay(tr.startDate),
-      endDay: parseDateToDay(tr.endDate),
-      keyframes,
-    };
-  });
-
-  const fortifications = FORTIFICATIONS.map((f) => {
-    const pts = f.coordinates.map(([lon, lat]) => projectGlobal(lon, lat));
-    const linePath = new Path2D();
-    pts.forEach((p, idx) => (idx === 0 ? linePath.moveTo(p[0], p[1]) : linePath.lineTo(p[0], p[1])));
-    return {
-      fort: f,
-      startDay: parseDateToDay(f.startDate),
-      endDay: parseDateToDay(f.endDate),
-      breachedDay: f.breachedDate ? parseDateToDay(f.breachedDate) : Infinity,
-      pts,
-      linePath,
-      midPt: pts[Math.floor(pts.length / 2)] || null,
-    };
-  });
-
-  const navalRoutes = NAVAL_ROUTES.map((r) => {
-    const pts = r.coordinates.map(([lon, lat]) => projectGlobal(lon, lat));
-    const path2D = new Path2D();
-    pts.forEach((p, idx) => (idx === 0 ? path2D.moveTo(p[0], p[1]) : path2D.lineTo(p[0], p[1])));
-    if (r.type === 'uboat_zone') path2D.closePath();
-    return {
-      route: r,
-      startDay: parseDateToDay(r.startDate),
-      endDay: parseDateToDay(r.endDate),
-      pts,
-      path2D,
-      midPt: pts[Math.floor(pts.length / 2)] || null,
-    };
-  });
-
-  const airOps = AIR_OPERATIONS.map((op) => ({
-    op,
-    startDay: parseDateToDay(op.startDate),
-    endDay: parseDateToDay(op.endDate),
-    originPt: projectGlobal(op.origin[0], op.origin[1]),
-    targets: op.targets.map((t) => ({ name: t.name, pt: projectGlobal(t.coords[0], t.coords[1]) })),
-  }));
-
-  const forceArrows = FORCE_ARROWS.map((a) => ({
-    arrow: a,
-    startDay: parseDateToDay(a.startDate),
-    endDay: parseDateToDay(a.endDate),
-    pts: a.points.map(([lon, lat]) => projectGlobal(lon, lat)),
-  }));
-
-  const pockets = ENCIRCLEMENT_POCKETS.map((pk) => ({
-    pocket: pk,
-    startDay: parseDateToDay(pk.startDate),
-    endDay: parseDateToDay(pk.endDate),
-    pt: projectGlobal(pk.lon, pk.lat),
-  }));
-
-  const ukSites = UK_STAGING_MARKERS.map((s) => ({
-    site: s,
-    startDay: parseDateToDay(s.startDate),
-    endDay: parseDateToDay(s.endDate),
-    pt: projectGlobal(s.lon, s.lat),
-  }));
-
-  const battles = BATTLE_EVENTS.map((b) => ({
-    battle: b,
-    startDay: parseDateToDay(b.date),
-    endDay: parseDateToDay(b.endDate),
-    pt: projectGlobal(b.lon, b.lat),
-  }));
-
-  const cities = KEY_CITIES.map((c) => ({ city: c, pt: projectGlobal(c.lon, c.lat) }));
-  const oceans = OCEAN_LABELS.map((o) => ({ ocean: o, pt: projectGlobal(o.lon, o.lat) }));
-  const terrains = TERRAIN_ZONES.map((tz) => ({ tz, pt: projectGlobal(tz.lon, tz.lat) }));
-  const beaches = DDAY_BEACHES.map((b) => ({ beach: b, pt: projectGlobal(b.lon, b.lat) }));
-
-  // Pre-bake Axis Maximum Extent Ghost Outlines (Nov 18, 1942 — Europe, North Africa, Asia & Pacific!)
-  const peakDay = parseDateToDay('1942-11-18');
-  const peakTrackIds = new Set([
-    'eastern-front-axis',
-    'western-front-axis',
-    'north-africa-axis-1940-43',
-    'china-japan-1931-45',
-    'se-asia-burma-singapore-1941-45',
-    'pacific-japan-perimeter-1941-45',
-  ]);
-  const axisPeakOutlines: { pts: [number, number][]; color: string; isOcean: boolean }[] = [];
-  for (const item of frontlineTracks) {
-    if (!peakTrackIds.has(item.track.id)) continue;
-    const kfs = item.keyframes;
-    let pts = kfs[0].pts;
-    for (let i = 0; i < kfs.length - 1; i++) {
-      if (peakDay >= kfs[i].day && peakDay <= kfs[i + 1].day) {
-        const u = kfs[i + 1].day === kfs[i].day ? 1 : (peakDay - kfs[i].day) / (kfs[i + 1].day - kfs[i].day);
-        pts = kfs[i].pts.map((p, idx) => [lerp(p[0], kfs[i + 1].pts[idx][0], u), lerp(p[1], kfs[i + 1].pts[idx][1], u)]);
-        break;
-      }
-    }
-    axisPeakOutlines.push({
-      pts,
-      color: item.track.controller === 'japan' ? '#ff9e52' : '#ff6b72',
-      isOcean: !!item.track.oceanPerimeter,
-    });
-  }
-
-  return {
-    landPath,
-    graticulePath,
-    bordersPre1939Path,
-    bordersWartimePath,
-    bordersPostWarPath,
-    countries,
-    germanyPath,
-    austriaPath,
-    switzerlandPath,
-    italyPath,
-    chinaPath,
-    manchuriaSovietClipPath,
-    seAsiaClipPath,
-    northAfricaClipPath,
-    eastAfricaClipPath,
-    yugoslaviaClipPath,
-    ger1938Path,
-    pol1938Path,
-    rom1938Path,
-    fin1938Path,
-    sudetenPath,
-    karafutoPath,
-    transylvaniaPath,
-    pacificIslands,
-    reliefFeatures,
-    tacticalLandmarks,
-    axisPeakOutlines,
-    riversPath,
-    ironCurtainPath,
-    korea38Path,
-    postwarZones,
-    frontlineTracks,
-    fortifications,
-    navalRoutes,
-    airOps,
-    forceArrows,
-    pockets,
-    ukSites,
-    battles,
-    cities,
-    oceans,
-    terrains,
-    beaches,
-    radarPt: projectGlobal(0.1, 51.05),
-    vichyLabelPt: projectGlobal(3.3, 45.2),
-    blackPitLabelPt: projectGlobal(-29.5, 58.6),
-  };
-}
-
-let CACHED_BAKED: ReturnType<typeof buildBakedGlobalAtlas> | null = null;
-function getBakedAtlas() {
-  if (!CACHED_BAKED) CACHED_BAKED = buildBakedGlobalAtlas();
-  return CACHED_BAKED;
 }
 
 export const EuropeMap: React.FC<EuropeMapProps> = ({
@@ -1052,7 +483,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             if (
               (c.profile.id === '012' || c.profile.id === '504' || c.profile.id === '788') &&
               day >= VICHY_START &&
-              day <= parseDateToDay('1942-11-07')
+              day <= VICHY_NAFRICA_END
             ) {
               ctx.fillStyle = POWER_SHADING.vichy.fill;
               ctx.fill(c.path2D);
@@ -1120,31 +551,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             for (const item of bk.frontlineTracks) {
               if (item.track.oceanPerimeter) continue;
               if (day < item.startDay || day > item.endDay) continue;
-              const kfs = item.keyframes;
-              if (kfs.length === 0) continue;
-
-              let pts: [number, number][];
-              if (day <= kfs[0].day) pts = kfs[0].pts;
-              else if (day >= kfs[kfs.length - 1].day) pts = kfs[kfs.length - 1].pts;
-              else {
-                pts = kfs[kfs.length - 1].pts;
-                for (let i = 0; i < kfs.length - 1; i++) {
-                  const k0 = kfs[i];
-                  const k1 = kfs[i + 1];
-                  if (day >= k0.day && day <= k1.day) {
-                    const rawU = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
-                    const smoothU = rawU * rawU * (3 - 2 * rawU);
-                    const u = rawU * 0.62 + smoothU * 0.38;
-                    const len = Math.min(k0.pts.length, k1.pts.length);
-                    const arr: [number, number][] = new Array(len);
-                    for (let j = 0; j < len; j++) {
-                      arr[j] = [lerp(k0.pts[j][0], k1.pts[j][0], u), lerp(k0.pts[j][1], k1.pts[j][1], u)];
-                    }
-                    pts = arr;
-                    break;
-                  }
-                }
-              }
+              const pts = sampleProjectedKeyframes(item.keyframes, day, 0.38);
               if (pts.length < 3) continue;
               drewLandFront = true;
 
@@ -1261,29 +668,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         for (const item of bk.frontlineTracks) {
           if (!item.track.oceanPerimeter) continue;
           if (day < item.startDay || day > item.endDay) continue;
-          const kfs = item.keyframes;
-          let pts: [number, number][];
-          if (day <= kfs[0].day) pts = kfs[0].pts;
-          else if (day >= kfs[kfs.length - 1].day) pts = kfs[kfs.length - 1].pts;
-          else {
-            pts = kfs[kfs.length - 1].pts;
-            for (let i = 0; i < kfs.length - 1; i++) {
-              const k0 = kfs[i];
-              const k1 = kfs[i + 1];
-              if (day >= k0.day && day <= k1.day) {
-                const rawU = k1.day === k0.day ? 1 : (day - k0.day) / (k1.day - k0.day);
-                const smoothU = rawU * rawU * (3 - 2 * rawU);
-                const u = rawU * 0.6 + smoothU * 0.4;
-                const len = Math.min(k0.pts.length, k1.pts.length);
-                const arr: [number, number][] = new Array(len);
-                for (let j = 0; j < len; j++) {
-                  arr[j] = [lerp(k0.pts[j][0], k1.pts[j][0], u), lerp(k0.pts[j][1], k1.pts[j][1], u)];
-                }
-                pts = arr;
-                break;
-              }
-            }
-          }
+          const pts = sampleProjectedKeyframes(item.keyframes, day, 0.4);
           if (pts.length < 3) continue;
 
           for (const shift of overlayTileShifts) {
@@ -1982,7 +1367,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
           // Korea 38th Parallel Label (Aug 1945+)
           if (day >= KOREA_SPLIT_DAY && k >= 1.5) {
-            const kp = toScreenShift(projectGlobal(129.8, 38.0), shift);
+            const kp = toScreenShift(bk.korea38LabelPt, shift);
             if (onScreen(kp[0], kp[1])) {
               ctx.textAlign = 'left';
               ctx.font = '700 8.5px "IBM Plex Mono", monospace';
