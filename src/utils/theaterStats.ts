@@ -2,7 +2,7 @@ import { COUNTRIES, getCountryPhaseAtDay } from '../data/countries';
 import { BATTLE_EVENTS } from '../data/operations';
 import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIslands';
 import { sampleTelemetryAtDay } from '../data/telemetry';
-import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
+import { MILITARY_UNITS } from '../data/units';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
 import { parseDateToDay } from './time';
 
@@ -17,10 +17,26 @@ const DUPLICATE_SUBREPUBLIC_IDS = new Set([
   '807',
 ]);
 
+const ELIGIBLE_COUNTRIES = COUNTRIES.filter((c) => !DUPLICATE_SUBREPUBLIC_IDS.has(c.id));
+
+const PARSED_UNIT_WINDOWS = MILITARY_UNITS.map((u) => ({
+  start: parseDateToDay(u.startDate),
+  end: parseDateToDay(u.endDate),
+  hasWaypoints: u.waypoints.length > 0,
+  side:
+    u.faction === 'germany' || u.faction === 'japan' || u.faction === 'italy' || u.faction === 'finland'
+      ? ('axis' as const)
+      : u.faction === 'ussr'
+      ? ('soviet' as const)
+      : ('allied' as const),
+}));
+
 const PARSED_BATTLE_WINDOWS = BATTLE_EVENTS.map((b) => ({
   start: parseDateToDay(b.date) - 4,
   end: parseDateToDay(b.endDate) + 12,
 }));
+
+const SNAPSHOT_CACHE = new Map<number, GlobalWarSnapshot>();
 
 export interface GlobalWarSnapshot {
   allied: number;
@@ -44,15 +60,18 @@ export interface GlobalWarSnapshot {
  * Pacific island ownership, and active engagements for any timeline day (1931–1946).
  */
 export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
+  const keyDay = Math.floor(day);
+  const cached = SNAPSHOT_CACHE.get(keyDay);
+  if (cached) return cached;
+
   let allied = 0;
   let axis = 0;
   let soviet = 0;
   let neutral = 0;
   let occupiedCount = 0;
 
-  for (const c of COUNTRIES) {
-    if (DUPLICATE_SUBREPUBLIC_IDS.has(c.id)) continue;
-    const ph = getCountryPhaseAtDay(c, day);
+  for (const c of ELIGIBLE_COUNTRIES) {
+    const ph = getCountryPhaseAtDay(c, keyDay);
     if (ph.occupier) occupiedCount++;
 
     if (
@@ -76,22 +95,18 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
   let axisUnits = 0;
   let alliedUnits = 0;
   let sovietUnits = 0;
-  for (const u of MILITARY_UNITS) {
-    if (!sampleUnitAtDay(u, day)) continue;
-    if (u.faction === 'germany' || u.faction === 'japan' || u.faction === 'italy' || u.faction === 'finland') {
-      axisUnits++;
-    } else if (u.faction === 'ussr') {
-      sovietUnits++;
-    } else {
-      alliedUnits++;
-    }
+  for (const uw of PARSED_UNIT_WINDOWS) {
+    if (!uw.hasWaypoints || keyDay < uw.start || keyDay > uw.end) continue;
+    if (uw.side === 'axis') axisUnits++;
+    else if (uw.side === 'soviet') sovietUnits++;
+    else alliedUnits++;
   }
 
   let pacificAllied = 0;
   let pacificJapan = 0;
   let pacificContested = 0;
   for (const node of PACIFIC_ISLAND_NODES) {
-    const st = getIslandStateAtDay(node, day);
+    const st = getIslandStateAtDay(node, keyDay);
     if (st.owner === 'japan') pacificJapan++;
     else if (st.owner === 'contested') pacificContested++;
     else pacificAllied++;
@@ -99,10 +114,10 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
 
   let activeBattles = 0;
   for (const bw of PARSED_BATTLE_WINDOWS) {
-    if (day >= bw.start && day <= bw.end) activeBattles++;
+    if (keyDay >= bw.start && keyDay <= bw.end) activeBattles++;
   }
 
-  return {
+  const snap: GlobalWarSnapshot = {
     allied,
     axis,
     soviet,
@@ -118,6 +133,9 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
     pacificContested,
     activeBattles,
   };
+  if (SNAPSHOT_CACHE.size > 512) SNAPSHOT_CACHE.clear();
+  SNAPSHOT_CACHE.set(keyDay, snap);
+  return snap;
 }
 
 export interface StrategicDelta {
