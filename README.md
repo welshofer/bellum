@@ -4,6 +4,23 @@ An interactive, classroom-ready animated historical atlas of World War II spanni
 
 Engineered for teachers, students, and history enthusiasts to scrub day-by-day or play smoothly across every theater on Earth at locked 60 FPS with zero external runtime dependencies.
 
+![BELLUM — D-Day (June 6, 1944) Normandy Overview & Classroom Briefing](docs/screenshots/dday-normandy-overview.png)
+*June 6, 1944 (D-Day): Normandy landings, airborne parachute drops, Operation Neptune armada, Atlantic Wall, Eisenhower’s primary-source Order of the Day, live Global Nations Status, and the 1931–1946 War-Intensity Combat Heatmap.*
+
+## Screenshots (D-Day · June 6, 1944)
+
+### Tactical Zoom & Cinematic Documentary Story Mode
+![BELLUM — D-Day Tactical Zoom & Documentary Story Mode](docs/screenshots/dday-tactical-story-mode.png)
+*50 km tactical scale across the English Channel: airborne flight arcs (`82nd`, `101st`, `6th UK`), southern England Operation Bolero & Mulberry staging ports, Patton’s Fortitude decoy force pinning German 15th Army at Calais, and the lower-third Documentary Story Mode card (`T`).*
+
+### Interactive Unit Odyssey & Campaign Itinerary
+![BELLUM — U.S. 1st Infantry Division D-Day Odyssey & Itinerary](docs/screenshots/dday-unit-odyssey-itinerary.png)
+*Selecting the U.S. 1st Infantry Division ("The Big Red One") reveals its glowing multi-year campaign trail from North Africa (Oran & Tunisia) → Sicily → England → Omaha Beach → Germany alongside an interactive waypoint itinerary with live `HERE` progress tracking.*
+
+### Global Two-Front War, Peak ’42 Ghost Compare & Strategic Telemetry
+![BELLUM — Global Two-Front War on D-Day with Peak '42 Ghost Outline & Telemetry](docs/screenshots/dday-global-ghost-telemetry.png)
+*Full-globe D-Day view comparing June 6, 1944 against the dashed Peak ’42 Axis Empire outline (`G`), live Strategic Deltas (`Axis -3`, `USN CV +15`, `Air +64k/yr`, `IJN Atolls -4`), and four interactive 1931–1946 telemetry sparklines (`S`).*
+
 ## Highlights & Capabilities
 
 ### High-Performance Cartographic Engine (`1931–1946`)
