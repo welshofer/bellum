@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCountryBaseFill, getPowerShading } from '../src/utils/colors';
+import fs from 'node:fs';
+import path from 'node:path';
+import { getCountryBaseFill, getPowerShading, getStatusMeterColors } from '../src/utils/colors';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
@@ -42,5 +44,38 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.ok(postWar.length >= 10, `Expected >=10 post-war/endgame events, got ${postWar.length}`);
     assert.ok(TACTICAL_LANDMARKS.length >= 30, `Expected >=30 tactical landmarks, got ${TACTICAL_LANDMARKS.length}`);
     assert.ok(PACIFIC_ISLAND_NODES.length >= 20, `Expected >=20 Pacific island nodes, got ${PACIFIC_ISLAND_NODES.length}`);
+  });
+
+  it('synchronizes status meter colors, sidebar base legend, map containerBg, and timeline aria-valuetext (ATTR-2)', () => {
+    const classicMeter = getStatusMeterColors('classic');
+    const cbMeter = getStatusMeterColors('colorblind');
+    assert.notEqual(classicMeter.axisBar, cbMeter.axisBar);
+    assert.notEqual(classicMeter.sovietBar, cbMeter.sovietBar);
+    assert.notEqual(cbMeter.axisBar, cbMeter.sovietBar);
+    assert.notEqual(cbMeter.alliedBar, cbMeter.sovietBar);
+
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    const mapSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'),
+      'utf8'
+    );
+    const timelineSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+      'utf8'
+    );
+
+    assert.match(sidebarSrc, /getCountryBaseFill\('276', palette\)/);
+    assert.match(inspectorSrc, /getStatusMeterColors\(palette\)/);
+    assert.doesNotMatch(inspectorSrc, /bg-\[#c93b3e\]/);
+    assert.match(mapSrc, /getMapTheme\(mapTheme\)\.containerBg/);
+    assert.doesNotMatch(mapSrc, /bg-\[#08121d\]/);
+    assert.match(timelineSrc, /aria-valuetext=\{formatDayLong\(currentDay\)\}/);
   });
 });

@@ -1895,8 +1895,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   void currentDay;
 
+  const containerThemeBg = getMapTheme(mapTheme).containerBg;
+
   return (
-    <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-[#08121d]">
+    <div
+      ref={containerRef}
+      style={{ backgroundColor: containerThemeBg }}
+      className="relative w-full h-full overflow-hidden"
+    >
       <canvas
         ref={(el) => {
           canvasRef.current = el;

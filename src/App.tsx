@@ -901,6 +901,7 @@ export function App() {
         onSelect={setSelected}
         activeChapter={activeChapter}
         onJumpToDate={handleJumpToDate}
+        palette={palette}
         isOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
         onClose={() => {
           if (presentationMode) setSelected(null);

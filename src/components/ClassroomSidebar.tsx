@@ -17,7 +17,12 @@ import { BattleEvent, ClassroomChapter, LayerVisibility, MilitaryUnit, UnitBranc
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
 import { WWII_GLOSSARY } from '../data/primarySources';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
-import { CartographicPalette, FACTION_COLORS, getPowerShading } from '../utils/colors';
+import {
+  CartographicPalette,
+  FACTION_COLORS,
+  getCountryBaseFill,
+  getPowerShading,
+} from '../utils/colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from '../utils/factionFilter';
 import { MAP_THEME_LIST, MapThemeId } from '../utils/mapThemes';
 import { parseDateToDay } from '../utils/time';
@@ -859,20 +864,32 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
         >
           <div>
             <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
-              Consistent Political Base Colors (1931–1946)
+              Consistent Political Base Colors ({palette === 'colorblind' ? 'Colorblind-Safe' : 'Classic'} · 1931–1946)
             </div>
             <p className="text-[10.5px] text-[#95a4b5] mb-2 leading-snug">
               Every nation keeps one permanent base color across all 15 years; military occupation is always layered cleanly on top with diagonal stripes.
             </p>
             <div className="space-y-1.5">
               {[
-                { color: '#6e2e33', label: 'Germany (Iron Crimson)' },
-                { color: '#8f3b26', label: 'Empire of Japan (Imperial Rust)' },
-                { color: '#7c4a33', label: 'Italy (Terracotta)' },
-                { color: '#27558a', label: 'United States, UK, France & Commonwealth' },
-                { color: '#2a6046', label: 'Soviet Union (USSR — Unified)' },
-                { color: '#6e6542', label: 'Republic of China' },
-                { color: '#4e555e', label: 'Neutral Nations' },
+                {
+                  color: getCountryBaseFill('276', palette),
+                  label: palette === 'colorblind' ? 'Germany (Vermilion-Brown)' : 'Germany (Iron Crimson)',
+                },
+                {
+                  color: getCountryBaseFill('392', palette),
+                  label: palette === 'colorblind' ? 'Empire of Japan (Ochre-Gold)' : 'Empire of Japan (Imperial Rust)',
+                },
+                {
+                  color: getCountryBaseFill('380', palette),
+                  label: palette === 'colorblind' ? 'Italy (Rose-Plum)' : 'Italy (Terracotta)',
+                },
+                { color: getCountryBaseFill('840', palette), label: 'United States, UK, France & Commonwealth' },
+                {
+                  color: getCountryBaseFill('643', palette),
+                  label: palette === 'colorblind' ? 'Soviet Union (USSR — Cyan-Teal)' : 'Soviet Union (USSR — Unified)',
+                },
+                { color: getCountryBaseFill('156', palette), label: 'Republic of China' },
+                { color: getCountryBaseFill('756', palette), label: 'Neutral Nations' },
               ].map((row) => (
                 <div key={row.label} className="flex items-center gap-2.5">
                   <span className="w-4 h-3 rounded-sm border border-white/25 shrink-0" style={{ backgroundColor: row.color }} />

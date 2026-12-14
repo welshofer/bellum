@@ -181,6 +181,45 @@ export function getPowerShading(palette: CartographicPalette = 'classic') {
   return palette === 'colorblind' ? COLORBLIND_POWER_SHADING : POWER_SHADING;
 }
 
+export interface StatusMeterColors {
+  axisBar: string;
+  axisText: string;
+  alliedBar: string;
+  alliedText: string;
+  sovietBar: string;
+  sovietText: string;
+  neutralBar: string;
+  neutralText: string;
+}
+
+/**
+ * Palette-synchronized colors for the InspectorPanel Global Nations Status stacked bar and counts.
+ */
+export function getStatusMeterColors(palette: CartographicPalette = 'classic'): StatusMeterColors {
+  if (palette === 'colorblind') {
+    return {
+      axisBar: '#d55e00',
+      axisText: '#ff9b52',
+      alliedBar: '#0072b2',
+      alliedText: '#72c2f5',
+      sovietBar: '#009e8a',
+      sovietText: '#56ebd8',
+      neutralBar: '#64707d',
+      neutralText: '#a5b0bd',
+    };
+  }
+  return {
+    axisBar: '#c93b3e',
+    axisText: '#ff8587',
+    alliedBar: '#3b84c7',
+    alliedText: '#7bc2ff',
+    sovietBar: '#349467',
+    sovietText: '#6be0a6',
+    neutralBar: '#64707d',
+    neutralText: '#a5b0bd',
+  };
+}
+
 export function getCountryBaseFill(
   countryId: string,
   palette: CartographicPalette = 'classic'

@@ -452,6 +452,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           onMouseMove={handleTrackHover}
           onMouseLeave={() => setHoverPreview(null)}
           aria-label="Timeline date scrubber (1931 to 1946)"
+          aria-valuetext={formatDayLong(currentDay)}
           className="timeline-slider absolute left-0 right-0 top-3 w-full h-4 z-20"
         />
 

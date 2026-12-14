@@ -81,7 +81,7 @@ Engineered for teachers, students, and history enthusiasts to scrub day-by-day o
 - **D3 Geo / Zoom / Transition** (`d3-geo`, `d3-zoom`, `d3-selection`, `d3-transition`, `d3-interpolate`)
 - **TopoJSON / Natural Earth 50m** (`topojson-client`, `world-atlas`) + 1938 historical borders (`borders1938.json`)
 - **Hardened Input & Export Security**: Zero `dangerouslySetInnerHTML`/`innerHTML`/`eval` sinks, depth & size-guarded prototype-safe JSON storage, `http:`/`https:` URL serialization allowlist, strict HTML escaping in handouts, and CWE-1236 CSV formula neutralization.
-- **26 Zero-Dependency Test Suites (77 Tests)**: Node 22 native test runner + `esbuild` validating historical dataset integrity, projections, search, cross-links, quiz bank, primary sources, annotations, handouts, CSV/MD exports, PWA manifest, adversarial security fuzzing, and hot-path engine performance benchmarks.
+- **32 Zero-Dependency Test Files (121 Tests)**: Node 22 native test runner + `esbuild` validating historical dataset integrity, projections, search, cross-links, quiz bank, primary sources, annotations, handouts, CSV/MD exports, hotkeys, timeline playback, HUD layout, pointer/ARIA accessibility, PWA manifest, adversarial security fuzzing, and hot-path engine performance benchmarks.
 
 ## Getting Started
 
@@ -95,7 +95,7 @@ Open `http://127.0.0.1:5173/` in your browser.
 ### Verification & Production Build
 
 ```bash
-npm test            # Run all 26 unit, security fuzz & benchmark suites
+npm test            # Run all 32 unit, accessibility, security fuzz & benchmark test files
 npm run typecheck   # Strict TypeScript validation
 npm run build       # Typecheck + optimized multi-chunk production build
 npm run preview     # Preview production bundle locally

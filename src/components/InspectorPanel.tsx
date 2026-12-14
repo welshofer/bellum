@@ -44,7 +44,16 @@ import {
   getRelatedBattlesForUnit,
   getRelatedForBattle,
 } from '../utils/relations';
-import { ALIGNMENT_FILL, ALIGNMENT_LABEL, FACTION_COLORS, POSTWAR_ZONE_COLORS } from '../utils/colors';
+import {
+  ALIGNMENT_FILL,
+  ALIGNMENT_LABEL,
+  CartographicPalette,
+  FACTION_COLORS,
+  POSTWAR_ZONE_COLORS,
+  getCountryBaseFill,
+  getPowerShading,
+  getStatusMeterColors,
+} from '../utils/colors';
 import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayShort, parseDateToDay } from '../utils/time';
 
 const PARSED_BATTLES = BATTLE_EVENTS.map((b) => ({
@@ -72,6 +81,7 @@ interface InspectorPanelProps {
   onJumpToDate: (dateStr: string, focusCoords?: [number, number], zoom?: number) => void;
   isOpen: boolean;
   onClose: () => void;
+  palette?: CartographicPalette;
   trackedUnitId?: string | null;
   onToggleTrackUnit?: (unitId: string) => void;
   onPlayUnitOdyssey?: (unitId: string) => void;
@@ -86,11 +96,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   onJumpToDate,
   isOpen,
   onClose,
+  palette = 'classic',
   trackedUnitId = null,
   onToggleTrackUnit,
   onPlayUnitOdyssey,
   onReplayBattle,
 }) => {
+  const statusColors = useMemo(() => getStatusMeterColors(palette), [palette]);
+  const powerShading = useMemo(() => getPowerShading(palette), [palette]);
   // Real-time GLOBAL geopolitical balance, deployed units & Pacific atoll control
   const snapshot = useMemo(() => computeGlobalWarSnapshot(currentDay), [currentDay]);
 
@@ -262,13 +275,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                     const leftPct = ((sDay - MIN_DAY) / TOTAL_DAYS) * 100;
                     const isCur = currentDay >= sDay && currentDay <= eDay;
                     const segColor = ph.occupier === 'germany'
-                      ? '#c43b42'
+                      ? powerShading.germany.stroke
                       : ph.occupier === 'japan'
-                      ? '#d9692b'
+                      ? powerShading.japan.stroke
                       : ph.occupier === 'ussr'
-                      ? '#2f9968'
+                      ? powerShading.ussr.stroke
                       : ph.occupier === 'vichy'
-                      ? '#8c5296'
+                      ? powerShading.vichy.stroke
+                      : ph.occupier === 'italy'
+                      ? powerShading.italy.stroke
+                      : ph.occupier === 'western_allies'
+                      ? powerShading.western_allies.stroke
+                      : palette === 'colorblind'
+                      ? getCountryBaseFill(c.id, palette)
                       : ALIGNMENT_FILL[ph.alignment];
                     return (
                       <button
@@ -921,16 +940,44 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   <span>{formatDayShort(currentDay)}</span>
                 </div>
                 <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-[#0a1018]">
-                  <div style={{ width: `${(snapshot.axis / snapshot.totalNations) * 100}%` }} className="bg-[#c93b3e] transition-all duration-300" title="Axis / Occupied" />
-                  <div style={{ width: `${(snapshot.allied / snapshot.totalNations) * 100}%` }} className="bg-[#3b84c7] transition-all duration-300" title="Western Allies" />
-                  <div style={{ width: `${(snapshot.soviet / snapshot.totalNations) * 100}%` }} className="bg-[#349467] transition-all duration-300" title="USSR / Soviet Sphere" />
-                  <div style={{ width: `${(snapshot.neutral / snapshot.totalNations) * 100}%` }} className="bg-[#64707d] transition-all duration-300" title="Neutral" />
+                  <div
+                    style={{
+                      width: `${(snapshot.axis / snapshot.totalNations) * 100}%`,
+                      backgroundColor: statusColors.axisBar,
+                    }}
+                    className="transition-all duration-300"
+                    title="Axis / Occupied"
+                  />
+                  <div
+                    style={{
+                      width: `${(snapshot.allied / snapshot.totalNations) * 100}%`,
+                      backgroundColor: statusColors.alliedBar,
+                    }}
+                    className="transition-all duration-300"
+                    title="Western Allies"
+                  />
+                  <div
+                    style={{
+                      width: `${(snapshot.soviet / snapshot.totalNations) * 100}%`,
+                      backgroundColor: statusColors.sovietBar,
+                    }}
+                    className="transition-all duration-300"
+                    title="USSR / Soviet Sphere"
+                  />
+                  <div
+                    style={{
+                      width: `${(snapshot.neutral / snapshot.totalNations) * 100}%`,
+                      backgroundColor: statusColors.neutralBar,
+                    }}
+                    className="transition-all duration-300"
+                    title="Neutral"
+                  />
                 </div>
                 <div className="grid grid-cols-4 gap-1 mt-2 text-[10px] font-mono-tech">
-                  <div className="text-[#ff8587]">Axis {snapshot.axis}</div>
-                  <div className="text-[#7bc2ff]">Allies {snapshot.allied}</div>
-                  <div className="text-[#6be0a6]">USSR {snapshot.soviet}</div>
-                  <div className="text-[#a5b0bd]">Neut {snapshot.neutral}</div>
+                  <div style={{ color: statusColors.axisText }}>Axis {snapshot.axis}</div>
+                  <div style={{ color: statusColors.alliedText }}>Allies {snapshot.allied}</div>
+                  <div style={{ color: statusColors.sovietText }}>USSR {snapshot.soviet}</div>
+                  <div style={{ color: statusColors.neutralText }}>Neut {snapshot.neutral}</div>
                 </div>
               </div>
 
