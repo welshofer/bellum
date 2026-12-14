@@ -2,9 +2,43 @@ import { LayerVisibility, SelectedEntity } from '../types/ww2';
 import { FACTION_COLORS } from '../utils/colors';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
-import { BakedGlobalAtlas } from './bakedAtlas';
+import type { BakedGlobalAtlas } from './bakedAtlas';
 import { BOB_END, BOB_START, GhostBenchmarkId } from './constants';
 import { traceSmoothClosedSpline } from './geometry';
+
+export interface IndexableCountryFeature {
+  profile: { id: string } | null | undefined;
+}
+
+export type ProfiledCountryFeature<T extends IndexableCountryFeature> = Omit<T, 'profile'> & {
+  profile: NonNullable<T['profile']>;
+};
+
+/**
+ * Pre-indexes profiled country polygons into a compact array (skipping unprofiled shapes)
+ * and an O(1) lookup map keyed by profile.id (preserving multi-polygon blocs like USSR/Yugoslavia).
+ */
+export function indexBakedCountries<T extends IndexableCountryFeature>(
+  countries: readonly T[]
+): {
+  profiledCountries: ProfiledCountryFeature<T>[];
+  countriesByProfileId: Map<string, ProfiledCountryFeature<T>[]>;
+} {
+  const profiledCountries: ProfiledCountryFeature<T>[] = [];
+  const countriesByProfileId = new Map<string, ProfiledCountryFeature<T>[]>();
+  for (const c of countries) {
+    if (!c.profile) continue;
+    const profiled = c as ProfiledCountryFeature<T>;
+    profiledCountries.push(profiled);
+    const bucket = countriesByProfileId.get(profiled.profile.id);
+    if (bucket) {
+      bucket.push(profiled);
+    } else {
+      countriesByProfileId.set(profiled.profile.id, [profiled]);
+    }
+  }
+  return { profiledCountries, countriesByProfileId };
+}
 
 export interface HitTarget {
   kind: 'unit' | 'battle' | 'fortification' | 'air' | 'naval' | 'postwar_zone' | 'island' | 'landmark';
@@ -73,19 +107,29 @@ export function drawWorldMilitaryOverlays({
     ctx.translate(tx + shift * k, ty);
     ctx.scale(k, k);
 
-    // Hovered / Selected Country Gold Highlight
+    // Hovered / Selected Country Gold Highlight (O(1) lookup by profile ID across multi-polygon blocs)
     if (ly.political) {
       const selectedCountryId = sel?.kind === 'country' ? sel.data.id : null;
-      if (selectedCountryId || hoverCountryId) {
-        for (const c of bk.countries) {
-          if (!c.profile) continue;
-          const isSel = selectedCountryId === c.profile.id;
-          const isHov = hoverCountryId === c.profile.id;
-          if (isSel || isHov) {
-            ctx.fillStyle = isSel ? 'rgba(245, 204, 116, 0.13)' : 'rgba(245, 215, 145, 0.06)';
+      if (hoverCountryId && hoverCountryId !== selectedCountryId) {
+        const hovered = bk.countriesByProfileId.get(hoverCountryId);
+        if (hovered) {
+          ctx.fillStyle = 'rgba(245, 215, 145, 0.06)';
+          ctx.strokeStyle = 'rgba(245, 215, 145, 0.85)';
+          ctx.lineWidth = 1.4 / k;
+          for (const c of hovered) {
             ctx.fill(c.path2D);
-            ctx.strokeStyle = isSel ? '#f5cc74' : 'rgba(245, 215, 145, 0.85)';
-            ctx.lineWidth = (isSel ? 2.2 : 1.4) / k;
+            ctx.stroke(c.path2D);
+          }
+        }
+      }
+      if (selectedCountryId) {
+        const selectedPolys = bk.countriesByProfileId.get(selectedCountryId);
+        if (selectedPolys) {
+          ctx.fillStyle = 'rgba(245, 204, 116, 0.13)';
+          ctx.strokeStyle = '#f5cc74';
+          ctx.lineWidth = 2.2 / k;
+          for (const c of selectedPolys) {
+            ctx.fill(c.path2D);
             ctx.stroke(c.path2D);
           }
         }

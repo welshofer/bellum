@@ -33,6 +33,8 @@ import { parseDateToDay } from '../utils/time';
 import { GLOBAL_D3_PROJ, projectGlobal } from './projection';
 import { DDAY_BEACHES, GHOST_BENCHMARKS, GhostBenchmarkId, OCEAN_LABELS } from './constants';
 import { makePolyPath2D, sampleProjectedKeyframes } from './geometry';
+import { indexBakedCountries } from './drawOverlays';
+export { indexBakedCountries };
 
 export function buildBakedGlobalAtlas() {
   const topoCountries = countriesAtlas as unknown as Topology<{
@@ -117,6 +119,8 @@ export function buildBakedGlobalAtlas() {
       bbox: [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]] as [number, number, number, number],
     };
   });
+
+  const { profiledCountries, countriesByProfileId } = indexBakedCountries(countries);
 
   const germanyPath = countries.find((c) => c.id === '276')?.path2D || null;
   const austriaPath = countries.find((c) => c.id === '040')?.path2D || null;
@@ -343,6 +347,8 @@ export function buildBakedGlobalAtlas() {
     bordersWartimePath,
     bordersPostWarPath,
     countries,
+    profiledCountries,
+    countriesByProfileId,
     germanyPath,
     austriaPath,
     switzerlandPath,

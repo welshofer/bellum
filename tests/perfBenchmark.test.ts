@@ -1,11 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
 import { computeGlobalWarSnapshot, computeStrategicDelta } from '../src/utils/theaterStats';
 import { searchAtlas } from '../src/utils/searchIndex';
 import { pickBestHitTarget } from '../src/map/hitTest';
 import { buildStaticFrameSignature } from '../src/utils/perfUtils';
-import { HitTarget } from '../src/map/drawOverlays';
+import { HitTarget, indexBakedCountries } from '../src/map/drawOverlays';
 import { MAX_DAY, MIN_DAY } from '../src/utils/time';
 
 describe('hot-path engine performance benchmarks', () => {
@@ -135,5 +137,40 @@ describe('hot-path engine performance benchmarks', () => {
     const sigElapsed = performance.now() - t1;
     assert.ok(last.length > 20);
     assert.ok(sigElapsed < 200, `Signature benchmark exceeded 200ms: ${sigElapsed.toFixed(1)}ms`);
+  });
+
+  it('indexes profiled countries into O(1) multi-polygon lookup buckets and eliminates hot-loop scans (PERF-3)', () => {
+    const synthetic = Array.from({ length: 240 }, (_, i) => ({
+      id: String(i).padStart(3, '0'),
+      profile: i < 12 ? { id: '643' } : i < 65 ? { id: String(i) } : undefined,
+    }));
+    const { profiledCountries, countriesByProfileId } = indexBakedCountries(synthetic);
+    assert.equal(profiledCountries.length, 65);
+    assert.equal(countriesByProfileId.get('643')?.length, 12);
+    assert.equal(countriesByProfileId.get('20')?.length, 1);
+    assert.equal(countriesByProfileId.get('999'), undefined);
+
+    const t0 = performance.now();
+    let matchedPolys = 0;
+    for (let i = 0; i < 10_000; i++) {
+      const bucket = countriesByProfileId.get(i % 2 === 0 ? '643' : '25');
+      if (bucket) matchedPolys += bucket.length;
+    }
+    const elapsed = performance.now() - t0;
+    assert.equal(matchedPolys, 65_000);
+    assert.ok(elapsed < 50, `O(1) profile lookup exceeded 50ms budget: ${elapsed.toFixed(1)}ms`);
+
+    const overlaysSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/map/drawOverlays.ts'),
+      'utf8'
+    );
+    const mapSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'),
+      'utf8'
+    );
+    assert.match(overlaysSrc, /bk\.countriesByProfileId\.get\(/);
+    assert.ok(!overlaysSrc.includes('for (const c of bk.countries)'));
+    assert.match(mapSrc, /for \(const c of bk\.profiledCountries\)/);
+    assert.match(mapSrc, /const winterSnowBand =/);
   });
 });

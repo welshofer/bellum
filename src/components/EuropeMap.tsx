@@ -632,8 +632,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             }
           }
 
-          for (const c of bk.countries) {
-            if (!c.profile) continue;
+          for (const c of bk.profiledCountries) {
             if (isHandledByMorphTrack(c.profile.id, day)) continue;
             if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
 
@@ -863,6 +862,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // LAYER C: CRISP VECTOR POST-WAR ZONES, BORDERS, RIVERS, IRON CURTAIN & 38TH PARALLEL
       // (Always razor-sharp vector strokes at ANY zoom level!)
       // ------------------------------------------------------------------
+      const winterSeason = ly.seasons ? getNorthernWinterIntensity(day) : null;
+      const winterSnowBand =
+        winterSeason && winterSeason.intensity > 0.03
+          ? (() => {
+              const snowSouthLat = lerp(65, 45.5, winterSeason.intensity);
+              const snowTopY = projectGlobal(0, 77)[1];
+              const snowMidY = projectGlobal(0, snowSouthLat + 8)[1];
+              const snowBotY = projectGlobal(0, snowSouthLat)[1];
+              return {
+                snowTopY,
+                snowBotY,
+                midStop: clamp((snowMidY - snowTopY) / Math.max(1, snowBotY - snowTopY), 0.1, 0.9),
+                topAlpha: (winterSeason.intensity * 0.34).toFixed(3),
+                midAlpha: (winterSeason.intensity * 0.18).toFixed(3),
+              };
+            })()
+          : null;
+
       for (const shift of tileShifts) {
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -929,26 +946,29 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
 
         // Dynamic Seasonal Northern Winter Snow & Frost Veil (Nov–Mar — Finland, Moscow, Stalingrad, Ardennes!)
-        if (ly.seasons) {
-          const winter = getNorthernWinterIntensity(day);
-          if (winter.intensity > 0.03) {
-            const snowSouthLat = lerp(65, 45.5, winter.intensity);
-            const snowTopY = projectGlobal(0, 77)[1];
-            const snowMidY = projectGlobal(0, snowSouthLat + 8)[1];
-            const snowBotY = projectGlobal(0, snowSouthLat)[1];
-            ctx.save();
-            ctx.clip(bk.landPath);
-            const frostGrad = ctx.createLinearGradient(0, snowTopY, 0, snowBotY);
-            frostGrad.addColorStop(0, `rgba(228, 242, 255, ${(winter.intensity * 0.34).toFixed(3)})`);
-            frostGrad.addColorStop(
-              clamp((snowMidY - snowTopY) / Math.max(1, snowBotY - snowTopY), 0.1, 0.9),
-              `rgba(216, 236, 255, ${(winter.intensity * 0.18).toFixed(3)})`
-            );
-            frostGrad.addColorStop(1, 'rgba(216, 236, 255, 0)');
-            ctx.fillStyle = frostGrad;
-            ctx.fillRect(0, snowTopY, WORLD_W, snowBotY - snowTopY);
-            ctx.restore();
-          }
+        if (winterSnowBand) {
+          ctx.save();
+          ctx.clip(bk.landPath);
+          const frostGrad = ctx.createLinearGradient(
+            0,
+            winterSnowBand.snowTopY,
+            0,
+            winterSnowBand.snowBotY
+          );
+          frostGrad.addColorStop(0, `rgba(228, 242, 255, ${winterSnowBand.topAlpha})`);
+          frostGrad.addColorStop(
+            winterSnowBand.midStop,
+            `rgba(216, 236, 255, ${winterSnowBand.midAlpha})`
+          );
+          frostGrad.addColorStop(1, 'rgba(216, 236, 255, 0)');
+          ctx.fillStyle = frostGrad;
+          ctx.fillRect(
+            0,
+            winterSnowBand.snowTopY,
+            WORLD_W,
+            winterSnowBand.snowBotY - winterSnowBand.snowTopY
+          );
+          ctx.restore();
         }
         ctx.restore();
       }
@@ -1278,9 +1298,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // Ghost Comparison pill is rendered interactively in React UI (App.tsx) so users can switch dates!
 
       // Dynamic Northern Winter Season Atmospheric Indicator Pill (top center below TopBar!)
-      if (ly.seasons) {
-        const winter = getNorthernWinterIntensity(day);
-        if (winter.label) {
+      if (winterSeason?.label) {
+        const winter = winterSeason;
+        {
           ctx.save();
           ctx.font = '600 9.5px "IBM Plex Mono", monospace';
           const pillTxt = `❄ ${winter.label}`;
