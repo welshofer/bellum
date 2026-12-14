@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAnnotation, sanitizeAnnotations } from '../src/utils/annotations';
+import { parseBookmarksJson } from '../src/utils/bookmarks';
+import { parseDirectDateQuery } from '../src/utils/searchIndex';
+import { parseAtlasUrlParams } from '../src/utils/urlState';
+import { MIN_DAY } from '../src/utils/time';
 
 describe('classroom custom map annotations & pins', () => {
   it('creates validated annotations with clamped coordinates and stripped control/HTML chars', () => {
@@ -35,5 +39,28 @@ describe('classroom custom map annotations & pins', () => {
     ]);
     assert.equal(cleaned.length, 30);
     assert.equal(cleaned[1].color, 'gold');
+  });
+
+  it('recovers cleanly from malformed or impossible calendar dates across annotations, bookmarks, search, and URLs', () => {
+    const recovered = sanitizeAnnotations([
+      { id: 'bad-1', lon: 2.35, lat: 48.86, label: 'Paris', color: 'gold', dateISO: 'corrupt-date' },
+      { id: 'bad-2', lon: 13.4, lat: 52.5, label: 'Berlin', color: 'crimson', dateISO: '1944-02-31' },
+    ]);
+    assert.equal(recovered.length, 2);
+    assert.equal(recovered[0].dateISO, '1942-11-01');
+    assert.equal(recovered[1].dateISO, '1942-11-01');
+    assert.ok(!recovered[0].dateISO.includes('NaN'));
+
+    assert.equal(parseDirectDateQuery('1944-02-31'), null);
+    assert.equal(parseDirectDateQuery('1944-13'), null);
+    assert.equal(parseDirectDateQuery('1944-02-29'), '1944-02-29');
+
+    assert.equal(parseAtlasUrlParams('?date=1944-02-31').day, MIN_DAY);
+    assert.deepEqual(
+      parseBookmarksJson(
+        JSON.stringify([{ id: 'x', title: 'Bad date', date: '1944-02-31', center: [0, 0], zoom: 2 }])
+      ),
+      []
+    );
   });
 });

@@ -6,7 +6,7 @@ import { PACIFIC_ISLAND_NODES } from '../data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../data/terrainAndTactical';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
 import { CartographicPalette } from './colors';
-import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './time';
+import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseStrictISODateToDay } from './time';
 
 export interface CustomViewport {
   center: [number, number];
@@ -111,12 +111,9 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
     const sp = new URLSearchParams(search);
     const dateParam = sp.get('date');
     if (dateParam && STRICT_ISO_DATE_RE.test(dateParam)) {
-      const [y, m, d] = dateParam.split('-').map(Number);
-      if (y >= 1931 && y <= 1946 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        const parsed = parseDateToDay(dateParam);
-        if (Number.isFinite(parsed)) {
-          day = clamp(parsed, MIN_DAY, MAX_DAY);
-        }
+      const parsed = parseStrictISODateToDay(dateParam);
+      if (parsed !== null) {
+        day = clamp(parsed, MIN_DAY, MAX_DAY);
       }
     }
 

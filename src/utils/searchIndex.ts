@@ -11,7 +11,7 @@ import { FORTIFICATIONS } from '../data/fortifications';
 import { POSTWAR_ZONES } from '../data/frontlines';
 import { PACIFIC_ISLAND_NODES } from '../data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../data/terrainAndTactical';
-import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './time';
+import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay, parseStrictISODateToDay } from './time';
 
 export type SearchCategory =
   | 'all'
@@ -232,12 +232,14 @@ export function getSearchIndex(): SearchEntry[] {
 export function parseDirectDateQuery(query: string): string | null {
   const q = query.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
-    const day = parseDateToDay(q);
-    if (Number.isFinite(day)) return formatDayISO(clamp(day, MIN_DAY, MAX_DAY));
+    const day = parseStrictISODateToDay(q);
+    if (day !== null) return formatDayISO(clamp(day, MIN_DAY, MAX_DAY));
+    return null;
   }
   if (/^\d{4}-\d{2}$/.test(q)) {
-    const day = parseDateToDay(`${q}-01`);
-    if (Number.isFinite(day)) return formatDayISO(clamp(day, MIN_DAY, MAX_DAY));
+    const day = parseStrictISODateToDay(`${q}-01`);
+    if (day !== null) return formatDayISO(clamp(day, MIN_DAY, MAX_DAY));
+    return null;
   }
   if (/^(193[1-9]|194[0-6])$/.test(q)) {
     const yr = Number(q);

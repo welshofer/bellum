@@ -3,9 +3,36 @@ export const MAX_DATE_STR = '1946-12-31';
 
 const DAY_MS = 86_400_000;
 
+const STRICT_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 export function parseDateToDay(dateStr: string): number {
   const [y, m, d] = dateStr.split('-').map(Number);
   return Math.floor(Date.UTC(y, m - 1, d) / DAY_MS);
+}
+
+/**
+ * Strictly parses a YYYY-MM-DD string and verifies calendar validity via UTC round-trip.
+ * Rejects malformed strings and overflowing dates like 1944-02-31, 1943-02-29, or 1944-13-01.
+ */
+export function parseStrictISODateToDay(dateStr: string): number | null {
+  if (typeof dateStr !== 'string') return null;
+  const match = STRICT_ISO_RE.exec(dateStr.trim());
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const ms = Date.UTC(y, m - 1, d);
+  if (!Number.isFinite(ms)) return null;
+  const check = new Date(ms);
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== m - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return Math.floor(ms / DAY_MS);
 }
 
 export const MIN_DAY = parseDateToDay(MIN_DATE_STR);

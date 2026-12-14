@@ -1,5 +1,5 @@
 import { readStorage, writeStorage } from './storage';
-import { clamp, formatDayISO, MAX_DAY, MIN_DAY, parseDateToDay } from './time';
+import { clamp, formatDayISO, MAX_DAY, MIN_DAY, parseDateToDay, parseStrictISODateToDay } from './time';
 
 export type AnnotationColor = 'gold' | 'crimson' | 'cyan' | 'emerald';
 
@@ -56,8 +56,13 @@ export function sanitizeAnnotations(raw: unknown): MapAnnotation[] {
       typeof rec.color === 'string' && VALID_COLORS.has(rec.color)
         ? (rec.color as AnnotationColor)
         : 'gold';
-    const rawDate = typeof rec.dateISO === 'string' ? rec.dateISO : '1942-11-01';
-    const safeDay = clamp(parseDateToDay(rawDate), MIN_DAY, MAX_DAY);
+    const rawDate = typeof rec.dateISO === 'string' ? rec.dateISO : '';
+    const parsedDay = parseStrictISODateToDay(rawDate);
+    const safeDay = clamp(
+      parsedDay !== null ? parsedDay : parseDateToDay('1942-11-01'),
+      MIN_DAY,
+      MAX_DAY
+    );
     const createdAt =
       typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt)
         ? rec.createdAt
@@ -85,8 +90,8 @@ export function createAnnotation(input: {
   index?: number;
 }): MapAnnotation {
   const num = input.index ?? 1;
-  const parsedDay = parseDateToDay(input.dateISO);
-  const safeDay = Number.isFinite(parsedDay) ? clamp(parsedDay, MIN_DAY, MAX_DAY) : MIN_DAY;
+  const parsedDay = parseStrictISODateToDay(input.dateISO);
+  const safeDay = parsedDay !== null ? clamp(parsedDay, MIN_DAY, MAX_DAY) : MIN_DAY;
   const safeLon = Number.isFinite(input.lon) ? clamp(input.lon, -180, 360) : 0;
   const safeLat = Number.isFinite(input.lat) ? clamp(input.lat, -62, 78) : 0;
   return {

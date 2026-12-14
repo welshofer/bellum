@@ -7,6 +7,7 @@ import {
   MAX_DAY,
   TOTAL_DAYS,
   parseDateToDay,
+  parseStrictISODateToDay,
   dayToDate,
   formatDayISO,
   formatDayLong,
@@ -76,5 +77,16 @@ describe('time utilities', () => {
     ];
     const labels = dates.map((d) => getWarPhase(parseDateToDay(d)).label);
     assert.equal(new Set(labels).size, dates.length, 'Expected 7 distinct war phases');
+  });
+
+  it('rejects impossible calendar dates and malformed strings in parseStrictISODateToDay', () => {
+    assert.equal(parseStrictISODateToDay('1944-02-29'), parseDateToDay('1944-02-29'));
+    assert.equal(parseStrictISODateToDay('1943-02-29'), null);
+    assert.equal(parseStrictISODateToDay('1944-02-31'), null);
+    assert.equal(parseStrictISODateToDay('1944-04-31'), null);
+    assert.equal(parseStrictISODateToDay('1944-13-01'), null);
+    assert.equal(parseStrictISODateToDay('not-a-date'), null);
+    // Negative control: raw parseDateToDay overflows Feb 31 into Mar 2
+    assert.equal(formatDayISO(parseDateToDay('1944-02-31')), '1944-03-02');
   });
 });

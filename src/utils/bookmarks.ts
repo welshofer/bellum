@@ -1,6 +1,6 @@
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
 import { readStorage, safeParseJSON, writeStorage } from './storage';
-import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './time';
+import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseStrictISODateToDay } from './time';
 
 export interface LessonBookmark {
   id: string;
@@ -88,8 +88,8 @@ function sanitizeBookmark(raw: unknown, idx: number): LessonBookmark | null {
   const r = raw as Record<string, unknown>;
   if (typeof r.title !== 'string' || !r.title.trim()) return null;
   if (typeof r.date !== 'string' || !ISO_RE.test(r.date)) return null;
-  const parsedDay = parseDateToDay(r.date);
-  if (!Number.isFinite(parsedDay)) return null;
+  const parsedDay = parseStrictISODateToDay(r.date);
+  if (parsedDay === null) return null;
 
   if (!Array.isArray(r.center) || r.center.length !== 2) return null;
   if (typeof r.center[0] !== 'number' || typeof r.center[1] !== 'number') return null;
