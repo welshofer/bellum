@@ -1,3 +1,4 @@
+import { CartographicPalette, getPowerShading } from './colors';
 import { formatDayISO, formatDayLong, getWarPhase } from './time';
 
 export interface SnapshotExportOptions {
@@ -6,15 +7,79 @@ export interface SnapshotExportOptions {
   chapterTitle: string;
   chapterNumber: number;
   ghostLabel?: string | null;
+  palette?: CartographicPalette;
+  spotlightLabel?: string | null;
+}
+
+export interface SnapshotLegendItem {
+  color: string;
+  label: string;
+}
+
+/**
+ * Returns faction legend swatches synchronized with the active CartographicPalette
+ * (Classic vs Okabe-Ito Colorblind-Safe).
+ */
+export function buildSnapshotLegendItems(
+  palette: CartographicPalette = 'classic'
+): SnapshotLegendItem[] {
+  const ps = getPowerShading(palette);
+  return [
+    { color: ps.germany.stroke, label: 'Germany' },
+    { color: ps.japan.stroke, label: 'Japan' },
+    { color: ps.ussr.stroke, label: 'USSR' },
+    { color: ps.western_allies.stroke, label: 'Western Allies' },
+    { color: ps.vichy.stroke, label: 'Vichy' },
+  ];
+}
+
+export function buildSnapshotCartoucheMeta(opts: {
+  day: number;
+  chapterTitle: string;
+  chapterNumber: number;
+  ghostLabel?: string | null;
+  palette?: CartographicPalette;
+  spotlightLabel?: string | null;
+}): {
+  kicker: string;
+  dateLine: string;
+  chapterLine: string;
+  badges: { text: string; color: string }[];
+} {
+  const phase = getWarPhase(opts.day);
+  const clippedChapter =
+    opts.chapterTitle.length > 52 ? `${opts.chapterTitle.slice(0, 50)}…` : opts.chapterTitle;
+  const paletteTag = opts.palette === 'colorblind' ? ' · COLORBLIND-SAFE' : '';
+  const badges: { text: string; color: string }[] = [];
+  if (opts.ghostLabel) {
+    badges.push({ text: `--- GHOST COMPARISON: ${opts.ghostLabel}`, color: '#ff9ea2' });
+  }
+  if (opts.spotlightLabel) {
+    badges.push({ text: `SPOTLIGHT: ${opts.spotlightLabel.toUpperCase()}`, color: '#f8db93' });
+  }
+  return {
+    kicker: `BELLUM · GLOBAL WWII ATLAS · CH. ${opts.chapterNumber}${paletteTag}`,
+    dateLine: formatDayLong(opts.day),
+    chapterLine: `${phase.label} — ${clippedChapter}`,
+    badges,
+  };
 }
 
 /**
  * Composites the live BELLUM canvas with a gilded cartographic title cartouche,
- * exact historical date stamp, chapter caption, and compact faction legend,
+ * exact historical date stamp, chapter caption, and palette-synced faction legend,
  * then downloads a high-resolution PNG slide ready for PowerPoint / Google Slides.
  */
 export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
-  const { sourceCanvas, day, chapterTitle, chapterNumber, ghostLabel } = opts;
+  const {
+    sourceCanvas,
+    day,
+    chapterTitle,
+    chapterNumber,
+    ghostLabel,
+    palette = 'classic',
+    spotlightLabel,
+  } = opts;
   const w = sourceCanvas.width;
   const h = sourceCanvas.height;
   if (w < 100 || h < 100) return false;
@@ -36,9 +101,16 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
   ctx.strokeRect(pad * 0.5, pad * 0.5, w - pad, h - pad);
 
   // Top-left War-Room Title Cartouche
-  const phase = getWarPhase(day);
-  const boxW = Math.min(w - pad * 2, Math.round(450 * scale));
-  const boxH = Math.round((ghostLabel ? 112 : 92) * scale);
+  const meta = buildSnapshotCartoucheMeta({
+    day,
+    chapterTitle,
+    chapterNumber,
+    ghostLabel,
+    palette,
+    spotlightLabel,
+  });
+  const boxW = Math.min(w - pad * 2, Math.round(470 * scale));
+  const boxH = Math.round((92 + meta.badges.length * 20) * scale);
   ctx.save();
   ctx.fillStyle = 'rgba(10, 16, 24, 0.88)';
   ctx.beginPath();
@@ -54,36 +126,39 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
 
   ctx.font = `700 ${Math.round(11 * scale)}px "IBM Plex Mono", monospace`;
   ctx.fillStyle = '#d4a857';
-  ctx.fillText(`BELLUM · GLOBAL WWII ATLAS · CH. ${chapterNumber}`, tx, pad + Math.round(12 * scale));
+  ctx.fillText(meta.kicker, tx, pad + Math.round(12 * scale));
 
   ctx.font = `700 ${Math.round(22 * scale)}px "Cinzel", Georgia, serif`;
   ctx.fillStyle = '#f7f2e7';
-  ctx.fillText(formatDayLong(day), tx, pad + Math.round(29 * scale));
+  ctx.fillText(meta.dateLine, tx, pad + Math.round(29 * scale));
 
   ctx.font = `500 ${Math.round(12 * scale)}px "Inter", sans-serif`;
   ctx.fillStyle = '#cfd8e3';
-  const clippedChapter = chapterTitle.length > 52 ? `${chapterTitle.slice(0, 50)}…` : chapterTitle;
-  ctx.fillText(`${phase.label} — ${clippedChapter}`, tx, pad + Math.round(62 * scale));
+  ctx.fillText(meta.chapterLine, tx, pad + Math.round(62 * scale));
 
-  if (ghostLabel) {
+  meta.badges.forEach((b, i) => {
     ctx.font = `600 ${Math.round(10.5 * scale)}px "IBM Plex Mono", monospace`;
-    ctx.fillStyle = '#ff9ea2';
-    ctx.fillText(`--- GHOST COMPARISON: ${ghostLabel}`, tx, pad + Math.round(84 * scale));
-  }
+    ctx.fillStyle = b.color;
+    ctx.fillText(b.text, tx, pad + Math.round((84 + i * 19) * scale));
+  });
   ctx.restore();
 
-  // Bottom-left Compact Faction Legend Strip
-  const legendItems = [
-    { color: '#c4262c', label: 'Germany' },
-    { color: '#d45222', label: 'Japan' },
-    { color: '#269460', label: 'USSR' },
-    { color: '#2e80d2', label: 'Western Allies' },
-    { color: '#82488a', label: 'Vichy' },
-  ];
+  // Bottom-left Compact Palette-Synced Faction Legend Strip (dynamically measured width)
+  const legendItems = buildSnapshotLegendItems(palette);
   const legH = Math.round(32 * scale);
-  const legW = Math.round(455 * scale);
-  const legY = h - pad - legH;
+  const swatchSize = Math.round(10 * scale);
+  const swatchGap = Math.round(14 * scale);
+  const itemGap = Math.round(14 * scale);
+  const legPadX = Math.round(12 * scale);
   ctx.save();
+  ctx.font = `600 ${Math.round(10.5 * scale)}px "Inter", sans-serif`;
+  let measuredLegW = legPadX * 2;
+  for (let i = 0; i < legendItems.length; i++) {
+    measuredLegW += swatchGap + ctx.measureText(legendItems[i].label).width;
+    if (i < legendItems.length - 1) measuredLegW += itemGap;
+  }
+  const legW = Math.min(w - pad * 2, Math.ceil(measuredLegW));
+  const legY = h - pad - legH;
   ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
   ctx.beginPath();
   ctx.roundRect(pad, legY, legW, legH, Math.round(8 * scale));
@@ -92,17 +167,16 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
   ctx.lineWidth = Math.max(1, scale);
   ctx.stroke();
 
-  ctx.font = `600 ${Math.round(10.5 * scale)}px "Inter", sans-serif`;
   ctx.textBaseline = 'middle';
-  let cx = pad + Math.round(12 * scale);
+  let cx = pad + legPadX;
   const cy = legY + legH / 2;
   for (const item of legendItems) {
     ctx.fillStyle = item.color;
-    ctx.fillRect(cx, cy - Math.round(5 * scale), Math.round(10 * scale), Math.round(10 * scale));
-    cx += Math.round(14 * scale);
+    ctx.fillRect(cx, cy - Math.round(5 * scale), swatchSize, swatchSize);
+    cx += swatchGap;
     ctx.fillStyle = '#ebe5d8';
     ctx.fillText(item.label, cx, cy);
-    cx += ctx.measureText(item.label).width + Math.round(14 * scale);
+    cx += ctx.measureText(item.label).width + itemGap;
   }
   ctx.restore();
 
@@ -114,7 +188,7 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
     a.href = url;
     a.download = filename;
     a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
   }, 'image/png');
 
   return true;

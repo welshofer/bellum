@@ -268,9 +268,14 @@ export function App() {
     const activeGhost = showAxisPeak
       ? GHOST_BENCHMARKS.find((b) => b.id === ghostBenchmark)?.label || null
       : null;
+    const activeSpotlightLabel =
+      factionSpotlight !== 'all'
+        ? FACTION_SPOTLIGHTS.find((f) => f.id === factionSpotlight)?.label || null
+        : null;
     const captureDay = dayRef.current;
     const chapterTitle = activeChapter.title;
     const chapterNumber = activeChapter.number;
+    const capturePalette = palette;
     import('./utils/exportSnapshot')
       .then(({ exportAnnotatedMapPng }) => {
         exportAnnotatedMapPng({
@@ -279,10 +284,12 @@ export function App() {
           chapterTitle,
           chapterNumber,
           ghostLabel: activeGhost,
+          palette: capturePalette,
+          spotlightLabel: activeSpotlightLabel,
         });
       })
       .catch(() => {});
-  }, [activeChapter.number, activeChapter.title, ghostBenchmark, showAxisPeak]);
+  }, [activeChapter.number, activeChapter.title, factionSpotlight, ghostBenchmark, palette, showAxisPeak]);
 
   const flyTo = useCallback((center: [number, number], zoom: number, cameraId = 'custom') => {
     camSeqRef.current += 1;
