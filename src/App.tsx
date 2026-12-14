@@ -20,7 +20,12 @@ import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { DispatchToast } from './components/DispatchToast';
 import { StoryCaptionCard } from './components/StoryCaptionCard';
-import { LessonBookmark, loadBookmarks, saveBookmarks } from './utils/bookmarks';
+import {
+  LessonBookmark,
+  createBookmarkId,
+  loadBookmarks,
+  saveBookmarks,
+} from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
 import { MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotations';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
@@ -581,7 +586,7 @@ export function App() {
     (title: string, note: string) => {
       const snap = cameraSnapshotRef.current;
       const bm: LessonBookmark = {
-        id: `bm-${Date.now()}`,
+        id: createBookmarkId(),
         title,
         note,
         date: formatDayISO(dayRef.current),

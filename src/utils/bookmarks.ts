@@ -139,13 +139,29 @@ export function parseBookmarksJson(rawJson: string): LessonBookmark[] | null {
   return out;
 }
 
+let bookmarkIdSeq = 0;
+
+/**
+ * Generates a collision-free bookmark identifier even across rapid back-to-back saves
+ * within the same millisecond.
+ */
+export function createBookmarkId(): string {
+  bookmarkIdSeq = (bookmarkIdSeq + 1) % 1_000_000;
+  const rand = Math.random().toString(36).slice(2, 6);
+  return `bm-${Date.now()}-${bookmarkIdSeq}-${rand}`;
+}
+
 export function loadBookmarks(): LessonBookmark[] {
   const raw = readStorage<unknown>(BOOKMARKS_KEY, []);
   if (!Array.isArray(raw)) return [];
   const out: LessonBookmark[] = [];
+  const seen = new Set<string>();
   for (let i = 0; i < raw.length && out.length < MAX_BOOKMARKS; i++) {
     const clean = sanitizeBookmark(raw[i], i);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      out.push(clean);
+    }
   }
   return out;
 }
@@ -181,4 +197,19 @@ export function updateBookmarkNote(
 ): LessonBookmark[] {
   const cleanNote = note.trim().slice(0, 400);
   return items.map((item) => (item.id === id ? { ...item, note: cleanNote } : item));
+}
+
+export function updateBookmarkDetails(
+  items: LessonBookmark[],
+  id: string,
+  patch: { title?: string; note?: string }
+): LessonBookmark[] {
+  return items.map((item) => {
+    if (item.id !== id) return item;
+    const nextTitle =
+      patch.title !== undefined ? patch.title.trim().slice(0, 120) || item.title : item.title;
+    const nextNote =
+      patch.note !== undefined ? patch.note.trim().slice(0, 400) : item.note;
+    return { ...item, title: nextTitle, note: nextNote };
+  });
 }

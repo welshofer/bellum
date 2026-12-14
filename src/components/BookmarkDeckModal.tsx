@@ -20,7 +20,7 @@ import {
   STARTER_LECTURE_DECK,
   parseBookmarksJson,
   reorderBookmark,
-  updateBookmarkNote,
+  updateBookmarkDetails,
 } from '../utils/bookmarks';
 import { downloadTextFile } from '../utils/exportData';
 
@@ -54,6 +54,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
   const [editingNote, setEditingNote] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -63,7 +64,35 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     window.clearTimeout(statusTimerRef.current);
   }, []);
 
+  // Automatically clear orphaned editor state if the edited slide is deleted or deck is replaced
+  useEffect(() => {
+    if (editingId && !bookmarks.some((b) => b.id === editingId)) {
+      setEditingId(null);
+      setEditingTitle('');
+      setEditingNote('');
+    }
+  }, [bookmarks, editingId]);
+
   if (!isOpen) return null;
+
+  const closeInlineEditor = () => {
+    setEditingId(null);
+    setEditingTitle('');
+    setEditingNote('');
+  };
+
+  const handleSaveInlineEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId) return;
+    onReplaceBookmarks(
+      updateBookmarkDetails(bookmarks, editingId, {
+        title: editingTitle,
+        note: editingNote,
+      })
+    );
+    closeInlineEditor();
+    flashStatus('Updated slide details.', 1800);
+  };
 
   const flashStatus = (msg: string, durationMs = 2300) => {
     setStatusMsg(msg);
@@ -255,16 +284,20 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                     <button
                       onClick={() => {
                         setEditingId(bm.id);
+                        setEditingTitle(bm.title);
                         setEditingNote(bm.note);
                       }}
-                      title="Edit slide talking-point note"
-                      aria-label={`Edit note for slide ${i + 1}`}
+                      title="Edit slide title & talking-point note"
+                      aria-label={`Edit slide ${i + 1}`}
                       className="p-1 text-[#7f8c9b] hover:text-[#7ec4ff] cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => onDeleteBookmark(bm.id)}
+                      onClick={() => {
+                        if (editingId === bm.id) closeInlineEditor();
+                        onDeleteBookmark(bm.id);
+                      }}
                       title="Delete slide"
                       aria-label={`Delete slide ${i + 1}`}
                       className="p-1 text-[#7f8c9b] hover:text-[#ff8587] cursor-pointer"
@@ -276,11 +309,30 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               );
             })
           )}
-          {editingId && (
-            <div className="rounded-xl p-3 border border-[#7ec4ff]/50 bg-[#0d1826] space-y-2">
+          {editingId && bookmarks.some((b) => b.id === editingId) && (
+            <form
+              onSubmit={handleSaveInlineEdit}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeInlineEditor();
+                }
+              }}
+              className="rounded-xl p-3 border border-[#7ec4ff]/50 bg-[#0d1826] space-y-2"
+            >
               <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#7ec4ff]">
-                Editing Teacher Talking Point
+                Editing Slide Title &amp; Talking Point (Enter to Save · Esc to Cancel)
               </div>
+              <input
+                type="text"
+                value={editingTitle}
+                onChange={(e) => setEditingTitle(e.target.value)}
+                maxLength={120}
+                placeholder="Slide title…"
+                aria-label="Edit slide title"
+                className="w-full rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
+              />
               <div className="flex gap-1.5">
                 <input
                   type="text"
@@ -288,25 +340,24 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                   onChange={(e) => setEditingNote(e.target.value)}
                   maxLength={350}
                   placeholder="Enter classroom talking point…"
+                  aria-label="Edit slide talking point"
                   className="flex-1 rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
                 />
                 <button
-                  onClick={() => {
-                    onReplaceBookmarks(updateBookmarkNote(bookmarks, editingId, editingNote));
-                    setEditingId(null);
-                  }}
+                  type="submit"
                   className="px-2.5 py-1 rounded-lg bg-[#2a6046] text-[#d9ffeb] text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" /> Save
                 </button>
                 <button
-                  onClick={() => setEditingId(null)}
+                  type="button"
+                  onClick={closeInlineEditor}
                   className="px-2 py-1 rounded-lg border border-white/12 text-xs text-[#9aa6b5] hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
               </div>
-            </div>
+            </form>
           )}
         </div>
 
