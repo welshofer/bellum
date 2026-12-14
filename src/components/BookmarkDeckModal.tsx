@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -22,6 +22,7 @@ import {
   reorderBookmark,
   updateBookmarkNote,
 } from '../utils/bookmarks';
+import { downloadTextFile } from '../utils/exportData';
 
 interface BookmarkDeckModalProps {
   isOpen: boolean;
@@ -56,8 +57,22 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [editingNote, setEditingNote] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const statusTimerRef = useRef<number>(0);
+
+  useEffect(() => () => {
+    window.clearTimeout(statusTimerRef.current);
+  }, []);
 
   if (!isOpen) return null;
+
+  const flashStatus = (msg: string, durationMs = 2300) => {
+    setStatusMsg(msg);
+    window.clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = window.setTimeout(() => {
+      statusTimerRef.current = 0;
+      setStatusMsg(null);
+    }, durationMs);
+  };
 
   const activeIdx = bookmarks.findIndex((b) => b.id === activeSlideId);
 
@@ -67,19 +82,16 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     onSaveCurrent(finalTitle, note.trim());
     setTitle('');
     setNote('');
-    setStatusMsg('Saved slide to your classroom deck.');
-    window.setTimeout(() => setStatusMsg(null), 2200);
+    flashStatus('Saved slide to your classroom deck.', 2200);
   };
 
   const handleExport = () => {
     const json = JSON.stringify(bookmarks, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bellum-lesson-deck-${currentDateISO}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(
+      json,
+      `bellum-lesson-deck-${currentDateISO}.json`,
+      'application/json;charset=utf-8'
+    );
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -87,9 +99,13 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     if (!file) return;
     if (file.size > 250_000) {
       setImportError('File too large (max 250 KB).');
+      e.target.value = '';
       return;
     }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setImportError('Could not read the selected file.');
+    };
     reader.onload = () => {
       const parsed = parseBookmarksJson(String(reader.result || ''));
       if (!parsed || parsed.length === 0) {
@@ -98,8 +114,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
       }
       setImportError(null);
       onReplaceBookmarks(parsed);
-      setStatusMsg(`Imported ${parsed.length} lesson slides.`);
-      window.setTimeout(() => setStatusMsg(null), 2400);
+      flashStatus(`Imported ${parsed.length} lesson slides.`, 2400);
     };
     reader.readAsText(file);
     e.target.value = '';

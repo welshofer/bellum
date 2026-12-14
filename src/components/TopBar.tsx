@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Bookmark,
@@ -83,17 +83,32 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const [copied, setCopied] = useState(false);
   const [exported, setExported] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const copyTimerRef = useRef<number>(0);
+  const exportTimerRef = useRef<number>(0);
+
+  useEffect(() => () => {
+    window.clearTimeout(copyTimerRef.current);
+    window.clearTimeout(exportTimerRef.current);
+  }, []);
 
   const handleShare = () => {
     onCopyShareLink();
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = 0;
+      setCopied(false);
+    }, 1800);
   };
 
   const handleExport = () => {
     onExportPng();
     setExported(true);
-    window.setTimeout(() => setExported(false), 1800);
+    window.clearTimeout(exportTimerRef.current);
+    exportTimerRef.current = window.setTimeout(() => {
+      exportTimerRef.current = 0;
+      setExported(false);
+    }, 1800);
   };
   return (
     <header className="war-panel absolute top-2.5 left-3 right-3 z-30 h-12 rounded-xl px-3 flex items-center justify-between gap-2">

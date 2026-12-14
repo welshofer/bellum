@@ -69,12 +69,31 @@ export function eventsToMarkdown(
   return lines.join('\n');
 }
 
-export function downloadTextFile(content: string, filename: string, mime: string): void {
+/**
+ * Strips path traversal, control characters, and unsafe filesystem characters from download filenames.
+ */
+export function sanitizeDownloadFilename(raw: string, fallback = 'bellum-export.txt'): string {
+  const cleaned = String(raw ?? '')
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[.-]+/, '')
+    .trim()
+    .slice(0, 120);
+  return cleaned || fallback;
+}
+
+export function downloadTextFile(
+  content: string,
+  filename: string,
+  mime: string,
+  revokeDelayMs = 5_000
+): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
+  link.download = sanitizeDownloadFilename(filename);
   link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
+  const delay = Math.max(250, revokeDelayMs);
+  window.setTimeout(() => URL.revokeObjectURL(url), delay);
 }

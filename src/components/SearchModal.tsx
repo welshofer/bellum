@@ -69,11 +69,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveIdx(0);
-      window.setTimeout(() => inputRef.current?.focus(), 20);
-    } else {
-      setQuery('');
-      setCategory('all');
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
+      return () => window.clearTimeout(timer);
     }
+    setQuery('');
+    setCategory('all');
+    return undefined;
   }, [isOpen]);
 
   useEffect(() => {
