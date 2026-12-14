@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Globe2, Minimize2 } from 'lucide-react';
 import { BakedGlobalAtlas } from '../map/bakedAtlas';
 import { WORLD_H, WORLD_W, invertGlobal } from '../map/projection';
+import { buildMinimapViewportSignature } from '../utils/perfUtils';
 
 interface TacticalMinimapProps {
   baked: BakedGlobalAtlas;
@@ -71,48 +72,80 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     baseCanvasRef.current = c;
   }, [baked]);
 
-  // Draw live viewport box at lightweight ~15Hz sync
+  // Draw live viewport box at lightweight ~12.5Hz sync, skipping unchanged frames & pausing when hidden
   useEffect(() => {
     if (!expanded || presentationMode) return;
     let timer = 0;
+    let lastSig = '';
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      if (cancelled || (typeof document !== 'undefined' && document.hidden)) return;
+      timer = window.setTimeout(draw, 80);
+    };
+
     const draw = () => {
+      if (cancelled) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       const canvas = canvasRef.current;
       const base = baseCanvasRef.current;
       if (canvas && base) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.clearRect(0, 0, MINI_W * 2, MINI_H * 2);
-          ctx.drawImage(base, 0, 0);
+        const vp = viewportRef.current;
+        const sig = buildMinimapViewportSignature(vp);
+        if (sig !== lastSig) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, MINI_W * 2, MINI_H * 2);
+            ctx.drawImage(base, 0, 0);
 
-          const vp = viewportRef.current;
-          const sx = (MINI_W * 2) / WORLD_W;
-          const sy = (MINI_H * 2) / WORLD_H;
+            const sx = (MINI_W * 2) / WORLD_W;
+            const sy = (MINI_H * 2) / WORLD_H;
 
-          const normWx = ((vp.wx % WORLD_W) + WORLD_W) % WORLD_W;
-          const boxW = Math.min(WORLD_W, vp.ww) * sx;
-          const boxH = Math.min(WORLD_H, vp.wh) * sy;
-          const boxY = Math.max(0, Math.min(MINI_H * 2 - boxH, vp.wy * sy));
+            const normWx = ((vp.wx % WORLD_W) + WORLD_W) % WORLD_W;
+            const boxW = Math.min(WORLD_W, vp.ww) * sx;
+            const boxH = Math.min(WORLD_H, vp.wh) * sy;
+            const boxY = Math.max(0, Math.min(MINI_H * 2 - boxH, vp.wy * sy));
 
-          const drawBox = (xPx: number) => {
-            ctx.fillStyle = 'rgba(212, 168, 87, 0.16)';
-            ctx.fillRect(xPx, boxY, boxW, boxH);
-            ctx.strokeStyle = '#ffd666';
-            ctx.lineWidth = 2.4;
-            ctx.strokeRect(xPx, boxY, boxW, boxH);
-          };
+            const drawBox = (xPx: number) => {
+              ctx.fillStyle = 'rgba(212, 168, 87, 0.16)';
+              ctx.fillRect(xPx, boxY, boxW, boxH);
+              ctx.strokeStyle = '#ffd666';
+              ctx.lineWidth = 2.4;
+              ctx.strokeRect(xPx, boxY, boxW, boxH);
+            };
 
-          const bx = normWx * sx;
-          drawBox(bx);
-          if (bx + boxW > MINI_W * 2) {
-            drawBox(bx - MINI_W * 2);
+            const bx = normWx * sx;
+            drawBox(bx);
+            if (bx + boxW > MINI_W * 2) {
+              drawBox(bx - MINI_W * 2);
+            }
+            lastSig = sig;
           }
         }
       }
-      timer = window.setTimeout(draw, 80);
+      scheduleNext();
     };
+
+    const handleVisibilityChange = () => {
+      window.clearTimeout(timer);
+      if (typeof document !== 'undefined' && !document.hidden && !cancelled) {
+        lastSig = '';
+        draw();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
     draw();
-    return () => window.clearTimeout(timer);
-  }, [expanded, presentationMode, viewportRef]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [expanded, presentationMode, viewportRef, baked]);
 
   if (presentationMode) return null;
 

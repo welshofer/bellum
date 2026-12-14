@@ -84,3 +84,41 @@ export function buildUnitSampleCacheKey(
     (layers.ukBuildup ? 4 : 0);
   return `${day.toFixed(2)}|${mask}`;
 }
+
+export interface MinimapViewportBox {
+  wx: number;
+  wy: number;
+  ww: number;
+  wh: number;
+}
+
+/**
+ * Produces a quantized signature for the minimap viewport rectangle so idle
+ * polling ticks skip redundant canvas clear/blit/stroke cycles.
+ */
+export function buildMinimapViewportSignature(vp: MinimapViewportBox): string {
+  return `${vp.wx.toFixed(1)}|${vp.wy.toFixed(1)}|${vp.ww.toFixed(1)}|${vp.wh.toFixed(1)}`;
+}
+
+/**
+ * Prunes inactive unit spring offsets and resets all offsets across large timeline jumps
+ * (> resetThresholdDays) so units do not retain unbounded entries or rubber-band across eras.
+ * Returns true if the map was fully reset due to a large timeline jump.
+ */
+export function pruneSpringOffsets<T>(
+  springs: Map<string, T>,
+  activeIds: ReadonlySet<string>,
+  dayDelta: number,
+  resetThresholdDays = 30
+): boolean {
+  if (Math.abs(dayDelta) > resetThresholdDays) {
+    springs.clear();
+    return true;
+  }
+  for (const id of springs.keys()) {
+    if (!activeIds.has(id)) {
+      springs.delete(id);
+    }
+  }
+  return false;
+}

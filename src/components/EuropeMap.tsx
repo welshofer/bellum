@@ -48,7 +48,11 @@ import {
   drawSelectedUnitOdyssey,
 } from '../map/drawEntities';
 import { computeRouteMetrics, normalizeRulerPoint } from '../utils/ruler';
-import { buildStaticFrameSignature, buildUnitSampleCacheKey } from '../utils/perfUtils';
+import {
+  buildStaticFrameSignature,
+  buildUnitSampleCacheKey,
+  pruneSpringOffsets,
+} from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { TacticalMinimap } from './TacticalMinimap';
@@ -206,6 +210,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
   const hoverRafRef = useRef<number>(0);
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
+  const lastSpringDayRef = useRef<number>(currentDay);
   const unitSampleCacheRef = useRef<{ key: string; units: SampledUnitState[] }>({ key: '', units: [] });
   const lastStaticSigRef = useRef<string>('');
   const springsSettledRef = useRef<boolean>(false);
@@ -1396,6 +1401,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
         // Exponential spring damping so displaced counters glide smoothly with zero jitter!
         const springs = springOffsetsRef.current;
+        const activeUnitIds = new Set<string>();
+        for (const item of positioned) {
+          activeUnitIds.add(item.su.unit.id);
+        }
+        pruneSpringOffsets(springs, activeUnitIds, day - lastSpringDayRef.current);
+        lastSpringDayRef.current = day;
+
         for (const item of positioned) {
           const targetDx = item.x - item.ox;
           const targetDy = item.y - item.oy;

@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStaticFrameSignature, buildUnitSampleCacheKey } from '../src/utils/perfUtils';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  buildMinimapViewportSignature,
+  buildStaticFrameSignature,
+  buildUnitSampleCacheKey,
+  pruneSpringOffsets,
+} from '../src/utils/perfUtils';
 import { buildRulerPointsKey, getCachedRulerGeometry } from '../src/map/drawRuler';
 import { LayerVisibility } from '../src/types/ww2';
 
@@ -117,5 +124,50 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     });
     assert.notEqual(s1, sPinReplaced);
     assert.notEqual(s1, sRulerMoved);
+  });
+
+  it('produces stable minimap viewport signatures when stationary and invalidates on pan/zoom (PERF-2)', () => {
+    const vp = { wx: 412.34, wy: 188.62, ww: 640.0, wh: 360.0 };
+    assert.equal(
+      buildMinimapViewportSignature(vp),
+      buildMinimapViewportSignature({ wx: 412.34, wy: 188.62, ww: 640.0, wh: 360.0 })
+    );
+    assert.notEqual(
+      buildMinimapViewportSignature(vp),
+      buildMinimapViewportSignature({ ...vp, wx: 413.0 })
+    );
+    assert.notEqual(
+      buildMinimapViewportSignature(vp),
+      buildMinimapViewportSignature({ ...vp, ww: 500.0 })
+    );
+
+    const minimapSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'),
+      'utf8'
+    );
+    assert.match(minimapSrc, /buildMinimapViewportSignature/);
+    assert.match(minimapSrc, /visibilitychange/);
+    assert.match(minimapSrc, /document\.hidden/);
+  });
+
+  it('prunes inactive unit spring offsets and resets all offsets on large timeline leaps (PERF-2)', () => {
+    const springs = new Map<string, { dx: number; dy: number }>([
+      ['u-active', { dx: 12, dy: -4 }],
+      ['u-retired', { dx: -20, dy: 15 }],
+    ]);
+
+    const didResetSmall = pruneSpringOffsets(springs, new Set(['u-active']), 2);
+    assert.equal(didResetSmall, false);
+    assert.equal(springs.has('u-active'), true);
+    assert.equal(springs.has('u-retired'), false);
+
+    const didResetJump = pruneSpringOffsets(springs, new Set(['u-active']), 90);
+    assert.equal(didResetJump, true);
+    assert.equal(springs.size, 0);
+
+    springs.set('u-back', { dx: 5, dy: 5 });
+    const didResetBackJump = pruneSpringOffsets(springs, new Set(['u-back']), -45);
+    assert.equal(didResetBackJump, true);
+    assert.equal(springs.size, 0);
   });
 });
