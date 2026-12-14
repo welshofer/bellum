@@ -1,12 +1,79 @@
 import { useEffect, useRef } from 'react';
 import { BattleEvent, ClassroomChapter } from '../types/ww2';
 import { BATTLE_EVENTS } from '../data/operations';
-import { MAX_DAY, parseDateToDay } from '../utils/time';
+import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from '../utils/time';
 import { playDispatch } from '../utils/sound';
 
-const MAJOR_DISPATCH_EVENTS = BATTLE_EVENTS.filter((b) => b.importance === 3)
+export const MAJOR_DISPATCH_EVENTS = BATTLE_EVENTS.filter((b) => b.importance === 3)
   .map((b) => ({ b, day: parseDateToDay(b.date) }))
   .sort((a, b) => a.day - b.day);
+
+/**
+ * Resolves the starting day when the user initiates playback (via Space or Play button).
+ * Wraps cleanly back to chapter start (when looping) or MIN_DAY when positioned at the end.
+ */
+export function resolvePlayStartDay(
+  currentDay: number,
+  loopChapter: boolean,
+  activeChapter: Pick<ClassroomChapter, 'jumpDate' | 'endDate'>
+): number | null {
+  if (loopChapter) {
+    const chStart = parseDateToDay(activeChapter.jumpDate);
+    const chEnd = parseDateToDay(activeChapter.endDate);
+    if (currentDay >= chEnd - 1 || currentDay < chStart) {
+      return clamp(chStart, MIN_DAY, MAX_DAY);
+    }
+  }
+  if (currentDay >= MAX_DAY - 1) {
+    return MIN_DAY;
+  }
+  return null;
+}
+
+export interface PlaybackStepResult {
+  nextDay: number;
+  wrapped: boolean;
+  reachedEnd: boolean;
+}
+
+/**
+ * Pure per-frame playback integrator handling dt clamping, chapter looping, and MAX_DAY halt.
+ */
+export function stepPlaybackFrame(
+  currentDay: number,
+  dtSec: number,
+  speedDaysPerSec: number,
+  loopChapter: boolean,
+  chStart: number,
+  chEnd: number
+): PlaybackStepResult {
+  const safeDt = Math.min(Math.max(0, dtSec), 0.1);
+  const safeSpeed = Number.isFinite(speedDaysPerSec) && speedDaysPerSec > 0 ? speedDaysPerSec : 0;
+  const next = currentDay + safeDt * safeSpeed;
+  if (loopChapter && next >= chEnd) {
+    return { nextDay: clamp(chStart, MIN_DAY, MAX_DAY), wrapped: true, reachedEnd: false };
+  }
+  if (next >= MAX_DAY) {
+    return { nextDay: MAX_DAY, wrapped: false, reachedEnd: true };
+  }
+  return { nextDay: next, wrapped: false, reachedEnd: false };
+}
+
+/**
+ * Finds the first Tier-3 turning point crossed during normal forward playback.
+ * Ignores backward jumps and manual multi-month leaps (> 45 days).
+ */
+export function findCrossedDispatchEvent(
+  prevDay: number,
+  currentDay: number,
+  isPlaying: boolean
+): BattleEvent | null {
+  if (!isPlaying || currentDay <= prevDay || currentDay - prevDay > 45) return null;
+  const crossed = MAJOR_DISPATCH_EVENTS.find(
+    (ev) => ev.day > prevDay && ev.day <= currentDay
+  );
+  return crossed ? crossed.b : null;
+}
 
 interface UseTimelinePlaybackOptions {
   currentDay: number;
@@ -38,20 +105,25 @@ export function useTimelinePlayback({
   const lastDispatchCheckDayRef = useRef<number>(currentDay);
   const dispatchTimerRef = useRef<number>(0);
 
+  // Cancel any pending auto-dismiss timer when playback pauses so stale timers never wipe a new toast
+  useEffect(() => {
+    if (!isPlaying && dispatchTimerRef.current) {
+      window.clearTimeout(dispatchTimerRef.current);
+      dispatchTimerRef.current = 0;
+    }
+  }, [isPlaying]);
+
   // Trigger Live War Dispatch Toast when crossing Tier-3 turning points during playback
   useEffect(() => {
     const prevDay = lastDispatchCheckDayRef.current;
     lastDispatchCheckDayRef.current = currentDay;
-    if (!isPlaying || currentDay <= prevDay || currentDay - prevDay > 45) return;
-
-    const crossed = MAJOR_DISPATCH_EVENTS.find(
-      (ev) => ev.day > prevDay && ev.day <= currentDay
-    );
+    const crossed = findCrossedDispatchEvent(prevDay, currentDay, isPlaying);
     if (crossed) {
       playDispatch();
-      setActiveDispatch(crossed.b);
+      setActiveDispatch(crossed);
       window.clearTimeout(dispatchTimerRef.current);
       dispatchTimerRef.current = window.setTimeout(() => {
+        dispatchTimerRef.current = 0;
         setActiveDispatch(null);
       }, 4800);
     }
@@ -59,6 +131,7 @@ export function useTimelinePlayback({
 
   useEffect(() => () => {
     window.clearTimeout(dispatchTimerRef.current);
+    dispatchTimerRef.current = 0;
   }, []);
 
   // Smooth 60fps Playback Loop: updates dayRef every frame (zero lag on Canvas!)
@@ -71,24 +144,26 @@ export function useTimelinePlayback({
     const chEnd = parseDateToDay(activeChapter.endDate);
 
     const tick = (now: number) => {
-      const dt = Math.min((now - lastTs) / 1000, 0.1);
+      const dt = (now - lastTs) / 1000;
       lastTs = now;
-      let next = dayRef.current + dt * speedDaysPerSec;
-      if (loopChapter && next >= chEnd) {
-        next = chStart;
-        dayRef.current = next;
-        setCurrentDay(Math.floor(next));
-      } else if (next >= MAX_DAY) {
-        dayRef.current = MAX_DAY;
+      const step = stepPlaybackFrame(
+        dayRef.current,
+        dt,
+        speedDaysPerSec,
+        loopChapter,
+        chStart,
+        chEnd
+      );
+      dayRef.current = step.nextDay;
+      if (step.wrapped) {
+        setCurrentDay(Math.floor(step.nextDay));
+      } else if (step.reachedEnd) {
         setCurrentDay(MAX_DAY);
         setIsPlaying(false);
         return;
-      } else {
-        dayRef.current = next;
-      }
-      if (now - lastUiSync >= 66) {
+      } else if (now - lastUiSync >= 66) {
         lastUiSync = now;
-        setCurrentDay(Math.floor(next));
+        setCurrentDay(Math.floor(step.nextDay));
       }
       rafId = requestAnimationFrame(tick);
     };

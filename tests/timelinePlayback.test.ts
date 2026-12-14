@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CLASSROOM_CHAPTERS } from '../src/data/operations';
+import {
+  MAJOR_DISPATCH_EVENTS,
+  findCrossedDispatchEvent,
+  resolvePlayStartDay,
+  stepPlaybackFrame,
+} from '../src/hooks/useTimelinePlayback';
+import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
+
+test('resolvePlayStartDay wraps at MAX_DAY and respects chapter loop bounds', () => {
+  const ch4 = CLASSROOM_CHAPTERS[3];
+  const ch4Start = parseDateToDay(ch4.jumpDate);
+  const ch4End = parseDateToDay(ch4.endDate);
+
+  assert.equal(resolvePlayStartDay(MAX_DAY, false, ch4), MIN_DAY);
+  assert.equal(resolvePlayStartDay(MAX_DAY - 0.5, false, ch4), MIN_DAY);
+  assert.equal(resolvePlayStartDay(parseDateToDay('1944-06-06'), false, ch4), null);
+
+  // When chapter loop is active and playhead sits at end of chapter, wrap to chapter start
+  assert.equal(resolvePlayStartDay(ch4End, true, ch4), ch4Start);
+  assert.equal(resolvePlayStartDay(ch4Start + 10, true, ch4), null);
+});
+
+test('stepPlaybackFrame clamps large dt spikes, loops chapters, and halts at MAX_DAY', () => {
+  const chStart = parseDateToDay('1944-06-01');
+  const chEnd = parseDateToDay('1944-08-31');
+
+  // Huge 5-second tab-switch dt must clamp to 0.1s
+  const normal = stepPlaybackFrame(chStart, 5.0, 20, false, chStart, chEnd);
+  assert.equal(normal.nextDay, chStart + 2);
+  assert.equal(normal.wrapped, false);
+  assert.equal(normal.reachedEnd, false);
+
+  // Looping past chEnd wraps cleanly to chStart
+  const looped = stepPlaybackFrame(chEnd - 0.5, 0.1, 16, true, chStart, chEnd);
+  assert.equal(looped.nextDay, chStart);
+  assert.equal(looped.wrapped, true);
+  assert.equal(looped.reachedEnd, false);
+
+  // Negative control: without restarting before MAX_DAY, stepping from MAX_DAY halts immediately
+  const halted = stepPlaybackFrame(MAX_DAY, 0.05, 16, false, chStart, chEnd);
+  assert.equal(halted.nextDay, MAX_DAY);
+  assert.equal(halted.reachedEnd, true);
+});
+
+test('findCrossedDispatchEvent triggers on Tier-3 crossing during playback and ignores jumps/paused state', () => {
+  assert.ok(MAJOR_DISPATCH_EVENTS.length > 5);
+  const dday = MAJOR_DISPATCH_EVENTS.find((e) => e.b.date === '1944-06-06');
+  assert.ok(dday, 'D-Day should be a Tier-3 dispatch event');
+
+  const hit = findCrossedDispatchEvent(dday.day - 2, dday.day + 1, true);
+  assert.equal(hit?.id, dday.b.id);
+
+  // Paused -> never triggers
+  assert.equal(findCrossedDispatchEvent(dday.day - 2, dday.day + 1, false), null);
+  // Backward scrub -> never triggers
+  assert.equal(findCrossedDispatchEvent(dday.day + 2, dday.day - 1, true), null);
+  // Large manual leap (> 45 days) -> never triggers
+  assert.equal(findCrossedDispatchEvent(dday.day - 60, dday.day + 1, true), null);
+});

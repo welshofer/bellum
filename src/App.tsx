@@ -34,7 +34,7 @@ import {
   playClick,
   setSoundEnabled as setSoundEngineEnabled,
 } from './utils/sound';
-import { useTimelinePlayback } from './hooks/useTimelinePlayback';
+import { resolvePlayStartDay, useTimelinePlayback } from './hooks/useTimelinePlayback';
 import { useAtlasHotkeys } from './hooks/useAtlasHotkeys';
 import type { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
@@ -642,6 +642,18 @@ export function App() {
     });
   }, [activeChapter.camera.center, activeChapter.camera.zoom, activeChapter.suggestedSpeed, flyTo]);
 
+  const handleTogglePlay = useCallback(() => {
+    setIsPlaying((prev) => {
+      if (!prev) {
+        const restartDay = resolvePlayStartDay(dayRef.current, loopChapter, activeChapter);
+        if (restartDay !== null) {
+          setDayBoth(restartDay);
+        }
+      }
+      return !prev;
+    });
+  }, [activeChapter, loopChapter, setDayBoth]);
+
   // Classroom Keyboard Shortcuts (extracted hook)
   const hotkeyOptions = useMemo(
     () => ({
@@ -661,7 +673,7 @@ export function App() {
       setDayBoth,
       onToggleSearch: () => setSearchOpen((v) => !v),
       onOpenSearch: () => setSearchOpen(true),
-      onTogglePlay: () => setIsPlaying((p) => !p),
+      onTogglePlay: handleTogglePlay,
       onTogglePresentation: () => setPresentationMode((p) => !p),
       onToggleRuler: handleToggleRuler,
       onToggleAnnotate: handleToggleAnnotate,
@@ -708,6 +720,7 @@ export function App() {
       handleSelectCamera,
       handleSelectChapter,
       handleToggleAnnotate,
+      handleTogglePlay,
       handleToggleRuler,
       handleToggleStoryMode,
       helpOpen,
@@ -984,10 +997,7 @@ export function App() {
         <StoryCaptionCard
           chapter={activeChapter}
           isPlaying={isPlaying}
-          onTogglePlay={() => {
-            if (dayRef.current >= MAX_DAY - 1) setDayBoth(MIN_DAY);
-            setIsPlaying((p) => !p);
-          }}
+          onTogglePlay={handleTogglePlay}
           onPrevChapter={() => {
             const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
             if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
@@ -1089,10 +1099,7 @@ export function App() {
           setDayBoth(d);
         }}
         isPlaying={isPlaying}
-        onTogglePlay={() => {
-          if (dayRef.current >= MAX_DAY - 1) setDayBoth(MIN_DAY);
-          setIsPlaying((p) => !p);
-        }}
+        onTogglePlay={handleTogglePlay}
         speedDaysPerSec={speedDaysPerSec}
         onChangeSpeed={setSpeedDaysPerSec}
         onSelectBattleDate={handleSelectBattleDate}
