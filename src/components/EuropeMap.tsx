@@ -118,6 +118,7 @@ interface EuropeMapProps {
   mapTheme?: MapThemeId;
   zoomControlRef?: React.MutableRefObject<{ zoomBy: (factor: number) => void } | null>;
   onResetGlobalView?: () => void;
+  onManualViewportChange?: () => void;
 }
 
 const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
@@ -153,6 +154,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   mapTheme = 'obsidian',
   zoomControlRef,
   onResetGlobalView,
+  onManualViewportChange,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -228,6 +230,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     showPerfHud,
     factionSpotlight,
     mapTheme,
+    onManualViewportChange,
   });
   stateRef.current = {
     currentDay,
@@ -251,6 +254,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     showPerfHud,
     factionSpotlight,
     mapTheme,
+    onManualViewportChange,
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
@@ -288,6 +292,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       .on('zoom', (event) => {
         transformRef.current = event.transform;
         const srcType = event.sourceEvent?.type;
+        if (srcType) {
+          stateRef.current.onManualViewportChange?.();
+        }
         if (
           stateRef.current.trackedUnitId &&
           (srcType === 'mousemove' || srcType === 'touchmove')
@@ -1795,6 +1802,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const handleZoomBy = (factor: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
+    stateRef.current.onManualViewportChange?.();
     const dur = stateRef.current.reducedMotion ? 0 : 280;
     d3Selection
       .select(canvasRef.current)
@@ -1810,6 +1818,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const handlePanToLonLat = (lon: number, lat: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
     stateRef.current.onStopTracking?.();
+    stateRef.current.onManualViewportChange?.();
     const curK = transformRef.current.k;
     const [wx, wy] = projectGlobal(lon, lat);
     const tx = size.width / 2 - wx * curK;
@@ -1821,6 +1830,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (stateRef.current.rulerActive || stateRef.current.annotateActive || !canvasRef.current || !zoomBehaviorRef.current) return;
+    stateRef.current.onManualViewportChange?.();
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;

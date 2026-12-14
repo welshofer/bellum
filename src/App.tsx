@@ -82,6 +82,8 @@ export function App() {
         ghostBenchmark: 'peak-1942' as GhostBenchmarkId,
         stats: false,
         palette: null as CartographicPalette | null,
+        theme: null as MapThemeId | null,
+        spotlight: null as FactionSpotlight | null,
         entity: null as SelectedEntity,
       };
     }
@@ -150,9 +152,11 @@ export function App() {
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [annotateActive, setAnnotateActive] = useState<boolean>(false);
   const [annotations, setAnnotations] = useState<MapAnnotation[]>(() => loadAnnotations());
-  const [factionSpotlight, setFactionSpotlight] = useState<FactionSpotlight>('all');
+  const [factionSpotlight, setFactionSpotlight] = useState<FactionSpotlight>(
+    initialParams.spotlight ?? 'all'
+  );
   const [mapTheme, setMapTheme] = useState<MapThemeId>(() =>
-    readStorage<MapThemeId>('map_theme', 'obsidian', isValidMapTheme)
+    initialParams.theme ?? readStorage<MapThemeId>('map_theme', 'obsidian', isValidMapTheme)
   );
   const [palette, setPalette] = useState<CartographicPalette>(() =>
     initialParams.palette ??
@@ -221,6 +225,8 @@ export function App() {
       ghostBenchmark,
       showTelemetry,
       palette,
+      mapTheme,
+      factionSpotlight,
       selected,
     });
     window.history.replaceState({}, '', shareUrl);
@@ -231,7 +237,7 @@ export function App() {
     setShareToast(`Deep link copied (${formatDayISO(dayRef.current)}${entityNote})`);
     window.clearTimeout(shareToastTimerRef.current);
     shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
-  }, [activeCameraId, ghostBenchmark, palette, selected, showAxisPeak, showTelemetry]);
+  }, [activeCameraId, factionSpotlight, ghostBenchmark, mapTheme, palette, selected, showAxisPeak, showTelemetry]);
 
   const setDayBoth = useCallback((d: number) => {
     const clamped = clamp(d, MIN_DAY, MAX_DAY);
@@ -775,6 +781,7 @@ export function App() {
         mapTheme={mapTheme}
         zoomControlRef={mapZoomControlRef}
         onResetGlobalView={() => CAMERA_VIEWS[0] && handleSelectCamera(CAMERA_VIEWS[0])}
+        onManualViewportChange={() => setActiveCameraId('custom')}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}

@@ -1,11 +1,15 @@
 import { CameraView, SelectedEntity } from '../types/ww2';
-import { BATTLE_EVENTS, CAMERA_VIEWS } from '../data/operations';
+import { AIR_OPERATIONS, BATTLE_EVENTS, CAMERA_VIEWS, NAVAL_ROUTES } from '../data/operations';
 import { COUNTRIES } from '../data/countries';
+import { FORTIFICATIONS } from '../data/fortifications';
+import { POSTWAR_ZONES } from '../data/frontlines';
 import { MILITARY_UNITS } from '../data/units';
 import { PACIFIC_ISLAND_NODES } from '../data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../data/terrainAndTactical';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
 import { CartographicPalette } from './colors';
+import { FACTION_SPOTLIGHTS, FactionSpotlight } from './factionFilter';
+import { MapThemeId, isValidMapTheme } from './mapThemes';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseStrictISODateToDay } from './time';
 
 export interface CustomViewport {
@@ -21,6 +25,8 @@ export interface ParsedAtlasUrlState {
   ghostBenchmark: GhostBenchmarkId;
   stats: boolean;
   palette: CartographicPalette | null;
+  theme: MapThemeId | null;
+  spotlight: FactionSpotlight | null;
   entity: SelectedEntity;
 }
 
@@ -32,12 +38,15 @@ export interface SerializeAtlasUrlInput {
   ghostBenchmark?: GhostBenchmarkId;
   showTelemetry: boolean;
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
+  factionSpotlight?: FactionSpotlight;
   selected?: SelectedEntity;
 }
 
 const STRICT_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SAFE_ID_RE = /^[a-z0-9_-]{1,64}$/i;
 const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
+const VALID_SPOTLIGHT_IDS = new Set<string>(FACTION_SPOTLIGHTS.map((f) => f.id));
 
 function parseFiniteNum(raw: string | null): number | null {
   if (!raw || raw.length > 16) return null;
@@ -58,6 +67,14 @@ export function encodeEntityParam(entity: SelectedEntity): string | null {
       return `island:${entity.data.id}`;
     case 'landmark':
       return `landmark:${entity.data.id}`;
+    case 'fortification':
+      return `fortification:${entity.data.id}`;
+    case 'air':
+      return `air:${entity.data.id}`;
+    case 'naval':
+      return `naval:${entity.data.id}`;
+    case 'postwar_zone':
+      return `postwar_zone:${entity.data.id}`;
     default:
       return null;
   }
@@ -92,6 +109,22 @@ export function resolveEntityParam(raw: string | null): SelectedEntity {
       const found = TACTICAL_LANDMARKS.find((l) => l.id === id);
       return found ? { kind: 'landmark', data: found } : null;
     }
+    case 'fortification': {
+      const found = FORTIFICATIONS.find((f) => f.id === id);
+      return found ? { kind: 'fortification', data: found } : null;
+    }
+    case 'air': {
+      const found = AIR_OPERATIONS.find((a) => a.id === id);
+      return found ? { kind: 'air', data: found } : null;
+    }
+    case 'naval': {
+      const found = NAVAL_ROUTES.find((n) => n.id === id);
+      return found ? { kind: 'naval', data: found } : null;
+    }
+    case 'postwar_zone': {
+      const found = POSTWAR_ZONES.find((z) => z.id === id);
+      return found ? { kind: 'postwar_zone', data: found } : null;
+    }
     default:
       return null;
   }
@@ -105,6 +138,8 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
   let ghostBenchmark: GhostBenchmarkId = 'peak-1942';
   let stats = false;
   let palette: CartographicPalette | null = null;
+  let theme: MapThemeId | null = null;
+  let spotlight: FactionSpotlight | null = null;
   let entity: SelectedEntity = null;
 
   try {
@@ -145,12 +180,22 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
       palette = palParam;
     }
 
+    const themeParam = sp.get('theme');
+    if (isValidMapTheme(themeParam)) {
+      theme = themeParam;
+    }
+
+    const spotlightParam = sp.get('spotlight');
+    if (spotlightParam && VALID_SPOTLIGHT_IDS.has(spotlightParam)) {
+      spotlight = spotlightParam as FactionSpotlight;
+    }
+
     entity = resolveEntityParam(sp.get('entity'));
   } catch {
     // Fallback safely to defaults on malformed search strings
   }
 
-  return { day, cam, viewport, peak, ghostBenchmark, stats, palette, entity };
+  return { day, cam, viewport, peak, ghostBenchmark, stats, palette, theme, spotlight, entity };
 }
 
 export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInput): string {
@@ -210,6 +255,22 @@ export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInp
 
   if (input.palette === 'colorblind') url.searchParams.set('palette', 'colorblind');
   else url.searchParams.delete('palette');
+
+  if (input.mapTheme && input.mapTheme !== 'obsidian' && isValidMapTheme(input.mapTheme)) {
+    url.searchParams.set('theme', input.mapTheme);
+  } else {
+    url.searchParams.delete('theme');
+  }
+
+  if (
+    input.factionSpotlight &&
+    input.factionSpotlight !== 'all' &&
+    VALID_SPOTLIGHT_IDS.has(input.factionSpotlight)
+  ) {
+    url.searchParams.set('spotlight', input.factionSpotlight);
+  } else {
+    url.searchParams.delete('spotlight');
+  }
 
   const entityCode = encodeEntityParam(input.selected ?? null);
   if (entityCode) url.searchParams.set('entity', entityCode);

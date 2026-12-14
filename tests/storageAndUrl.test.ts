@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { safeParseJSON } from '../src/utils/storage';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from '../src/utils/urlState';
-import { BATTLE_EVENTS } from '../src/data/operations';
+import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../src/data/operations';
+import { FORTIFICATIONS } from '../src/data/fortifications';
+import { POSTWAR_ZONES } from '../src/data/frontlines';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
@@ -116,5 +118,36 @@ describe('URL state parsing & serialization', () => {
       showTelemetry: false,
     });
     assert.equal(new URL(url).searchParams.get('cam'), null);
+  });
+
+  it('round-trips fortification, air, naval, postwar_zone entities plus theme and spotlight', () => {
+    const cases = [
+      { kind: 'fortification' as const, data: FORTIFICATIONS[0] },
+      { kind: 'air' as const, data: AIR_OPERATIONS[0] },
+      { kind: 'naval' as const, data: NAVAL_ROUTES[0] },
+      { kind: 'postwar_zone' as const, data: POSTWAR_ZONES[0] },
+    ];
+    for (const sel of cases) {
+      const url = buildAtlasShareUrl('https://bellum.example/', {
+        day: parseDateToDay('1944-06-06'),
+        activeCameraId: 'custom',
+        viewport: { center: [2.5, 49.3], zoom: 4.5 },
+        showAxisPeak: false,
+        showTelemetry: false,
+        mapTheme: 'parchment',
+        factionSpotlight: 'western_allies',
+        selected: sel,
+      });
+      const parsed = parseAtlasUrlParams(new URL(url).search);
+      assert.equal(parsed.entity?.kind, sel.kind);
+      assert.equal(parsed.entity?.data.id, sel.data.id);
+      assert.equal(parsed.theme, 'parchment');
+      assert.equal(parsed.spotlight, 'western_allies');
+      assert.deepEqual(parsed.viewport, { center: [2.5, 49.3], zoom: 4.5 });
+    }
+    // Reject invalid theme/spotlight payloads safely
+    const bad = parseAtlasUrlParams('?theme=__proto__&spotlight=hacked');
+    assert.equal(bad.theme, null);
+    assert.equal(bad.spotlight, null);
   });
 });
