@@ -47,6 +47,203 @@ export interface UseAtlasHotkeysOptions {
   onClearSelection: () => void;
 }
 
+export interface HotkeyTargetLike {
+  tagName?: string;
+  isContentEditable?: boolean;
+  getAttribute?: (name: string) => string | null;
+}
+
+export interface HotkeyEventLike {
+  key: string;
+  code: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  defaultPrevented?: boolean;
+  target: HotkeyTargetLike | null;
+}
+
+export interface HotkeyContext {
+  searchOpen: boolean;
+  bookmarksOpen: boolean;
+  quizOpen: boolean;
+  storyMode: boolean;
+  presentingDeck: boolean;
+  tourOpen: boolean;
+  helpOpen: boolean;
+  annotateActive: boolean;
+  rulerActive: boolean;
+  trackedUnitId: string | null;
+}
+
+export type AtlasHotkeyAction =
+  | { type: 'none' }
+  | { type: 'toggle_search'; preventDefault: true }
+  | { type: 'open_search'; preventDefault: true }
+  | { type: 'toggle_play'; preventDefault: true }
+  | { type: 'step_days'; delta: number; preventDefault: true }
+  | { type: 'toggle_presentation' }
+  | { type: 'toggle_ruler' }
+  | { type: 'toggle_annotate' }
+  | { type: 'toggle_axis_peak' }
+  | { type: 'toggle_loop_chapter' }
+  | { type: 'toggle_telemetry' }
+  | { type: 'toggle_bookmarks' }
+  | { type: 'toggle_quiz' }
+  | { type: 'toggle_story_mode' }
+  | { type: 'zoom_by'; factor: number; preventDefault: true }
+  | { type: 'reset_global_view'; preventDefault: true }
+  | { type: 'reset_all_layers' }
+  | { type: 'toggle_perf_hud' }
+  | { type: 'toggle_help'; preventDefault: true }
+  | { type: 'select_camera_index'; index: number }
+  | { type: 'step_chapter'; delta: -1 | 1 }
+  | {
+      type: 'escape';
+      target:
+        | 'search'
+        | 'bookmarks'
+        | 'quiz'
+        | 'story'
+        | 'deck'
+        | 'tour'
+        | 'help'
+        | 'annotate'
+        | 'ruler'
+        | 'tracking'
+        | 'selection';
+    };
+
+const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const SPACE_INTERACTIVE_TAGS = new Set(['BUTTON', 'A', 'SUMMARY', 'SELECT']);
+const SPACE_INTERACTIVE_ROLES = new Set([
+  'button',
+  'tab',
+  'menuitem',
+  'checkbox',
+  'switch',
+  'radio',
+  'slider',
+]);
+
+function isEditableTarget(target: HotkeyTargetLike | null): boolean {
+  if (!target) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName?.toUpperCase();
+  if (tag && EDITABLE_TAGS.has(tag)) return true;
+  return false;
+}
+
+function isInteractiveSpaceTarget(target: HotkeyTargetLike | null): boolean {
+  if (!target) return false;
+  const tag = target.tagName?.toUpperCase();
+  if (tag && SPACE_INTERACTIVE_TAGS.has(tag)) return true;
+  const role = target.getAttribute?.('role')?.toLowerCase();
+  return Boolean(role && SPACE_INTERACTIVE_ROLES.has(role));
+}
+
+/**
+ * Pure keyboard event classifier for BELLUM global hotkeys.
+ * Protects browser/OS modifier combos, form controls, focused buttons, and open modals.
+ */
+export function resolveAtlasHotkeyAction(
+  e: HotkeyEventLike,
+  ctx: HotkeyContext
+): AtlasHotkeyAction {
+  if (e.defaultPrevented) return { type: 'none' };
+
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+    return { type: 'toggle_search', preventDefault: true };
+  }
+
+  if (e.key === 'Escape') {
+    if (ctx.searchOpen) return { type: 'escape', target: 'search' };
+    if (ctx.bookmarksOpen) return { type: 'escape', target: 'bookmarks' };
+    if (ctx.quizOpen) return { type: 'escape', target: 'quiz' };
+    if (ctx.storyMode) return { type: 'escape', target: 'story' };
+    if (ctx.presentingDeck) return { type: 'escape', target: 'deck' };
+    if (ctx.tourOpen) return { type: 'escape', target: 'tour' };
+    if (ctx.helpOpen) return { type: 'escape', target: 'help' };
+    if (ctx.annotateActive) return { type: 'escape', target: 'annotate' };
+    if (ctx.rulerActive) return { type: 'escape', target: 'ruler' };
+    if (ctx.trackedUnitId) return { type: 'escape', target: 'tracking' };
+    return { type: 'escape', target: 'selection' };
+  }
+
+  // Never intercept OS/browser shortcuts (Cmd+F, Ctrl+S, Cmd+A, Cmd+L, Cmd+T, Alt+...)
+  if (e.metaKey || e.ctrlKey || e.altKey) return { type: 'none' };
+
+  // Never intercept typing inside text inputs, textareas, selects, or contentEditable regions
+  if (isEditableTarget(e.target)) return { type: 'none' };
+
+  // Suppress background atlas shortcuts while blocking modals are open
+  if (ctx.searchOpen || ctx.bookmarksOpen || ctx.helpOpen) return { type: 'none' };
+
+  if (e.key === '/') {
+    return { type: 'open_search', preventDefault: true };
+  }
+  if (e.code === 'Space') {
+    if (isInteractiveSpaceTarget(e.target)) return { type: 'none' };
+    return { type: 'toggle_play', preventDefault: true };
+  }
+  if (e.key === 'ArrowRight') {
+    return { type: 'step_days', delta: e.shiftKey ? 1 : 7, preventDefault: true };
+  }
+  if (e.key === 'ArrowLeft') {
+    return { type: 'step_days', delta: e.shiftKey ? -1 : -7, preventDefault: true };
+  }
+  if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+    return { type: 'toggle_perf_hud' };
+  }
+  if (e.key === '?') {
+    return { type: 'toggle_help', preventDefault: true };
+  }
+  if (e.key === '+' || e.key === '=') {
+    return { type: 'zoom_by', factor: 1.4, preventDefault: true };
+  }
+  if (e.key === '-' || e.key === '_') {
+    return { type: 'zoom_by', factor: 0.7, preventDefault: true };
+  }
+  if (e.key === 'Home') {
+    return { type: 'reset_global_view', preventDefault: true };
+  }
+  if (e.key === ']') {
+    return { type: 'step_chapter', delta: 1 };
+  }
+  if (e.key === '[') {
+    return { type: 'step_chapter', delta: -1 };
+  }
+  if (/^[0-9]$/.test(e.key)) {
+    return { type: 'select_camera_index', index: e.key === '0' ? 9 : Number(e.key) - 1 };
+  }
+
+  switch (e.key.toLowerCase()) {
+    case 'f':
+      return { type: 'toggle_presentation' };
+    case 'm':
+      return { type: 'toggle_ruler' };
+    case 'a':
+      return { type: 'toggle_annotate' };
+    case 'g':
+      return { type: 'toggle_axis_peak' };
+    case 'l':
+      return { type: 'toggle_loop_chapter' };
+    case 's':
+      return { type: 'toggle_telemetry' };
+    case 'b':
+      return { type: 'toggle_bookmarks' };
+    case 'q':
+      return { type: 'toggle_quiz' };
+    case 't':
+      return { type: 'toggle_story_mode' };
+    case 'r':
+      return { type: 'reset_all_layers' };
+    default:
+      return { type: 'none' };
+  }
+}
+
 /**
  * Global keyboard shortcuts for classroom projection, timeline navigation,
  * map zoom/reset, and layered modal Escape dismissal.
@@ -54,81 +251,149 @@ export interface UseAtlasHotkeysOptions {
 export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        opts.onToggleSearch();
-        return;
-      }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const action = resolveAtlasHotkeyAction(
+        {
+          key: e.key,
+          code: e.code,
+          metaKey: e.metaKey,
+          ctrlKey: e.ctrlKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+          defaultPrevented: e.defaultPrevented,
+          target: target
+            ? {
+                tagName: target.tagName,
+                isContentEditable:
+                  target instanceof HTMLElement ? target.isContentEditable : false,
+                getAttribute: (name: string) => target.getAttribute(name),
+              }
+            : null,
+        },
+        {
+          searchOpen: opts.searchOpen,
+          bookmarksOpen: opts.bookmarksOpen,
+          quizOpen: opts.quizOpen,
+          storyMode: opts.storyMode,
+          presentingDeck: opts.presentingDeck,
+          tourOpen: opts.tourOpen,
+          helpOpen: opts.helpOpen,
+          annotateActive: opts.annotateActive,
+          rulerActive: opts.rulerActive,
+          trackedUnitId: opts.trackedUnitId,
+        }
+      );
 
-      if (e.key === '/') {
+      if (action.type === 'none') return;
+      if ('preventDefault' in action && action.preventDefault) {
         e.preventDefault();
-        opts.onOpenSearch();
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        opts.onTogglePlay();
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        opts.setDayBoth(opts.dayRef.current + (e.shiftKey ? 1 : 7));
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        opts.setDayBoth(opts.dayRef.current - (e.shiftKey ? 1 : 7));
-      } else if (e.key === 'f' || e.key === 'F') {
-        opts.onTogglePresentation();
-      } else if (e.key === 'm' || e.key === 'M') {
-        opts.onToggleRuler();
-      } else if (e.key === 'a' || e.key === 'A') {
-        opts.onToggleAnnotate();
-      } else if (e.key === 'g' || e.key === 'G') {
-        opts.onToggleAxisPeak();
-      } else if (e.key === 'l' || e.key === 'L') {
-        opts.onToggleLoopChapter();
-      } else if (e.key === 's' || e.key === 'S') {
-        opts.onToggleTelemetry();
-      } else if (e.key === 'b' || e.key === 'B') {
-        opts.onToggleBookmarks();
-      } else if (e.key === 'q' || e.key === 'Q') {
-        opts.onToggleQuiz();
-      } else if (e.key === 't' || e.key === 'T') {
-        opts.onToggleStoryMode();
-      } else if ((e.key === '+' || e.key === '=') && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
-        opts.mapZoomControlRef.current?.zoomBy(1.4);
-      } else if ((e.key === '-' || e.key === '_') && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault();
-        opts.mapZoomControlRef.current?.zoomBy(0.7);
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        if (CAMERA_VIEWS[0]) opts.onSelectCamera(CAMERA_VIEWS[0]);
-      } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey) {
-        opts.onResetAllLayers();
-      } else if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
-        opts.onTogglePerfHud();
-      } else if (e.key === '?') {
-        e.preventDefault();
-        opts.onToggleHelp();
-      } else if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const idx = e.key === '0' ? 9 : Number(e.key) - 1;
-        const cam = CAMERA_VIEWS[idx];
-        if (cam) opts.onSelectCamera(cam);
-      } else if (e.key === ']') {
-        const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === opts.activeChapterId);
-        if (idx < CLASSROOM_CHAPTERS.length - 1) opts.onSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
-      } else if (e.key === '[') {
-        const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === opts.activeChapterId);
-        if (idx > 0) opts.onSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
-      } else if (e.key === 'Escape') {
-        if (opts.searchOpen) opts.onCloseSearch();
-        else if (opts.bookmarksOpen) opts.onCloseBookmarks();
-        else if (opts.quizOpen) opts.onCloseQuiz();
-        else if (opts.storyMode) opts.onExitStoryMode();
-        else if (opts.presentingDeck) opts.onExitDeckPresentation();
-        else if (opts.tourOpen) opts.onDismissTour();
-        else if (opts.helpOpen) opts.onCloseHelp();
-        else if (opts.annotateActive) opts.onExitAnnotate();
-        else if (opts.rulerActive) opts.onExitRuler();
-        else if (opts.trackedUnitId) opts.onStopTracking();
-        else opts.onClearSelection();
+      }
+
+      switch (action.type) {
+        case 'toggle_search':
+          opts.onToggleSearch();
+          break;
+        case 'open_search':
+          opts.onOpenSearch();
+          break;
+        case 'toggle_play':
+          opts.onTogglePlay();
+          break;
+        case 'step_days':
+          opts.setDayBoth(opts.dayRef.current + action.delta);
+          break;
+        case 'toggle_presentation':
+          opts.onTogglePresentation();
+          break;
+        case 'toggle_ruler':
+          opts.onToggleRuler();
+          break;
+        case 'toggle_annotate':
+          opts.onToggleAnnotate();
+          break;
+        case 'toggle_axis_peak':
+          opts.onToggleAxisPeak();
+          break;
+        case 'toggle_loop_chapter':
+          opts.onToggleLoopChapter();
+          break;
+        case 'toggle_telemetry':
+          opts.onToggleTelemetry();
+          break;
+        case 'toggle_bookmarks':
+          opts.onToggleBookmarks();
+          break;
+        case 'toggle_quiz':
+          opts.onToggleQuiz();
+          break;
+        case 'toggle_story_mode':
+          opts.onToggleStoryMode();
+          break;
+        case 'zoom_by':
+          opts.mapZoomControlRef.current?.zoomBy(action.factor);
+          break;
+        case 'reset_global_view':
+          if (CAMERA_VIEWS[0]) opts.onSelectCamera(CAMERA_VIEWS[0]);
+          break;
+        case 'reset_all_layers':
+          opts.onResetAllLayers();
+          break;
+        case 'toggle_perf_hud':
+          opts.onTogglePerfHud();
+          break;
+        case 'toggle_help':
+          opts.onToggleHelp();
+          break;
+        case 'select_camera_index': {
+          const cam = CAMERA_VIEWS[action.index];
+          if (cam) opts.onSelectCamera(cam);
+          break;
+        }
+        case 'step_chapter': {
+          const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === opts.activeChapterId);
+          const nextIdx = idx + action.delta;
+          if (idx >= 0 && nextIdx >= 0 && nextIdx < CLASSROOM_CHAPTERS.length) {
+            opts.onSelectChapter(CLASSROOM_CHAPTERS[nextIdx]);
+          }
+          break;
+        }
+        case 'escape':
+          switch (action.target) {
+            case 'search':
+              opts.onCloseSearch();
+              break;
+            case 'bookmarks':
+              opts.onCloseBookmarks();
+              break;
+            case 'quiz':
+              opts.onCloseQuiz();
+              break;
+            case 'story':
+              opts.onExitStoryMode();
+              break;
+            case 'deck':
+              opts.onExitDeckPresentation();
+              break;
+            case 'tour':
+              opts.onDismissTour();
+              break;
+            case 'help':
+              opts.onCloseHelp();
+              break;
+            case 'annotate':
+              opts.onExitAnnotate();
+              break;
+            case 'ruler':
+              opts.onExitRuler();
+              break;
+            case 'tracking':
+              opts.onStopTracking();
+              break;
+            case 'selection':
+              opts.onClearSelection();
+              break;
+          }
+          break;
       }
     };
 
