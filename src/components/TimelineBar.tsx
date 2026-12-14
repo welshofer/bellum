@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronLeft,
@@ -12,6 +12,7 @@ import {
 import { ClassroomChapter } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
 import { buildWarIntensityProfile, intensityToColor } from '../utils/timelineHeatmap';
+import { useDismissablePopover } from '../hooks/useDismissablePopover';
 import {
   MAX_DATE_STR,
   MAX_DAY,
@@ -105,6 +106,11 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   onToggleLoopChapter,
 }) => {
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const datePickerRef = useRef<HTMLDivElement>(null);
+  const dateTriggerRef = useRef<HTMLButtonElement>(null);
+  const datePopoverRefs = useMemo(() => [datePickerRef, dateTriggerRef], []);
+  const closeDatePicker = useCallback(() => setDatePickerOpen(false), []);
+  useDismissablePopover(datePickerOpen, closeDatePicker, datePopoverRefs);
   const [hoverPreview, setHoverPreview] = useState<{ pct: number; day: number; nearest?: string } | null>(null);
 
   const phase = getWarPhase(currentDay);
@@ -177,6 +183,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
       {/* Quick Date Picker Popover */}
       {datePickerOpen && (
         <div
+          ref={datePickerRef}
           role="dialog"
           aria-label="Jump directly to any WWII date"
           className="war-panel absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-[330px] max-w-[calc(100vw-32px)] rounded-xl p-3 border border-[#d4a857]/45 shadow-2xl space-y-2.5 z-40"
@@ -293,7 +300,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
         {/* Center: Clickable Live Date & War Era Display */}
         <div className="flex items-center gap-3">
           <button
+            ref={dateTriggerRef}
             onClick={() => setDatePickerOpen((v) => !v)}
+            aria-haspopup="dialog"
+            aria-expanded={datePickerOpen}
             title="Click to jump directly to any date (1931–1946)"
             className="group flex items-center gap-2 rounded-lg px-2 py-0.5 hover:bg-white/6 transition cursor-pointer"
           >

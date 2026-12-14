@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bookmark,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { CameraView } from '../types/ww2';
 import { CAMERA_VIEWS } from '../data/operations';
+import { useDismissablePopover } from '../hooks/useDismissablePopover';
 
 interface TopBarProps {
   activeCameraId: string;
@@ -83,6 +84,10 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const [copied, setCopied] = useState(false);
   const [exported, setExported] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
+  const toolsMenuRefs = useMemo(() => [toolsMenuRef], []);
+  const closeToolsMenu = useCallback(() => setToolsMenuOpen(false), []);
+  useDismissablePopover(toolsMenuOpen, closeToolsMenu, toolsMenuRefs);
   const copyTimerRef = useRef<number>(0);
   const exportTimerRef = useRef<number>(0);
 
@@ -294,9 +299,10 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         </button>
 
         {/* Responsive Overflow Tools Menu (ensures Compare, Stats, Auto & PNG Export work on tablets & 1024px projectors!) */}
-        <div className="relative 2xl:hidden">
+        <div ref={toolsMenuRef} className="relative 2xl:hidden">
           <button
             onClick={() => setToolsMenuOpen((v) => !v)}
+            aria-haspopup="menu"
             aria-expanded={toolsMenuOpen}
             aria-label="More Atlas Tools"
             title="More Tools (Compare, Stats, Auto-Follow, Export)"
