@@ -47,7 +47,7 @@ import {
   drawPacificIslandNodes,
   drawSelectedUnitOdyssey,
 } from '../map/drawEntities';
-import { computeRouteMetrics } from '../utils/ruler';
+import { computeRouteMetrics, normalizeRulerPoint } from '../utils/ruler';
 import { buildStaticFrameSignature, buildUnitSampleCacheKey } from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
@@ -1673,7 +1673,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     if (tooltipTitleRef.current) tooltipTitleRef.current.textContent = info.title;
     if (tooltipSubRef.current) tooltipSubRef.current.textContent = info.subtitle;
     if (canvasRef.current) {
-      canvasRef.current.style.cursor = stateRef.current.rulerActive ? 'crosshair' : 'pointer';
+      canvasRef.current.style.cursor =
+        stateRef.current.rulerActive || stateRef.current.annotateActive ? 'crosshair' : 'pointer';
     }
   };
 
@@ -1754,7 +1755,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const t = transformRef.current;
       const wx = (x - t.x) / t.k;
       const wy = (y - t.y) / t.k;
-      const lonLat = invertGlobal(wx, wy);
+      const [rawLon, rawLat] = invertGlobal(wx, wy);
+      const lonLat = normalizeRulerPoint(rawLon, rawLat);
       setRulerPoints((prev) => [...prev, lonLat]);
       return;
     }

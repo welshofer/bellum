@@ -1,4 +1,5 @@
-import { haversineKm, kmToMiles, kmToNauticalMiles } from '../map/projection';
+import { haversineKm, kmToMiles, kmToNauticalMiles, normalizeLon } from '../map/projection';
+import { clamp } from './time';
 
 export interface RangeBenchmark {
   id: string;
@@ -23,6 +24,16 @@ export interface RouteMetrics {
   totalMiles: number;
   totalNauticalMiles: number;
   benchmarks: { item: RangeBenchmark; withinRange: boolean }[];
+}
+
+/**
+ * Normalizes a clicked map coordinate from any horizontally wrapped globe tile
+ * into canonical lon [-180, 180] and valid Miller projection lat [-62, 78].
+ */
+export function normalizeRulerPoint(rawLon: number, rawLat: number): [number, number] {
+  const lon = Number.isFinite(rawLon) ? normalizeLon(rawLon) : 0;
+  const lat = Number.isFinite(rawLat) ? clamp(rawLat, -62, 78) : 0;
+  return [lon, lat];
 }
 
 export function computeRouteMetrics(points: [number, number][]): RouteMetrics {

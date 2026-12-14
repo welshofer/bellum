@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeRouteMetrics } from '../src/utils/ruler';
+import { computeRouteMetrics, normalizeRulerPoint } from '../src/utils/ruler';
+import { WORLD_W, projectGlobal } from '../src/map/projection';
 
 describe('WWII geodesic distance & operational range ruler', () => {
   it('computes Tinian to Tokyo distance inside B-29 combat radius but outside B-17 radius', () => {
@@ -27,5 +28,30 @@ describe('WWII geodesic distance & operational range ruler', () => {
     assert.equal(m.segmentKm.length, 2);
     assert.ok(Math.abs(m.totalKm - (m.segmentKm[0] + m.segmentKm[1])) < 1e-6);
     assert.ok(m.totalMiles > 700 && m.totalMiles < 820);
+  });
+
+  it('normalizes unwrapped multi-tile Pacific longitudes cleanly into primary world bounds', () => {
+    // Clicking Pearl Harbor (-157.95°) after panning one full globe east (+202.05°) or west (-517.95°)
+    const pEast = normalizeRulerPoint(202.05, 21.35);
+    const pWest = normalizeRulerPoint(-517.95, 21.35);
+    assert.ok(Math.abs(pEast[0] - -157.95) < 1e-6);
+    assert.ok(Math.abs(pWest[0] - -157.95) < 1e-6);
+    assert.equal(pEast[1], 21.35);
+
+    const [wx] = projectGlobal(pEast[0], pEast[1]);
+    assert.ok(wx >= 0 && wx <= WORLD_W, `Normalized pin must project inside primary tile, got ${wx}`);
+
+    // Negative control: raw unwrapped longitude 500° projects far past 2*WORLD_W
+    const [rawWx] = projectGlobal(500, 21.35);
+    assert.ok(rawWx > WORLD_W * 1.8);
+
+    // Trans-Pacific great-circle distance Tokyo -> Pearl Harbor (~6,200 km)
+    const tokyo = normalizeRulerPoint(139.69 + 360, 35.68);
+    const transPac = computeRouteMetrics([tokyo, pEast]);
+    assert.ok(transPac.totalKm > 6050 && transPac.totalKm < 6350, `Got ${transPac.totalKm}km`);
+
+    // Clamps extreme latitudes and non-finite inputs safely
+    assert.deepEqual(normalizeRulerPoint(NaN, 95), [0, 78]);
+    assert.deepEqual(normalizeRulerPoint(10, -85), [10, -62]);
   });
 });
