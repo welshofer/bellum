@@ -119,6 +119,7 @@ interface EuropeMapProps {
   zoomControlRef?: React.MutableRefObject<{ zoomBy: (factor: number) => void } | null>;
   onResetGlobalView?: () => void;
   onManualViewportChange?: () => void;
+  winterPillTopPx?: number;
 }
 
 const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
@@ -155,6 +156,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   zoomControlRef,
   onResetGlobalView,
   onManualViewportChange,
+  winterPillTopPx = 64,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -231,6 +233,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     factionSpotlight,
     mapTheme,
     onManualViewportChange,
+    winterPillTopPx,
   });
   stateRef.current = {
     currentDay,
@@ -255,6 +258,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     factionSpotlight,
     mapTheme,
     onManualViewportChange,
+    winterPillTopPx,
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
@@ -1277,7 +1281,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           const pillTxt = `❄ ${winter.label}`;
           const tw = measureCached(ctx, pillTxt) + 18;
           const px = sz.width / 2 - tw / 2;
-          const py = stateRef.current.presentationMode ? 98 : 64;
+          const py = stateRef.current.winterPillTopPx;
           ctx.fillStyle = 'rgba(14, 28, 46, 0.86)';
           ctx.beginPath();
           ctx.roundRect(px, py, tw, 20, 10);

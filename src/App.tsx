@@ -26,6 +26,7 @@ import { MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotat
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
 import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
+import { computeTopHudOffsets } from './utils/hudLayout';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
 import { readStorage, writeStorage } from './utils/storage';
 import {
@@ -260,6 +261,31 @@ export function App() {
   const ghostDelta = useMemo(
     () => (showAxisPeak ? computeStrategicDelta(currentDay, ghostBenchmark) : null),
     [currentDay, ghostBenchmark, showAxisPeak]
+  );
+
+  const hasPresentationBanner = presentationMode && !storyMode;
+  const hasGhostCompareBanner = showAxisPeak && !trackedUnitId && !quizOpen && !tourOpen;
+  const hasSpotlightBanner = factionSpotlight !== 'all' && !trackedUnitId && !quizOpen && !tourOpen;
+  const hasSlidePresenterBar =
+    presentingDeck && !storyMode && !bookmarksOpen && bookmarks.length > 0;
+  const topHud = useMemo(
+    () =>
+      computeTopHudOffsets({
+        hasPresentationBanner,
+        hasTrackedUnit: Boolean(trackedUnitId),
+        hasGhostCompare: hasGhostCompareBanner,
+        hasGhostDeltas: Boolean(ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3),
+        hasSpotlight: hasSpotlightBanner,
+        hasSlidePresenter: hasSlidePresenterBar,
+      }),
+    [
+      ghostDelta,
+      hasGhostCompareBanner,
+      hasPresentationBanner,
+      hasSlidePresenterBar,
+      hasSpotlightBanner,
+      trackedUnitId,
+    ]
   );
 
   const handleExportPng = useCallback(() => {
@@ -789,6 +815,7 @@ export function App() {
         zoomControlRef={mapZoomControlRef}
         onResetGlobalView={() => CAMERA_VIEWS[0] && handleSelectCamera(CAMERA_VIEWS[0])}
         onManualViewportChange={() => setActiveCameraId('custom')}
+        winterPillTopPx={topHud.winterPillTopPx}
       />
 
       {/* Slim Top Command & Theater Camera Bar */}
@@ -892,11 +919,10 @@ export function App() {
       )}
 
       {/* Active Faction Spotlight Banner (so teachers never forget a filter is active) */}
-      {factionSpotlight !== 'all' && !trackedUnit && !quizOpen && !tourOpen && (
+      {hasSpotlightBanner && (
         <div
-          className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl ${
-            showAxisPeak ? 'top-[126px]' : 'top-16'
-          }`}
+          style={{ top: `${topHud.spotlightTopPx}px` }}
+          className="absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl transition-all"
         >
           <span className="font-mono-tech text-[10px] font-semibold text-[#f8db93] uppercase">
             Spotlight: {FACTION_SPOTLIGHTS.find((f) => f.id === factionSpotlight)?.label}
@@ -912,7 +938,10 @@ export function App() {
 
       {/* Live Unit Camera Tracking Pill */}
       {trackedUnit && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl">
+        <div
+          style={{ top: `${topHud.trackedUnitTopPx}px` }}
+          className="absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl transition-all"
+        >
           <Navigation className="w-3.5 h-3.5 text-[#78c4ff] animate-pulse" />
           <span className="font-mono-tech text-[10.5px] font-semibold text-[#d8efff]">
             TRACKING {trackedUnit.shortCode} · {trackedUnit.name}
@@ -927,11 +956,10 @@ export function App() {
       )}
 
       {/* Interactive Multi-Date Ghost Frontline Comparison Bar + Live Then-vs-Now Deltas */}
-      {showAxisPeak && !trackedUnit && !quizOpen && !tourOpen && (
+      {hasGhostCompareBanner && (
         <div
-          className={`absolute left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 rounded-2xl border border-[#ff7a7d]/45 bg-[#1d0d12]/92 px-3 py-1.5 backdrop-blur-md shadow-xl ${
-            presentationMode ? 'top-26' : 'top-16'
-          }`}
+          style={{ top: `${topHud.ghostCompareTopPx}px` }}
+          className="absolute left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 rounded-2xl border border-[#ff7a7d]/45 bg-[#1d0d12]/92 px-3 py-1.5 backdrop-blur-md shadow-xl transition-all"
         >
           <div className="flex items-center gap-1.5">
             <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#ff9ea2] px-1">
@@ -995,8 +1023,11 @@ export function App() {
       />
 
       {/* Presentation Mode Floating Chapter Banner (hidden when full Story Mode lower-third is shown) */}
-      {presentationMode && !storyMode && (
-        <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-20 rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl">
+      {hasPresentationBanner && (
+        <div
+          style={{ top: `${topHud.presentationTopPx}px` }}
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl"
+        >
           <span className="font-mono-tech text-[10px] text-[#d4a857] uppercase tracking-wider mr-2">
             Ch. {activeChapter.number}
           </span>
@@ -1029,13 +1060,13 @@ export function App() {
       )}
 
       {/* Floating Classroom Slide Deck Presenter Mini-Bar (bounded cleanly inside open map viewport) */}
-      {presentingDeck && !storyMode && !bookmarksOpen && bookmarks.length > 0 && (() => {
+      {hasSlidePresenterBar && (() => {
         const slideIdx = Math.max(
           0,
           bookmarks.findIndex((b) => b.id === activeSlideId)
         );
         const slide = bookmarks[slideIdx] || bookmarks[0];
-        const topPx = showAxisPeak ? 126 : trackedUnit ? 104 : 64;
+        const topPx = topHud.slidePresenterTopPx;
         const leftPx = !presentationMode && leftOpen ? 328 : 16;
         const rightPx = (!presentationMode && rightOpen) || (presentationMode && selected !== null) ? 366 : 16;
         return (

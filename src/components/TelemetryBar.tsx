@@ -127,7 +127,18 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   onHeightChange,
 }) => {
   const [showCasualties, setShowCasualties] = useState(true);
+  const [isCompact, setIsCompact] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
   const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsCompact(window.innerWidth < 1024);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -153,7 +164,6 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   const tm = sampleTelemetryAtDay(currentDay);
   const atlanticWinning = tm.alliedBuiltK >= tm.atlanticSunkK;
 
-  const isCompact = typeof window !== 'undefined' && window.innerWidth < 1024;
   const bothSidebars = !isCompact && leftSidebarOpen && rightSidebarOpen;
 
   return (
