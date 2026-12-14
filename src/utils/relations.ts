@@ -1,7 +1,10 @@
 import {
+  AirOperation,
   BattleEvent,
   CountryProfile,
+  FortificationLine,
   MilitaryUnit,
+  NavalRoute,
   PacificIslandNode,
   SelectedEntity,
   TacticalLandmark,
@@ -223,6 +226,139 @@ export function getRelatedBattlesForCountry(country: CountryProfile, limit = 5):
     }
   }
   matched.sort((a, b) => a.score - b.score || a.day - b.day);
+  return matched.slice(0, limit).map((x) => x.link);
+}
+
+/**
+ * Returns the middle anchor coordinate along a polyline for camera focusing.
+ */
+export function getPolylineFocusCoords(
+  coords: readonly [number, number][]
+): [number, number] | undefined {
+  if (coords.length === 0) return undefined;
+  return coords[Math.floor(coords.length / 2)];
+}
+
+function minDistanceToPointsKm(
+  target: [number, number],
+  points: readonly [number, number][]
+): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (const pt of points) {
+    const d = haversineKm(target, pt);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * Finds battles overlapping a fortification line's active window and geographical corridor.
+ */
+export function getRelatedBattlesForFortification(
+  fort: FortificationLine,
+  limit = 4
+): RelatedLink[] {
+  if (fort.coordinates.length === 0) return [];
+  const fStart = parseDateToDay(fort.startDate);
+  const fEnd = parseDateToDay(fort.endDate);
+  const matched: { link: RelatedLink; dist: number; day: number }[] = [];
+
+  for (const item of PARSED_BATTLES) {
+    if (item.endDay < fStart - 30 || item.startDay > fEnd + 30) continue;
+    const dist = minDistanceToPointsKm([item.b.lon, item.b.lat], fort.coordinates);
+    if (dist <= 600) {
+      matched.push({
+        dist,
+        day: item.startDay,
+        link: {
+          id: `b:${item.b.id}`,
+          label: item.b.name,
+          sub: `${item.b.date} · ${item.b.theater}`,
+          badge: 'BATTLE',
+          entity: { kind: 'battle', data: item.b },
+          jumpDate: item.b.date,
+          coords: [item.b.lon, item.b.lat],
+          zoom: 3.4,
+        },
+      });
+    }
+  }
+
+  matched.sort((a, b) => a.dist - b.dist || a.day - b.day);
+  return matched.slice(0, limit).map((x) => x.link);
+}
+
+/**
+ * Finds battles connected in time and airspace to a strategic or tactical air campaign.
+ */
+export function getRelatedBattlesForAirOp(airOp: AirOperation, limit = 4): RelatedLink[] {
+  const anchors: [number, number][] = [
+    airOp.origin,
+    ...airOp.targets.map((t) => t.coords),
+  ];
+  const aStart = parseDateToDay(airOp.startDate);
+  const aEnd = parseDateToDay(airOp.endDate);
+  const matched: { link: RelatedLink; dist: number; day: number }[] = [];
+
+  for (const item of PARSED_BATTLES) {
+    if (item.endDay < aStart - 30 || item.startDay > aEnd + 30) continue;
+    const dist = minDistanceToPointsKm([item.b.lon, item.b.lat], anchors);
+    if (dist <= 850) {
+      matched.push({
+        dist,
+        day: item.startDay,
+        link: {
+          id: `b:${item.b.id}`,
+          label: item.b.name,
+          sub: `${item.b.date} · ${item.b.theater}`,
+          badge: 'BATTLE',
+          entity: { kind: 'battle', data: item.b },
+          jumpDate: item.b.date,
+          coords: [item.b.lon, item.b.lat],
+          zoom: 3.4,
+        },
+      });
+    }
+  }
+
+  matched.sort((a, b) => a.dist - b.dist || a.day - b.day);
+  return matched.slice(0, limit).map((x) => x.link);
+}
+
+/**
+ * Finds battles overlapping a maritime convoy, patrol, or amphibious route's corridor and era.
+ */
+export function getRelatedBattlesForNavalRoute(
+  route: NavalRoute,
+  limit = 4
+): RelatedLink[] {
+  if (route.coordinates.length === 0) return [];
+  const rStart = parseDateToDay(route.startDate);
+  const rEnd = parseDateToDay(route.endDate);
+  const matched: { link: RelatedLink; dist: number; day: number }[] = [];
+
+  for (const item of PARSED_BATTLES) {
+    if (item.endDay < rStart - 30 || item.startDay > rEnd + 30) continue;
+    const dist = minDistanceToPointsKm([item.b.lon, item.b.lat], route.coordinates);
+    if (dist <= 1200) {
+      matched.push({
+        dist,
+        day: item.startDay,
+        link: {
+          id: `b:${item.b.id}`,
+          label: item.b.name,
+          sub: `${item.b.date} · ${item.b.theater}`,
+          badge: 'BATTLE',
+          entity: { kind: 'battle', data: item.b },
+          jumpDate: item.b.date,
+          coords: [item.b.lon, item.b.lat],
+          zoom: 3.0,
+        },
+      });
+    }
+  }
+
+  matched.sort((a, b) => a.dist - b.dist || a.day - b.day);
   return matched.slice(0, limit).map((x) => x.link);
 }
 

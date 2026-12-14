@@ -34,9 +34,13 @@ import { computeGlobalWarSnapshot } from '../utils/theaterStats';
 import {
   RelatedLink,
   computeUnitItineraryState,
+  getPolylineFocusCoords,
+  getRelatedBattlesForAirOp,
   getRelatedBattlesForCountry,
+  getRelatedBattlesForFortification,
   getRelatedBattlesForIsland,
   getRelatedBattlesForLandmark,
+  getRelatedBattlesForNavalRoute,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
 } from '../utils/relations';
@@ -114,6 +118,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
     if (selected.kind === 'island') return getRelatedBattlesForIsland(selected.data);
     if (selected.kind === 'landmark') return getRelatedBattlesForLandmark(selected.data);
     if (selected.kind === 'country') return getRelatedBattlesForCountry(selected.data);
+    if (selected.kind === 'fortification') return getRelatedBattlesForFortification(selected.data);
+    if (selected.kind === 'air') return getRelatedBattlesForAirOp(selected.data);
+    if (selected.kind === 'naval') return getRelatedBattlesForNavalRoute(selected.data);
     return [];
   }, [selected]);
 
@@ -131,7 +138,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
             onClick={() => {
               onSelect(rl.entity);
               if (rl.jumpDate) onJumpToDate(rl.jumpDate, rl.coords, rl.zoom);
-              else if (rl.coords) onJumpToDate(formatDayShort(currentDay) ? '' : '', rl.coords, rl.zoom);
+              else if (rl.coords) onJumpToDate('', rl.coords, rl.zoom);
             }}
             className="w-full text-left flex items-center justify-between gap-2 rounded-lg bg-[#111925]/85 hover:bg-[#192638] border border-white/8 hover:border-[#d4a857]/40 px-2.5 py-1.5 transition cursor-pointer"
           >
@@ -555,6 +562,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {/* ================= SELECTED FORTIFICATION ================= */}
         {selected?.kind === 'fortification' && (() => {
           const f = selected.data;
+          const focusPt = getPolylineFocusCoords(f.coordinates);
           return (
             <div className="space-y-3.5">
               <div>
@@ -584,6 +592,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 </div>
                 <p className="text-xs leading-relaxed text-[#f2ebd9]">{f.classroomNote}</p>
               </div>
+              <div className={f.breachedDate ? 'grid grid-cols-2 gap-2' : ''}>
+                <button
+                  onClick={() => onJumpToDate(f.startDate, focusPt, 3.6)}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-[#141e2c] border border-white/14 text-[11px] font-semibold text-[#dce4ee] hover:border-[#d4a857]/50 hover:text-[#f8db93] transition cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  <span>Focus on Line</span>
+                </button>
+                {f.breachedDate && (
+                  <button
+                    onClick={() => onJumpToDate(f.breachedDate!, focusPt, 3.8)}
+                    className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/50 text-[11px] font-semibold text-[#ffe094] hover:bg-[#d4a857]/30 transition cursor-pointer"
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>Jump to Breach</span>
+                  </button>
+                )}
+              </div>
+              {renderRelatedSection('Battles Along This Defensive Line')}
             </div>
           );
         })()}
@@ -591,6 +618,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {/* ================= SELECTED AIR OPERATION ================= */}
         {selected?.kind === 'air' && (() => {
           const a = selected.data;
+          const focusPt = a.targets[0]?.coords ?? a.origin;
           return (
             <div className="space-y-3.5">
               <div>
@@ -621,6 +649,32 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 </div>
                 <p className="text-xs leading-relaxed text-[#f2ebd9]">{a.classroomNote}</p>
               </div>
+              {a.targets.length > 0 && (
+                <div>
+                  <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8d99a8] mb-1.5">
+                    Primary Air Targets (Click to Focus)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {a.targets.map((t) => (
+                      <button
+                        key={t.name}
+                        onClick={() => onJumpToDate(a.startDate, t.coords, 3.8)}
+                        className="px-2 py-1 rounded-md bg-[#111925] border border-white/12 hover:border-[#7bd3ff]/60 text-[10.5px] font-mono-tech text-[#d8e9f8] hover:text-[#9ee0ff] transition cursor-pointer"
+                      >
+                        {t.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button
+                onClick={() => onJumpToDate(a.startDate, focusPt, 3.4)}
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Jump to Campaign Start &amp; Airspace</span>
+              </button>
+              {renderRelatedSection('Connected Campaigns & Battles')}
             </div>
           );
         })()}
@@ -628,6 +682,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {/* ================= SELECTED NAVAL ROUTE ================= */}
         {selected?.kind === 'naval' && (() => {
           const n = selected.data;
+          const focusPt = getPolylineFocusCoords(n.coordinates);
           return (
             <div className="space-y-3.5">
               <div>
@@ -637,13 +692,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 </div>
                 <h2 className="font-display text-lg font-bold text-[#f7f2e7]">{n.name}</h2>
               </div>
+              <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Active Window:</span>
+                  <span className="font-mono-tech text-[#e5dfd2]">{n.startDate} → {n.endDate}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#8895a6]">Route Type:</span>
+                  <span className="font-mono-tech uppercase text-[#7ee0f5] text-[10.5px]">
+                    {n.type.replace('_', ' ')}
+                  </span>
+                </div>
+              </div>
               <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{n.description}</p>
               <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
                 <div className="text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
-                  Why the Sea War Decided Europe
+                  Strategic Sea Power Takeaway
                 </div>
                 <p className="text-xs leading-relaxed text-[#f2ebd9]">{n.classroomNote}</p>
               </div>
+              <button
+                onClick={() => onJumpToDate(n.startDate, focusPt, 2.2)}
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Focus Sea Corridor &amp; Start Date</span>
+              </button>
+              {renderRelatedSection('Connected Maritime & Theater Battles')}
             </div>
           );
         })()}

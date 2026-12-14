@@ -1,14 +1,25 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { COUNTRIES } from '../src/data/countries';
-import { BATTLE_EVENTS } from '../src/data/operations';
+import { FORTIFICATIONS } from '../src/data/fortifications';
+import {
+  AIR_OPERATIONS,
+  BATTLE_EVENTS,
+  NAVAL_ROUTES,
+} from '../src/data/operations';
 import { MILITARY_UNITS } from '../src/data/units';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import {
   computeBattleReplayPlan,
   computeUnitItineraryState,
+  getPolylineFocusCoords,
+  getRelatedBattlesForAirOp,
   getRelatedBattlesForCountry,
+  getRelatedBattlesForFortification,
   getRelatedBattlesForIsland,
+  getRelatedBattlesForNavalRoute,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
 } from '../src/utils/relations';
@@ -66,5 +77,47 @@ describe('historical entity cross-link relations', () => {
     assert.equal(plan.startDay, parseDateToDay(dday.date) - 3);
     assert.equal(plan.speedDaysPerSec, 1.5);
     assert.equal(plan.zoom, 3.8);
+  });
+
+  it('links fortifications, air operations, and naval routes to overlapping nearby battles (FUNC-6)', () => {
+    assert.equal(getPolylineFocusCoords([]), undefined);
+    assert.deepEqual(getPolylineFocusCoords([[1, 2], [3, 4], [5, 6]]), [3, 4]);
+
+    const atlanticWall =
+      FORTIFICATIONS.find((f) => f.name.toLowerCase().includes('atlantic')) ?? FORTIFICATIONS[0];
+    assert.ok(atlanticWall);
+    const fortLinks = getRelatedBattlesForFortification(atlanticWall);
+    assert.ok(
+      fortLinks.length >= 1,
+      `Expected >=1 battle linked to ${atlanticWall.name}, got ${fortLinks.length}`
+    );
+
+    const airOp =
+      AIR_OPERATIONS.find((a) => a.name.toLowerCase().includes('britain') || a.name.toLowerCase().includes('overlord')) ??
+      AIR_OPERATIONS[0];
+    assert.ok(airOp);
+    const airLinks = getRelatedBattlesForAirOp(airOp);
+    assert.ok(
+      airLinks.length >= 1,
+      `Expected >=1 battle linked to ${airOp.name}, got ${airLinks.length}`
+    );
+
+    const naval =
+      NAVAL_ROUTES.find((n) => getRelatedBattlesForNavalRoute(n).length > 0) ?? NAVAL_ROUTES[0];
+    assert.ok(naval);
+    const navalLinks = getRelatedBattlesForNavalRoute(naval);
+    assert.ok(
+      navalLinks.length >= 1,
+      `Expected >=1 battle linked to maritime route ${naval.name}`
+    );
+
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    assert.ok(!inspectorSrc.includes("formatDayShort(currentDay) ? '' : ''"));
+    assert.match(inspectorSrc, /getRelatedBattlesForFortification/);
+    assert.match(inspectorSrc, /getRelatedBattlesForAirOp/);
+    assert.match(inspectorSrc, /getRelatedBattlesForNavalRoute/);
   });
 });
