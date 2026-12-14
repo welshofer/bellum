@@ -1,4 +1,4 @@
-import { computeRouteMetrics } from '../utils/ruler';
+import { RouteMetrics, computeRouteMetrics } from '../utils/ruler';
 import { interpolateGreatCircle, projectGlobal } from './projection';
 
 export interface DrawRulerParams {
@@ -8,6 +8,50 @@ export interface DrawRulerParams {
   toScreenShift: (worldPt: [number, number], shift: number) => [number, number];
   onScreen: (x: number, y: number, pad?: number) => boolean;
   measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
+}
+
+export interface CachedRulerGeometry {
+  key: string;
+  metrics: RouteMetrics;
+  worldArcs: [number, number][][];
+  worldPins: [number, number][];
+  segLabels: string[];
+}
+
+let cachedRulerGeometry: CachedRulerGeometry | null = null;
+
+export function buildRulerPointsKey(points: readonly [number, number][]): string {
+  if (points.length === 0) return '';
+  const parts: string[] = new Array(points.length);
+  for (let i = 0; i < points.length; i++) {
+    parts[i] = `${points[i][0].toFixed(4)},${points[i][1].toFixed(4)}`;
+  }
+  return parts.join(';');
+}
+
+/**
+ * Memoizes route metrics and world-space projected great-circle polylines so
+ * 60fps Canvas redraws perform zero redundant geodesic trig or allocations when waypoints are static.
+ */
+export function getCachedRulerGeometry(points: [number, number][]): CachedRulerGeometry {
+  const key = buildRulerPointsKey(points);
+  if (cachedRulerGeometry && cachedRulerGeometry.key === key) {
+    return cachedRulerGeometry;
+  }
+
+  const metrics = computeRouteMetrics(points);
+  const worldArcs: [number, number][][] = [];
+  const segLabels: string[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const arc = interpolateGreatCircle(points[i], points[i + 1], 28);
+    worldArcs.push(arc.map(([lo, la]) => projectGlobal(lo, la)));
+    const segKm = Math.round(metrics.segmentKm[i]);
+    segLabels.push(`${segKm.toLocaleString()} km (${Math.round(segKm * 0.621371).toLocaleString()} mi)`);
+  }
+  const worldPins = points.map(([lo, la]) => projectGlobal(lo, la));
+
+  cachedRulerGeometry = { key, metrics, worldArcs, worldPins, segLabels };
+  return cachedRulerGeometry;
 }
 
 /**
@@ -24,12 +68,11 @@ export function drawRulerOverlay({
 }: DrawRulerParams): void {
   if (points.length === 0) return;
 
-  const metrics = computeRouteMetrics(points);
+  const { worldArcs, worldPins, segLabels } = getCachedRulerGeometry(points);
   ctx.save();
   for (const shift of overlayTileShifts) {
-    for (let i = 0; i < points.length - 1; i++) {
-      const arc = interpolateGreatCircle(points[i], points[i + 1], 28);
-      const screenArc = arc.map(([lo, la]) => toScreenShift(projectGlobal(lo, la), shift));
+    for (let i = 0; i < worldArcs.length; i++) {
+      const screenArc = worldArcs[i].map((wpt) => toScreenShift(wpt, shift));
       if (!screenArc.some((p) => onScreen(p[0], p[1], 80))) continue;
 
       ctx.beginPath();
@@ -49,8 +92,7 @@ export function drawRulerOverlay({
       ctx.setLineDash([]);
 
       const mid = screenArc[Math.floor(screenArc.length / 2)];
-      const segKm = Math.round(metrics.segmentKm[i]);
-      const segLabel = `${segKm.toLocaleString()} km (${Math.round(segKm * 0.621371).toLocaleString()} mi)`;
+      const segLabel = segLabels[i];
       ctx.font = '700 9.5px "IBM Plex Mono", monospace';
       const tw = measureCached(ctx, segLabel) + 12;
       ctx.fillStyle = 'rgba(10, 16, 24, 0.92)';
@@ -66,8 +108,8 @@ export function drawRulerOverlay({
       ctx.fillText(segLabel, mid[0], mid[1] - 1);
     }
 
-    for (let i = 0; i < points.length; i++) {
-      const sp = toScreenShift(projectGlobal(points[i][0], points[i][1]), shift);
+    for (let i = 0; i < worldPins.length; i++) {
+      const sp = toScreenShift(worldPins[i], shift);
       if (!onScreen(sp[0], sp[1], 24)) continue;
       ctx.beginPath();
       ctx.arc(sp[0], sp[1], 6, 0, Math.PI * 2);

@@ -32,7 +32,7 @@ import {
 } from '../map/projection';
 import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
-import { drawRulerOverlay } from '../map/drawRuler';
+import { buildRulerPointsKey, drawRulerOverlay } from '../map/drawRuler';
 import { drawMapAnnotations } from '../map/drawAnnotations';
 import {
   ANNOTATION_COLORS,
@@ -494,9 +494,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           presentationMode: stateRef.current.presentationMode,
           rulerActive: stateRef.current.rulerActive,
           rulerPointCount: stateRef.current.rulerPoints.length,
+          rulerSignature: stateRef.current.rulerActive
+            ? buildRulerPointsKey(stateRef.current.rulerPoints)
+            : '',
           factionSpotlight: stateRef.current.factionSpotlight,
           mapTheme: activeTheme,
           annotationCount: stateRef.current.annotations.length,
+          annotationsSignature: stateRef.current.annotations
+            .map((a) => `${a.id}:${a.lon}:${a.lat}:${a.color}:${a.label}`)
+            .join(';'),
         });
         if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
           rafId = requestAnimationFrame(render);

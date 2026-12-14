@@ -21,9 +21,11 @@ export interface StaticFrameKeyInput {
   presentationMode: boolean;
   rulerActive: boolean;
   rulerPointCount: number;
+  rulerSignature?: string;
   factionSpotlight?: FactionSpotlight;
   mapTheme?: MapThemeId;
   annotationCount?: number;
+  annotationsSignature?: string;
 }
 
 /**
@@ -62,10 +64,10 @@ export function buildStaticFrameSignature(input: StaticFrameKeyInput): string {
     input.hoverCountryId || '',
     input.showAxisPeak ? input.ghostBenchmark : '',
     input.presentationMode ? '1' : '0',
-    input.rulerActive ? String(input.rulerPointCount) : '',
+    input.rulerActive ? `${input.rulerPointCount}:${input.rulerSignature ?? ''}` : '',
     input.factionSpotlight || 'all',
     input.mapTheme || 'obsidian',
-    String(input.annotationCount ?? 0),
+    `${input.annotationCount ?? 0}:${input.annotationsSignature ?? ''}`,
   ].join('|');
 }
 

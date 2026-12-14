@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStaticFrameSignature, buildUnitSampleCacheKey } from '../src/utils/perfUtils';
+import { buildRulerPointsKey, getCachedRulerGeometry } from '../src/map/drawRuler';
 import { LayerVisibility } from '../src/types/ww2';
 
 const BASE_LAYERS: LayerVisibility = {
@@ -58,5 +59,63 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.equal(k1, k2);
     assert.notEqual(k1, buildUnitSampleCacheKey(4660.25, BASE_LAYERS));
     assert.notEqual(k1, buildUnitSampleCacheKey(4660, { ...BASE_LAYERS, navalWar: false }));
+  });
+
+  it('memoizes projected ruler geometry across identical waypoints and invalidates on edits', () => {
+    const pts: [number, number][] = [
+      [-0.12, 51.5],
+      [13.4, 52.52],
+    ];
+    const g1 = getCachedRulerGeometry(pts);
+    const g2 = getCachedRulerGeometry([
+      [-0.12, 51.5],
+      [13.4, 52.52],
+    ]);
+    assert.strictEqual(g1, g2, 'identical waypoints must return exact cached geometry instance');
+    assert.equal(g1.worldArcs.length, 1);
+    assert.equal(g1.worldArcs[0].length, 29);
+    assert.equal(g1.worldPins.length, 2);
+
+    const g3 = getCachedRulerGeometry([
+      [-0.12, 51.5],
+      [37.62, 55.75],
+    ]);
+    assert.notStrictEqual(g1, g3);
+    assert.notEqual(buildRulerPointsKey(pts), g3.key);
+  });
+
+  it('invalidates static frame signature when annotation or ruler content changes at identical count', () => {
+    const base = {
+      day: 4660,
+      tx: 120.5,
+      ty: -45.2,
+      k: 2.5,
+      width: 1440,
+      height: 900,
+      dpr: 2,
+      palette: 'classic' as const,
+      layers: BASE_LAYERS,
+      selected: null,
+      hoverCountryId: null,
+      showAxisPeak: false,
+      ghostBenchmark: 'peak-1942' as const,
+      presentationMode: false,
+      rulerActive: true,
+      rulerPointCount: 2,
+      rulerSignature: '0,0;10,10',
+      annotationCount: 1,
+      annotationsSignature: 'p1:2.3:48.8:gold:Paris',
+    };
+    const s1 = buildStaticFrameSignature(base);
+    const sPinReplaced = buildStaticFrameSignature({
+      ...base,
+      annotationsSignature: 'p2:13.4:52.5:crimson:Berlin',
+    });
+    const sRulerMoved = buildStaticFrameSignature({
+      ...base,
+      rulerSignature: '0,0;20,20',
+    });
+    assert.notEqual(s1, sPinReplaced);
+    assert.notEqual(s1, sRulerMoved);
   });
 });
