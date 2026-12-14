@@ -1,7 +1,11 @@
 import { BattleEvent, ClassroomChapter } from '../types/ww2';
 import { BATTLE_EVENTS } from '../data/operations';
 import { PrimarySourceQuote, getPrimarySourceForChapter } from '../data/primarySources';
+import { sanitizeDownloadFilename } from './exportData';
 import { parseDateToDay } from './time';
+
+export const HANDOUT_CSP_POLICY =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none';";
 
 /**
  * Escapes all HTML-significant characters so untrusted or punctuation-rich
@@ -33,6 +37,7 @@ export function buildChapterHandoutHtml(
   quote: PrimarySourceQuote | null,
   battles: BattleEvent[]
 ): string {
+  const safeNumber = escapeHtml(String(chapter.number));
   const safeTitle = escapeHtml(chapter.title);
   const safeEra = escapeHtml(chapter.eraTag);
   const safeDateRange = escapeHtml(chapter.dateRange);
@@ -79,7 +84,8 @@ export function buildChapterHandoutHtml(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>BELLUM Lesson Handout — Chapter ${chapter.number}: ${safeTitle}</title>
+<meta http-equiv="Content-Security-Policy" content="${HANDOUT_CSP_POLICY}" />
+<title>BELLUM Lesson Handout — Chapter ${safeNumber}: ${safeTitle}</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -121,8 +127,9 @@ export function buildChapterHandoutHtml(
   .sub { font-size: 11px; color: #4a5568; margin-top: 2px; }
   .notes-lines { border-top: 1px dashed #cbd5e0; margin-top: 10px; }
   .note-line { height: 26px; border-bottom: 1px solid #cbd5e0; }
-  .print-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
-  .print-btn { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 600; background: #1e293b; color: #fff; border: none; padding: 7px 14px; border-radius: 6px; cursor: pointer; }
+  .print-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 16px; }
+  .print-hint { font-family: system-ui, sans-serif; font-size: 12px; color: #334155; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 12px; border-radius: 6px; }
+  .print-hint kbd { font-family: ui-monospace, Menlo, monospace; font-size: 11px; background: #ffffff; border: 1px solid #94a3b8; border-radius: 4px; padding: 1px 5px; color: #0f172a; }
   @media print {
     body { padding: 0; }
     .print-bar { display: none; }
@@ -130,12 +137,12 @@ export function buildChapterHandoutHtml(
 </style>
 </head>
 <body>
-  <div class="print-bar">
-    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  <div class="print-bar" role="note">
+    <div class="print-hint">Press <kbd>Ctrl+P</kbd> or <kbd>⌘P</kbd> to Print / Save as PDF</div>
   </div>
   <header>
     <div>
-      <div class="brand">BELLUM · Global Atlas of WWII (1931–1946) · Chapter ${chapter.number}</div>
+      <div class="brand">BELLUM · Global Atlas of WWII (1931–1946) · Chapter ${safeNumber}</div>
       <h1>${safeTitle}</h1>
       <div class="meta">${safeEra} · ${safeDateRange}</div>
     </div>
@@ -184,16 +191,24 @@ export function openPrintableChapterHandout(chapter: ClassroomChapter): 'printed
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const blobUrl = URL.createObjectURL(blob);
 
-  const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+  let win: Window | null = null;
+  try {
+    win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+  } catch {
+    win = null;
+  }
   if (win) {
     window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     return 'printed';
   }
 
-  // Fallback if popup blocker prevents opening a new tab
+  // Fallback if popup blocker or sandboxed frame prevents opening a new tab
   const link = document.createElement('a');
   link.href = blobUrl;
-  link.download = `bellum-chapter-${String(chapter.number).padStart(2, '0')}-handout.html`;
+  link.download = sanitizeDownloadFilename(
+    `bellum-chapter-${String(chapter.number).padStart(2, '0')}-handout.html`,
+    'bellum-handout.html'
+  );
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5_000);
   return 'downloaded';
