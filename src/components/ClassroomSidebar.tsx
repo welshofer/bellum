@@ -88,7 +88,13 @@ interface ClassroomSidebarProps {
   onClose: () => void;
 }
 
-const LAYER_ITEMS: { key: keyof LayerVisibility; label: string; desc: string }[] = [
+export interface LayerToggleItemSpec {
+  key: keyof LayerVisibility;
+  label: string;
+  desc: string;
+}
+
+export const LAYER_ITEMS: LayerToggleItemSpec[] = [
   { key: 'political', label: 'Political Borders (1931–46)', desc: 'Consistent sovereign colors, 1938 & post-war borders' },
   { key: 'occupationShading', label: 'Military Occupation Shading', desc: 'Diagonal stripes for German, Japanese, Soviet & Allied control' },
   { key: 'frontlines', label: 'Morphing Frontlines & Perimeters', desc: 'Europe, Africa, China, Burma & Pacific Island Perimeter' },
@@ -103,6 +109,31 @@ const LAYER_ITEMS: { key: keyof LayerVisibility; label: string; desc: string }[]
   { key: 'seasons', label: 'Dynamic Winter Snow & Weather', desc: 'Seasonal northern frost (Nov–Mar: Finland, Moscow, Bulge)' },
   { key: 'labels', label: 'Cities, Tactical Sites & Zones', desc: 'Global hubs, D-Day beaches, zoom-in landmarks & zones' },
 ];
+
+export function LayerToggleItem({
+  item,
+  checked,
+  onToggle,
+}: {
+  item: LayerToggleItemSpec;
+  checked: boolean;
+  onToggle: (key: keyof LayerVisibility) => void;
+}) {
+  return (
+    <label className="flex items-start gap-2.5 rounded-lg p-2 bg-[#101824]/75 border border-white/6 hover:border-[#d4a857]/30 transition cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={() => onToggle(item.key)}
+        className="mt-0.5 accent-[#d4a857] cursor-pointer"
+      />
+      <div className="min-w-0">
+        <div className="text-xs font-medium text-[#efe9dc] leading-tight">{item.label}</div>
+        <div className="text-[10.5px] text-[#8d9aa9] leading-snug mt-0.5">{item.desc}</div>
+      </div>
+    </label>
+  );
+}
 
 export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   currentDay,
@@ -671,27 +702,14 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
           </div>
 
           <div className="space-y-1.5">
-            {LAYER_ITEMS.map((item) => {
-              const checked = layers[item.key];
-              return (
-                <label
-                  key={item.key}
-                  onClick={() => onToggleLayer(item.key)}
-                  className="flex items-start gap-2.5 rounded-lg p-2 bg-[#101824]/75 border border-white/6 hover:border-[#d4a857]/30 transition cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => {}}
-                    className="mt-0.5 accent-[#d4a857] cursor-pointer"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-[#efe9dc] leading-tight">{item.label}</div>
-                    <div className="text-[10.5px] text-[#8d9aa9] leading-snug mt-0.5">{item.desc}</div>
-                  </div>
-                </label>
-              );
-            })}
+            {LAYER_ITEMS.map((item) => (
+              <LayerToggleItem
+                key={item.key}
+                item={item}
+                checked={layers[item.key]}
+                onToggle={onToggleLayer}
+              />
+            ))}
           </div>
         </div>
       )}
