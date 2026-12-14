@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Award, CheckCircle2, Compass, RotateCcw, Timer, Trophy, X, XCircle } from 'lucide-react';
 import {
   QUIZ_QUESTIONS,
@@ -19,6 +19,67 @@ interface QuizModalProps {
 const BEST_SCORE_KEY = 'quiz_best_pct';
 const BLITZ_SECONDS = 30;
 
+export type QuizKeyAction =
+  | { type: 'none' }
+  | { type: 'pick'; index: number }
+  | { type: 'next' }
+  | { type: 'restart' };
+
+export function selectQuizDeck(
+  questions: readonly QuizQuestion[],
+  difficulty: 'all' | QuizDifficulty,
+  theaterFilter: QuizTheaterBucket
+): { questions: QuizQuestion[]; fellBackToAll: boolean } {
+  const filtered = questions.filter(
+    (q) =>
+      (difficulty === 'all' || q.difficulty === difficulty) &&
+      matchesQuizTheater(q, theaterFilter)
+  );
+  if (filtered.length > 0) {
+    return { questions: filtered, fellBackToAll: false };
+  }
+  return {
+    questions: [...questions],
+    fellBackToAll: difficulty !== 'all' || theaterFilter !== 'all',
+  };
+}
+
+export function resolveQuizKeyAction(
+  key: string,
+  state: {
+    picked: number | null;
+    finished: boolean;
+    optionCount: number;
+    hasModifier?: boolean;
+    isEditableTarget?: boolean;
+    isButtonTarget?: boolean;
+  }
+): QuizKeyAction {
+  if (state.hasModifier || state.isEditableTarget) return { type: 'none' };
+
+  if (key === 'Enter') {
+    if (state.isButtonTarget) return { type: 'none' };
+    if (state.finished) return { type: 'restart' };
+    if (state.picked !== null) return { type: 'next' };
+    return { type: 'none' };
+  }
+
+  if (state.finished || state.picked !== null) return { type: 'none' };
+
+  const lower = key.toLowerCase();
+  let optionIdx = -1;
+  if (lower >= '1' && lower <= '9') {
+    optionIdx = Number(lower) - 1;
+  } else if (lower >= 'a' && lower <= 'z' && lower.length === 1) {
+    optionIdx = lower.charCodeAt(0) - 97;
+  }
+
+  if (optionIdx >= 0 && optionIdx < state.optionCount) {
+    return { type: 'pick', index: optionIdx };
+  }
+  return { type: 'none' };
+}
+
 export const QuizModal: React.FC<QuizModalProps> = ({
   isOpen,
   onClose,
@@ -37,14 +98,10 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     readStorage<number>(BEST_SCORE_KEY, 0, (v): v is number => typeof v === 'number' && v >= 0 && v <= 100)
   );
 
-  const deck = useMemo<QuizQuestion[]>(() => {
-    const filtered = QUIZ_QUESTIONS.filter(
-      (q) =>
-        (difficulty === 'all' || q.difficulty === difficulty) &&
-        matchesQuizTheater(q, theaterFilter)
-    );
-    return filtered.length > 0 ? filtered : QUIZ_QUESTIONS;
-  }, [difficulty, theaterFilter]);
+  const { questions: deck, fellBackToAll } = useMemo(
+    () => selectQuizDeck(QUIZ_QUESTIONS, difficulty, theaterFilter),
+    [difficulty, theaterFilter]
+  );
 
   const current = deck[idx] || deck[0];
   const lastFocusedKeyRef = useRef<string>('');
@@ -61,53 +118,61 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     onFocusQuestion(current.date, current.camera.center, current.camera.zoom);
   }, [current, difficulty, finished, isOpen, onFocusQuestion, theaterFilter]);
 
-  // Timed Blitz countdown (auto-cleans up on close, answer, or question change)
+  // Reset countdown cleanly whenever Blitz starts or question changes
   useEffect(() => {
-    if (!isOpen || !blitzMode || finished || picked !== null) return;
+    if (!isOpen || !blitzMode || finished) return;
     setSecondsLeft(BLITZ_SECONDS);
+  }, [blitzMode, current?.id, finished, isOpen]);
+
+  // Pure Timed Blitz tick interval (zero side effects inside state updater for StrictMode safety)
+  useEffect(() => {
+    if (!isOpen || !blitzMode || finished || picked !== null || secondsLeft <= 0) return;
     const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id);
-          setPicked(-1);
-          setStreak(0);
-          playQuizWrong();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [blitzMode, current?.id, finished, isOpen, picked]);
+  }, [blitzMode, current?.id, finished, isOpen, picked, secondsLeft > 0]);
 
-  if (!isOpen || !current) return null;
-
-  const resetQuiz = (nextDiff?: 'all' | QuizDifficulty, nextTheater?: QuizTheaterBucket) => {
-    if (nextDiff) setDifficulty(nextDiff);
-    if (nextTheater) setTheaterFilter(nextTheater);
-    setIdx(0);
-    setPicked(null);
-    setScore(0);
+  // Dedicated expiration effect so buzzer audio & timeout state fire once cleanly
+  useEffect(() => {
+    if (!isOpen || !blitzMode || finished || picked !== null || secondsLeft > 0) return;
+    setPicked(-1);
     setStreak(0);
-    setFinished(false);
-    setSecondsLeft(BLITZ_SECONDS);
-  };
+    playQuizWrong();
+  }, [blitzMode, finished, isOpen, picked, secondsLeft]);
 
-  const handleAnswer = (optIdx: number) => {
-    if (picked !== null) return;
-    setPicked(optIdx);
-    const isRight = optIdx === current.correctIndex;
-    if (isRight) {
-      playQuizCorrect();
-      setScore((s) => s + 1);
-      setStreak((st) => st + 1);
-    } else {
-      playQuizWrong();
+  const resetQuiz = useCallback(
+    (nextDiff?: 'all' | QuizDifficulty, nextTheater?: QuizTheaterBucket) => {
+      if (nextDiff) setDifficulty(nextDiff);
+      if (nextTheater) setTheaterFilter(nextTheater);
+      setIdx(0);
+      setPicked(null);
+      setScore(0);
       setStreak(0);
-    }
-  };
+      setFinished(false);
+      setSecondsLeft(BLITZ_SECONDS);
+    },
+    []
+  );
 
-  const handleNext = () => {
+  const handleAnswer = useCallback(
+    (optIdx: number) => {
+      if (!current || picked !== null) return;
+      setPicked(optIdx);
+      const isRight = optIdx === current.correctIndex;
+      if (isRight) {
+        playQuizCorrect();
+        setScore((s) => s + 1);
+        setStreak((st) => st + 1);
+      } else {
+        playQuizWrong();
+        setStreak(0);
+      }
+    },
+    [current, picked]
+  );
+
+  const handleNext = useCallback(() => {
     if (idx + 1 >= deck.length) {
       const pct = Math.round((score / Math.max(1, deck.length)) * 100);
       if (pct > bestPct) {
@@ -118,8 +183,45 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     } else {
       setIdx((i) => i + 1);
       setPicked(null);
+      setSecondsLeft(BLITZ_SECONDS);
     }
-  };
+  }, [bestPct, deck.length, idx, score]);
+
+  // Keyboard answering (1-4 / A-D) and Enter advancement while quiz modal is open
+  useEffect(() => {
+    if (!isOpen || !current) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      const tag = target?.tagName?.toUpperCase();
+      const isEditableTarget = Boolean(
+        tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          (target instanceof HTMLElement && target.isContentEditable)
+      );
+      const action = resolveQuizKeyAction(e.key, {
+        picked,
+        finished,
+        optionCount: current.options.length,
+        hasModifier: e.metaKey || e.ctrlKey || e.altKey,
+        isEditableTarget,
+        isButtonTarget: tag === 'BUTTON',
+      });
+      if (action.type === 'none') return;
+      e.preventDefault();
+      if (action.type === 'pick') {
+        handleAnswer(action.index);
+      } else if (action.type === 'next') {
+        handleNext();
+      } else if (action.type === 'restart') {
+        resetQuiz();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [current, finished, handleAnswer, handleNext, isOpen, picked, resetQuiz]);
+
+  if (!isOpen || !current) return null;
 
   const finalPct = Math.round((score / Math.max(1, deck.length)) * 100);
   const rankTitle =
@@ -214,6 +316,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             <Timer className="w-3 h-3" />
             <span>{blitzMode ? `BLITZ ${secondsLeft}s` : 'Timed Blitz'}</span>
           </button>
+          <div className="text-[10px] font-mono-tech text-[#7f8e9f] flex items-center justify-between pt-0.5">
+            <span>Keys: 1–4 or A–D to answer · Enter for next · Esc to close</span>
+          </div>
         </div>
       )}
 
@@ -261,6 +366,15 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               {streak >= 2 && <span className="text-[#6be0a6] ml-1.5">🔥 {streak} streak</span>}
             </span>
           </div>
+
+          {fellBackToAll && (
+            <div
+              role="status"
+              className="rounded-lg bg-[#d4a857]/12 border border-[#d4a857]/35 px-2.5 py-1.5 font-mono-tech text-[10px] text-[#f5d58e]"
+            >
+              No questions matched that filter combination — showing the full {deck.length}-question deck.
+            </div>
+          )}
 
           {blitzMode && picked === null && (
             <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
@@ -343,6 +457,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               </div>
             </div>
           )}
+          <div className="text-[10px] font-mono-tech text-[#7f8e9f] flex items-center justify-between pt-0.5">
+            <span>Keys: 1–4 or A–D to answer · Enter for next · Esc to close</span>
+          </div>
         </div>
       )}
     </div>

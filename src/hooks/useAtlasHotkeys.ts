@@ -178,7 +178,7 @@ export function resolveAtlasHotkeyAction(
   if (isEditableTarget(e.target)) return { type: 'none' };
 
   // Suppress background atlas shortcuts while blocking modals are open
-  if (ctx.searchOpen || ctx.bookmarksOpen || ctx.helpOpen) return { type: 'none' };
+  if (ctx.searchOpen || ctx.bookmarksOpen || ctx.helpOpen || ctx.quizOpen) return { type: 'none' };
 
   if (e.key === '/') {
     return { type: 'open_search', preventDefault: true };

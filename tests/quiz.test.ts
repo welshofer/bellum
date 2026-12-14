@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { QUIZ_QUESTIONS, matchesQuizTheater } from '../src/data/quizQuestions';
+import { resolveQuizKeyAction, selectQuizDeck } from '../src/components/QuizModal';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
 describe('classroom WWII strategy quiz dataset', () => {
@@ -28,5 +31,63 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.ok(eur.length >= 8, `Expected >=8 Europe questions, got ${eur.length}`);
     assert.ok(pac.length >= 6, `Expected >=6 Pacific/Asia questions, got ${pac.length}`);
     assert.ok(glob.length >= 5, `Expected >=5 Global questions, got ${glob.length}`);
+  });
+
+  it('flags empty filter fallbacks explicitly in selectQuizDeck (FUNC-5)', () => {
+    const matched = selectQuizDeck(QUIZ_QUESTIONS, 'standard', 'europe');
+    assert.equal(matched.fellBackToAll, false);
+    assert.ok(matched.questions.length > 0);
+
+    const onlyStandardEurope = QUIZ_QUESTIONS.filter(
+      (q) => q.difficulty === 'standard' && matchesQuizTheater(q, 'europe')
+    );
+    const emptyFallback = selectQuizDeck(onlyStandardEurope, 'ap_history', 'pacific');
+    assert.equal(emptyFallback.fellBackToAll, true);
+    assert.equal(emptyFallback.questions.length, onlyStandardEurope.length);
+  });
+
+  it('maps 1-4, A-D, and Enter cleanly in resolveQuizKeyAction while respecting modifiers and focus (FUNC-5)', () => {
+    assert.deepEqual(
+      resolveQuizKeyAction('1', { picked: null, finished: false, optionCount: 4 }),
+      { type: 'pick', index: 0 }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('d', { picked: null, finished: false, optionCount: 4 }),
+      { type: 'pick', index: 3 }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('B', { picked: null, finished: false, optionCount: 4 }),
+      { type: 'pick', index: 1 }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('1', { picked: null, finished: false, optionCount: 4, hasModifier: true }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('2', { picked: 1, finished: false, optionCount: 4 }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('Enter', { picked: 1, finished: false, optionCount: 4 }),
+      { type: 'next' }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('Enter', { picked: 1, finished: false, optionCount: 4, isButtonTarget: true }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('Enter', { picked: 1, finished: true, optionCount: 4 }),
+      { type: 'restart' }
+    );
+  });
+
+  it('keeps Timed Blitz setSecondsLeft updater free of React side effects (FUNC-5)', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/QuizModal.tsx'),
+      'utf8'
+    );
+    const updaterMatch = src.match(/setSecondsLeft\(\(prev\)\s*=>[\s\S]*?\);/);
+    assert.ok(updaterMatch, 'expected pure setSecondsLeft updater');
+    assert.doesNotMatch(updaterMatch[0], /setPicked|setStreak|playQuizWrong/);
   });
 });

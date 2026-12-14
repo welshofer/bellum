@@ -110,9 +110,10 @@ test('editable controls (input, textarea, select, contentEditable) suppress bare
 });
 
 test('blocking modals suppress background atlas shortcuts while allowing Escape and Cmd+K', () => {
-  for (const modalFlag of ['searchOpen', 'bookmarksOpen', 'helpOpen'] as const) {
+  for (const modalFlag of ['searchOpen', 'bookmarksOpen', 'helpOpen', 'quizOpen'] as const) {
     const ctx = { ...BASE_CTX, [modalFlag]: true };
     assert.deepEqual(resolveAtlasHotkeyAction(makeKey({ key: 'f' }), ctx), { type: 'none' });
+    assert.deepEqual(resolveAtlasHotkeyAction(makeKey({ key: 'a' }), ctx), { type: 'none' });
     assert.deepEqual(resolveAtlasHotkeyAction(makeKey({ key: 'ArrowRight' }), ctx), { type: 'none' });
     assert.deepEqual(resolveAtlasHotkeyAction(makeKey({ key: '1' }), ctx), { type: 'none' });
     assert.equal(resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), ctx).type, 'escape');
