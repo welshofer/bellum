@@ -25,6 +25,19 @@ interface SearchModalProps {
   onJumpDirectDate: (isoDate: string) => void;
 }
 
+export function stepSearchActiveIndex(
+  current: number,
+  total: number,
+  key: string
+): number | null {
+  if (total <= 0) return null;
+  if (key === 'ArrowDown') return (current + 1) % total;
+  if (key === 'ArrowUp') return (current - 1 + total) % total;
+  if (key === 'Home') return 0;
+  if (key === 'End') return total - 1;
+  return null;
+}
+
 const CATEGORIES: { id: SearchCategory; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'battle', label: 'Battles' },
@@ -62,9 +75,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const [category, setCategory] = useState<SearchCategory>('all');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const directDate = useMemo(() => parseDirectDateQuery(query), [query]);
   const results = useMemo(() => searchAtlas(query, category, 20), [query, category]);
+  const totalItems = results.length + (directDate ? 1 : 0);
 
   useEffect(() => {
     if (isOpen) {
@@ -81,18 +96,25 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     setActiveIdx(0);
   }, [query, category]);
 
+  // Keep keyboard-selected result visible inside scrollable results container
+  useEffect(() => {
+    if (!isOpen || totalItems <= 0) return;
+    const activeEl = itemRefs.current[activeIdx];
+    activeEl?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIdx, isOpen, totalItems]);
+
   if (!isOpen) return null;
 
-  const totalItems = results.length + (directDate ? 1 : 0);
+  const activeOptionId = totalItems > 0 ? `atlas-search-option-${activeIdx}` : undefined;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
+    const stepped = stepSearchActiveIndex(activeIdx, totalItems, e.key);
+    if (stepped !== null) {
       e.preventDefault();
-      if (totalItems > 0) setActiveIdx((i) => (i + 1) % totalItems);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (totalItems > 0) setActiveIdx((i) => (i - 1 + totalItems) % totalItems);
-    } else if (e.key === 'Enter') {
+      setActiveIdx(stepped);
+      return;
+    }
+    if (e.key === 'Enter') {
       e.preventDefault();
       if (directDate && activeIdx === 0) {
         onJumpDirectDate(directDate);
@@ -130,6 +152,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={totalItems > 0}
+            aria-controls="atlas-search-listbox"
+            aria-activedescendant={activeOptionId}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search battles, units, commanders, nations, forts, or jump to date (e.g. 1944-06-06)…"
@@ -170,9 +197,20 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="max-h-[54vh] overflow-y-auto p-2 space-y-1">
+        <div
+          id="atlas-search-listbox"
+          role="listbox"
+          aria-label="Matching atlas records"
+          className="max-h-[54vh] overflow-y-auto p-2 space-y-1"
+        >
           {directDate && (
             <button
+              ref={(el) => {
+                itemRefs.current[0] = el;
+              }}
+              id="atlas-search-option-0"
+              role="option"
+              aria-selected={activeIdx === 0}
               onClick={() => {
                 onJumpDirectDate(directDate);
                 onClose();
@@ -206,6 +244,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             return (
               <button
                 key={entry.id}
+                ref={(el) => {
+                  itemRefs.current[listIdx] = el;
+                }}
+                id={`atlas-search-option-${listIdx}`}
+                role="option"
+                aria-selected={isSelected}
                 onMouseEnter={() => setActiveIdx(listIdx)}
                 onClick={() => {
                   onSelectEntry(entry);

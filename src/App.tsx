@@ -1260,6 +1260,8 @@ export function App() {
               </div>
               <button
                 onClick={() => setHelpOpen(false)}
+                aria-label="Close Teaching Guide"
+                title="Close Teaching Guide"
                 className="p-1 text-[#8f9cab] hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />

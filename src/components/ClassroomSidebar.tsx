@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
   ChevronLeft,
@@ -21,6 +21,40 @@ import { CartographicPalette, FACTION_COLORS, getPowerShading } from '../utils/c
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from '../utils/factionFilter';
 import { MAP_THEME_LIST, MapThemeId } from '../utils/mapThemes';
 import { parseDateToDay } from '../utils/time';
+
+export type SidebarTabId = 'chapters' | 'events' | 'units' | 'layers' | 'legend';
+
+export const SIDEBAR_TAB_ORDER: readonly SidebarTabId[] = [
+  'chapters',
+  'events',
+  'units',
+  'layers',
+  'legend',
+];
+
+/**
+ * Resolves WAI-ARIA roving keyboard navigation for the horizontal sidebar tablist.
+ */
+export function resolveSidebarTabForKey(
+  currentTab: SidebarTabId,
+  key: string
+): SidebarTabId | null {
+  const idx = SIDEBAR_TAB_ORDER.indexOf(currentTab);
+  if (idx < 0) return null;
+  if (key === 'ArrowRight') {
+    return SIDEBAR_TAB_ORDER[(idx + 1) % SIDEBAR_TAB_ORDER.length];
+  }
+  if (key === 'ArrowLeft') {
+    return SIDEBAR_TAB_ORDER[(idx - 1 + SIDEBAR_TAB_ORDER.length) % SIDEBAR_TAB_ORDER.length];
+  }
+  if (key === 'Home') {
+    return SIDEBAR_TAB_ORDER[0];
+  }
+  if (key === 'End') {
+    return SIDEBAR_TAB_ORDER[SIDEBAR_TAB_ORDER.length - 1];
+  }
+  return null;
+}
 
 const BRANCH_FILTERS = [
   { id: 'all', label: 'All' },
@@ -155,7 +189,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   isOpen,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'chapters' | 'events' | 'units' | 'layers' | 'legend'>('chapters');
+  const [tab, setTab] = useState<SidebarTabId>('chapters');
+  const tabRefs = useRef<Partial<Record<SidebarTabId, HTMLButtonElement | null>>>({});
   const [eventQuery, setEventQuery] = useState('');
   const [eventTheater, setEventTheater] = useState('all');
   const [onlyMajorEvents, setOnlyMajorEvents] = useState(false);
@@ -204,14 +239,34 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
   const chIdx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
 
+  const handleTabListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const nextTab = resolveSidebarTabForKey(tab, e.key);
+    if (!nextTab) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  };
+
   return (
     <aside className="war-panel absolute top-16 left-3 bottom-32 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden">
       {/* Tab Bar */}
       <div className="flex items-center justify-between border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-2 py-2">
-        <div role="tablist" aria-label="Classroom sidebar sections" className="flex items-center gap-0.5">
+        <div
+          role="tablist"
+          aria-label="Classroom sidebar sections"
+          onKeyDown={handleTabListKeyDown}
+          className="flex items-center gap-0.5"
+        >
           <button
+            ref={(el) => {
+              tabRefs.current.chapters = el;
+            }}
+            id="sidebar-tab-chapters"
             role="tab"
+            tabIndex={tab === 'chapters' ? 0 : -1}
             aria-selected={tab === 'chapters'}
+            aria-controls="sidebar-panel-chapters"
             onClick={() => setTab('chapters')}
             className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'chapters'
@@ -223,8 +278,14 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <span>Lessons</span>
           </button>
           <button
+            ref={(el) => {
+              tabRefs.current.events = el;
+            }}
+            id="sidebar-tab-events"
             role="tab"
+            tabIndex={tab === 'events' ? 0 : -1}
             aria-selected={tab === 'events'}
+            aria-controls="sidebar-panel-events"
             onClick={() => setTab('events')}
             className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'events'
@@ -236,8 +297,14 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <span>Events</span>
           </button>
           <button
+            ref={(el) => {
+              tabRefs.current.units = el;
+            }}
+            id="sidebar-tab-units"
             role="tab"
+            tabIndex={tab === 'units' ? 0 : -1}
             aria-selected={tab === 'units'}
+            aria-controls="sidebar-panel-units"
             onClick={() => setTab('units')}
             title="Order of Battle — Military Divisions, Fleets & Commanders"
             className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
@@ -250,8 +317,14 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <span>OOB</span>
           </button>
           <button
+            ref={(el) => {
+              tabRefs.current.layers = el;
+            }}
+            id="sidebar-tab-layers"
             role="tab"
+            tabIndex={tab === 'layers' ? 0 : -1}
             aria-selected={tab === 'layers'}
+            aria-controls="sidebar-panel-layers"
             onClick={() => setTab('layers')}
             className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'layers'
@@ -263,8 +336,14 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <span>Layers</span>
           </button>
           <button
+            ref={(el) => {
+              tabRefs.current.legend = el;
+            }}
+            id="sidebar-tab-legend"
             role="tab"
+            tabIndex={tab === 'legend' ? 0 : -1}
             aria-selected={tab === 'legend'}
+            aria-controls="sidebar-panel-legend"
             onClick={() => setTab('legend')}
             className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
               tab === 'legend'
@@ -288,7 +367,12 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
       {/* TAB 1: 14 GUIDED CLASSROOM CHAPTERS */}
       {tab === 'chapters' && (
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div
+          id="sidebar-panel-chapters"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-chapters"
+          className="flex-1 flex flex-col overflow-hidden"
+        >
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/8 bg-[#111925]/70">
             <button
               disabled={chIdx <= 0}
@@ -343,7 +427,12 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
       {/* TAB 2: FILTERABLE BATTLES & TURNING POINTS WAR DIARY */}
       {tab === 'events' && (
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div
+          id="sidebar-panel-events"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-events"
+          className="flex-1 flex flex-col overflow-hidden"
+        >
           <div className="p-2.5 border-b border-white/8 bg-[#101824]/80 space-y-2">
             <div className="flex items-center gap-1.5 rounded-lg bg-[#0a111a] border border-white/10 px-2 py-1">
               <Search className="w-3.5 h-3.5 text-[#8d9aa9] shrink-0" />
@@ -395,43 +484,61 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
-            {filteredEvents.map(({ b }) => {
-              const dotCol =
-                b.type === 'atomic'
-                  ? '#fff099'
-                  : b.victor === 'axis'
-                  ? '#e64548'
-                  : b.victor === 'ussr'
-                  ? '#3ec987'
-                  : b.victor === 'political'
-                  ? '#d4a857'
-                  : '#4ea8f5';
-              return (
+            {filteredEvents.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-white/12 bg-[#0d1521]/60 p-4 text-center space-y-2 my-2">
+                <div className="text-[11px] text-[#c7d0dc]">
+                  No battles or events match your active filters.
+                </div>
                 <button
-                  key={b.id}
-                  onClick={() => onSelectBattle?.(b)}
-                  className="w-full text-left rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition cursor-pointer"
+                  onClick={() => {
+                    setEventQuery('');
+                    setEventTheater('all');
+                    setOnlyMajorEvents(false);
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-[#d4a857]/20 border border-[#d4a857]/45 font-mono-tech text-[10px] text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] text-[#d4a857]">
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dotCol }} />
-                      {b.date}
-                    </span>
-                    <span className="font-mono-tech text-[9px] text-[#8d9aa9] truncate">
-                      {b.theater}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-1 mt-0.5">
-                    <span className="text-[11.5px] font-semibold text-[#f3eee2] truncate">
-                      {b.name}
-                    </span>
-                    {b.importance === 3 && (
-                      <Star className="w-3 h-3 text-[#ffe082] fill-[#ffe082]/40 shrink-0" />
-                    )}
-                  </div>
+                  Reset Event Filters
                 </button>
-              );
-            })}
+              </div>
+            ) : (
+              filteredEvents.map(({ b }) => {
+                const dotCol =
+                  b.type === 'atomic'
+                    ? '#fff099'
+                    : b.victor === 'axis'
+                    ? '#e64548'
+                    : b.victor === 'ussr'
+                    ? '#3ec987'
+                    : b.victor === 'political'
+                    ? '#d4a857'
+                    : '#4ea8f5';
+                return (
+                  <button
+                    key={b.id}
+                    onClick={() => onSelectBattle?.(b)}
+                    className="w-full text-left rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] text-[#d4a857]">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dotCol }} />
+                        {b.date}
+                      </span>
+                      <span className="font-mono-tech text-[9px] text-[#8d9aa9] truncate">
+                        {b.theater}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1 mt-0.5">
+                      <span className="text-[11.5px] font-semibold text-[#f3eee2] truncate">
+                        {b.name}
+                      </span>
+                      {b.importance === 3 && (
+                        <Star className="w-3 h-3 text-[#ffe082] fill-[#ffe082]/40 shrink-0" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t border-white/10 bg-[#0c131d]/90">
@@ -480,7 +587,12 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
       {/* TAB 3: ORDER OF BATTLE (UNITS & COMMANDERS BROWSER) */}
       {tab === 'units' && (
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div
+          id="sidebar-panel-units"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-units"
+          className="flex-1 flex flex-col overflow-hidden"
+        >
           <div className="p-2.5 border-b border-white/8 bg-[#101824]/80 space-y-2">
             <div className="flex items-center gap-1.5 rounded-lg bg-[#0a111a] border border-white/10 px-2 py-1">
               <Search className="w-3.5 h-3.5 text-[#8d9aa9] shrink-0" />
@@ -531,56 +643,79 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
-            {filteredUnits.map(({ u, sampled }) => {
-              const fCol = FACTION_COLORS[u.faction] || FACTION_COLORS.allies;
-              return (
-                <div
-                  key={u.id}
-                  className="flex items-center gap-1.5 rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition"
-                >
-                  <button
-                    onClick={() => onSelectUnit?.(u, false)}
-                    className="flex-1 min-w-0 text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className="px-1 py-0.2 rounded font-mono-tech text-[8.5px] font-bold border shrink-0"
-                        style={{ backgroundColor: fCol.bg, borderColor: fCol.border, color: fCol.text }}
-                      >
-                        {u.shortCode}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#f3eee2] truncate">
-                        {u.name}
-                      </span>
-                      {sampled && (
-                        <span
-                          title={`Deployed today (${sampled.status})`}
-                          className="w-1.5 h-1.5 rounded-full bg-[#5ee8a7] shrink-0"
-                        />
-                      )}
-                    </div>
-                    <div className="text-[9.5px] text-[#8d9aa9] truncate mt-0.5 font-mono-tech">
-                      {u.commander} · {u.startDate.slice(0, 4)}–{u.endDate.slice(0, 4)}
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => onSelectUnit?.(u, true)}
-                    title={`Follow & Track ${u.name} camera`}
-                    aria-label={`Track ${u.name}`}
-                    className="p-1.5 rounded-md border border-white/10 text-[#8fb8e6] hover:text-[#ffe082] hover:border-[#d4a857]/50 transition shrink-0 cursor-pointer"
-                  >
-                    <Navigation className="w-3 h-3" />
-                  </button>
+            {filteredUnits.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-white/12 bg-[#0d1521]/60 p-4 text-center space-y-2 my-2">
+                <div className="text-[11px] text-[#c7d0dc]">
+                  No formations match your active Order of Battle filters.
                 </div>
-              );
-            })}
+                <button
+                  onClick={() => {
+                    setUnitQuery('');
+                    setUnitBranch('all');
+                    setOnlyActiveUnits(false);
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-[#d4a857]/20 border border-[#d4a857]/45 font-mono-tech text-[10px] text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
+                >
+                  Reset OOB Filters
+                </button>
+              </div>
+            ) : (
+              filteredUnits.map(({ u, sampled }) => {
+                const fCol = FACTION_COLORS[u.faction] || FACTION_COLORS.allies;
+                return (
+                  <div
+                    key={u.id}
+                    className="flex items-center gap-1.5 rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition"
+                  >
+                    <button
+                      onClick={() => onSelectUnit?.(u, false)}
+                      className="flex-1 min-w-0 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="px-1 py-0.2 rounded font-mono-tech text-[8.5px] font-bold border shrink-0"
+                          style={{ backgroundColor: fCol.bg, borderColor: fCol.border, color: fCol.text }}
+                        >
+                          {u.shortCode}
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#f3eee2] truncate">
+                          {u.name}
+                        </span>
+                        {sampled && (
+                          <span
+                            title={`Deployed today (${sampled.status})`}
+                            className="w-1.5 h-1.5 rounded-full bg-[#5ee8a7] shrink-0"
+                          />
+                        )}
+                      </div>
+                      <div className="text-[9.5px] text-[#8d9aa9] truncate mt-0.5 font-mono-tech">
+                        {u.commander} · {u.startDate.slice(0, 4)}–{u.endDate.slice(0, 4)}
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => onSelectUnit?.(u, true)}
+                      title={`Follow & Track ${u.name} camera`}
+                      aria-label={`Track ${u.name}`}
+                      className="p-1.5 rounded-md border border-white/10 text-[#8fb8e6] hover:text-[#ffe082] hover:border-[#d4a857]/50 transition shrink-0 cursor-pointer"
+                    >
+                      <Navigation className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       )}
 
       {/* TAB 4: LAYER CONTROLS */}
       {tab === 'layers' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div
+          id="sidebar-panel-layers"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-layers"
+          className="flex-1 overflow-y-auto p-3 space-y-3"
+        >
           {/* Accessibility & Theme Controls */}
           <div className="rounded-lg bg-[#0d1521]/85 border border-[#d4a857]/25 p-2 space-y-1.5">
             <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-[#d4a857]">
@@ -716,7 +851,12 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
       {/* TAB 3: VISUAL CARTOGRAPHIC LEGEND */}
       {tab === 'legend' && (
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
+        <div
+          id="sidebar-panel-legend"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-legend"
+          className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs"
+        >
           <div>
             <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
               Consistent Political Base Colors (1931–1946)
