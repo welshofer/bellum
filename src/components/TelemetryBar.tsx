@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Anchor, BarChart3, Eye, EyeOff, Factory, Plane, X } from 'lucide-react';
 import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../data/telemetry';
-import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayShort, parseDateToDay } from '../utils/time';
+import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayLong, formatDayShort, parseDateToDay } from '../utils/time';
 
 interface TelemetryBarProps {
   currentDay: number;
@@ -47,11 +47,42 @@ const QUICK_INFLECTIONS = [
   { label: 'D-Day', day: parseDateToDay('1944-06-06') },
 ];
 
+export function computeSparklineDayFromFraction(frac: number): number {
+  const safeFrac = Number.isFinite(frac) ? clamp(frac, 0, 1) : 0;
+  return Math.round(MIN_DAY + safeFrac * TOTAL_DAYS);
+}
+
+export function stepSparklineDayForKey(
+  currentDay: number,
+  key: string,
+  shiftKey = false
+): number | null {
+  const baseDay = clamp(Math.round(currentDay), MIN_DAY, MAX_DAY);
+  const arrowStep = shiftKey ? 30 : 7;
+  switch (key) {
+    case 'ArrowLeft':
+      return clamp(baseDay - arrowStep, MIN_DAY, MAX_DAY);
+    case 'ArrowRight':
+      return clamp(baseDay + arrowStep, MIN_DAY, MAX_DAY);
+    case 'PageDown':
+      return clamp(baseDay - 30, MIN_DAY, MAX_DAY);
+    case 'PageUp':
+      return clamp(baseDay + 30, MIN_DAY, MAX_DAY);
+    case 'Home':
+      return MIN_DAY;
+    case 'End':
+      return MAX_DAY;
+    default:
+      return null;
+  }
+}
+
 interface InteractiveSparklineProps {
   primaryPath: { line: string; area: string };
   primaryColor: string;
   secondaryPath?: { line: string; area: string };
   secondaryColor?: string;
+  currentDay: number;
   playheadX: number;
   onScrubDay?: (day: number) => void;
   ariaLabel: string;
@@ -62,39 +93,80 @@ const InteractiveSparkline: React.FC<InteractiveSparklineProps> = ({
   primaryColor,
   secondaryPath,
   secondaryColor,
+  currentDay,
   playheadX,
   onScrubDay,
   ariaLabel,
 }) => {
-  const draggingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
 
   const scrubFromClientX = (svgEl: SVGSVGElement, clientX: number) => {
     if (!onScrubDay) return;
     const rect = svgEl.getBoundingClientRect();
-    const frac = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
-    onScrubDay(Math.round(MIN_DAY + frac * TOTAL_DAYS));
+    const frac = (clientX - rect.left) / Math.max(1, rect.width);
+    onScrubDay(computeSparklineDayFromFraction(frac));
   };
+
+  const endPointerDrag = (svgEl: SVGSVGElement, pointerId: number) => {
+    if (activePointerIdRef.current !== pointerId) return;
+    activePointerIdRef.current = null;
+    if (svgEl.hasPointerCapture?.(pointerId)) {
+      try {
+        svgEl.releasePointerCapture(pointerId);
+      } catch {
+        // Ignore if capture was already released by the browser
+      }
+    }
+  };
+
+  const clampedDay = Math.round(clamp(currentDay, MIN_DAY, MAX_DAY));
 
   return (
     <svg
       viewBox={`0 0 ${CHART_W} ${CHART_H}`}
       preserveAspectRatio="none"
-      role="img"
+      role={onScrubDay ? 'slider' : 'img'}
+      tabIndex={onScrubDay ? 0 : undefined}
       aria-label={ariaLabel}
-      onMouseDown={(e) => {
-        draggingRef.current = true;
+      aria-valuemin={onScrubDay ? MIN_DAY : undefined}
+      aria-valuemax={onScrubDay ? MAX_DAY : undefined}
+      aria-valuenow={onScrubDay ? clampedDay : undefined}
+      aria-valuetext={onScrubDay ? formatDayLong(clampedDay) : undefined}
+      onPointerDown={(e) => {
+        if (!onScrubDay) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        activePointerIdRef.current = e.pointerId;
+        try {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Synthetic pointer events in tests may not support capture
+        }
         scrubFromClientX(e.currentTarget, e.clientX);
       }}
-      onMouseMove={(e) => {
-        if (draggingRef.current) scrubFromClientX(e.currentTarget, e.clientX);
+      onPointerMove={(e) => {
+        if (activePointerIdRef.current === e.pointerId) {
+          scrubFromClientX(e.currentTarget, e.clientX);
+        }
       }}
-      onMouseUp={() => {
-        draggingRef.current = false;
+      onPointerUp={(e) => {
+        endPointerDrag(e.currentTarget, e.pointerId);
       }}
-      onMouseLeave={() => {
-        draggingRef.current = false;
+      onPointerCancel={(e) => {
+        endPointerDrag(e.currentTarget, e.pointerId);
       }}
-      className="w-full h-7 rounded bg-[#08101a]/85 border border-white/6 cursor-ew-resize overflow-visible"
+      onLostPointerCapture={() => {
+        activePointerIdRef.current = null;
+      }}
+      onKeyDown={(e) => {
+        if (!onScrubDay) return;
+        const nextDay = stepSparklineDayForKey(clampedDay, e.key, e.shiftKey);
+        if (nextDay !== null) {
+          e.preventDefault();
+          e.stopPropagation();
+          onScrubDay(nextDay);
+        }
+      }}
+      className="w-full h-7 rounded bg-[#08101a]/85 border border-white/6 cursor-ew-resize overflow-visible touch-none select-none focus:outline-none focus:ring-1 focus:ring-[#d4a857]/70"
     >
       <path d={primaryPath.area} fill={primaryColor} fillOpacity="0.18" />
       {secondaryPath && secondaryColor && (
@@ -244,6 +316,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             primaryColor="#3d9cf0"
             secondaryPath={SPARKLINES.ijnCarriers}
             secondaryColor="#e87932"
+            currentDay={currentDay}
             playheadX={playheadX}
             onScrubDay={onChangeDay}
             ariaLabel="Pacific Fleet Carriers 1931 to 1946 trend chart"
@@ -269,6 +342,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             primaryColor="#44cf95"
             secondaryPath={SPARKLINES.atlanticSunk}
             secondaryColor="#e64b4e"
+            currentDay={currentDay}
             playheadX={playheadX}
             onScrubDay={onChangeDay}
             ariaLabel="Battle of the Atlantic shipping built vs sunk trend chart"
@@ -296,6 +370,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             primaryColor="#4fa8f5"
             secondaryPath={SPARKLINES.axisAir}
             secondaryColor="#cf3e44"
+            currentDay={currentDay}
             playheadX={playheadX}
             onScrubDay={onChangeDay}
             ariaLabel="Annual aircraft production Allies vs Axis trend chart"
@@ -316,12 +391,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             <InteractiveSparkline
               primaryPath={SPARKLINES.casualties}
               primaryColor="#e06b52"
+              currentDay={currentDay}
               playheadX={playheadX}
               onScrubDay={onChangeDay}
               ariaLabel="Estimated cumulative global World War II deaths curve"
             />
             <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8d99a8] mt-1">
-              <span>Click chart to scrub</span>
+              <span>Drag or arrow to scrub</span>
               <span>Mil. &amp; Civilian</span>
             </div>
           </div>

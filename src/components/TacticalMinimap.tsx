@@ -16,6 +16,24 @@ interface TacticalMinimapProps {
 const MINI_W = 176;
 const MINI_H = Math.round((WORLD_H / WORLD_W) * MINI_W);
 
+export function computeMinimapWorldCoords(
+  offsetX: number,
+  offsetY: number,
+  width: number,
+  height: number
+): { wx: number; wy: number } {
+  const safeW = Number.isFinite(width) && width > 0 ? width : 1;
+  const safeH = Number.isFinite(height) && height > 0 ? height : 1;
+  const rawFx = Number.isFinite(offsetX) ? offsetX / safeW : 0.5;
+  const rawFy = Number.isFinite(offsetY) ? offsetY / safeH : 0.5;
+  const fx = Math.max(0, Math.min(1, rawFx));
+  const fy = Math.max(0, Math.min(1, rawFy));
+  return {
+    wx: fx * WORLD_W,
+    wy: fy * WORLD_H,
+  };
+}
+
 export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   baked,
   viewportRef,
@@ -28,7 +46,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   const [expanded, setExpanded] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const draggingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
 
   // Bake miniature land silhouette once
   useEffect(() => {
@@ -102,10 +120,26 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const wx = ((clientX - rect.left) / rect.width) * WORLD_W;
-    const wy = ((clientY - rect.top) / rect.height) * WORLD_H;
+    const { wx, wy } = computeMinimapWorldCoords(
+      clientX - rect.left,
+      clientY - rect.top,
+      rect.width,
+      rect.height
+    );
     const [lon, lat] = invertGlobal(wx, wy);
     onNavigateToLonLat(lon, lat);
+  };
+
+  const endPointerDrag = (canvasEl: HTMLCanvasElement, pointerId: number) => {
+    if (activePointerIdRef.current !== pointerId) return;
+    activePointerIdRef.current = null;
+    if (canvasEl.hasPointerCapture?.(pointerId)) {
+      try {
+        canvasEl.releasePointerCapture(pointerId);
+      } catch {
+        // Ignore if capture was already released
+      }
+    }
   };
 
   const bottomPx = telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128;
@@ -135,20 +169,31 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
             width={MINI_W * 2}
             height={MINI_H * 2}
             style={{ width: MINI_W, height: MINI_H }}
-            onMouseDown={(e) => {
-              draggingRef.current = true;
+            onPointerDown={(e) => {
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
+              activePointerIdRef.current = e.pointerId;
+              try {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+              } catch {
+                // Ignore if capture unsupported
+              }
               navigateFromClient(e.clientX, e.clientY);
             }}
-            onMouseMove={(e) => {
-              if (draggingRef.current) navigateFromClient(e.clientX, e.clientY);
+            onPointerMove={(e) => {
+              if (activePointerIdRef.current === e.pointerId) {
+                navigateFromClient(e.clientX, e.clientY);
+              }
             }}
-            onMouseUp={() => {
-              draggingRef.current = false;
+            onPointerUp={(e) => {
+              endPointerDrag(e.currentTarget, e.pointerId);
             }}
-            onMouseLeave={() => {
-              draggingRef.current = false;
+            onPointerCancel={(e) => {
+              endPointerDrag(e.currentTarget, e.pointerId);
             }}
-            className="block cursor-crosshair"
+            onLostPointerCapture={() => {
+              activePointerIdRef.current = null;
+            }}
+            className="block cursor-crosshair touch-none select-none"
             title="Click or drag to pan the global map"
           />
         </div>
