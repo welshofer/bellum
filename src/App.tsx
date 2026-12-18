@@ -22,9 +22,12 @@ import { TelemetryBar } from './components/TelemetryBar';
 import { DispatchToast } from './components/DispatchToast';
 import { StoryCaptionCard } from './components/StoryCaptionCard';
 import {
+  BookmarkSaveOutcome,
   LessonBookmark,
+  appendBookmarkWithLimit,
   createBookmarkId,
   loadBookmarks,
+  reconcileDeckReplacement,
   saveBookmarks,
 } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
@@ -651,7 +654,7 @@ export function App() {
   );
 
   const handleSaveBookmark = useCallback(
-    (title: string, note: string) => {
+    (title: string, note: string): BookmarkSaveOutcome => {
       const snap = cameraSnapshotRef.current;
       const bm: LessonBookmark = {
         id: createBookmarkId(),
@@ -665,14 +668,15 @@ export function App() {
         showTelemetry,
         createdAt: Date.now(),
       };
-      setBookmarks((prev) => {
-        const next = [...prev, bm];
-        saveBookmarks(next);
-        return next;
-      });
+      const { next, outcome } = appendBookmarkWithLimit(bookmarks, bm);
+      if (outcome === 'limit_reached') {
+        return 'limit_reached';
+      }
+      setBookmarks(next);
       setActiveSlideId(bm.id);
+      return outcome;
     },
-    [ghostBenchmark, showAxisPeak, showTelemetry]
+    [bookmarks, ghostBenchmark, showAxisPeak, showTelemetry]
   );
 
   const handleApplyBookmark = useCallback(
@@ -719,10 +723,19 @@ export function App() {
     });
   }, []);
 
-  const handleReplaceBookmarks = useCallback((items: LessonBookmark[]) => {
-    setBookmarks(items);
-    saveBookmarks(items);
-  }, []);
+  const handleReplaceBookmarks = useCallback(
+    (items: LessonBookmark[]): BookmarkSaveOutcome => {
+      const { next, nextActiveSlideId, nextPresentingDeck, outcome } =
+        reconcileDeckReplacement(items, activeSlideId, presentingDeck);
+      setBookmarks(next);
+      setActiveSlideId(nextActiveSlideId);
+      if (nextPresentingDeck !== presentingDeck) {
+        setPresentingDeck(nextPresentingDeck);
+      }
+      return outcome;
+    },
+    [activeSlideId, presentingDeck]
+  );
 
   const handleStartDeckPresentation = useCallback(() => {
     if (bookmarks.length === 0) return;

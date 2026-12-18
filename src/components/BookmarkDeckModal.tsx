@@ -16,7 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BookmarkSaveOutcome,
   LessonBookmark,
+  MAX_BOOKMARKS,
   STARTER_LECTURE_DECK,
   parseBookmarksJson,
   reorderBookmark,
@@ -31,10 +33,10 @@ interface BookmarkDeckModalProps {
   activeSlideId: string | null;
   defaultTitle: string;
   currentDateISO: string;
-  onSaveCurrent: (title: string, note: string) => void;
+  onSaveCurrent: (title: string, note: string) => BookmarkSaveOutcome;
   onApplyBookmark: (bm: LessonBookmark) => void;
   onDeleteBookmark: (id: string) => void;
-  onReplaceBookmarks: (items: LessonBookmark[]) => void;
+  onReplaceBookmarks: (items: LessonBookmark[]) => BookmarkSaveOutcome;
   onStartDeckPresentation?: () => void;
 }
 
@@ -58,6 +60,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [editingNote, setEditingNote] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<'ok' | 'warn'>('ok');
   const statusTimerRef = useRef<number>(0);
 
   useEffect(() => () => {
@@ -84,17 +87,22 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const handleSaveInlineEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId) return;
-    onReplaceBookmarks(
+    const outcome = onReplaceBookmarks(
       updateBookmarkDetails(bookmarks, editingId, {
         title: editingTitle,
         note: editingNote,
       })
     );
     closeInlineEditor();
-    flashStatus('Updated slide details.', 1800);
+    if (outcome === 'storage_error') {
+      flashStatus('Updated in memory only — browser storage failed to save.', 3600, 'warn');
+    } else {
+      flashStatus('Updated slide details.', 1800, 'ok');
+    }
   };
 
-  const flashStatus = (msg: string, durationMs = 2300) => {
+  const flashStatus = (msg: string, durationMs = 2300, tone: 'ok' | 'warn' = 'ok') => {
+    setStatusTone(tone);
     setStatusMsg(msg);
     window.clearTimeout(statusTimerRef.current);
     statusTimerRef.current = window.setTimeout(() => {
@@ -108,10 +116,22 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const finalTitle = title.trim() || defaultTitle;
-    onSaveCurrent(finalTitle, note.trim());
+    const outcome = onSaveCurrent(finalTitle, note.trim());
+    if (outcome === 'limit_reached') {
+      flashStatus(
+        `Deck limit reached (${MAX_BOOKMARKS} slides max). Delete or export slides first.`,
+        3600,
+        'warn'
+      );
+      return;
+    }
     setTitle('');
     setNote('');
-    flashStatus('Saved slide to your classroom deck.', 2200);
+    if (outcome === 'storage_error') {
+      flashStatus('Saved for this session only — browser storage is full or blocked.', 3800, 'warn');
+    } else {
+      flashStatus('Saved slide to your classroom deck.', 2200, 'ok');
+    }
   };
 
   const handleExport = () => {
@@ -142,8 +162,16 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
         return;
       }
       setImportError(null);
-      onReplaceBookmarks(parsed);
-      flashStatus(`Imported ${parsed.length} lesson slides.`, 2400);
+      const outcome = onReplaceBookmarks(parsed);
+      if (outcome === 'storage_error') {
+        flashStatus(
+          `Loaded ${parsed.length} slides for this session only — browser storage failed.`,
+          3800,
+          'warn'
+        );
+      } else {
+        flashStatus(`Imported ${parsed.length} lesson slides.`, 2400, 'ok');
+      }
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -179,11 +207,20 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
 
         {/* Save Current Map Snapshot Form */}
         <form onSubmit={handleSave} className="p-4 border-b border-white/10 bg-[#101824]/80 space-y-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
-              Capture Current Moment ({currentDateISO})
+              Capture Current Moment ({currentDateISO}) · {bookmarks.length}/{MAX_BOOKMARKS}
             </span>
-            {statusMsg && <span className="font-mono-tech text-[10px] text-[#6be0a6]">{statusMsg}</span>}
+            {statusMsg && (
+              <span
+                role="status"
+                className={`font-mono-tech text-[10px] ${
+                  statusTone === 'warn' ? 'text-[#ffb870]' : 'text-[#6be0a6]'
+                }`}
+              >
+                {statusMsg}
+              </span>
+            )}
           </div>
           <input
             type="text"
@@ -220,7 +257,16 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                 Save custom map stops (exact date, zoom framing, ghost outline, telemetry) to present smoothly in class—or load our 5-slide WWII starter lecture deck!
               </p>
               <button
-                onClick={() => onReplaceBookmarks(STARTER_LECTURE_DECK)}
+                onClick={() => {
+                  const outcome = onReplaceBookmarks(STARTER_LECTURE_DECK);
+                  if (outcome === 'storage_error') {
+                    flashStatus(
+                      'Loaded starter deck for this session only — browser storage failed.',
+                      3600,
+                      'warn'
+                    );
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/50 text-xs font-semibold text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />

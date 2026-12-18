@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  LessonBookmark,
+  MAX_BOOKMARKS,
   STARTER_LECTURE_DECK,
+  appendBookmarkWithLimit,
   createBookmarkId,
   loadBookmarks,
   parseBookmarksJson,
+  reconcileDeckReplacement,
   reorderBookmark,
   updateBookmarkDetails,
   updateBookmarkNote,
@@ -118,5 +122,71 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.match(modalSrc, /!bookmarks\.some\(\(b\) => b\.id === editingId\)/);
     assert.match(modalSrc, /updateBookmarkDetails/);
     assert.match(modalSrc, /e\.key === 'Escape'/);
+  });
+
+  it('enforces MAX_BOOKMARKS limit, propagates storage failures, and reconciles activeSlideId on replace (REL-3)', () => {
+    assert.equal(MAX_BOOKMARKS, 60);
+
+    const fullDeck: LessonBookmark[] = Array.from({ length: MAX_BOOKMARKS }, (_, idx) => ({
+      ...STARTER_LECTURE_DECK[0],
+      id: `slide-${idx + 1}`,
+      title: `Slide ${idx + 1}`,
+    }));
+    const extra: LessonBookmark = {
+      ...STARTER_LECTURE_DECK[0],
+      id: 'slide-61',
+      title: 'Overflow Slide',
+    };
+
+    // At 60 slides, save is blocked without diverging state from storage
+    const limitRes = appendBookmarkWithLimit(fullDeck, extra, () => true);
+    assert.equal(limitRes.outcome, 'limit_reached');
+    assert.equal(limitRes.next.length, MAX_BOOKMARKS);
+    assert.equal(limitRes.next, fullDeck);
+
+    // Storage QuotaExceededError propagates 'storage_error' via saveBookmarks
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    try {
+      (globalThis as Record<string, unknown>).window = {
+        localStorage: {
+          getItem: () => null,
+          setItem: () => {
+            throw new Error('QuotaExceededError');
+          },
+        },
+      };
+      const storageFail = appendBookmarkWithLimit(STARTER_LECTURE_DECK.slice(0, 2), extra);
+      assert.equal(storageFail.outcome, 'storage_error');
+      assert.equal(storageFail.next.length, 3);
+
+      const replaceFail = reconcileDeckReplacement(STARTER_LECTURE_DECK, 'deleted-id', true);
+      assert.equal(replaceFail.outcome, 'storage_error');
+      assert.equal(replaceFail.nextActiveSlideId, null);
+      assert.equal(replaceFail.nextPresentingDeck, true);
+    } finally {
+      (globalThis as Record<string, unknown>).window = origWindow;
+    }
+
+    // Reconcile activeSlideId preservation, stale clear, and empty-deck presenter reset
+    const keepActive = reconcileDeckReplacement(
+      STARTER_LECTURE_DECK,
+      STARTER_LECTURE_DECK[1].id,
+      true,
+      () => true
+    );
+    assert.equal(keepActive.outcome, 'saved');
+    assert.equal(keepActive.nextActiveSlideId, STARTER_LECTURE_DECK[1].id);
+    assert.equal(keepActive.nextPresentingDeck, true);
+
+    const clearedEmpty = reconcileDeckReplacement([], STARTER_LECTURE_DECK[0].id, true, () => true);
+    assert.equal(clearedEmpty.nextActiveSlideId, null);
+    assert.equal(clearedEmpty.nextPresentingDeck, false);
+
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'),
+      'utf8'
+    );
+    assert.match(modalSrc, /outcome === 'limit_reached'/);
+    assert.match(modalSrc, /outcome === 'storage_error'/);
   });
 });

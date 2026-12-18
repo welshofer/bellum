@@ -16,7 +16,8 @@ export interface LessonBookmark {
 }
 
 const BOOKMARKS_KEY = 'lesson_bookmarks';
-const MAX_BOOKMARKS = 60;
+export const MAX_BOOKMARKS = 60;
+export type BookmarkSaveOutcome = 'saved' | 'limit_reached' | 'storage_error';
 const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -168,6 +169,42 @@ export function loadBookmarks(): LessonBookmark[] {
 
 export function saveBookmarks(items: LessonBookmark[]): boolean {
   return writeStorage(BOOKMARKS_KEY, items.slice(0, MAX_BOOKMARKS));
+}
+
+export function appendBookmarkWithLimit(
+  current: LessonBookmark[],
+  bookmark: LessonBookmark,
+  persistFn: (items: LessonBookmark[]) => boolean = saveBookmarks
+): { next: LessonBookmark[]; outcome: BookmarkSaveOutcome } {
+  if (current.length >= MAX_BOOKMARKS) {
+    return { next: current, outcome: 'limit_reached' };
+  }
+  const next = [...current, bookmark];
+  const persisted = persistFn(next);
+  return { next, outcome: persisted ? 'saved' : 'storage_error' };
+}
+
+export function reconcileDeckReplacement(
+  incoming: LessonBookmark[],
+  currentActiveSlideId: string | null,
+  presentingDeck: boolean,
+  persistFn: (items: LessonBookmark[]) => boolean = saveBookmarks
+): {
+  next: LessonBookmark[];
+  nextActiveSlideId: string | null;
+  nextPresentingDeck: boolean;
+  outcome: BookmarkSaveOutcome;
+} {
+  const bounded = incoming.slice(0, MAX_BOOKMARKS);
+  const persisted = persistFn(bounded);
+  const activeStillExists =
+    currentActiveSlideId !== null && bounded.some((b) => b.id === currentActiveSlideId);
+  return {
+    next: bounded,
+    nextActiveSlideId: activeStillExists ? currentActiveSlideId : null,
+    nextPresentingDeck: bounded.length === 0 ? false : presentingDeck,
+    outcome: persisted ? 'saved' : 'storage_error',
+  };
 }
 
 export function reorderBookmark(
