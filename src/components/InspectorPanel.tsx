@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   Anchor,
   BookOpen,
@@ -79,6 +79,14 @@ export function shouldComputeBriefingMetrics(
   return isOpen && selected === null;
 }
 
+/**
+ * Stable view identifier for InspectorPanel scroll-position resets.
+ * Changes when switching dossiers or returning to Classroom Briefing, never on currentDay ticks.
+ */
+export function getInspectorViewKey(selected: SelectedEntity): string {
+  return selected ? `${selected.kind}:${selected.data.id}` : 'briefing';
+}
+
 interface InspectorPanelProps {
   currentDay: number;
   selected: SelectedEntity;
@@ -108,6 +116,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   onPlayUnitOdyssey,
   onReplayBattle,
 }) => {
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const viewKey = getInspectorViewKey(selected);
+
+  useEffect(() => {
+    if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+  }, [viewKey]);
+
   const statusColors = useMemo(() => getStatusMeterColors(palette), [palette]);
   const powerShading = useMemo(() => getPowerShading(palette), [palette]);
   const briefingActive = shouldComputeBriefingMetrics(isOpen, selected);
@@ -222,7 +239,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+      <div ref={bodyScrollRef} className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
         {/* ================= SELECTED COUNTRY ================= */}
         {selected?.kind === 'country' && (() => {
           const c = selected.data;

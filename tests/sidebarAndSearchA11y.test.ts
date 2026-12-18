@@ -10,6 +10,9 @@ import {
   resolveSearchModalKeyAction,
   stepSearchActiveIndex,
 } from '../src/components/SearchModal';
+import { getInspectorViewKey } from '../src/components/InspectorPanel';
+import { BATTLE_EVENTS } from '../src/data/operations';
+import { MILITARY_UNITS } from '../src/data/units';
 
 describe('ClassroomSidebar WAI-ARIA tablist & empty states (USE-4)', () => {
   it('wraps ArrowLeft/ArrowRight and jumps Home/End across all 5 sidebar tabs', () => {
@@ -152,5 +155,38 @@ describe('SearchModal keyboard navigation, listbox ARIA & Help close label (USE-
     const tabIndexMatches = searchSrc.match(/role="option"\s+tabIndex=\{-1\}/g) || [];
     assert.equal(tabIndexMatches.length, 2, 'Both DATE JUMP and result options must set tabIndex={-1}');
     assert.match(searchSrc, /id="atlas-search-option-0"[\s\S]*?onMouseEnter=\{\(\) => setActiveIdx\(0\)\}/);
+  });
+});
+
+describe('InspectorPanel dossier scroll reset (USE-5)', () => {
+  it('changes view key on entity/briefing switches while staying stable during playback on the same entity', () => {
+    const unitSel = { kind: 'unit' as const, data: MILITARY_UNITS[0] };
+    const battleSel = { kind: 'battle' as const, data: BATTLE_EVENTS[0] };
+
+    const kUnit = getInspectorViewKey(unitSel);
+    const kBattle = getInspectorViewKey(battleSel);
+    const kBriefing = getInspectorViewKey(null);
+
+    assert.equal(kUnit, `unit:${MILITARY_UNITS[0].id}`);
+    assert.equal(kBattle, `battle:${BATTLE_EVENTS[0].id}`);
+    assert.equal(kBriefing, 'briefing');
+    assert.notEqual(kUnit, kBattle);
+    assert.notEqual(kBattle, kBriefing);
+    // Same entity remains identical across day ticks
+    assert.equal(getInspectorViewKey({ kind: 'battle', data: BATTLE_EVENTS[0] }), kBattle);
+  });
+
+  it('resets bodyScrollRef.current.scrollTop in a useEffect keyed only on viewKey', () => {
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    assert.match(inspectorSrc, /const bodyScrollRef = useRef<HTMLDivElement>\(null\);/);
+    assert.match(inspectorSrc, /const viewKey = getInspectorViewKey\(selected\);/);
+    assert.match(
+      inspectorSrc,
+      /useEffect\(\(\) => \{\s*if \(bodyScrollRef\.current\) \{\s*bodyScrollRef\.current\.scrollTop = 0;\s*\}\s*\}, \[viewKey\]\);/
+    );
+    assert.match(inspectorSrc, /<div ref=\{bodyScrollRef\} className="flex-1 overflow-y-auto/);
   });
 });
