@@ -193,13 +193,33 @@ export function openPrintableChapterHandout(chapter: ClassroomChapter): 'printed
 
   let win: Window | null = null;
   try {
-    win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    // Open without 'noopener' feature string because WHATWG HTML returns null even on success
+    // when 'noopener' is set; immediately sever win.opener before navigating to the CSP-hardened blob.
+    win = window.open('', '_blank');
   } catch {
     win = null;
   }
   if (win) {
-    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    return 'printed';
+    try {
+      win.opener = null;
+    } catch {
+      // Ignore read-only opener implementations in restricted frames
+    }
+    try {
+      if (win.location && typeof win.location.replace === 'function') {
+        win.location.replace(blobUrl);
+      } else if (win.location) {
+        win.location.href = blobUrl;
+      }
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      return 'printed';
+    } catch {
+      try {
+        win.close?.();
+      } catch {
+        // Ignore close errors in sandboxed frames
+      }
+    }
   }
 
   // Fallback if popup blocker or sandboxed frame prevents opening a new tab

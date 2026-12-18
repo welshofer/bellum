@@ -100,4 +100,86 @@ describe('printable classroom lesson handout generator', () => {
       URL.revokeObjectURL = origRevokeObjectURL;
     }
   });
+
+  it('opens printable tab with opener severed and avoids duplicate download in standards-compliant browsers (REL-1)', () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const origDocument = (globalThis as Record<string, unknown>).document;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+
+    const events: string[] = [];
+    let downloadClicked = false;
+    let scheduledRevokeMs = 0;
+    let openFeatures: string | undefined;
+
+    try {
+      const childWin: {
+        opener: unknown;
+        location: { href: string; replace: (u: string) => void };
+        close: () => void;
+      } = {
+        opener: { secret: true },
+        location: {
+          href: '',
+          replace: (u: string) => {
+            events.push(`replace:${childWin.opener === null ? 'no-opener' : 'has-opener'}:${u}`);
+            childWin.location.href = u;
+          },
+        },
+        close: () => events.push('close'),
+      };
+
+      (globalThis as Record<string, unknown>).window = {
+        open: (_url?: string, _target?: string, features?: string) => {
+          openFeatures = features;
+          // Negative control: standards-compliant browsers always return null when noopener is passed
+          if (features && /\b(noopener|noreferrer)\b/i.test(features)) {
+            return null;
+          }
+          return childWin;
+        },
+        setTimeout: (_fn: () => void, ms: number) => {
+          scheduledRevokeMs = ms;
+          return 1;
+        },
+      };
+      (globalThis as Record<string, unknown>).document = {
+        createElement: () => ({
+          href: '',
+          download: '',
+          click: () => {
+            downloadClicked = true;
+          },
+        }),
+      };
+      URL.createObjectURL = () => 'blob:mock-handout-rel1';
+      URL.revokeObjectURL = () => {};
+
+      const mode = openPrintableChapterHandout(CLASSROOM_CHAPTERS[0]);
+      assert.equal(mode, 'printed');
+      assert.equal(openFeatures, undefined);
+      assert.equal(childWin.opener, null);
+      assert.deepEqual(events, ['replace:no-opener:blob:mock-handout-rel1']);
+      assert.equal(downloadClicked, false);
+      assert.equal(scheduledRevokeMs, 60_000);
+
+      // Genuine popup blocker (window.open returns null) still falls back cleanly to download
+      (globalThis as Record<string, unknown>).window = {
+        open: () => null,
+        setTimeout: (_fn: () => void, ms: number) => {
+          scheduledRevokeMs = ms;
+          return 2;
+        },
+      };
+      const blockedMode = openPrintableChapterHandout(CLASSROOM_CHAPTERS[0]);
+      assert.equal(blockedMode, 'downloaded');
+      assert.equal(downloadClicked, true);
+      assert.equal(scheduledRevokeMs, 5_000);
+    } finally {
+      (globalThis as Record<string, unknown>).window = origWindow;
+      (globalThis as Record<string, unknown>).document = origDocument;
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+  });
 });
