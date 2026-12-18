@@ -6,6 +6,7 @@ import {
   ForceArrow,
   NavalRoute,
 } from '../types/ww2';
+import { parseDateToDay } from '../utils/time';
 
 export const GLOBAL_AIR_OPERATIONS: AirOperation[] = [
   {
@@ -1040,6 +1041,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 1,
     title: 'First Shots: Japan Invades Manchuria',
     dateRange: 'Sep 1931 – Jun 1937',
+    startDate: '1931-09-01',
     jumpDate: '1931-09-18',
     endDate: '1937-07-06',
     eraTag: '1931 — WAR BEGINS IN ASIA',
@@ -1058,6 +1060,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 2,
     title: 'Total War in China & Road to War in Europe',
     dateRange: 'Jul 1937 – Aug 1939',
+    startDate: '1937-07-07',
     jumpDate: '1937-07-07',
     endDate: '1939-08-31',
     eraTag: 'SINO-JAPANESE WAR & MUNICH',
@@ -1076,6 +1079,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 3,
     title: 'WWII Erupts in Europe: Poland & Winter War',
     dateRange: 'Sep 1939 – Mar 1940',
+    startDate: '1939-09-01',
     jumpDate: '1939-09-01',
     endDate: '1940-03-31',
     eraTag: 'EUROPE AT WAR',
@@ -1094,6 +1098,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 4,
     title: 'Blitzkrieg: Fall of France, Dunkirk & Battle of Britain',
     dateRange: 'Apr 1940 – Nov 1940',
+    startDate: '1940-04-01',
     jumpDate: '1940-05-09',
     endDate: '1940-11-15',
     eraTag: 'BLITZKRIEG & FINEST HOUR',
@@ -1112,6 +1117,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 5,
     title: 'Desert Fox in Africa & Operation Barbarossa',
     dateRange: 'Dec 1940 – Nov 1941',
+    startDate: '1940-11-16',
     jumpDate: '1941-04-10',
     endDate: '1941-12-05',
     eraTag: 'AFRICA & EASTERN FRONT',
@@ -1130,6 +1136,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 6,
     title: 'Day of Infamy: Pearl Harbor, Singapore & Burma',
     dateRange: 'Dec 7, 1941 – May 1942',
+    startDate: '1941-12-06',
     jumpDate: '1941-12-06',
     endDate: '1942-05-15',
     eraTag: 'GLOBAL WAR IGNITES',
@@ -1148,6 +1155,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 7,
     title: 'Pacific Turning Point: Doolittle, Coral Sea, Midway & Guadalcanal',
     dateRange: 'Apr 1942 – Feb 1943',
+    startDate: '1942-05-04',
     jumpDate: '1942-05-04',
     endDate: '1943-02-10',
     eraTag: 'MIDWAY & GUADALCANAL',
@@ -1166,6 +1174,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 8,
     title: 'Global Hinges: El Alamein, Operation Torch & Stalingrad',
     dateRange: 'Oct 1942 – May 1943',
+    startDate: '1942-10-01',
     jumpDate: '1942-10-20',
     endDate: '1943-05-25',
     eraTag: 'THE HINGE OF FATE',
@@ -1184,6 +1193,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 9,
     title: 'Allied Offensives: Kursk, Sicily/Italy & Island Hopping Begins',
     dateRange: 'Jul 1943 – Feb 1944',
+    startDate: '1943-05-26',
     jumpDate: '1943-07-05',
     endDate: '1944-02-28',
     eraTag: 'GLOBAL COUNTEROFFENSIVE',
@@ -1202,6 +1212,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 10,
     title: 'June 1944: D-Day, Bagration, Imphal & Saipan!',
     dateRange: 'Mar 1944 – Aug 1944',
+    startDate: '1944-02-29',
     jumpDate: '1944-06-05',
     endDate: '1944-08-26',
     eraTag: 'JUNE 1944 — DECISIVE SUMMER',
@@ -1220,6 +1231,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 11,
     title: 'Return to Philippines (Leyte Gulf), Arnhem & Battle of the Bulge',
     dateRange: 'Sep 1944 – Jan 1945',
+    startDate: '1944-08-27',
     jumpDate: '1944-10-20',
     endDate: '1945-01-25',
     eraTag: 'LEYTE & THE BULGE',
@@ -1238,6 +1250,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 12,
     title: 'Endgame: Iwo Jima, Rhine Crossings, Okinawa & V-E Day!',
     dateRange: 'Jan 1945 – Jun 1945',
+    startDate: '1945-01-26',
     jumpDate: '1945-02-19',
     endDate: '1945-06-22',
     eraTag: 'IWO JIMA, OKINAWA & V-E DAY',
@@ -1256,6 +1269,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 13,
     title: 'Atomic Age, Soviet Manchuria & V-J Day!',
     dateRange: 'Aug 1945 – Sep 1945',
+    startDate: '1945-06-23',
     jumpDate: '1945-08-05',
     endDate: '1945-09-15',
     eraTag: 'V-J DAY — WWII ENDS',
@@ -1274,6 +1288,7 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     number: 14,
     title: 'New World Order: Divided Germany, Divided Korea & Cold War',
     dateRange: 'Oct 1945 – Dec 1946',
+    startDate: '1945-09-16',
     jumpDate: '1946-03-05',
     endDate: '1946-12-31',
     eraTag: 'POST-WAR WORLD (1945–1946)',
@@ -1288,3 +1303,31 @@ export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
     suggestedSpeed: 18,
   },
 ];
+
+const GLOBAL_CHAPTER_START_DAYS = GLOBAL_CLASSROOM_CHAPTERS.map((ch) =>
+  parseDateToDay(ch.startDate)
+);
+
+/**
+ * Resolves the active classroom chapter for a given timeline day using each
+ * chapter's contiguous `startDate` boundary rather than its dramatic `jumpDate`.
+ */
+export function resolveChapterForDay(
+  day: number,
+  chapters: ClassroomChapter[] = GLOBAL_CLASSROOM_CHAPTERS
+): ClassroomChapter {
+  if (chapters === GLOBAL_CLASSROOM_CHAPTERS) {
+    for (let i = chapters.length - 1; i >= 0; i--) {
+      if (day >= GLOBAL_CHAPTER_START_DAYS[i]) {
+        return chapters[i];
+      }
+    }
+    return chapters[0];
+  }
+  for (let i = chapters.length - 1; i >= 0; i--) {
+    if (day >= parseDateToDay(chapters[i].startDate)) {
+      return chapters[i];
+    }
+  }
+  return chapters[0];
+}

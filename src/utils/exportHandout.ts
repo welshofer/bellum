@@ -21,8 +21,8 @@ export function escapeHtml(raw: string): string {
 }
 
 export function getBattlesForChapter(chapter: ClassroomChapter, limit = 10): BattleEvent[] {
-  const startDay = parseDateToDay(chapter.jumpDate) - 10;
-  const endDay = parseDateToDay(chapter.endDate) + 5;
+  const startDay = parseDateToDay(chapter.startDate);
+  const endDay = parseDateToDay(chapter.endDate);
   return BATTLE_EVENTS.filter((b) => {
     const bd = parseDateToDay(b.date);
     return bd >= startDay && bd <= endDay;

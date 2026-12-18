@@ -18,6 +18,7 @@ import {
   NAVAL_ROUTES,
   UK_STAGING_MARKERS,
 } from '../src/data/operations';
+import { resolveChapterForDay } from '../src/data/globalOperations';
 import { FORTIFICATIONS, KEY_CITIES, MAJOR_RIVERS, TERRAIN_ZONES } from '../src/data/fortifications';
 import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../src/data/pacificIslands';
 import { RELIEF_FEATURES, TACTICAL_LANDMARKS, getNorthernWinterIntensity } from '../src/data/terrainAndTactical';
@@ -171,17 +172,35 @@ describe('historical dataset integrity', () => {
       assert.ok(b.summary.trim().length > 0 && b.whyItMatters.trim().length > 0);
     }
 
+    let prevStart = -Infinity;
     let prevJump = -Infinity;
+    let prevEnd = -Infinity;
     for (let i = 0; i < CLASSROOM_CHAPTERS.length; i++) {
       const ch = CLASSROOM_CHAPTERS[i];
       assert.equal(ch.number, i + 1, `Chapter ${ch.id} numbering mismatch`);
+      const sd = assertValidDate(ch.startDate, `Chapter ${ch.id} startDate`);
       const jd = assertValidDate(ch.jumpDate, `Chapter ${ch.id} jumpDate`);
       const ed = assertValidDate(ch.endDate, `Chapter ${ch.id} endDate`);
+      assert.ok(sd <= jd, `Chapter ${ch.id}: startDate > jumpDate`);
       assert.ok(jd <= ed, `Chapter ${ch.id}: jumpDate > endDate`);
+      assert.ok(sd > prevStart, `Chapter ${ch.id}: startDate not strictly chronological`);
       assert.ok(jd >= prevJump, `Chapter ${ch.id}: jumpDate not chronological`);
+      if (i > 0) {
+        assert.ok(sd <= prevEnd + 1, `Chapter ${ch.id}: gap after previous chapter endDate`);
+      }
+      prevStart = sd;
       prevJump = jd;
+      prevEnd = ed;
       assertValidLonLat(ch.camera.center[0], ch.camera.center[1], `Chapter ${ch.id}`);
     }
+
+    // Boundary chapter resolution checks (FUNC-2)
+    assert.equal(resolveChapterForDay(parseDateToDay('1940-04-09')).number, 4);
+    assert.equal(resolveChapterForDay(parseDateToDay('1944-03-08')).number, 10);
+    assert.equal(resolveChapterForDay(parseDateToDay('1944-09-17')).number, 11);
+    assert.equal(resolveChapterForDay(parseDateToDay('1945-07-16')).number, 13);
+    assert.equal(resolveChapterForDay(parseDateToDay('1945-11-20')).number, 14);
+    assert.equal(resolveChapterForDay(parseDateToDay('1946-03-05')).number, 14);
 
     for (const f of FORTIFICATIONS) {
       const sd = assertValidDate(f.startDate, `Fort ${f.id}`);

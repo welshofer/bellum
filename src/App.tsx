@@ -9,6 +9,7 @@ import {
   SelectedEntity,
 } from './types/ww2';
 import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operations';
+import { resolveChapterForDay } from './data/globalOperations';
 import { MILITARY_UNITS, sampleUnitAtDay } from './data/units';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
@@ -74,7 +75,7 @@ const DEFAULT_LAYERS: LayerVisibility = {
   labels: true,
 };
 
-const CHAPTER_JUMP_DAYS = CLASSROOM_CHAPTERS.map((ch) => parseDateToDay(ch.jumpDate));
+const CHAPTER_START_DAYS = CLASSROOM_CHAPTERS.map((ch) => parseDateToDay(ch.startDate));
 
 export function App() {
   // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
@@ -253,12 +254,10 @@ export function App() {
     });
   }, []);
 
-  // Determine active classroom chapter for the current date (precomputed numeric thresholds)
+  // Determine active classroom chapter for the current date using chapter startDate thresholds
   const activeChapter = useMemo<ClassroomChapter>(() => {
-    for (let i = CLASSROOM_CHAPTERS.length - 1; i >= 0; i--) {
-      if (currentDay >= CHAPTER_JUMP_DAYS[i]) {
-        return CLASSROOM_CHAPTERS[i];
-      }
+    if (CHAPTER_START_DAYS.length === CLASSROOM_CHAPTERS.length) {
+      return resolveChapterForDay(currentDay, CLASSROOM_CHAPTERS);
     }
     return CLASSROOM_CHAPTERS[0];
   }, [currentDay]);

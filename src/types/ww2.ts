@@ -208,6 +208,7 @@ export interface ClassroomChapter {
   number: number;
   title: string;
   dateRange: string;
+  startDate: string;
   jumpDate: string;
   endDate: string;
   eraTag: string;

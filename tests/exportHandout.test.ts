@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLASSROOM_CHAPTERS } from '../src/data/operations';
+import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { getPrimarySourceForChapter } from '../src/data/primarySources';
 import {
   HANDOUT_CSP_POLICY,
@@ -181,5 +181,29 @@ describe('printable classroom lesson handout generator', () => {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  it('covers all 77 BATTLE_EVENTS across chapter [startDate, endDate] ranges (FUNC-2)', () => {
+    const coveredIds = new Set<string>();
+    const byChapter = new Map<string, Set<string>>();
+    for (const ch of CLASSROOM_CHAPTERS) {
+      const battles = getBattlesForChapter(ch, 100);
+      const ids = new Set(battles.map((b) => b.id));
+      byChapter.set(ch.id, ids);
+      for (const id of ids) coveredIds.add(id);
+    }
+
+    const uncovered = BATTLE_EVENTS.filter((b) => !coveredIds.has(b.id)).map((b) => `${b.id}@${b.date}`);
+    assert.deepEqual(uncovered, [], `Uncovered battles: ${uncovered.join(', ')}`);
+    assert.equal(coveredIds.size, BATTLE_EVENTS.length);
+
+    // Previously omitted turning points now land in their proper chapters
+    assert.ok(byChapter.get('ch-04-blitzkrieg-britain')?.has('ev-narvik'));
+    assert.ok(byChapter.get('ch-10-imphal-saipan-dday')?.has('ev-imphal-kohima'));
+    assert.ok(byChapter.get('ch-11-leyte-bulge')?.has('ev-market-garden'));
+    assert.ok(byChapter.get('ch-12-iwo-okinawa-berlin')?.has('ev-yalta-1945'));
+    assert.ok(byChapter.get('ch-13-atomic-manchuria-vj')?.has('ev-trinity-test-1945'));
+    assert.ok(byChapter.get('ch-13-atomic-manchuria-vj')?.has('ev-potsdam'));
+    assert.ok(byChapter.get('ch-14-postwar-global')?.has('ev-nuremberg'));
   });
 });
