@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { safeParseJSON } from '../src/utils/storage';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from '../src/utils/urlState';
+import { executeShareDeepLink } from '../src/components/TopBar';
 import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../src/data/operations';
 import { FORTIFICATIONS } from '../src/data/fortifications';
 import { POSTWAR_ZONES } from '../src/data/frontlines';
@@ -149,5 +150,80 @@ describe('URL state parsing & serialization', () => {
     const bad = parseAtlasUrlParams('?theme=__proto__&spotlight=hacked');
     assert.equal(bad.theme, null);
     assert.equal(bad.spotlight, null);
+  });
+
+  it('reports honest Share Deep-Link outcomes across clipboard success, rejection, absence, SecurityError, and empty URLs (REL-2)', async () => {
+    const sampleUrl = 'https://bellum.example/?date=1944-06-06&cam=west-uk';
+
+    // 1. Working HTTPS clipboard + replaceState -> 'copied'
+    let replaced = '';
+    let copied = '';
+    const okRes = await executeShareDeepLink(sampleUrl, {
+      replaceState: (u) => {
+        replaced = u;
+      },
+      writeClipboard: async (t) => {
+        copied = t;
+      },
+    });
+    assert.equal(okRes, 'copied');
+    assert.equal(replaced, sampleUrl);
+    assert.equal(copied, sampleUrl);
+
+    // 2. Rejected clipboard + working replaceState -> 'address_bar_only'
+    const rejectedRes = await executeShareDeepLink(sampleUrl, {
+      replaceState: () => {},
+      writeClipboard: async () => {
+        throw new Error('NotAllowedError');
+      },
+    });
+    assert.equal(rejectedRes, 'address_bar_only');
+
+    // 3. Unavailable clipboard (HTTP LAN / iframe) + working replaceState -> 'address_bar_only'
+    const noClipRes = await executeShareDeepLink(sampleUrl, {
+      replaceState: () => {},
+    });
+    assert.equal(noClipRes, 'address_bar_only');
+
+    // 4. replaceState SecurityError with working clipboard vs failing clipboard
+    const secClipOk = await executeShareDeepLink(sampleUrl, {
+      replaceState: () => {
+        throw new Error('SecurityError');
+      },
+      writeClipboard: async () => {},
+    });
+    assert.equal(secClipOk, 'copied');
+
+    const secClipFail = await executeShareDeepLink(sampleUrl, {
+      replaceState: () => {
+        throw new Error('SecurityError');
+      },
+      writeClipboard: async () => {
+        throw new Error('NotAllowedError');
+      },
+    });
+    assert.equal(secClipFail, 'unavailable');
+
+    // 5. Empty URL (e.g. file:// origin) never calls replaceState('') or writeClipboard('')
+    const emptyUrl = buildAtlasShareUrl('file:///Users/teacher/bellum/index.html', {
+      day: parseDateToDay('1944-06-06'),
+      activeCameraId: 'west-uk',
+      showAxisPeak: false,
+      showTelemetry: false,
+    });
+    assert.equal(emptyUrl, '');
+    let replaceCalled = false;
+    let clipCalled = false;
+    const emptyRes = await executeShareDeepLink(emptyUrl, {
+      replaceState: () => {
+        replaceCalled = true;
+      },
+      writeClipboard: async () => {
+        clipCalled = true;
+      },
+    });
+    assert.equal(emptyRes, 'unavailable');
+    assert.equal(replaceCalled, false);
+    assert.equal(clipCalled, false);
   });
 });

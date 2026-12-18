@@ -14,7 +14,7 @@ import { MILITARY_UNITS, sampleUnitAtDay } from './data/units';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
-import { TopBar } from './components/TopBar';
+import { ShareLinkOutcome, TopBar, executeShareDeepLink } from './components/TopBar';
 import { ClassroomSidebar } from './components/ClassroomSidebar';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
@@ -269,9 +269,10 @@ export function App() {
     writeStorage('tour_dismissed', true);
   }, []);
 
-  const handleCopyShareLink = useCallback(() => {
+  const handleCopyShareLink = useCallback(async (): Promise<ShareLinkOutcome> => {
+    const captureDay = dayRef.current;
     const shareUrl = buildAtlasShareUrl(window.location.href, {
-      day: dayRef.current,
+      day: captureDay,
       activeCameraId,
       viewport: cameraSnapshotRef.current,
       showAxisPeak,
@@ -282,14 +283,23 @@ export function App() {
       factionSpotlight,
       selected,
     });
-    window.history.replaceState({}, '', shareUrl);
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(shareUrl).catch(() => {});
-    }
+    const outcome = await executeShareDeepLink(shareUrl, {
+      replaceState: (url) => window.history.replaceState({}, '', url),
+      writeClipboard: navigator.clipboard?.writeText
+        ? (text) => navigator.clipboard.writeText(text)
+        : undefined,
+    });
     const entityNote = selected ? ` · ${selected.data.name}` : '';
-    setShareToast(`Deep link copied (${formatDayISO(dayRef.current)}${entityNote})`);
+    const msg =
+      outcome === 'copied'
+        ? `Deep link copied (${formatDayISO(captureDay)}${entityNote})`
+        : outcome === 'address_bar_only'
+        ? 'Link updated in address bar — copy URL manually'
+        : 'Share link unavailable in this browser context';
+    setShareToast(msg);
     window.clearTimeout(shareToastTimerRef.current);
-    shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
+    shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 3200);
+    return outcome;
   }, [activeCameraId, factionSpotlight, ghostBenchmark, mapTheme, palette, selected, showAxisPeak, showTelemetry]);
 
   const setDayBoth = useCallback((d: number) => {

@@ -24,6 +24,41 @@ import { CameraView } from '../types/ww2';
 import { CAMERA_VIEWS } from '../data/operations';
 import { useDismissablePopover } from '../hooks/useDismissablePopover';
 
+export type ShareLinkOutcome = 'copied' | 'address_bar_only' | 'unavailable';
+
+/**
+ * Safely updates browser history and copies an atlas deep link to the clipboard,
+ * reporting honest outcomes when non-HTTP(S) origins, SecurityErrors, or clipboard
+ * restrictions prevent automatic copying.
+ */
+export async function executeShareDeepLink(
+  shareUrl: string,
+  env: {
+    replaceState?: (url: string) => void;
+    writeClipboard?: (text: string) => Promise<void>;
+  }
+): Promise<ShareLinkOutcome> {
+  if (!shareUrl) return 'unavailable';
+  let addressBarUpdated = false;
+  if (env.replaceState) {
+    try {
+      env.replaceState(shareUrl);
+      addressBarUpdated = true;
+    } catch {
+      addressBarUpdated = false;
+    }
+  }
+  if (env.writeClipboard) {
+    try {
+      await env.writeClipboard(shareUrl);
+      return 'copied';
+    } catch {
+      return addressBarUpdated ? 'address_bar_only' : 'unavailable';
+    }
+  }
+  return addressBarUpdated ? 'address_bar_only' : 'unavailable';
+}
+
 interface TopBarProps {
   activeCameraId: string;
   onSelectCamera: (cam: CameraView) => void;
@@ -33,7 +68,7 @@ interface TopBarProps {
   onToggleAxisPeak: () => void;
   showTelemetry: boolean;
   onToggleTelemetry: () => void;
-  onCopyShareLink: () => void;
+  onCopyShareLink: () => Promise<ShareLinkOutcome> | ShareLinkOutcome | void;
   presentationMode: boolean;
   onTogglePresentation: () => void;
   leftOpen: boolean;
@@ -97,13 +132,18 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   }, []);
 
   const handleShare = () => {
-    onCopyShareLink();
-    setCopied(true);
-    window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => {
-      copyTimerRef.current = 0;
-      setCopied(false);
-    }, 1800);
+    void Promise.resolve(onCopyShareLink()).then((outcome) => {
+      if (outcome !== 'copied') {
+        setCopied(false);
+        return;
+      }
+      setCopied(true);
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = 0;
+        setCopied(false);
+      }, 1800);
+    });
   };
 
   const handleExport = () => {
