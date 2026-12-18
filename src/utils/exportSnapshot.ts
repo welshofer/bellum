@@ -70,7 +70,7 @@ export function buildSnapshotCartoucheMeta(opts: {
  * exact historical date stamp, chapter caption, and palette-synced faction legend,
  * then downloads a high-resolution PNG slide ready for PowerPoint / Google Slides.
  */
-export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
+export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<boolean> {
   const {
     sourceCanvas,
     day,
@@ -82,13 +82,13 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
   } = opts;
   const w = sourceCanvas.width;
   const h = sourceCanvas.height;
-  if (w < 100 || h < 100) return false;
+  if (w < 100 || h < 100) return Promise.resolve(false);
 
   const out = document.createElement('canvas');
   out.width = w;
   out.height = h;
   const ctx = out.getContext('2d');
-  if (!ctx) return false;
+  if (!ctx) return Promise.resolve(false);
 
   ctx.drawImage(sourceCanvas, 0, 0);
 
@@ -100,7 +100,7 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
   ctx.lineWidth = Math.max(2, 2.2 * scale);
   ctx.strokeRect(pad * 0.5, pad * 0.5, w - pad, h - pad);
 
-  // Top-left War-Room Title Cartouche
+  // Top-left War-Room Title Cartouche (dynamically measured width with clip + maxWidth)
   const meta = buildSnapshotCartoucheMeta({
     day,
     chapterTitle,
@@ -109,8 +109,30 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
     palette,
     spotlightLabel,
   });
-  const boxW = Math.min(w - pad * 2, Math.round(470 * scale));
+  const padX = Math.round(16 * scale);
+  const kickerFont = `700 ${Math.round(11 * scale)}px "IBM Plex Mono", monospace`;
+  const dateFont = `700 ${Math.round(22 * scale)}px "Cinzel", Georgia, serif`;
+  const chapterFont = `500 ${Math.round(12 * scale)}px "Inter", sans-serif`;
+  const badgeFont = `600 ${Math.round(10.5 * scale)}px "IBM Plex Mono", monospace`;
+
+  ctx.save();
+  ctx.font = kickerFont;
+  let maxTextW = ctx.measureText(meta.kicker).width;
+  ctx.font = dateFont;
+  maxTextW = Math.max(maxTextW, ctx.measureText(meta.dateLine).width);
+  ctx.font = chapterFont;
+  maxTextW = Math.max(maxTextW, ctx.measureText(meta.chapterLine).width);
+  ctx.font = badgeFont;
+  for (const b of meta.badges) {
+    maxTextW = Math.max(maxTextW, ctx.measureText(b.text).width);
+  }
+  ctx.restore();
+
+  const desiredBoxW = Math.max(Math.round(470 * scale), Math.ceil(maxTextW + padX * 2));
+  const boxW = Math.min(w - pad * 2, desiredBoxW);
   const boxH = Math.round((92 + meta.badges.length * 20) * scale);
+  const maxTextDrawW = Math.max(1, boxW - padX * 2);
+
   ctx.save();
   ctx.fillStyle = 'rgba(10, 16, 24, 0.88)';
   ctx.beginPath();
@@ -119,31 +141,32 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
   ctx.strokeStyle = 'rgba(212, 168, 87, 0.58)';
   ctx.lineWidth = Math.max(1.2, 1.4 * scale);
   ctx.stroke();
+  ctx.clip();
 
-  const tx = pad + Math.round(16 * scale);
+  const tx = pad + padX;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  ctx.font = `700 ${Math.round(11 * scale)}px "IBM Plex Mono", monospace`;
+  ctx.font = kickerFont;
   ctx.fillStyle = '#d4a857';
-  ctx.fillText(meta.kicker, tx, pad + Math.round(12 * scale));
+  ctx.fillText(meta.kicker, tx, pad + Math.round(12 * scale), maxTextDrawW);
 
-  ctx.font = `700 ${Math.round(22 * scale)}px "Cinzel", Georgia, serif`;
+  ctx.font = dateFont;
   ctx.fillStyle = '#f7f2e7';
-  ctx.fillText(meta.dateLine, tx, pad + Math.round(29 * scale));
+  ctx.fillText(meta.dateLine, tx, pad + Math.round(29 * scale), maxTextDrawW);
 
-  ctx.font = `500 ${Math.round(12 * scale)}px "Inter", sans-serif`;
+  ctx.font = chapterFont;
   ctx.fillStyle = '#cfd8e3';
-  ctx.fillText(meta.chapterLine, tx, pad + Math.round(62 * scale));
+  ctx.fillText(meta.chapterLine, tx, pad + Math.round(62 * scale), maxTextDrawW);
 
   meta.badges.forEach((b, i) => {
-    ctx.font = `600 ${Math.round(10.5 * scale)}px "IBM Plex Mono", monospace`;
+    ctx.font = badgeFont;
     ctx.fillStyle = b.color;
-    ctx.fillText(b.text, tx, pad + Math.round((84 + i * 19) * scale));
+    ctx.fillText(b.text, tx, pad + Math.round((84 + i * 19) * scale), maxTextDrawW);
   });
   ctx.restore();
 
-  // Bottom-left Compact Palette-Synced Faction Legend Strip (dynamically measured width)
+  // Bottom-left Compact Palette-Synced Faction Legend Strip (dynamically measured + clipped)
   const legendItems = buildSnapshotLegendItems(palette);
   const legH = Math.round(32 * scale);
   const swatchSize = Math.round(10 * scale);
@@ -152,9 +175,10 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
   const legPadX = Math.round(12 * scale);
   ctx.save();
   ctx.font = `600 ${Math.round(10.5 * scale)}px "Inter", sans-serif`;
+  const itemWidths = legendItems.map((item) => ctx.measureText(item.label).width);
   let measuredLegW = legPadX * 2;
   for (let i = 0; i < legendItems.length; i++) {
-    measuredLegW += swatchGap + ctx.measureText(legendItems[i].label).width;
+    measuredLegW += swatchGap + itemWidths[i];
     if (i < legendItems.length - 1) measuredLegW += itemGap;
   }
   const legW = Math.min(w - pad * 2, Math.ceil(measuredLegW));
@@ -166,30 +190,48 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): boolean {
   ctx.strokeStyle = 'rgba(212, 168, 87, 0.35)';
   ctx.lineWidth = Math.max(1, scale);
   ctx.stroke();
+  ctx.clip();
+
+  const innerAvailable = Math.max(1, legW - legPadX * 2);
+  const innerMeasured = Math.max(1, measuredLegW - legPadX * 2);
+  const fitRatio = measuredLegW > legW ? Math.min(1, innerAvailable / innerMeasured) : 1;
+  const effSwatchSize = Math.max(6, Math.round(swatchSize * fitRatio));
+  const effSwatchGap = Math.max(effSwatchSize + 2, Math.round(swatchGap * fitRatio));
+  const effItemGap = Math.max(4, Math.round(itemGap * fitRatio));
 
   ctx.textBaseline = 'middle';
   let cx = pad + legPadX;
   const cy = legY + legH / 2;
-  for (const item of legendItems) {
+  for (let i = 0; i < legendItems.length; i++) {
+    const item = legendItems[i];
     ctx.fillStyle = item.color;
-    ctx.fillRect(cx, cy - Math.round(5 * scale), swatchSize, swatchSize);
-    cx += swatchGap;
+    ctx.fillRect(cx, cy - Math.round(effSwatchSize / 2), effSwatchSize, effSwatchSize);
+    cx += effSwatchGap;
     ctx.fillStyle = '#ebe5d8';
-    ctx.fillText(item.label, cx, cy);
-    cx += ctx.measureText(item.label).width + itemGap;
+    const labelDrawW = Math.max(12, Math.floor(itemWidths[i] * fitRatio));
+    ctx.fillText(item.label, cx, cy, labelDrawW);
+    cx += labelDrawW + effItemGap;
   }
   ctx.restore();
 
   const filename = `bellum-ww2-${formatDayISO(day)}.png`;
-  out.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
-  }, 'image/png');
-
-  return true;
+  return new Promise<boolean>((resolve) => {
+    try {
+      out.toBlob((blob) => {
+        if (!blob) {
+          resolve(false);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
+        resolve(true);
+      }, 'image/png');
+    } catch {
+      resolve(false);
+    }
+  });
 }

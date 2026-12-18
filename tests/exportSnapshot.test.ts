@@ -4,6 +4,7 @@ import { getPowerShading } from '../src/utils/colors';
 import {
   buildSnapshotCartoucheMeta,
   buildSnapshotLegendItems,
+  exportAnnotatedMapPng,
 } from '../src/utils/exportSnapshot';
 import { parseDateToDay } from '../src/utils/time';
 
@@ -40,4 +41,142 @@ test('buildSnapshotCartoucheMeta reflects Colorblind-Safe mode, Ghost Comparison
   assert.equal(meta.badges.length, 2);
   assert.ok(meta.badges[0].text.includes('GHOST COMPARISON'));
   assert.ok(meta.badges[1].text.includes('WESTERN ALLIES'));
+});
+
+function runMockExport(opts: {
+  width: number;
+  height: number;
+  chapterTitle: string;
+  nullBlob?: boolean;
+}) {
+  const origDocument = (globalThis as Record<string, unknown>).document;
+  const origWindow = (globalThis as Record<string, unknown>).window;
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+
+  const roundRects: { x: number; y: number; w: number; h: number }[] = [];
+  const fillTexts: { text: string; x: number; y: number; maxWidth?: number }[] = [];
+  let clipCount = 0;
+  let downloadClicked = false;
+  let revokeMs = 0;
+
+  const mockCtx = {
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    textAlign: 'left',
+    textBaseline: 'top',
+    drawImage: () => {},
+    strokeRect: () => {},
+    save: () => {},
+    restore: () => {},
+    beginPath: () => {},
+    fill: () => {},
+    stroke: () => {},
+    fillRect: () => {},
+    clip: () => {
+      clipCount++;
+    },
+    roundRect: (x: number, y: number, w: number, h: number) => {
+      roundRects.push({ x, y, w, h });
+    },
+    measureText: (text: string) => ({ width: text.length * 10 }),
+    fillText: (text: string, x: number, y: number, maxWidth?: number) => {
+      fillTexts.push({ text, x, y, maxWidth });
+    },
+  };
+
+  const outCanvas = {
+    width: 0,
+    height: 0,
+    getContext: () => mockCtx,
+    toBlob: (cb: (b: Blob | null) => void) => {
+      cb(opts.nullBlob ? null : new Blob(['png'], { type: 'image/png' }));
+    },
+  };
+
+  (globalThis as Record<string, unknown>).document = {
+    createElement: (tag: string) => {
+      if (tag === 'canvas') return outCanvas;
+      return {
+        href: '',
+        download: '',
+        click: () => {
+          downloadClicked = true;
+        },
+      };
+    },
+  };
+  (globalThis as Record<string, unknown>).window = {
+    setTimeout: (_fn: () => void, ms: number) => {
+      revokeMs = ms;
+      return 1;
+    },
+  };
+  URL.createObjectURL = () => 'blob:mock-png';
+  URL.revokeObjectURL = () => {};
+
+  const sourceCanvas = { width: opts.width, height: opts.height } as unknown as HTMLCanvasElement;
+  return exportAnnotatedMapPng({
+    sourceCanvas,
+    day: parseDateToDay('1938-09-29'),
+    chapterTitle: opts.chapterTitle,
+    chapterNumber: 2,
+    ghostLabel: 'Peak Axis Empire (Nov 1942)',
+    palette: 'colorblind',
+    spotlightLabel: 'Western Allies',
+  })
+    .then((ok) => ({ ok, roundRects, fillTexts, clipCount, downloadClicked, revokeMs }))
+    .finally(() => {
+      (globalThis as Record<string, unknown>).document = origDocument;
+      (globalThis as Record<string, unknown>).window = origWindow;
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    });
+}
+
+test('exportAnnotatedMapPng sizes cartouche dynamically with clip/maxWidth and resolves false on null blob (ATTR-3)', async () => {
+  const longTitle = 'Total War in China, Appeasement & Road to Global Conflict in Europe';
+
+  // Wide 1920x1080 canvas: cartouche expands past 470*scale to fit long measured text
+  const wide = await runMockExport({ width: 1920, height: 1080, chapterTitle: longTitle });
+  assert.equal(wide.ok, true);
+  assert.equal(wide.downloadClicked, true);
+  assert.equal(wide.revokeMs, 5000);
+  assert.equal(wide.clipCount, 2, 'Both cartouche and legend boxes must clip drawing');
+  const scaleWide = 1920 / 1400;
+  const padWide = Math.round(22 * scaleWide);
+  const cartoucheWide = wide.roundRects[0];
+  assert.ok(cartoucheWide.w > Math.round(470 * scaleWide), 'Cartouche should expand to fit long chapter line');
+  assert.ok(cartoucheWide.w <= 1920 - padWide * 2);
+  // Every cartouche fillText passes maxWidth <= boxW - 32 * scale
+  const maxAllowedWide = cartoucheWide.w - Math.round(16 * scaleWide) * 2;
+  for (const call of wide.fillTexts.slice(0, 5)) {
+    assert.ok(
+      typeof call.maxWidth === 'number' && call.maxWidth <= maxAllowedWide,
+      `Expected maxWidth <= ${maxAllowedWide}, got ${call.maxWidth} for "${call.text}"`
+    );
+  }
+
+  // Narrow 420x700 canvas: both boxes cap cleanly inside w - pad * 2 with maxWidth on all text
+  const narrow = await runMockExport({ width: 420, height: 700, chapterTitle: longTitle });
+  assert.equal(narrow.ok, true);
+  assert.equal(narrow.clipCount, 2);
+  const padNarrow = 22;
+  assert.ok(narrow.roundRects[0].w <= 420 - padNarrow * 2);
+  assert.ok(narrow.roundRects[1].w <= 420 - padNarrow * 2);
+  for (const call of narrow.fillTexts) {
+    assert.ok(typeof call.maxWidth === 'number' && call.maxWidth > 0);
+  }
+
+  // Null toBlob failure resolves false instead of silently succeeding
+  const failed = await runMockExport({
+    width: 1280,
+    height: 720,
+    chapterTitle: longTitle,
+    nullBlob: true,
+  });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.downloadClicked, false);
 });

@@ -387,7 +387,7 @@ export function App() {
     const chapterNumber = activeChapter.number;
     const capturePalette = palette;
     import('./utils/exportSnapshot')
-      .then(({ exportAnnotatedMapPng }) => {
+      .then(({ exportAnnotatedMapPng }) =>
         exportAnnotatedMapPng({
           sourceCanvas: canvas,
           day: captureDay,
@@ -396,9 +396,22 @@ export function App() {
           ghostLabel: activeGhost,
           palette: capturePalette,
           spotlightLabel: activeSpotlightLabel,
-        });
+        })
+      )
+      .then((ok) => {
+        setShareToast(
+          ok
+            ? `Slide PNG exported (bellum-ww2-${formatDayISO(captureDay)}.png)`
+            : 'PNG export failed — browser blocked canvas snapshot'
+        );
+        window.clearTimeout(shareToastTimerRef.current);
+        shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2800);
       })
-      .catch(() => {});
+      .catch(() => {
+        setShareToast('PNG export failed — browser blocked canvas snapshot');
+        window.clearTimeout(shareToastTimerRef.current);
+        shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2800);
+      });
   }, [activeChapter.number, activeChapter.title, factionSpotlight, ghostBenchmark, palette, showAxisPeak]);
 
   const flyTo = useCallback((center: [number, number], zoom: number, cameraId = 'custom') => {
