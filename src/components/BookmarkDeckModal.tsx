@@ -62,6 +62,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<'ok' | 'warn'>('ok');
   const statusTimerRef = useRef<number>(0);
+  const editTitleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => {
     window.clearTimeout(statusTimerRef.current);
@@ -75,6 +76,12 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
       setEditingNote('');
     }
   }, [bookmarks, editingId]);
+
+  useEffect(() => {
+    if (editingId) {
+      editTitleInputRef.current?.focus();
+    }
+  }, [editingId]);
 
   if (!isOpen) return null;
 
@@ -279,131 +286,134 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               return (
                 <div
                   key={bm.id}
-                  className={`rounded-xl p-3 border transition flex items-start justify-between gap-3 ${
+                  className={`rounded-xl p-3 border transition space-y-2 ${
                     isActive
                       ? 'bg-[#d4a857]/16 border-[#d4a857]/60'
                       : 'bg-[#111925]/85 border-white/8 hover:border-[#d4a857]/40'
                   }`}
                 >
-                  <button
-                    onClick={() => {
-                      onApplyBookmark(bm);
-                      onClose();
-                    }}
-                    className="flex-1 text-left min-w-0 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 font-mono-tech text-[10px] text-[#d4a857]">
-                      <span>SLIDE {i + 1}</span>
-                      <span>·</span>
-                      <span>{bm.date}</span>
-                      {bm.showAxisPeak && <span className="text-[#ff9ea2]">· GHOST</span>}
-                      {bm.showTelemetry && <span className="text-[#7ec4ff]">· STATS</span>}
-                    </div>
-                    <div className="text-xs font-semibold text-[#f7f2e7] mt-0.5 truncate">
-                      {bm.title}
-                    </div>
-                    {editingId !== bm.id && bm.note && (
-                      <div className="text-[11px] text-[#a5b2c2] mt-0.5 leading-snug">
-                        {bm.note}
+                  <div className="flex items-start justify-between gap-3">
+                    <button
+                      onClick={() => {
+                        onApplyBookmark(bm);
+                        onClose();
+                      }}
+                      className="flex-1 text-left min-w-0 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 font-mono-tech text-[10px] text-[#d4a857]">
+                        <span>SLIDE {i + 1}</span>
+                        <span>·</span>
+                        <span>{bm.date}</span>
+                        {bm.showAxisPeak && <span className="text-[#ff9ea2]">· GHOST</span>}
+                        {bm.showTelemetry && <span className="text-[#7ec4ff]">· STATS</span>}
                       </div>
-                    )}
-                  </button>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      disabled={i === 0}
-                      onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i - 1))}
-                      title="Move slide up"
-                      aria-label={`Move slide ${i + 1} up`}
-                      className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
+                      <div className="text-xs font-semibold text-[#f7f2e7] mt-0.5 truncate">
+                        {bm.title}
+                      </div>
+                      {editingId !== bm.id && bm.note && (
+                        <div className="text-[11px] text-[#a5b2c2] mt-0.5 leading-snug">
+                          {bm.note}
+                        </div>
+                      )}
                     </button>
-                    <button
-                      disabled={i === bookmarks.length - 1}
-                      onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i + 1))}
-                      title="Move slide down"
-                      aria-label={`Move slide ${i + 1} down`}
-                      className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEditingId(bm.id);
-                        setEditingTitle(bm.title);
-                        setEditingNote(bm.note);
-                      }}
-                      title="Edit slide title & talking-point note"
-                      aria-label={`Edit slide ${i + 1}`}
-                      className="p-1 text-[#7f8c9b] hover:text-[#7ec4ff] cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (editingId === bm.id) closeInlineEditor();
-                        onDeleteBookmark(bm.id);
-                      }}
-                      title="Delete slide"
-                      aria-label={`Delete slide ${i + 1}`}
-                      className="p-1 text-[#7f8c9b] hover:text-[#ff8587] cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        disabled={i === 0}
+                        onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i - 1))}
+                        title="Move slide up"
+                        aria-label={`Move slide ${i + 1} up`}
+                        className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        disabled={i === bookmarks.length - 1}
+                        onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i + 1))}
+                        title="Move slide down"
+                        aria-label={`Move slide ${i + 1} down`}
+                        className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          setEditingId(bm.id);
+                          setEditingTitle(bm.title);
+                          setEditingNote(bm.note);
+                        }}
+                        title="Edit slide title & talking-point note"
+                        aria-label={`Edit slide ${i + 1}`}
+                        className="p-1 text-[#7f8c9b] hover:text-[#7ec4ff] cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (editingId === bm.id) closeInlineEditor();
+                          onDeleteBookmark(bm.id);
+                        }}
+                        title="Delete slide"
+                        aria-label={`Delete slide ${i + 1}`}
+                        className="p-1 text-[#7f8c9b] hover:text-[#ff8587] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
+                  {editingId === bm.id && (
+                    <form
+                      onSubmit={handleSaveInlineEdit}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          closeInlineEditor();
+                        }
+                      }}
+                      className="rounded-lg p-2.5 border border-[#7ec4ff]/50 bg-[#0d1826] space-y-2"
+                    >
+                      <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#7ec4ff]">
+                        Editing Slide {i + 1} Title &amp; Talking Point (Enter to Save · Esc to Cancel)
+                      </div>
+                      <input
+                        ref={editTitleInputRef}
+                        type="text"
+                        value={editingTitle}
+                        onChange={(e) => setEditingTitle(e.target.value)}
+                        maxLength={120}
+                        placeholder="Slide title…"
+                        aria-label={`Edit slide ${i + 1} title`}
+                        className="w-full rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={editingNote}
+                          onChange={(e) => setEditingNote(e.target.value)}
+                          maxLength={350}
+                          placeholder="Enter classroom talking point…"
+                          aria-label={`Edit slide ${i + 1} talking point`}
+                          className="flex-1 rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="px-2.5 py-1 rounded-lg bg-[#2a6046] text-[#d9ffeb] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={closeInlineEditor}
+                          className="px-2 py-1 rounded-lg border border-white/12 text-xs text-[#9aa6b5] hover:text-white cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               );
             })
-          )}
-          {editingId && bookmarks.some((b) => b.id === editingId) && (
-            <form
-              onSubmit={handleSaveInlineEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  closeInlineEditor();
-                }
-              }}
-              className="rounded-xl p-3 border border-[#7ec4ff]/50 bg-[#0d1826] space-y-2"
-            >
-              <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#7ec4ff]">
-                Editing Slide Title &amp; Talking Point (Enter to Save · Esc to Cancel)
-              </div>
-              <input
-                type="text"
-                value={editingTitle}
-                onChange={(e) => setEditingTitle(e.target.value)}
-                maxLength={120}
-                placeholder="Slide title…"
-                aria-label="Edit slide title"
-                className="w-full rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
-              />
-              <div className="flex gap-1.5">
-                <input
-                  type="text"
-                  value={editingNote}
-                  onChange={(e) => setEditingNote(e.target.value)}
-                  maxLength={350}
-                  placeholder="Enter classroom talking point…"
-                  aria-label="Edit slide talking point"
-                  className="flex-1 rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="px-2.5 py-1 rounded-lg bg-[#2a6046] text-[#d9ffeb] text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" /> Save
-                </button>
-                <button
-                  type="button"
-                  onClick={closeInlineEditor}
-                  className="px-2 py-1 rounded-lg border border-white/12 text-xs text-[#9aa6b5] hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
           )}
         </div>
 
@@ -455,9 +465,14 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
             >
               <Download className="w-3.5 h-3.5" /> Export JSON
             </button>
-            <label className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-white/12 text-[11px] text-[#cdd6e0] hover:border-[#d4a857]/45 hover:text-[#f5cc74] cursor-pointer">
+            <label className="relative flex items-center gap-1 px-2.5 py-1 rounded-md border border-white/12 text-[11px] text-[#cdd6e0] hover:border-[#d4a857]/45 hover:text-[#f5cc74] focus-within:ring-2 focus-within:ring-[#d4a857]/70 focus-within:border-[#d4a857] cursor-pointer">
               <Upload className="w-3.5 h-3.5" /> Import JSON
-              <input type="file" accept="application/json" onChange={handleImportFile} className="hidden" />
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFile}
+                className="sr-only"
+              />
             </label>
           </div>
         </div>

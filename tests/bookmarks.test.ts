@@ -189,4 +189,20 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.match(modalSrc, /outcome === 'limit_reached'/);
     assert.match(modalSrc, /outcome === 'storage_error'/);
   });
+
+  it('renders the slide editor inline inside bookmarks.map with auto-focus and makes Import JSON keyboard-accessible (USE-4)', () => {
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'),
+      'utf8'
+    );
+    const mapStart = modalSrc.indexOf('bookmarks.map((bm, i) =>');
+    const inlineFormIdx = modalSrc.indexOf('{editingId === bm.id && (');
+    const footerIdx = modalSrc.indexOf('{/* Footer: Slide Stepper');
+    assert.ok(mapStart > 0 && inlineFormIdx > mapStart && inlineFormIdx < footerIdx);
+    assert.doesNotMatch(modalSrc, /editingId && bookmarks\.some\(\(b\) => b\.id === editingId\)/);
+    assert.match(modalSrc, /Editing Slide \{i \+ 1\}/);
+    assert.match(modalSrc, /editTitleInputRef\.current\?\.focus\(\)/);
+    assert.match(modalSrc, /focus-within:ring-2/);
+    assert.match(modalSrc, /type="file"[\s\S]*?accept="\.json,application\/json"[\s\S]*?className="sr-only"/);
+  });
 });
