@@ -1,0 +1,102 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
+import { parseDateToDay } from '../src/utils/time';
+import type { MilitaryUnit } from '../src/types/ww2';
+
+const require = createRequire(import.meta.url);
+const esbuild = require('esbuild') as {
+  transformSync: (input: string, opts: { loader: string; format: string }) => { code: string };
+  stop?: () => Promise<void>;
+};
+
+interface UnitTrackTogglePlan {
+  nextTrackedId: string | null;
+  targetCenter: [number, number] | null;
+  jumpDate: string | null;
+}
+
+type ResolveUnitTrackToggleFn = (
+  prevTrackedId: string | null,
+  unit: MilitaryUnit | null | undefined,
+  currentDay: number,
+  sampleFn?: (u: MilitaryUnit, day: number) => { lon: number; lat: number } | null
+) => UnitTrackTogglePlan;
+
+function loadResolveUnitTrackToggleFromApp(): {
+  fn: ResolveUnitTrackToggleFn;
+  src: string;
+} {
+  const src = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  const match = src.match(
+    /export function resolveUnitTrackToggle\([\s\S]*?\n\}/
+  );
+  assert.ok(match, 'Expected exported resolveUnitTrackToggle helper in src/App.tsx');
+  const js = esbuild.transformSync(match[0].replace(/^export\s+/, ''), {
+    loader: 'ts',
+    format: 'esm',
+  }).code;
+  esbuild.stop?.().catch(() => {});
+  const fn = new Function('sampleUnitAtDay', `${js}\nreturn resolveUnitTrackToggle;`)(
+    sampleUnitAtDay
+  ) as ResolveUnitTrackToggleFn;
+  return { fn, src };
+}
+
+describe('Track Camera unit targeting & StrictMode safety (STAB-3)', () => {
+  it('targets live sampled coordinates on D-Day instead of waypoints[0], falls back when inactive, and toggles off cleanly', () => {
+    const { fn: resolveUnitTrackToggle } = loadResolveUnitTrackToggleFromApp();
+
+    const unit = MILITARY_UNITS.find((u) => u.id === 'us-82-airborne') || MILITARY_UNITS.find((u) => u.id === 'us-1-army');
+    assert.ok(unit, 'Expected an active D-Day U.S. formation with an earlier staging waypoint');
+
+    const dday = parseDateToDay('1944-06-06');
+    const live = sampleUnitAtDay(unit, dday);
+    assert.ok(live, 'Unit must be active on D-Day');
+    const wp0 = unit.waypoints[0];
+    assert.ok(
+      Math.hypot(live.lon - wp0.lon, live.lat - wp0.lat) > 1.0,
+      'Unit live D-Day position should differ substantially from initial deployment waypoint 0'
+    );
+
+    // Active unit on D-Day -> flies to live Normandy coordinates with no date jump
+    const activePlan = resolveUnitTrackToggle(null, unit, dday);
+    assert.equal(activePlan.nextTrackedId, unit.id);
+    assert.equal(activePlan.jumpDate, null);
+    assert.deepEqual(activePlan.targetCenter, [live.lon, live.lat]);
+
+    // Inactive unit on 1939-09-01 -> falls back to waypoints[0] + jumps to wp0.date
+    const inactivePlan = resolveUnitTrackToggle(null, unit, parseDateToDay('1939-09-01'));
+    assert.equal(inactivePlan.nextTrackedId, unit.id);
+    assert.equal(inactivePlan.jumpDate, wp0.date);
+    assert.deepEqual(inactivePlan.targetCenter, [wp0.lon, wp0.lat]);
+
+    // Toggling off an already-tracked unit stops tracking with no camera jump
+    const offPlan = resolveUnitTrackToggle(unit.id, unit, dday);
+    assert.deepEqual(offPlan, { nextTrackedId: null, targetCenter: null, jumpDate: null });
+  });
+
+  it('keeps flyTo out of setTrackedUnitId updater and clears tracking on Search and Quiz jumps', () => {
+    const { src } = loadResolveUnitTrackToggleFromApp();
+
+    const toggleBlock = src.match(/const handleToggleTrackUnit = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(toggleBlock, 'Expected handleToggleTrackUnit in App.tsx');
+    assert.match(toggleBlock[0], /resolveUnitTrackToggle\(/);
+    assert.doesNotMatch(
+      toggleBlock[0],
+      /setTrackedUnitId\(\(prev\)/,
+      'handleToggleTrackUnit must not perform flyTo side effects inside a setState updater'
+    );
+
+    const quizBlock = src.match(/const handleFocusQuizQuestion = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(quizBlock, 'Expected handleFocusQuizQuestion in App.tsx');
+    assert.match(quizBlock[0], /setTrackedUnitId\(null\)/);
+
+    const searchBlock = src.match(/const handleSelectSearchEntry = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(searchBlock, 'Expected handleSelectSearchEntry in App.tsx');
+    assert.match(searchBlock[0], /setTrackedUnitId\(null\)/);
+  });
+});

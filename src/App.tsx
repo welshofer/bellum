@@ -77,6 +77,45 @@ const DEFAULT_LAYERS: LayerVisibility = {
 
 const CHAPTER_START_DAYS = CLASSROOM_CHAPTERS.map((ch) => parseDateToDay(ch.startDate));
 
+export interface UnitTrackTogglePlan {
+  nextTrackedId: string | null;
+  targetCenter: [number, number] | null;
+  jumpDate: string | null;
+}
+
+/**
+ * Pure transition planner for Track Camera toggling.
+ * Targets the unit's live sampled coordinates at `currentDay` when active,
+ * falling back to `waypoints[0]` (plus date jump) only when currently inactive.
+ */
+export function resolveUnitTrackToggle(
+  prevTrackedId: string | null,
+  unit: MilitaryUnit | null | undefined,
+  currentDay: number,
+  sampleFn: (u: MilitaryUnit, day: number) => { lon: number; lat: number } | null = sampleUnitAtDay
+): UnitTrackTogglePlan {
+  if (!unit || prevTrackedId === unit.id) {
+    return { nextTrackedId: null, targetCenter: null, jumpDate: null };
+  }
+  const live = sampleFn(unit, currentDay);
+  if (live) {
+    return {
+      nextTrackedId: unit.id,
+      targetCenter: [live.lon, live.lat],
+      jumpDate: null,
+    };
+  }
+  if (unit.waypoints.length > 0) {
+    const wp0 = unit.waypoints[0];
+    return {
+      nextTrackedId: unit.id,
+      targetCenter: [wp0.lon, wp0.lat],
+      jumpDate: wp0.date,
+    };
+  }
+  return { nextTrackedId: unit.id, targetCenter: null, jumpDate: null };
+}
+
 export function App() {
   // Parse optional shareable URL deep-link params (?date=1944-06-06&cam=west-uk&peak=1&stats=1)
   const initialParams = useMemo(() => {
@@ -330,6 +369,7 @@ export function App() {
   const handleFocusQuizQuestion = useCallback(
     (date: string, center: [number, number], zoom: number) => {
       setIsPlaying(false);
+      setTrackedUnitId(null);
       setDayBoth(parseDateToDay(date));
       flyTo(center, zoom, 'custom');
     },
@@ -409,17 +449,17 @@ export function App() {
 
   const handleToggleTrackUnit = useCallback(
     (unitId: string) => {
-      setTrackedUnitId((prev) => {
-        if (prev === unitId) return null;
-        const u = MILITARY_UNITS.find((item) => item.id === unitId);
-        if (u && u.waypoints.length > 0) {
-          const wp = u.waypoints[0];
-          flyTo([wp.lon, wp.lat], 2.8, 'custom');
-        }
-        return unitId;
-      });
+      const u = MILITARY_UNITS.find((item) => item.id === unitId);
+      const plan = resolveUnitTrackToggle(trackedUnitId, u, dayRef.current);
+      setTrackedUnitId(plan.nextTrackedId);
+      if (plan.jumpDate) {
+        setDayBoth(parseDateToDay(plan.jumpDate));
+      }
+      if (plan.targetCenter) {
+        flyTo(plan.targetCenter, 2.8, 'custom');
+      }
     },
-    [flyTo]
+    [flyTo, setDayBoth, trackedUnitId]
   );
 
   const handlePlayUnitOdyssey = useCallback(
@@ -563,6 +603,7 @@ export function App() {
   const handleSelectSearchEntry = useCallback(
     (entry: SearchEntry) => {
       setIsPlaying(false);
+      setTrackedUnitId(null);
       if (entry.chapter) {
         handleSelectChapter(entry.chapter);
         return;
