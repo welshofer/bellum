@@ -698,6 +698,9 @@ export function App() {
     });
   }, [activeChapter, loopChapter, setDayBoth]);
 
+  const isTourVisible =
+    tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
+
   // Classroom Keyboard Shortcuts (extracted hook)
   const hotkeyOptions = useMemo(
     () => ({
@@ -709,7 +712,7 @@ export function App() {
       quizOpen,
       storyMode,
       presentingDeck,
-      tourOpen,
+      tourOpen: isTourVisible,
       helpOpen,
       annotateActive,
       rulerActive,
@@ -774,7 +777,7 @@ export function App() {
       searchOpen,
       setDayBoth,
       storyMode,
-      tourOpen,
+      isTourVisible,
       trackedUnitId,
     ]
   );
@@ -1176,7 +1179,7 @@ export function App() {
       )}
 
       {/* Interactive First-Time Quick-Start Tour (Lazy Chunk) */}
-      {tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode && (
+      {isTourVisible && (
         <Suspense fallback={null}>
           <LazyQuickStartTour
             isOpen={true}

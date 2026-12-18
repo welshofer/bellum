@@ -145,3 +145,84 @@ test('defaultPrevented events are respected and unmodified canvas shortcuts rema
     delta: 1,
   });
 });
+
+test('non-text inputs (range slider, checkbox) allow global shortcuts while preserving native control keys (USE-1)', () => {
+  const rangeTarget = { tagName: 'INPUT', inputType: 'range' };
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: ' ', code: 'Space', target: rangeTarget }), BASE_CTX),
+    { type: 'toggle_play', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'f', target: rangeTarget }), BASE_CTX),
+    { type: 'toggle_presentation' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: '2', target: rangeTarget }), BASE_CTX),
+    { type: 'select_camera_index', index: 1 }
+  );
+  // Preserve native slider scrubbing keys on focused range input
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'ArrowRight', target: rangeTarget }), BASE_CTX),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'ArrowLeft', target: rangeTarget }), BASE_CTX),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Home', target: rangeTarget }), BASE_CTX),
+    { type: 'none' }
+  );
+
+  const checkboxTarget = { tagName: 'INPUT', inputType: 'checkbox' };
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: ' ', code: 'Space', target: checkboxTarget }), BASE_CTX),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'f', target: checkboxTarget }), BASE_CTX),
+    { type: 'toggle_presentation' }
+  );
+
+  // Text & date inputs still suppress all bare single-key shortcuts
+  for (const textLike of [
+    { tagName: 'INPUT', inputType: 'text' },
+    { tagName: 'INPUT', inputType: 'date' },
+  ]) {
+    assert.deepEqual(
+      resolveAtlasHotkeyAction(makeKey({ key: ' ', code: 'Space', target: textLike }), BASE_CTX),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveAtlasHotkeyAction(makeKey({ key: 'f', target: textLike }), BASE_CTX),
+      { type: 'none' }
+    );
+  }
+});
+
+test('Escape prioritizes full-screen Help modal over Story Mode, Slide Presenter, and Quick-Start Tour (USE-1)', () => {
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      helpOpen: true,
+      storyMode: true,
+    }),
+    { type: 'escape', target: 'help' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      helpOpen: true,
+      presentingDeck: true,
+    }),
+    { type: 'escape', target: 'help' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      helpOpen: true,
+      tourOpen: true,
+    }),
+    { type: 'escape', target: 'help' }
+  );
+});

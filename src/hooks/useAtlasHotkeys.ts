@@ -49,6 +49,7 @@ export interface UseAtlasHotkeysOptions {
 
 export interface HotkeyTargetLike {
   tagName?: string;
+  inputType?: string;
   isContentEditable?: boolean;
   getAttribute?: (name: string) => string | null;
 }
@@ -115,7 +116,27 @@ export type AtlasHotkeyAction =
         | 'selection';
     };
 
-const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const EDITABLE_TAGS = new Set(['TEXTAREA', 'SELECT']);
+const NON_TEXT_INPUT_TYPES = new Set([
+  'range',
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'file',
+  'image',
+  'color',
+]);
+const SPACE_INTERACTIVE_INPUT_TYPES = new Set([
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'file',
+  'image',
+]);
 const SPACE_INTERACTIVE_TAGS = new Set(['BUTTON', 'A', 'SUMMARY', 'SELECT']);
 const SPACE_INTERACTIVE_ROLES = new Set([
   'button',
@@ -127,11 +148,28 @@ const SPACE_INTERACTIVE_ROLES = new Set([
   'slider',
 ]);
 
+function getInputType(target: HotkeyTargetLike | null): string {
+  if (!target) return '';
+  return (target.inputType ?? target.getAttribute?.('type') ?? '').toLowerCase();
+}
+
+function isRangeSliderTarget(target: HotkeyTargetLike | null): boolean {
+  if (!target) return false;
+  const tag = target.tagName?.toUpperCase();
+  if (tag === 'INPUT' && getInputType(target) === 'range') return true;
+  return target.getAttribute?.('role')?.toLowerCase() === 'slider';
+}
+
 function isEditableTarget(target: HotkeyTargetLike | null): boolean {
   if (!target) return false;
   if (target.isContentEditable) return true;
   const tag = target.tagName?.toUpperCase();
-  if (tag && EDITABLE_TAGS.has(tag)) return true;
+  if (!tag) return false;
+  if (EDITABLE_TAGS.has(tag)) return true;
+  if (tag === 'INPUT') {
+    const inputType = getInputType(target);
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
   return false;
 }
 
@@ -139,6 +177,9 @@ function isInteractiveSpaceTarget(target: HotkeyTargetLike | null): boolean {
   if (!target) return false;
   const tag = target.tagName?.toUpperCase();
   if (tag && SPACE_INTERACTIVE_TAGS.has(tag)) return true;
+  if (tag === 'INPUT') {
+    return SPACE_INTERACTIVE_INPUT_TYPES.has(getInputType(target));
+  }
   const role = target.getAttribute?.('role')?.toLowerCase();
   return Boolean(role && SPACE_INTERACTIVE_ROLES.has(role));
 }
@@ -161,10 +202,10 @@ export function resolveAtlasHotkeyAction(
     if (ctx.searchOpen) return { type: 'escape', target: 'search' };
     if (ctx.bookmarksOpen) return { type: 'escape', target: 'bookmarks' };
     if (ctx.quizOpen) return { type: 'escape', target: 'quiz' };
+    if (ctx.helpOpen) return { type: 'escape', target: 'help' };
     if (ctx.storyMode) return { type: 'escape', target: 'story' };
     if (ctx.presentingDeck) return { type: 'escape', target: 'deck' };
     if (ctx.tourOpen) return { type: 'escape', target: 'tour' };
-    if (ctx.helpOpen) return { type: 'escape', target: 'help' };
     if (ctx.annotateActive) return { type: 'escape', target: 'annotate' };
     if (ctx.rulerActive) return { type: 'escape', target: 'ruler' };
     if (ctx.trackedUnitId) return { type: 'escape', target: 'tracking' };
@@ -188,9 +229,11 @@ export function resolveAtlasHotkeyAction(
     return { type: 'toggle_play', preventDefault: true };
   }
   if (e.key === 'ArrowRight') {
+    if (isRangeSliderTarget(e.target)) return { type: 'none' };
     return { type: 'step_days', delta: e.shiftKey ? 1 : 7, preventDefault: true };
   }
   if (e.key === 'ArrowLeft') {
+    if (isRangeSliderTarget(e.target)) return { type: 'none' };
     return { type: 'step_days', delta: e.shiftKey ? -1 : -7, preventDefault: true };
   }
   if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
@@ -206,6 +249,7 @@ export function resolveAtlasHotkeyAction(
     return { type: 'zoom_by', factor: 0.7, preventDefault: true };
   }
   if (e.key === 'Home') {
+    if (isRangeSliderTarget(e.target)) return { type: 'none' };
     return { type: 'reset_global_view', preventDefault: true };
   }
   if (e.key === ']') {
@@ -264,6 +308,8 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
           target: target
             ? {
                 tagName: target.tagName,
+                inputType:
+                  target instanceof HTMLInputElement ? target.type.toLowerCase() : undefined,
                 isContentEditable:
                   target instanceof HTMLElement ? target.isContentEditable : false,
                 getAttribute: (name: string) => target.getAttribute(name),
