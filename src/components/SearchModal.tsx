@@ -38,6 +38,35 @@ export function stepSearchActiveIndex(
   return null;
 }
 
+export type SearchModalKeyAction =
+  | { type: 'none' }
+  | { type: 'close' }
+  | { type: 'move'; nextIndex: number }
+  | { type: 'select_active' };
+
+/**
+ * Target-aware ARIA combobox keyboard router for SearchModal.
+ * Escape closes from anywhere in the dialog; list navigation and Enter selection
+ * only fire from the search combobox input (and never hijack Home/End while editing text).
+ */
+export function resolveSearchModalKeyAction(opts: {
+  key: string;
+  isInputTarget: boolean;
+  queryLength: number;
+  activeIdx: number;
+  totalItems: number;
+}): SearchModalKeyAction {
+  if (opts.key === 'Escape') return { type: 'close' };
+  if (!opts.isInputTarget) return { type: 'none' };
+  if ((opts.key === 'Home' || opts.key === 'End') && opts.queryLength > 0) {
+    return { type: 'none' };
+  }
+  const stepped = stepSearchActiveIndex(opts.activeIdx, opts.totalItems, opts.key);
+  if (stepped !== null) return { type: 'move', nextIndex: stepped };
+  if (opts.key === 'Enter' && opts.totalItems > 0) return { type: 'select_active' };
+  return { type: 'none' };
+}
+
 const CATEGORIES: { id: SearchCategory; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'battle', label: 'Battles' },
@@ -107,28 +136,42 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   const activeOptionId = totalItems > 0 ? `atlas-search-option-${activeIdx}` : undefined;
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    const stepped = stepSearchActiveIndex(activeIdx, totalItems, e.key);
-    if (stepped !== null) {
+  const handleDialogKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
       e.preventDefault();
-      setActiveIdx(stepped);
+      onClose();
+    }
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const action = resolveSearchModalKeyAction({
+      key: e.key,
+      isInputTarget: true,
+      queryLength: query.length,
+      activeIdx,
+      totalItems,
+    });
+    if (action.type === 'none') return;
+    if (action.type === 'close') {
+      e.preventDefault();
+      onClose();
       return;
     }
-    if (e.key === 'Enter') {
+    if (action.type === 'move') {
       e.preventDefault();
-      if (directDate && activeIdx === 0) {
-        onJumpDirectDate(directDate);
-        onClose();
-        return;
-      }
-      const entryIdx = directDate ? activeIdx - 1 : activeIdx;
-      const hit = results[entryIdx];
-      if (hit) {
-        onSelectEntry(hit);
-        onClose();
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
+      setActiveIdx(action.nextIndex);
+      return;
+    }
+    e.preventDefault();
+    if (directDate && activeIdx === 0) {
+      onJumpDirectDate(directDate);
+      onClose();
+      return;
+    }
+    const entryIdx = directDate ? activeIdx - 1 : activeIdx;
+    const hit = results[entryIdx];
+    if (hit) {
+      onSelectEntry(hit);
       onClose();
     }
   };
@@ -144,7 +187,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       <div
         className="war-panel w-full max-w-2xl rounded-2xl border border-[#d4a857]/45 overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKeyDown}
+        onKeyDown={handleDialogKeyDown}
       >
         {/* Search Input Header */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10 bg-[#0d1521]/95">
@@ -159,6 +202,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             aria-activedescendant={activeOptionId}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleInputKeyDown}
             placeholder="Search battles, units, commanders, nations, forts, or jump to date (e.g. 1944-06-06)…"
             className="flex-1 bg-transparent text-sm text-[#f7f2e7] placeholder-[#7c8a9b] focus:outline-none"
           />
@@ -210,7 +254,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               }}
               id="atlas-search-option-0"
               role="option"
+              tabIndex={-1}
               aria-selected={activeIdx === 0}
+              onMouseEnter={() => setActiveIdx(0)}
               onClick={() => {
                 onJumpDirectDate(directDate);
                 onClose();
@@ -249,6 +295,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                 }}
                 id={`atlas-search-option-${listIdx}`}
                 role="option"
+                tabIndex={-1}
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIdx(listIdx)}
                 onClick={() => {

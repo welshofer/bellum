@@ -6,7 +6,10 @@ import {
   SIDEBAR_TAB_ORDER,
   resolveSidebarTabForKey,
 } from '../src/components/ClassroomSidebar';
-import { stepSearchActiveIndex } from '../src/components/SearchModal';
+import {
+  resolveSearchModalKeyAction,
+  stepSearchActiveIndex,
+} from '../src/components/SearchModal';
 
 describe('ClassroomSidebar WAI-ARIA tablist & empty states (USE-4)', () => {
   it('wraps ArrowLeft/ArrowRight and jumps Home/End across all 5 sidebar tabs', () => {
@@ -60,5 +63,94 @@ describe('SearchModal keyboard navigation, listbox ARIA & Help close label (USE-
 
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /aria-label="Close Teaching Guide"/);
+  });
+
+  it('scopes SearchModal Enter/Arrow selection to the combobox input without hijacking filter or Clear buttons (USE-3)', () => {
+    // Non-input targets (category filter pill, Clear button) must never have Enter/Arrow hijacked
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'Enter',
+        isInputTarget: false,
+        queryLength: 4,
+        activeIdx: 0,
+        totalItems: 5,
+      }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'ArrowDown',
+        isInputTarget: false,
+        queryLength: 0,
+        activeIdx: 0,
+        totalItems: 5,
+      }),
+      { type: 'none' }
+    );
+    // Escape still closes from anywhere in the dialog
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'Escape',
+        isInputTarget: false,
+        queryLength: 4,
+        activeIdx: 0,
+        totalItems: 5,
+      }),
+      { type: 'close' }
+    );
+
+    // Combobox input still navigates & selects active option
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'ArrowDown',
+        isInputTarget: true,
+        queryLength: 4,
+        activeIdx: 0,
+        totalItems: 5,
+      }),
+      { type: 'move', nextIndex: 1 }
+    );
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'Enter',
+        isInputTarget: true,
+        queryLength: 4,
+        activeIdx: 1,
+        totalItems: 5,
+      }),
+      { type: 'select_active' }
+    );
+
+    // Home/End stay native text-cursor navigation when query is non-empty, and jump list when empty
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'Home',
+        isInputTarget: true,
+        queryLength: 5,
+        activeIdx: 2,
+        totalItems: 5,
+      }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'End',
+        isInputTarget: true,
+        queryLength: 0,
+        activeIdx: 0,
+        totalItems: 5,
+      }),
+      { type: 'move', nextIndex: 4 }
+    );
+
+    const searchSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/SearchModal.tsx'),
+      'utf8'
+    );
+    assert.match(searchSrc, /onKeyDown=\{handleDialogKeyDown\}/);
+    assert.match(searchSrc, /onKeyDown=\{handleInputKeyDown\}/);
+    const tabIndexMatches = searchSrc.match(/role="option"\s+tabIndex=\{-1\}/g) || [];
+    assert.equal(tabIndexMatches.length, 2, 'Both DATE JUMP and result options must set tabIndex={-1}');
+    assert.match(searchSrc, /id="atlas-search-option-0"[\s\S]*?onMouseEnter=\{\(\) => setActiveIdx\(0\)\}/);
   });
 });
