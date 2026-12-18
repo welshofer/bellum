@@ -6,14 +6,14 @@ interface DispatchToastProps {
   battle: BattleEvent | null;
   onInspect: (battle: BattleEvent) => void;
   onDismiss: () => void;
-  offsetTopClass: string;
+  topPx: number;
 }
 
 export const DispatchToast: React.FC<DispatchToastProps> = React.memo(({
   battle,
   onInspect,
   onDismiss,
-  offsetTopClass,
+  topPx,
 }) => {
   if (!battle) return null;
 
@@ -32,8 +32,8 @@ export const DispatchToast: React.FC<DispatchToastProps> = React.memo(({
     <div
       role="status"
       aria-live="polite"
-      className={`war-panel absolute left-1/2 -translate-x-1/2 z-30 w-[390px] max-w-[calc(100vw-24px)] rounded-xl px-3.5 py-2.5 border shadow-2xl transition-all ${offsetTopClass}`}
-      style={{ borderColor: `${accentColor}66` }}
+      className="war-panel absolute left-1/2 -translate-x-1/2 z-30 w-[390px] max-w-[calc(100vw-24px)] rounded-xl px-3.5 py-2.5 border shadow-2xl transition-all"
+      style={{ top: `${topPx}px`, borderColor: `${accentColor}66` }}
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">

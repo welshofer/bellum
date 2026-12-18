@@ -32,7 +32,11 @@ import { MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotat
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
 import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
-import { computeTopHudOffsets } from './utils/hudLayout';
+import {
+  computeStoryCardInsets,
+  computeTopHudOffsets,
+  resolvePresentationToggle,
+} from './utils/hudLayout';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
 import { readStorage, writeStorage } from './utils/storage';
 import {
@@ -320,8 +324,10 @@ export function App() {
         hasGhostDeltas: Boolean(ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3),
         hasSpotlight: hasSpotlightBanner,
         hasSlidePresenter: hasSlidePresenterBar,
+        hasDispatchToast: Boolean(activeDispatch),
       }),
     [
+      activeDispatch,
       ghostDelta,
       hasGhostCompareBanner,
       hasPresentationBanner,
@@ -330,6 +336,28 @@ export function App() {
       trackedUnitId,
     ]
   );
+
+  const leftPanelVisible = !presentationMode && leftOpen;
+  const rightPanelVisible =
+    (!presentationMode && rightOpen) || (presentationMode && selected !== null);
+  const storyCardInsets = useMemo(
+    () =>
+      computeStoryCardInsets({
+        leftPanelVisible,
+        rightPanelVisible,
+        telemetryOpen: showTelemetry && !presentationMode,
+        telemetryHeight,
+      }),
+    [leftPanelVisible, presentationMode, rightPanelVisible, showTelemetry, telemetryHeight]
+  );
+
+  const handleTogglePresentation = useCallback(() => {
+    const next = resolvePresentationToggle(presentationMode, storyMode);
+    setPresentationMode(next.nextPresentationMode);
+    if (!next.nextStoryMode && storyMode) {
+      setStoryMode(false);
+    }
+  }, [presentationMode, storyMode]);
 
   const handleExportPng = useCallback(() => {
     const canvas = mapCanvasRef.current;
@@ -761,7 +789,7 @@ export function App() {
       onToggleSearch: () => setSearchOpen((v) => !v),
       onOpenSearch: () => setSearchOpen(true),
       onTogglePlay: handleTogglePlay,
-      onTogglePresentation: () => setPresentationMode((p) => !p),
+      onTogglePresentation: handleTogglePresentation,
       onToggleRuler: handleToggleRuler,
       onToggleAnnotate: handleToggleAnnotate,
       onToggleAxisPeak: () => setShowAxisPeak((v) => !v),
@@ -808,6 +836,7 @@ export function App() {
       handleSelectChapter,
       handleToggleAnnotate,
       handleTogglePlay,
+      handleTogglePresentation,
       handleToggleRuler,
       handleToggleStoryMode,
       helpOpen,
@@ -878,7 +907,7 @@ export function App() {
         onToggleTelemetry={() => setShowTelemetry((v) => !v)}
         onCopyShareLink={handleCopyShareLink}
         presentationMode={presentationMode}
-        onTogglePresentation={() => setPresentationMode((p) => !p)}
+        onTogglePresentation={handleTogglePresentation}
         leftOpen={leftOpen}
         onToggleLeft={() => {
           setLeftOpen((v) => {
@@ -1066,9 +1095,7 @@ export function App() {
         battle={activeDispatch}
         onInspect={handleInspectBattle}
         onDismiss={() => setActiveDispatch(null)}
-        offsetTopClass={
-          trackedUnit || showAxisPeak || presentationMode ? 'top-[108px]' : 'top-16'
-        }
+        topPx={topHud.dispatchTopPx}
       />
 
       {/* Presentation Mode Floating Chapter Banner (hidden when full Story Mode lower-third is shown) */}
@@ -1092,6 +1119,9 @@ export function App() {
           chapter={activeChapter}
           isPlaying={isPlaying}
           onTogglePlay={handleTogglePlay}
+          leftPx={storyCardInsets.leftPx}
+          rightPx={storyCardInsets.rightPx}
+          bottomPx={storyCardInsets.bottomPx}
           onPrevChapter={() => {
             const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
             if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);

@@ -10,6 +10,9 @@ interface StoryCaptionCardProps {
   onPrevChapter: () => void;
   onNextChapter: () => void;
   onExit: () => void;
+  leftPx?: number;
+  rightPx?: number;
+  bottomPx?: number;
 }
 
 export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = ({
@@ -19,15 +22,22 @@ export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = ({
   onPrevChapter,
   onNextChapter,
   onExit,
+  leftPx = 16,
+  rightPx = 16,
+  bottomPx = 128,
 }) => {
   const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === chapter.id);
 
   return (
-    <aside
-      role="region"
-      aria-label="Cinematic WWII Documentary Story Mode"
-      className="war-panel war-fade-in absolute bottom-[128px] left-1/2 -translate-x-1/2 z-30 w-[560px] max-w-[calc(100vw-380px)] min-w-[300px] rounded-2xl border border-[#d4a857]/50 px-4 py-3 shadow-2xl"
+    <div
+      style={{ left: `${leftPx}px`, right: `${rightPx}px`, bottom: `${bottomPx}px` }}
+      className="pointer-events-none absolute z-30 flex justify-center transition-all"
     >
+      <aside
+        role="region"
+        aria-label="Cinematic WWII Documentary Story Mode"
+        className="pointer-events-auto war-panel war-fade-in w-full max-w-[560px] rounded-2xl border border-[#d4a857]/50 px-4 py-3 shadow-2xl"
+      >
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <Film className="w-3.5 h-3.5 text-[#f5cc74] shrink-0" />
@@ -82,6 +92,7 @@ export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = ({
       <p className="font-editorial text-[13px] leading-snug text-[#dcd6c8] mt-1 line-clamp-2">
         {chapter.summary}
       </p>
-    </aside>
+      </aside>
+    </div>
   );
 };

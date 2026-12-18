@@ -5,6 +5,7 @@ export interface TopHudState {
   hasGhostDeltas: boolean;
   hasSpotlight: boolean;
   hasSlidePresenter: boolean;
+  hasDispatchToast?: boolean;
 }
 
 export interface TopHudOffsets {
@@ -13,15 +14,29 @@ export interface TopHudOffsets {
   ghostCompareTopPx: number;
   spotlightTopPx: number;
   slidePresenterTopPx: number;
+  dispatchTopPx: number;
   winterPillTopPx: number;
+}
+
+export interface StoryCardInsetInput {
+  leftPanelVisible: boolean;
+  rightPanelVisible: boolean;
+  telemetryOpen: boolean;
+  telemetryHeight: number;
+}
+
+export interface StoryCardInsets {
+  leftPx: number;
+  rightPx: number;
+  bottomPx: number;
 }
 
 const BASE_TOP_PX = 64;
 const GAP_PX = 8;
 
 /**
- * Computes collision-free vertical top offsets for every top-center HUD banner
- * and the Canvas Northern Winter indicator pill.
+ * Computes collision-free vertical top offsets for every top-center HUD banner,
+ * the Live War Dispatch toast, and the Canvas Northern Winter indicator pill.
  */
 export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
   let y = BASE_TOP_PX;
@@ -41,6 +56,9 @@ export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
   const slidePresenterTopPx = y;
   if (state.hasSlidePresenter) y += 64 + GAP_PX;
 
+  const dispatchTopPx = y;
+  if (state.hasDispatchToast) y += 74 + GAP_PX;
+
   const winterPillTopPx = y;
 
   return {
@@ -49,6 +67,34 @@ export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
     ghostCompareTopPx,
     spotlightTopPx,
     slidePresenterTopPx,
+    dispatchTopPx,
     winterPillTopPx,
+  };
+}
+
+/**
+ * Computes viewport insets for StoryCaptionCard so it never collides with open
+ * sidebars or an expanded TelemetryBar.
+ */
+export function computeStoryCardInsets(input: StoryCardInsetInput): StoryCardInsets {
+  return {
+    leftPx: input.leftPanelVisible ? 328 : 16,
+    rightPx: input.rightPanelVisible ? 366 : 16,
+    bottomPx: 128 + (input.telemetryOpen ? Math.max(0, input.telemetryHeight) + 8 : 0),
+  };
+}
+
+/**
+ * Toggling Presentation Mode off while Story Mode is active cleanly exits Story Mode
+ * so the documentary lower-third never collides with reopened sidebars or TelemetryBar.
+ */
+export function resolvePresentationToggle(
+  presentationMode: boolean,
+  storyMode: boolean
+): { nextPresentationMode: boolean; nextStoryMode: boolean } {
+  const nextPresentationMode = !presentationMode;
+  return {
+    nextPresentationMode,
+    nextStoryMode: nextPresentationMode ? storyMode : false,
   };
 }

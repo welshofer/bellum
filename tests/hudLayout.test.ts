@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TopHudState, computeTopHudOffsets } from '../src/utils/hudLayout';
+import {
+  TopHudState,
+  computeStoryCardInsets,
+  computeTopHudOffsets,
+  resolvePresentationToggle,
+} from '../src/utils/hudLayout';
 
 test('computeTopHudOffsets prevents vertical overlap across all 64 top-center HUD combinations', () => {
   const bools = [false, true];
@@ -59,4 +64,94 @@ test('negative control: Winter pill moves cleanly below Ghost Compare + Spotligh
   assert.equal(offsets.ghostCompareTopPx, 64);
   assert.ok(offsets.spotlightTopPx >= 130);
   assert.ok(offsets.winterPillTopPx >= 168, 'Winter pill must clear Ghost Compare + Spotlight');
+});
+
+test('dispatchTopPx clears every active top-center HUD banner across all combinations (ATTR-2)', () => {
+  const bools = [false, true];
+  for (const hasPresentationBanner of bools) {
+    for (const hasTrackedUnit of bools) {
+      for (const hasGhostCompare of bools) {
+        for (const hasGhostDeltas of bools) {
+          for (const hasSpotlight of bools) {
+            for (const hasSlidePresenter of bools) {
+              const offsets = computeTopHudOffsets({
+                hasPresentationBanner,
+                hasTrackedUnit,
+                hasGhostCompare,
+                hasGhostDeltas,
+                hasSpotlight,
+                hasSlidePresenter,
+                hasDispatchToast: true,
+              });
+              let bottomOfTopStack = 56; // BASE_TOP_PX - 8 when empty
+              if (hasPresentationBanner) bottomOfTopStack = Math.max(bottomOfTopStack, offsets.presentationTopPx + 32);
+              if (hasTrackedUnit) bottomOfTopStack = Math.max(bottomOfTopStack, offsets.trackedUnitTopPx + 34);
+              if (hasGhostCompare) {
+                bottomOfTopStack = Math.max(
+                  bottomOfTopStack,
+                  offsets.ghostCompareTopPx + (hasGhostDeltas ? 58 : 34)
+                );
+              }
+              if (hasSpotlight) bottomOfTopStack = Math.max(bottomOfTopStack, offsets.spotlightTopPx + 30);
+              if (hasSlidePresenter) bottomOfTopStack = Math.max(bottomOfTopStack, offsets.slidePresenterTopPx + 64);
+
+              assert.ok(
+                offsets.dispatchTopPx >= bottomOfTopStack + 8,
+                `DispatchToast overlapped top HUD stack (${offsets.dispatchTopPx} < ${bottomOfTopStack + 8})`
+              );
+              assert.ok(
+                offsets.winterPillTopPx >= offsets.dispatchTopPx + 74 + 8,
+                'Winter pill must clear active DispatchToast'
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Spotlight alone -> DispatchToast moves below Spotlight (64 + 30 + 8 = 102)
+  const spotlightOnly = computeTopHudOffsets({
+    hasPresentationBanner: false,
+    hasTrackedUnit: false,
+    hasGhostCompare: false,
+    hasGhostDeltas: false,
+    hasSpotlight: true,
+    hasSlidePresenter: false,
+    hasDispatchToast: true,
+  });
+  assert.equal(spotlightOnly.spotlightTopPx, 64);
+  assert.equal(spotlightOnly.dispatchTopPx, 102);
+});
+
+test('StoryCaptionCard insets clear sidebars/telemetry and Exit Present cleanly exits Story Mode (ATTR-2)', () => {
+  assert.deepEqual(
+    computeStoryCardInsets({
+      leftPanelVisible: false,
+      rightPanelVisible: true,
+      telemetryOpen: false,
+      telemetryHeight: 0,
+    }),
+    { leftPx: 16, rightPx: 366, bottomPx: 128 }
+  );
+  assert.deepEqual(
+    computeStoryCardInsets({
+      leftPanelVisible: true,
+      rightPanelVisible: true,
+      telemetryOpen: true,
+      telemetryHeight: 150,
+    }),
+    { leftPx: 328, rightPx: 366, bottomPx: 286 }
+  );
+
+  // Turning presentationMode off while storyMode is active exits storyMode
+  assert.deepEqual(resolvePresentationToggle(true, true), {
+    nextPresentationMode: false,
+    nextStoryMode: false,
+  });
+  // Turning presentationMode on leaves storyMode unchanged
+  assert.deepEqual(resolvePresentationToggle(false, false), {
+    nextPresentationMode: true,
+    nextStoryMode: false,
+  });
 });
