@@ -314,7 +314,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     classroomNote: 'Germany struck Norway just hours before British ships planned to mine Norwegian waters.',
     waypoints: [
       { date: '1940-04-08', lon: 10.0, lat: 54.0, status: 'staging' },
-      { date: '1940-04-09', lon: 10.75, lat: 59.91, status: 'airborne_drop', dropOrigin: [9.9, 57.0], note: 'Seizes Oslo airport & Norwegian ports!' },
+      { date: '1940-04-09', lon: 10.75, lat: 59.91, status: 'airborne_drop', dropOrigin: [10.0, 54.0], note: 'Seizes Oslo airport & Norwegian ports!' },
       { date: '1940-05-10', lon: 10.4, lat: 63.4, status: 'attacking', note: 'Trondheim secured' },
       { date: '1940-06-10', lon: 17.43, lat: 68.44, status: 'defending', note: 'Narvik secured — Norway occupied until 1945' },
     ],
@@ -1385,9 +1385,18 @@ function evalUnitCoord(wps: ParsedWaypoint[], day: number): [number, number] {
   const span = Math.max(1, w1.day - w0.day);
   const rawT = (day - w0.day) / span;
   if (w1.status === 'airborne_drop' && w1.dropOrigin) {
-    const dropWindowStart = w1.day - 6;
-    if (day < dropWindowStart) return [w0.lon, w0.lat];
-    const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / 6));
+    const dropWindow = Math.min(6, Math.max(0.25, w1.day - w0.day));
+    const dropWindowStart = w1.day - dropWindow;
+    if (day < dropWindowStart) {
+      const prepSpan = Math.max(1e-6, dropWindowStart - w0.day);
+      const prepT = Math.min(1, Math.max(0, (day - w0.day) / prepSpan));
+      const smoothPrep = prepT * prepT * (3 - 2 * prepT);
+      return [
+        lerp(w0.lon, w1.dropOrigin[0], smoothPrep),
+        lerp(w0.lat, w1.dropOrigin[1], smoothPrep),
+      ];
+    }
+    const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / dropWindow));
     return [lerp(w1.dropOrigin[0], w1.lon, dp), lerp(w1.dropOrigin[1], w1.lat, dp)];
   }
   const smooth = rawT * rawT * (3 - 2 * rawT);
@@ -1453,12 +1462,18 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
       const t = (day - d0) / span;
 
       if (w1.status === 'airborne_drop' && w1.dropOrigin) {
-        const dropWindowStart = d1 - 6;
+        const dropWindow = Math.min(6, Math.max(0.25, d1 - d0));
+        const dropWindowStart = d1 - dropWindow;
         if (day < dropWindowStart) {
+          const prepSpan = Math.max(1e-6, dropWindowStart - d0);
+          const prepT = Math.min(1, Math.max(0, (day - d0) / prepSpan));
+          const smoothPrep = prepT * prepT * (3 - 2 * prepT);
+          const prepLon = lerp(w0.lon, w1.dropOrigin[0], smoothPrep);
+          const prepLat = lerp(w0.lat, w1.dropOrigin[1], smoothPrep);
           return {
             unit,
-            lon: w0.lon,
-            lat: w0.lat,
+            lon: prepLon,
+            lat: prepLat,
             status: w0.status,
             note: w0.note,
             headingDeg: 0,
@@ -1467,7 +1482,7 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
             trail: [],
           };
         }
-        const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / 6));
+        const dp = Math.min(1, Math.max(0, (day - dropWindowStart) / dropWindow));
         return {
           unit,
           lon: lerp(w1.dropOrigin[0], w1.lon, dp),

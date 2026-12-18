@@ -273,4 +273,55 @@ describe('historical dataset integrity', () => {
     assert.doesNotMatch(sampleTelemetryAtDay(parseDateToDay('1945-09-01')).eraSummary, /V-J Day/i);
     assert.match(sampleTelemetryAtDay(parseDateToDay('1945-09-02')).eraSummary, /V-J Day/i);
   });
+
+  it('animates short and multi-week airborne drops smoothly with zero >0.5° teleports (ATTR-4)', () => {
+    const checkIds = ['ger-weserubung', 'ger-7-flieger-airborne', 'uk-6-airborne', 'us-82-airborne'];
+    for (const id of checkIds) {
+      const unit = MILITARY_UNITS.find((u) => u.id === id);
+      assert.ok(unit, `Missing airborne unit ${id}`);
+      for (let idx = 1; idx < unit.waypoints.length; idx++) {
+        const w0 = unit.waypoints[idx - 1];
+        const w1 = unit.waypoints[idx];
+        if (w1.status !== 'airborne_drop' || !w1.dropOrigin) continue;
+
+        const d0 = parseDateToDay(w0.date);
+        const d1 = parseDateToDay(w1.date);
+        const dropWindow = Math.min(6, Math.max(0.25, d1 - d0));
+        const dropStart = d1 - dropWindow;
+
+        // First tick right after dropStart must start near dp ~ 0 (never jumping to 0.835)
+        const justAfter = sampleUnitAtDay(unit, dropStart + 0.01);
+        assert.ok(justAfter && justAfter.status === 'airborne_drop');
+        assert.ok(
+          (justAfter.dropProgress ?? 1) < 0.05,
+          `${id} drop ${w1.date}: expected dropProgress < 0.05 right after start, got ${justAfter.dropProgress}`
+        );
+
+        // Consecutive 0.01-day samples across the drop transition must not teleport > 0.5°
+        const probeStart = Math.max(d0, dropStart - 0.05);
+        const probeEnd = Math.min(d1, dropStart + 0.05);
+        let prev = sampleUnitAtDay(unit, probeStart);
+        assert.ok(prev);
+        for (let day = probeStart + 0.01; day <= probeEnd + 1e-6; day += 0.01) {
+          const cur = sampleUnitAtDay(unit, day);
+          assert.ok(cur);
+          const dist = Math.hypot(cur.lon - prev.lon, cur.lat - prev.lat);
+          assert.ok(
+            dist <= 0.5,
+            `${id} drop ${w1.date} teleported ${dist.toFixed(3)}° at day=${day.toFixed(2)}`
+          );
+          prev = cur;
+        }
+
+        // Smooth monotonic progression in 0.05-day steps to dp ~ 1 at d1
+        let prevDp = -1;
+        for (let day = dropStart + 0.05; day < d1; day += 0.05) {
+          const cur = sampleUnitAtDay(unit, day);
+          assert.ok(cur && cur.status === 'airborne_drop');
+          assert.ok((cur.dropProgress ?? -1) >= prevDp);
+          prevDp = cur.dropProgress ?? 0;
+        }
+      }
+    }
+  });
 });
