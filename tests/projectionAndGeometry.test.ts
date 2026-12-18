@@ -1,8 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   WORLD_W,
   chooseScaleBar,
+  clampCameraSnapshotLat,
   haversineKm,
   interpolateGreatCircle,
   invertGlobal,
@@ -36,6 +39,35 @@ describe('global Miller projection & geodesics', () => {
     const [x1] = projectGlobal(-157.95, 21.35);
     const [x2] = projectGlobal(202.05, 21.35);
     assert.ok(Math.abs((x2 - x1) - WORLD_W) < 1e-6);
+  });
+
+  it('clamps invertGlobal polar latitudes to [-85, 85] and cameraSnapshotRef latitude to [-65, 80] (FUNC-1)', () => {
+    const [, northOverflow] = invertGlobal(1024, -500);
+    const [, extremeNorth] = invertGlobal(1024, -5000);
+    const [, southOverflow] = invertGlobal(1024, 2000);
+    const [, extremeSouth] = invertGlobal(1024, 5000);
+
+    assert.equal(northOverflow, 85);
+    assert.equal(extremeNorth, 85);
+    assert.equal(southOverflow, -85);
+    assert.equal(extremeSouth, -85);
+
+    // Extreme inhabited bounds [-62, 78] still round-trip accurately within 1e-6
+    for (const lat of [-62, 0, 78]) {
+      const [wx, wy] = projectGlobal(15, lat);
+      const [, rLat] = invertGlobal(wx, wy);
+      assert.ok(Math.abs(rLat - lat) < 1e-6, `Expected ${lat}, got ${rLat}`);
+    }
+
+    assert.equal(clampCameraSnapshotLat(85), 80);
+    assert.equal(clampCameraSnapshotLat(-85), -65);
+    assert.equal(clampCameraSnapshotLat(50.5), 50.5);
+
+    const mapSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'),
+      'utf8'
+    );
+    assert.match(mapSrc, /clampCameraSnapshotLat\(centerLat\)/);
   });
 
   it('computes accurate great-circle Haversine distances and unit conversions', () => {

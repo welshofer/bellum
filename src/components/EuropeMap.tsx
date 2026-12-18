@@ -25,6 +25,7 @@ import {
   WORLD_H,
   WORLD_W,
   chooseScaleBar,
+  clampCameraSnapshotLat,
   invertGlobal,
   kmPerWorldPxAtLat,
   normalizeLon,
@@ -536,8 +537,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const centerLat = centerLonLat[1];
       if (cameraSnapshotRef) {
         const baseFit = sz.width / WORLD_W;
+        const snapshotLat = clampCameraSnapshotLat(centerLat);
         cameraSnapshotRef.current = {
-          center: [Number(normalizeLon(centerLonLat[0]).toFixed(2)), Number(centerLat.toFixed(2))],
+          center: [Number(normalizeLon(centerLonLat[0]).toFixed(2)), Number(snapshotLat.toFixed(2))],
           zoom: Number(clamp(k / Math.max(0.1, baseFit * 1.45), 0.5, 12).toFixed(2)),
         };
       }

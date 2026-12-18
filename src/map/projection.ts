@@ -39,11 +39,20 @@ export function projectGlobal(lon: number, lat: number): [number, number] {
   return [x, y];
 }
 
+export const INVERT_LAT_MIN = -85;
+export const INVERT_LAT_MAX = 85;
+export const CAMERA_SNAPSHOT_LAT_MIN = -65;
+export const CAMERA_SNAPSHOT_LAT_MAX = 80;
+
+export function clampCameraSnapshotLat(lat: number): number {
+  return clamp(lat, CAMERA_SNAPSHOT_LAT_MIN, CAMERA_SNAPSHOT_LAT_MAX);
+}
+
 export function invertGlobal(wx: number, wy: number): [number, number] {
   const lon = (((wx - HALF_W) / SCALE) * 180) / Math.PI;
   const yNorm = (HALF_H - wy) / SCALE;
   const radLat = 2.5 * Math.atan(Math.exp(0.8 * yNorm)) - (5 * Math.PI) / 8;
-  const lat = (radLat * 180) / Math.PI;
+  const lat = clamp((radLat * 180) / Math.PI, INVERT_LAT_MIN, INVERT_LAT_MAX);
   return [lon, lat];
 }
 
