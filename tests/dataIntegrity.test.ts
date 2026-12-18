@@ -264,5 +264,13 @@ describe('historical dataset integrity', () => {
     const julSummer = getNorthernWinterIntensity(parseDateToDay('1942-07-15'));
     assert.ok(janWinter.intensity > 0.85, 'Expected strong winter in January');
     assert.equal(julSummer.intensity, 0, 'Expected zero winter in July');
+
+    // eraSummary never spoils future WWII turning points before their actual date (FUNC-3)
+    assert.doesNotMatch(sampleTelemetryAtDay(parseDateToDay('1941-12-06')).eraSummary, /Pearl Harbor/i);
+    assert.match(sampleTelemetryAtDay(parseDateToDay('1941-12-07')).eraSummary, /Pearl Harbor/i);
+    assert.doesNotMatch(sampleTelemetryAtDay(parseDateToDay('1945-05-07')).eraSummary, /V-E Day/i);
+    assert.match(sampleTelemetryAtDay(parseDateToDay('1945-05-08')).eraSummary, /V-E Day/i);
+    assert.doesNotMatch(sampleTelemetryAtDay(parseDateToDay('1945-09-01')).eraSummary, /V-J Day/i);
+    assert.match(sampleTelemetryAtDay(parseDateToDay('1945-09-02')).eraSummary, /V-J Day/i);
   });
 });

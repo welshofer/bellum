@@ -46,7 +46,7 @@ export function sampleTelemetryAtDay(day: number): TelemetryPoint {
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
     if (day < TELEMETRY_SERIES[mid].day) hi = mid - 1;
-    else if (day > TELEMETRY_SERIES[mid + 1].day) lo = mid + 1;
+    else if (day >= TELEMETRY_SERIES[mid + 1].day) lo = mid + 1;
     else {
       lo = mid;
       break;
@@ -66,6 +66,6 @@ export function sampleTelemetryAtDay(day: number): TelemetryPoint {
     axisAircraftK: Math.round(lerp(a.axisAircraftK, b.axisAircraftK, u)),
     alliedAircraftK: Math.round(lerp(a.alliedAircraftK, b.alliedAircraftK, u)),
     casualtiesM: Number(lerp(a.casualtiesM, b.casualtiesM, u).toFixed(1)),
-    eraSummary: u > 0.72 ? b.eraSummary : a.eraSummary,
+    eraSummary: a.eraSummary,
   };
 }
