@@ -1,9 +1,15 @@
 import { readStorage, writeStorage } from './storage';
 
 const SOUND_KEY = 'sound_enabled';
+export const STALE_SUSPENDED_CUE_MS = 250;
 
 let audioCtx: AudioContext | null = null;
 let enabledCache: boolean | null = null;
+
+/** Resets cached AudioContext handle (primarily for deterministic tests). */
+export function resetAudioContextForTest(): void {
+  audioCtx = null;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -11,15 +17,12 @@ function getAudioContext(): AudioContext | null {
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
-  if (!audioCtx) {
+  if (!audioCtx || audioCtx.state === 'closed') {
     try {
       audioCtx = new Ctor();
     } catch {
       return null;
     }
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
   }
   return audioCtx;
 }
@@ -40,18 +43,15 @@ export function setSoundEnabled(next: boolean): void {
   writeStorage(SOUND_KEY, next);
 }
 
-function scheduleTone(
+function emitTone(
+  ctx: AudioContext,
   freq: number,
   startOffsetSec: number,
   durationSec: number,
   gainPeak: number,
-  type: OscillatorType = 'sine',
+  type: OscillatorType,
   endFreq?: number
 ): void {
-  if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
   try {
     const now = ctx.currentTime + startOffsetSec;
     const osc = ctx.createOscillator();
@@ -68,11 +68,49 @@ function scheduleTone(
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore already-disconnected audio nodes
+      }
+    };
     osc.start(now);
     osc.stop(now + durationSec + 0.01);
   } catch {
     // Gracefully ignore browser audio policy blocks
   }
+}
+
+function scheduleTone(
+  freq: number,
+  startOffsetSec: number,
+  durationSec: number,
+  gainPeak: number,
+  type: OscillatorType = 'sine',
+  endFreq?: number
+): void {
+  if (!isSoundEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  if (ctx.state === 'suspended') {
+    const requestedAt = Date.now();
+    void ctx
+      .resume()
+      .then(() => {
+        if (!isSoundEnabled()) return;
+        if (ctx.state !== 'running') return;
+        if (Date.now() - requestedAt > STALE_SUSPENDED_CUE_MS) return;
+        emitTone(ctx, freq, startOffsetSec, durationSec, gainPeak, type, endFreq);
+      })
+      .catch(() => {});
+    return;
+  }
+
+  if (ctx.state !== 'running') return;
+  emitTone(ctx, freq, startOffsetSec, durationSec, gainPeak, type, endFreq);
 }
 
 /** Subtle brass mechanical detent click */
