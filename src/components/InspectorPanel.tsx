@@ -25,7 +25,7 @@ import {
   SelectedEntity,
 } from '../types/ww2';
 import { getCountryPhaseAtDay } from '../data/countries';
-import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from '../data/operations';
+import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
 import { getPrimarySourceForChapter } from '../data/primarySources';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { getIslandStateAtDay } from '../data/pacificIslands';
@@ -66,12 +66,18 @@ const PARSED_AIR_OPS = AIR_OPERATIONS.map((a) => ({
   startDay: parseDateToDay(a.startDate),
   endDay: parseDateToDay(a.endDate),
 }));
-const PARSED_NAVAL_ROUTES = NAVAL_ROUTES.map((n) => ({
-  route: n,
-  startDay: parseDateToDay(n.startDate),
-  endDay: parseDateToDay(n.endDate),
-}));
 const PACIFIC_WAR_DAY = parseDateToDay('1941-12-01');
+
+/**
+ * Pure gating guard: Global War Snapshot & Active Operations scans are only
+ * rendered in the default Classroom Briefing view (panel open with no selected dossier).
+ */
+export function shouldComputeBriefingMetrics(
+  isOpen: boolean,
+  selected: SelectedEntity
+): boolean {
+  return isOpen && selected === null;
+}
 
 interface InspectorPanelProps {
   currentDay: number;
@@ -104,11 +110,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
 }) => {
   const statusColors = useMemo(() => getStatusMeterColors(palette), [palette]);
   const powerShading = useMemo(() => getPowerShading(palette), [palette]);
+  const briefingActive = shouldComputeBriefingMetrics(isOpen, selected);
+
   // Real-time GLOBAL geopolitical balance, deployed units & Pacific atoll control
-  const snapshot = useMemo(() => computeGlobalWarSnapshot(currentDay), [currentDay]);
+  const snapshot = useMemo(
+    () => (briefingActive ? computeGlobalWarSnapshot(currentDay) : null),
+    [briefingActive, currentDay]
+  );
 
   // Active events & operations right now on the map (pre-parsed numeric bounds -> 0 date parses!)
   const activeNow = useMemo(() => {
+    if (!briefingActive) {
+      return { battles: [], units: [], air: [] };
+    }
     const battles = PARSED_BATTLES
       .filter((item) => currentDay >= item.startDay && currentDay <= item.endDay)
       .map((item) => item.battle);
@@ -118,11 +132,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
     const air = PARSED_AIR_OPS
       .filter((item) => currentDay >= item.startDay && currentDay <= item.endDay)
       .map((item) => item.op);
-    const naval = PARSED_NAVAL_ROUTES
-      .filter((item) => currentDay >= item.startDay && currentDay <= item.endDay)
-      .map((item) => item.route);
-    return { battles, units, air, naval };
-  }, [currentDay]);
+    return { battles, units, air };
+  }, [briefingActive, currentDay]);
 
   const relatedLinks = useMemo<RelatedLink[]>(() => {
     if (!selected) return [];
@@ -893,7 +904,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         })()}
 
         {/* ================= DEFAULT CLASSROOM BRIEFING ================= */}
-        {!selected && (
+        {!selected && snapshot && (
           <div className="space-y-4">
             {/* Active Chapter Narrative */}
             <div>

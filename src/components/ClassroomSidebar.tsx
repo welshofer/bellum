@@ -38,6 +38,14 @@ export const SIDEBAR_TAB_ORDER: readonly SidebarTabId[] = [
 ];
 
 /**
+ * Pure gating guard: OOB unit sampling/filtering/sorting is only needed when
+ * the ClassroomSidebar is open and actively displaying the OOB (`units`) tab.
+ */
+export function shouldComputeSidebarUnits(isOpen: boolean, tab: SidebarTabId): boolean {
+  return isOpen && tab === 'units';
+}
+
+/**
  * Resolves WAI-ARIA roving keyboard navigation for the horizontal sidebar tablist.
  */
 export function resolveSidebarTabForKey(
@@ -204,6 +212,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const [onlyActiveUnits, setOnlyActiveUnits] = useState(false);
 
   const filteredUnits = useMemo(() => {
+    if (!shouldComputeSidebarUnits(isOpen, tab)) return [];
     const q = unitQuery.trim().toLowerCase();
     return MILITARY_UNITS.map((u) => ({
       u,
@@ -222,7 +231,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
         );
       })
       .sort((a, b) => Number(Boolean(b.sampled)) - Number(Boolean(a.sampled)));
-  }, [currentDay, onlyActiveUnits, unitBranch, unitQuery]);
+  }, [currentDay, isOpen, onlyActiveUnits, tab, unitBranch, unitQuery]);
 
   const filteredEvents = useMemo(() => {
     const q = eventQuery.trim().toLowerCase();
