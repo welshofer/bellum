@@ -5,6 +5,7 @@ import {
   MAJOR_DISPATCH_EVENTS,
   findCrossedDispatchEvent,
   resolvePlayStartDay,
+  snapPlaybackDay,
   stepPlaybackFrame,
 } from '../src/hooks/useTimelinePlayback';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
@@ -59,4 +60,20 @@ test('findCrossedDispatchEvent triggers on Tier-3 crossing during playback and i
   assert.equal(findCrossedDispatchEvent(dday.day + 2, dday.day - 1, true), null);
   // Large manual leap (> 45 days) -> never triggers
   assert.equal(findCrossedDispatchEvent(dday.day - 60, dday.day + 1, true), null);
+});
+
+test('snapPlaybackDay floors fractional playback dayRef and clamps to [MIN_DAY, MAX_DAY] (STAB-2)', () => {
+  // Simulate 120 d/s (8x) advancing ~6.36 days in 53ms after last 66ms React sync
+  const baseDay = parseDateToDay('1944-06-06');
+  const stepped = stepPlaybackFrame(baseDay, 0.053, 120, false, MIN_DAY, MAX_DAY);
+  assert.ok(!Number.isInteger(stepped.nextDay), 'Active playback should advance fractionally');
+
+  const snapped = snapPlaybackDay(stepped.nextDay);
+  assert.ok(Number.isInteger(snapped), 'Snapped pause day must be strictly integer');
+  assert.equal(snapped, Math.floor(stepped.nextDay));
+  assert.equal(snapped, baseDay + 6);
+
+  // Bounds clamping
+  assert.equal(snapPlaybackDay(MIN_DAY - 5.2), MIN_DAY);
+  assert.equal(snapPlaybackDay(MAX_DAY + 3.9), MAX_DAY);
 });

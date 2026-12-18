@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   HotkeyContext,
   HotkeyEventLike,
+  computeSteppedDay,
   resolveAtlasHotkeyAction,
 } from '../src/hooks/useAtlasHotkeys';
 
@@ -225,4 +226,14 @@ test('Escape prioritizes full-screen Help modal over Story Mode, Slide Presenter
     }),
     { type: 'escape', target: 'help' }
   );
+});
+
+test('computeSteppedDay floors fractional dayRef before applying arrow-key deltas (STAB-2)', () => {
+  const steppedPlus1 = computeSteppedDay(4662.78, 1);
+  assert.equal(steppedPlus1, 4663);
+  assert.ok(Number.isInteger(steppedPlus1));
+
+  const steppedMinus7 = computeSteppedDay(4662.78, -7);
+  assert.equal(steppedMinus7, 4655);
+  assert.ok(Number.isInteger(steppedMinus7));
 });

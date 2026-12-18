@@ -37,6 +37,14 @@ export interface PlaybackStepResult {
 }
 
 /**
+ * Snaps a fractional playback dayRef to an integer day within [MIN_DAY, MAX_DAY]
+ * when playback transitions from playing to paused, keeping canvas & React UI in sync.
+ */
+export function snapPlaybackDay(day: number): number {
+  return clamp(Math.floor(day), MIN_DAY, MAX_DAY);
+}
+
+/**
  * Pure per-frame playback integrator handling dt clamping, chapter looping, and MAX_DAY halt.
  */
 export function stepPlaybackFrame(
@@ -104,6 +112,17 @@ export function useTimelinePlayback({
 }: UseTimelinePlaybackOptions): void {
   const lastDispatchCheckDayRef = useRef<number>(currentDay);
   const dispatchTimerRef = useRef<number>(0);
+  const wasPlayingRef = useRef<boolean>(isPlaying);
+
+  // Flush fractional dayRef into both dayRef and React currentDay on playing -> paused transition
+  useEffect(() => {
+    if (wasPlayingRef.current && !isPlaying) {
+      const snapped = snapPlaybackDay(dayRef.current);
+      dayRef.current = snapped;
+      setCurrentDay(snapped);
+    }
+    wasPlayingRef.current = isPlaying;
+  }, [dayRef, isPlaying, setCurrentDay]);
 
   // Cancel any pending auto-dismiss timer when playback pauses so stale timers never wipe a new toast
   useEffect(() => {

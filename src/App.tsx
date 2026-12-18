@@ -247,7 +247,7 @@ export function App() {
   }, [activeCameraId, factionSpotlight, ghostBenchmark, mapTheme, palette, selected, showAxisPeak, showTelemetry]);
 
   const setDayBoth = useCallback((d: number) => {
-    const clamped = clamp(d, MIN_DAY, MAX_DAY);
+    const clamped = clamp(Math.floor(d), MIN_DAY, MAX_DAY);
     dayRef.current = clamped;
     React.startTransition(() => {
       setCurrentDay(clamped);

@@ -289,6 +289,14 @@ export function resolveAtlasHotkeyAction(
 }
 
 /**
+ * Computes the next integer day when stepping via keyboard arrows,
+ * flooring any fractional playback dayRef before adding delta.
+ */
+export function computeSteppedDay(currentDayRef: number, delta: number): number {
+  return Math.floor(currentDayRef) + delta;
+}
+
+/**
  * Global keyboard shortcuts for classroom projection, timeline navigation,
  * map zoom/reset, and layered modal Escape dismissal.
  */
@@ -346,7 +354,7 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
           opts.onTogglePlay();
           break;
         case 'step_days':
-          opts.setDayBoth(opts.dayRef.current + action.delta);
+          opts.setDayBoth(computeSteppedDay(opts.dayRef.current, action.delta));
           break;
         case 'toggle_presentation':
           opts.onTogglePresentation();
