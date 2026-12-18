@@ -90,4 +90,16 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.ok(updaterMatch, 'expected pure setSecondsLeft updater');
     assert.doesNotMatch(updaterMatch[0], /setPicked|setStreak|playQuizWrong/);
   });
+
+  it('renders the keyboard hint once in the footer and bounds QuizModal height with scrolling (ATTR-1)', () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/QuizModal.tsx'),
+      'utf8'
+    );
+    const hintMatches = src.match(/Keys: 1–4 or A–D to answer/g) || [];
+    assert.equal(hintMatches.length, 1, `Expected exactly 1 keyboard hint, found ${hintMatches.length}`);
+    assert.match(src, /max-h-\[calc\(100vh-88px\)\]\s+flex\s+flex-col/);
+    const scrollContainers = src.match(/overflow-y-auto/g) || [];
+    assert.ok(scrollContainers.length >= 2, 'Expected overflow-y-auto on both finished and question bodies');
+  });
 });

@@ -237,10 +237,10 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     <div
       role="dialog"
       aria-label="Classroom WWII Strategy Quiz Challenge"
-      className="war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden"
+      className="war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] flex flex-col rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
+      <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
         <div className="flex items-center gap-2">
           <Trophy className="w-4 h-4 text-[#f5cc74]" />
           <span className="font-display text-sm font-bold text-[#f7f2e7]">
@@ -278,8 +278,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
 
       {/* Theater Filter & Timed Blitz Strip */}
       {!finished && (
-        <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-b border-white/8 bg-[#0b121d]/90">
-          <div className="flex items-center gap-1">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 border-b border-white/8 bg-[#0b121d]/90">
+          <div className="flex flex-wrap items-center gap-1">
             {([
               { id: 'all', label: 'All' },
               { id: 'europe', label: 'Europe/Med' },
@@ -289,7 +289,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               <button
                 key={t.id}
                 onClick={() => resetQuiz(undefined, t.id)}
-                className={`px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase transition cursor-pointer ${
+                className={`px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap transition cursor-pointer ${
                   theaterFilter === t.id
                     ? 'bg-[#d4a857]/25 border border-[#d4a857]/60 text-[#ffe094] font-semibold'
                     : 'text-[#8c9aa9] hover:text-[#e7e1d3] border border-transparent'
@@ -305,7 +305,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               setSecondsLeft(BLITZ_SECONDS);
             }}
             title="Toggle 30-second Timed Blitz per question"
-            className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase border transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap shrink-0 border transition cursor-pointer ${
               blitzMode
                 ? secondsLeft <= 8 && picked === null
                   ? 'bg-[#c9383c]/30 border-[#ff7a7d] text-[#ffd4d4] animate-pulse'
@@ -316,14 +316,11 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             <Timer className="w-3 h-3" />
             <span>{blitzMode ? `BLITZ ${secondsLeft}s` : 'Timed Blitz'}</span>
           </button>
-          <div className="text-[10px] font-mono-tech text-[#7f8e9f] flex items-center justify-between pt-0.5">
-            <span>Keys: 1–4 or A–D to answer · Enter for next · Esc to close</span>
-          </div>
         </div>
       )}
 
       {finished ? (
-        <div className="p-5 text-center space-y-3.5">
+        <div className="p-5 text-center space-y-3.5 overflow-y-auto">
           <Award className="w-10 h-10 text-[#f5cc74] mx-auto" />
           <div>
             <div className="font-mono-tech text-[10px] uppercase tracking-widest text-[#d4a857]">
@@ -355,7 +352,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           </div>
         </div>
       ) : (
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-3 overflow-y-auto">
           {/* Progress & Score */}
           <div className="flex items-center justify-between text-[10px] font-mono-tech">
             <span className="text-[#d4a857] uppercase">
