@@ -4,6 +4,7 @@ import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIsland
 import { sampleTelemetryAtDay } from '../data/telemetry';
 import { MILITARY_UNITS } from '../data/units';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
+import { MilitaryUnit } from '../types/ww2';
 import { parseDateToDay } from './time';
 
 const DUPLICATE_SUBREPUBLIC_IDS = new Set([
@@ -19,16 +20,38 @@ const DUPLICATE_SUBREPUBLIC_IDS = new Set([
 
 const ELIGIBLE_COUNTRIES = COUNTRIES.filter((c) => !DUPLICATE_SUBREPUBLIC_IDS.has(c.id));
 
+const KOREA_PARTITION_DAY = parseDateToDay('1945-08-15');
+const SLOVAKIA_SPLIT_DAY = parseDateToDay('1939-03-14');
+const FIN_CONTINUATION_START = parseDateToDay('1941-06-25');
+const FIN_CONTINUATION_END = parseDateToDay('1944-09-18');
+
+export type UnitBelligerentSide = 'axis' | 'allied' | 'soviet' | 'neutral';
+
+/**
+ * Classifies a military unit's allegiance at a specific timeline day.
+ * Accounts for Finland's distinct phases: independent Winter War defender (neutral),
+ * Continuation War co-belligerent (1941-06-25..1944-09-18 -> axis), and Lapland War
+ * expulsion of German forces (1944-09-19+ -> allied).
+ */
+export function classifyUnitSideAtDay(
+  faction: MilitaryUnit['faction'],
+  day: number
+): UnitBelligerentSide {
+  if (faction === 'finland') {
+    if (day >= FIN_CONTINUATION_START && day <= FIN_CONTINUATION_END) return 'axis';
+    if (day > FIN_CONTINUATION_END) return 'allied';
+    return 'neutral';
+  }
+  if (faction === 'germany' || faction === 'japan' || faction === 'italy') return 'axis';
+  if (faction === 'ussr') return 'soviet';
+  return 'allied';
+}
+
 const PARSED_UNIT_WINDOWS = MILITARY_UNITS.map((u) => ({
   start: parseDateToDay(u.startDate),
   end: parseDateToDay(u.endDate),
   hasWaypoints: u.waypoints.length > 0,
-  side:
-    u.faction === 'germany' || u.faction === 'japan' || u.faction === 'italy' || u.faction === 'finland'
-      ? ('axis' as const)
-      : u.faction === 'ussr'
-      ? ('soviet' as const)
-      : ('allied' as const),
+  faction: u.faction,
 }));
 
 const PARSED_BATTLE_WINDOWS = BATTLE_EVENTS.map((b) => ({
@@ -71,6 +94,10 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
   let occupiedCount = 0;
 
   for (const c of ELIGIBLE_COUNTRIES) {
+    // Deduplicate territories prior to historical partition
+    if (c.id === '410' && keyDay < KOREA_PARTITION_DAY) continue;
+    if (c.id === '703' && keyDay < SLOVAKIA_SPLIT_DAY) continue;
+
     const ph = getCountryPhaseAtDay(c, keyDay);
     if (ph.occupier) occupiedCount++;
 
@@ -78,14 +105,19 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
       ph.occupier === 'germany' ||
       ph.occupier === 'japan' ||
       ph.occupier === 'italy' ||
-      ph.occupier === 'axis_minor'
+      ph.occupier === 'axis_minor' ||
+      ph.occupier === 'vichy'
     ) {
       axis++;
     } else if (ph.alignment === 'axis' || ph.alignment === 'axis_cobelligerent') {
       axis++;
-    } else if (ph.alignment === 'soviet' || ph.occupier === 'ussr') {
+    } else if (c.id === '643' || ph.alignment === 'soviet' || ph.occupier === 'ussr') {
       soviet++;
-    } else if (ph.alignment === 'allied' || ph.alignment === 'allied_zones') {
+    } else if (
+      ph.alignment === 'allied' ||
+      ph.alignment === 'allied_zones' ||
+      ph.occupier === 'western_allies'
+    ) {
       allied++;
     } else {
       neutral++;
@@ -97,9 +129,10 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
   let sovietUnits = 0;
   for (const uw of PARSED_UNIT_WINDOWS) {
     if (!uw.hasWaypoints || keyDay < uw.start || keyDay > uw.end) continue;
-    if (uw.side === 'axis') axisUnits++;
-    else if (uw.side === 'soviet') sovietUnits++;
-    else alliedUnits++;
+    const side = classifyUnitSideAtDay(uw.faction, keyDay);
+    if (side === 'axis') axisUnits++;
+    else if (side === 'soviet') sovietUnits++;
+    else if (side === 'allied') alliedUnits++;
   }
 
   let pacificAllied = 0;

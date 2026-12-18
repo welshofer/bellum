@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  classifyUnitSideAtDay,
   computeGlobalWarSnapshot,
   computeStrategicDelta,
   formatSignedDelta,
@@ -44,5 +45,39 @@ describe('global theater balance & territory control estimator', () => {
     assert.equal(formatSignedDelta(12), '+12');
     assert.equal(formatSignedDelta(-5, 'k'), '-5k');
     assert.equal(formatSignedDelta(0), '0');
+  });
+
+  it('keeps USSR in Soviet counts during Molotov-Ribbentrop, classifies Finland by war phase, and deduplicates pre-partition Korea/Slovakia (FUNC-4)', () => {
+    const sept39 = computeGlobalWarSnapshot(parseDateToDay('1939-09-01'));
+    const winterWar = computeGlobalWarSnapshot(parseDateToDay('1940-01-15'));
+    const mid42 = computeGlobalWarSnapshot(parseDateToDay('1942-07-01'));
+    const lapland = computeGlobalWarSnapshot(parseDateToDay('1944-10-05'));
+    const postPartition = computeGlobalWarSnapshot(parseDateToDay('1945-08-20'));
+    const preMunich = computeGlobalWarSnapshot(parseDateToDay('1938-09-01'));
+
+    // USSR (643) stays in Soviet sphere during 1939-41 Pact neutrality
+    assert.ok(sept39.soviet >= 2, `Expected USSR + Mongolia in soviet (>=2) on 1939-09-01, got ${sept39.soviet}`);
+
+    // Finland unit classification by date: Winter War (neutral), Continuation War (axis), Lapland War (allied)
+    assert.equal(classifyUnitSideAtDay('finland', parseDateToDay('1940-01-15')), 'neutral');
+    assert.equal(classifyUnitSideAtDay('finland', parseDateToDay('1942-07-01')), 'axis');
+    assert.equal(classifyUnitSideAtDay('finland', parseDateToDay('1944-10-05')), 'allied');
+
+    // Pre-partition Korea (410) and Slovakia (703) are deduplicated so totalNations grows by +1 on each partition
+    assert.equal(
+      postPartition.totalNations,
+      mid42.totalNations + 1,
+      'Korea partition on 1945-08-15 should add South Korea (410) only after partition'
+    );
+    assert.equal(
+      sept39.totalNations,
+      preMunich.totalNations + 1,
+      'Slovakia split on 1939-03-14 should add Slovakia (703) only after split'
+    );
+
+    // totalNations invariant holds strictly across every sampled date
+    for (const snap of [preMunich, sept39, winterWar, mid42, lapland, postPartition]) {
+      assert.equal(snap.totalNations, snap.allied + snap.axis + snap.soviet + snap.neutral);
+    }
   });
 });
