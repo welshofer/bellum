@@ -25,7 +25,18 @@ import {
   formatDayShort,
   getWarPhase,
   parseDateToDay,
+  parseStrictISODateToDay,
 } from '../utils/time';
+
+/**
+ * Parses a YYYY-MM-DD value from the Quick Date Picker input and clamps it
+ * strictly within [MIN_DAY, MAX_DAY], returning null for incomplete or invalid dates.
+ */
+export function parseClampedDateInput(value: string): number | null {
+  const parsed = parseStrictISODateToDay(value);
+  if (parsed === null) return null;
+  return clamp(parsed, MIN_DAY, MAX_DAY);
+}
 
 interface TimelineBarProps {
   currentDay: number;
@@ -201,12 +212,19 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
           </div>
           <input
             type="date"
+            aria-label="Target WWII date (1931 to 1946)"
             min={MIN_DATE_STR}
             max={MAX_DATE_STR}
             value={formatDayISO(currentDay)}
             onChange={(e) => {
-              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
-                onChangeDay(clamp(parseDateToDay(e.target.value), MIN_DAY, MAX_DAY));
+              const nextDay = parseClampedDateInput(e.target.value);
+              if (nextDay !== null) {
+                onChangeDay(nextDay);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
                 setDatePickerOpen(false);
               }
             }}

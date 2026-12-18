@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   shouldDismissOnEscape,
   shouldDismissOnPointerDown,
 } from '../src/hooks/useDismissablePopover';
 import { resolveAtlasHotkeyAction } from '../src/hooks/useAtlasHotkeys';
+import { parseClampedDateInput } from '../src/components/TimelineBar';
+import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
 test('shouldDismissOnPointerDown closes on outside click and ignores clicks inside popover or trigger', () => {
   const insidePopover = { id: 'date-input' };
@@ -84,5 +88,42 @@ test('shouldDismissOnEscape intercepts Escape and prevents background hotkey sel
       baseCtx
     ),
     { type: 'escape', target: 'selection' }
+  );
+});
+
+test('Quick Date Picker stays open across multi-segment date edits and exposes aria-label (USE-2)', () => {
+  // Multi-segment edits emit valid intermediate YYYY-MM-DD dates clamped within [MIN_DAY, MAX_DAY]
+  assert.equal(parseClampedDateInput('1931-06-01'), MIN_DAY);
+  assert.equal(parseClampedDateInput('1931-09-01'), MIN_DAY);
+  assert.equal(parseClampedDateInput('1944-06-06'), parseDateToDay('1944-06-06'));
+  assert.equal(parseClampedDateInput('1955-01-01'), MAX_DAY);
+  assert.equal(parseClampedDateInput('1944-02-31'), null);
+  assert.equal(parseClampedDateInput(''), null);
+
+  const src = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  const inputMatch = src.match(/<input\s+type="date"[\s\S]*?\/>/);
+  assert.ok(inputMatch, 'Expected <input type="date"> in TimelineBar.tsx');
+  const inputTag = inputMatch[0];
+  assert.match(inputTag, /aria-label=/);
+
+  const onChangeMatch = inputTag.match(/onChange=\{\(e\) => \{[\s\S]*?\}\}/);
+  assert.ok(onChangeMatch, 'Expected onChange handler on date input');
+  assert.doesNotMatch(
+    onChangeMatch[0],
+    /setDatePickerOpen\(false\)/,
+    'Date input onChange must not slam popover shut across multi-segment edits'
+  );
+  assert.match(
+    inputTag,
+    /onKeyDown=[\s\S]*?'Enter'[\s\S]*?setDatePickerOpen\(false\)/,
+    'Pressing Enter in date input should dismiss popover cleanly'
+  );
+  assert.match(
+    src,
+    /QUICK_DATE_CHIPS\.map[\s\S]*?setDatePickerOpen\(false\)/,
+    'Quick Date chips should still close the popover on click'
   );
 });
