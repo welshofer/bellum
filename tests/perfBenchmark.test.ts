@@ -322,4 +322,20 @@ describe('hot-path engine performance benchmarks', () => {
     assert.doesNotMatch(rulerSrc, /worldArcs\[i\]\.map\(/);
     assert.doesNotMatch(entitiesSrc, /cachedWps\.map\(/);
   });
+
+  it('isolates timing-sensitive benchmark & fuzz suites from parallel test workers without skipping files (REL-10)', () => {
+    const runnerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'scripts/run-tests.mjs'),
+      'utf8'
+    );
+    assert.match(runnerSrc, /TIMING_SENSITIVE_SUITES/);
+    assert.match(runnerSrc, /'perfBenchmark\.test\.mjs'/);
+    assert.match(runnerSrc, /'securityFuzz\.test\.mjs'/);
+    assert.match(runnerSrc, /--test-concurrency=1/);
+    assert.match(runnerSrc, /finally\s*\{\s*fs\.rmSync\(outDir/);
+    // Negative control: both batches preserve failure exit status and every builtFile enters one batch
+    assert.match(runnerSrc, /isolatedFiles\.push\(file\)/);
+    assert.match(runnerSrc, /parallelFiles\.push\(file\)/);
+    assert.match(runnerSrc, /process\.exit\(exitCode\)/);
+  });
 });
