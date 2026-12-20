@@ -1,4 +1,4 @@
-import { MilitaryUnit, SelectedEntity } from '../types/ww2';
+import { BattleEvent, MilitaryUnit, SelectedEntity } from '../types/ww2';
 import { getIslandStateAtDay } from '../data/pacificIslands';
 import {
   CartographicPalette,
@@ -319,8 +319,61 @@ function getBattleAuraSprite(colorStop0: string, auraR: number): HTMLCanvasEleme
   return canvas;
 }
 
+export type BattleVictorPalette = ReturnType<typeof getBattleVictorColors>;
+
 /**
- * Draws global battle & turning-point starbursts, political diamonds, atomic glows, and labels.
+ * Resolves marker fill, aura sprite stop, and pulse ring RGB for a battle or summit event,
+ * ensuring political summits and contested battles get warm gold/amber styling instead of Allied blue.
+ */
+export function resolveBattleMarkerStyle(
+  ev: Pick<BattleEvent, 'type' | 'victor'>,
+  victorCols: BattleVictorPalette
+): { fill: string; aura: string; pulseRgb: string } {
+  if (ev.type === 'atomic') {
+    return {
+      fill: '#fff29e',
+      aura: 'rgba(255, 245, 160, 0.55)',
+      pulseRgb: '255, 240, 140',
+    };
+  }
+  if (ev.type === 'political' || ev.victor === 'political') {
+    return {
+      fill: '#d4a857',
+      aura: 'rgba(235, 195, 92, 0.48)',
+      pulseRgb: '235, 195, 92',
+    };
+  }
+  if (ev.victor === 'contested') {
+    return {
+      fill: '#f5b84c',
+      aura: 'rgba(245, 184, 76, 0.48)',
+      pulseRgb: '245, 184, 76',
+    };
+  }
+  if (ev.victor === 'axis') {
+    return {
+      fill: victorCols.axisFill,
+      aura: victorCols.axisAura,
+      pulseRgb: '255, 118, 72',
+    };
+  }
+  if (ev.victor === 'ussr') {
+    return {
+      fill: victorCols.ussrFill,
+      aura: victorCols.ussrAura,
+      pulseRgb: '255, 118, 72',
+    };
+  }
+  return {
+    fill: victorCols.alliesFill,
+    aura: victorCols.alliesAura,
+    pulseRgb: '255, 118, 72',
+  };
+}
+
+/**
+ * Draws global battle & turning-point starbursts, political diamonds, atomic glows, and deconflicted labels
+ * in 3-tier z-order: faded recent -> active -> selected.
  */
 export function drawBattleMarkers({
   ctx,
@@ -336,104 +389,134 @@ export function drawBattleMarkers({
   hits,
 }: DrawBattlesParams): void {
   const victorCols = getBattleVictorColors(palette);
+  const drawList: {
+    ev: BattleEvent;
+    sp: [number, number];
+    active: boolean;
+    isSelected: boolean;
+    zTier: 0 | 1 | 2;
+  }[] = [];
+
   for (const item of baked.battles) {
     const active = day >= item.startDay - 4 && day <= item.endDay + 12;
     const recent = day > item.endDay + 12 && day <= item.endDay + 75;
     if (!active && !recent) continue;
 
+    const ev = item.battle;
+    const isSelected = selected?.kind === 'battle' && selected.data.id === ev.id;
+    const zTier: 0 | 1 | 2 = isSelected ? 2 : active ? 1 : 0;
+
     for (const shift of overlayTileShifts) {
       const sp = toScreenShift(item.pt, shift);
       if (!onScreen(sp[0], sp[1], 30)) continue;
-
-      const ev = item.battle;
-      const isSelected = selected?.kind === 'battle' && selected.data.id === ev.id;
-      const isAtomic = ev.type === 'atomic';
-
-      ctx.save();
-      ctx.globalAlpha = active ? 1 : 0.42;
-      ctx.translate(sp[0], sp[1]);
-
-      if (active) {
-        const auraR = ev.importance === 3 ? 20 : 14;
-        const auraColor = isAtomic
-          ? 'rgba(255, 245, 160, 0.55)'
-          : ev.victor === 'axis'
-          ? victorCols.axisAura
-          : ev.victor === 'ussr'
-          ? victorCols.ussrAura
-          : victorCols.alliesAura;
-        const auraSprite = getBattleAuraSprite(auraColor, auraR);
-        if (auraSprite) {
-          ctx.drawImage(auraSprite, -auraR, -auraR);
-        }
-
-        const p = (animSec * 1.4) % 1;
-        ctx.beginPath();
-        ctx.arc(0, 0, 8 + p * (isAtomic ? 24 : 16), 0, Math.PI * 2);
-        ctx.strokeStyle = isAtomic
-          ? `rgba(255, 240, 140, ${(1 - p) * 0.98})`
-          : ev.type === 'political'
-          ? `rgba(235, 195, 92, ${(1 - p) * 0.9})`
-          : `rgba(255, 118, 72, ${(1 - p) * 0.95})`;
-        ctx.lineWidth = isAtomic ? 2.6 : 2;
-        ctx.stroke();
-      }
-
-      const r = ev.importance === 3 ? 8.5 : 6.8;
-      ctx.beginPath();
-      if (ev.type === 'political') {
-        ctx.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-      } else {
-        for (let i = 0; i < 16; i++) {
-          const rad = i % 2 === 0 ? r * 1.25 : r * 0.58;
-          const a = (i * Math.PI) / 8;
-          if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        }
-        ctx.closePath();
-      }
-
-      ctx.fillStyle = isAtomic
-        ? '#fff29e'
-        : ev.type === 'political'
-        ? '#d4a857'
-        : ev.victor === 'axis'
-        ? victorCols.axisFill
-        : ev.victor === 'ussr'
-        ? victorCols.ussrFill
-        : victorCols.alliesFill;
-      ctx.fill();
-      ctx.strokeStyle = isSelected ? '#ffffff' : '#0b1017';
-      ctx.lineWidth = isSelected ? 2.2 : 1.3;
-      ctx.stroke();
-
-      if (active) {
-        ctx.font = '700 9.5px "Inter", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        const txt = ev.shortName;
-        const tw = measureCached(ctx, txt) + 10;
-        ctx.fillStyle = 'rgba(11, 16, 24, 0.92)';
-        ctx.beginPath();
-        ctx.roundRect(-tw / 2, -r - 18, tw, 15, 3);
-        ctx.fill();
-        ctx.strokeStyle = isAtomic ? '#fff099' : 'rgba(212, 168, 87, 0.55)';
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-        ctx.fillStyle = isAtomic ? '#fff8cc' : '#f8e6bd';
-        ctx.fillText(txt, 0, -r - 6);
-      }
-      ctx.restore();
-
-      hits.push({
-        kind: 'battle',
-        x: sp[0],
-        y: sp[1],
-        r: 16,
-        label: ev.name,
-        sub: `${ev.date} • ${ev.theater}`,
-        entity: { kind: 'battle', data: ev },
-      });
+      drawList.push({ ev, sp, active, isSelected, zTier });
     }
+  }
+
+  // Sort strictly by zTier (recent -> active -> selected), then importance ascending so Tier-3 sits on top
+  drawList.sort((a, b) => a.zTier - b.zTier || a.ev.importance - b.ev.importance);
+
+  // Pre-select non-overlapping active battle label pills (selected first, then Tier-3 turning points)
+  const placedBattlePills: ScreenLabelBox[] = [];
+  const showPill = new Array<boolean>(drawList.length).fill(false);
+  const pillOrder: number[] = [];
+  for (let i = drawList.length - 1; i >= 0; i--) {
+    if (drawList[i].active) pillOrder.push(i);
+  }
+  ctx.font = '700 9.5px "Inter", sans-serif';
+  for (let pi = 0; pi < pillOrder.length; pi++) {
+    const idx = pillOrder[pi];
+    const entry = drawList[idx];
+    const r = entry.ev.importance === 3 ? 8.5 : 6.8;
+    const tw = measureCached(ctx, entry.ev.shortName) + 10;
+    const box: ScreenLabelBox = {
+      x: entry.sp[0] - tw / 2,
+      y: entry.sp[1] - r - 18,
+      w: tw,
+      h: 15,
+    };
+    const placed = tryPlaceScreenLabelBox(box, placedBattlePills, 2);
+    if (entry.isSelected || placed) {
+      showPill[idx] = true;
+      if (entry.isSelected && !placed) placedBattlePills.push(box);
+    }
+  }
+
+  for (let idx = 0; idx < drawList.length; idx++) {
+    const { ev, sp, active, isSelected } = drawList[idx];
+    const isAtomic = ev.type === 'atomic';
+    const style = resolveBattleMarkerStyle(ev, victorCols);
+
+    ctx.save();
+    ctx.globalAlpha = active || isSelected ? 1 : 0.42;
+    ctx.translate(sp[0], sp[1]);
+
+    if (active) {
+      const auraR = ev.importance === 3 ? 20 : 14;
+      const auraSprite = getBattleAuraSprite(style.aura, auraR);
+      if (auraSprite) {
+        ctx.drawImage(auraSprite, -auraR, -auraR);
+      }
+
+      const p = (animSec * 1.4) % 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8 + p * (isAtomic ? 24 : 16), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${style.pulseRgb}, ${(1 - p) * (isAtomic ? 0.98 : 0.92)})`;
+      ctx.lineWidth = isAtomic ? 2.6 : 2;
+      ctx.stroke();
+    }
+
+    const r = ev.importance === 3 ? 8.5 : 6.8;
+    ctx.beginPath();
+    if (ev.type === 'political') {
+      ctx.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
+    } else {
+      for (let i = 0; i < 16; i++) {
+        const rad = i % 2 === 0 ? r * 1.25 : r * 0.58;
+        const a = (i * Math.PI) / 8;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+    }
+
+    ctx.fillStyle = style.fill;
+    ctx.fill();
+    ctx.strokeStyle = isSelected ? '#ffffff' : '#0b1017';
+    ctx.lineWidth = isSelected ? 2.2 : 1.3;
+    ctx.stroke();
+
+    if (active && showPill[idx]) {
+      ctx.font = '700 9.5px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      const txt = ev.shortName;
+      const tw = measureCached(ctx, txt) + 10;
+      ctx.fillStyle = 'rgba(11, 16, 24, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2, -r - 18, tw, 15, 3);
+      ctx.fill();
+      ctx.strokeStyle = isSelected
+        ? '#ffe082'
+        : isAtomic
+        ? '#fff099'
+        : 'rgba(212, 168, 87, 0.55)';
+      ctx.lineWidth = isSelected ? 1.2 : 0.9;
+      ctx.stroke();
+      ctx.fillStyle = isAtomic ? '#fff8cc' : '#f8e6bd';
+      ctx.fillText(txt, 0, -r - 6);
+    }
+    ctx.restore();
+
+    hits.push({
+      kind: 'battle',
+      x: sp[0],
+      y: sp[1],
+      r: active ? 16 : 10,
+      priorityBias: active ? undefined : 0.16,
+      label: ev.name,
+      sub: `${ev.date} • ${ev.theater}`,
+      entity: { kind: 'battle', data: ev },
+    });
   }
 }

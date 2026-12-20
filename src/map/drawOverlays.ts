@@ -68,6 +68,7 @@ export interface HitTarget {
   entity: SelectedEntity;
   polyline?: [number, number][];
   polygon?: [number, number][];
+  priorityBias?: number;
 }
 
 export interface DrawWorldOverlaysParams {

@@ -118,6 +118,7 @@ import {
   createHatchPattern,
   isVerticalBandVisible,
   sampleProjectedKeyframes,
+  solveUnitCollisions,
   traceSmoothClosedSpline,
   tryPlaceScreenLabelBox,
 } from '../map/geometry';
@@ -1788,47 +1789,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
-        // Unified Priority Collision Solver: Repel units from each other AND from fixed Battle badges, then spring-damp!
+        // Unified Priority Collision Solver: pairwise separation first, Priority-1 battle clearance second!
         const minDist = k < 1.2 ? 32 : k < 2.5 ? 38 : 44;
-        for (let iter = 0; iter < 6; iter++) {
-          // 1. Repel units away from fixed Battle badges (Priority 1)
-          for (const uItem of positioned) {
-            for (const ba of activeBattleAnchors) {
-              const dx = uItem.x - ba.x;
-              const dy = uItem.y - (ba.y - 6); // Account for battle label pill above starburst
-              const d = Math.hypot(dx, dy);
-              const keepClear = ba.r + 16;
-              if (d < keepClear) {
-                const push = (keepClear - d) * 0.65;
-                if (d > 0.01) {
-                  uItem.x += (dx / d) * push;
-                  uItem.y += (dy / d) * push;
-                } else {
-                  uItem.y += keepClear * 0.65;
-                }
-              }
-            }
-          }
-          // 2. Repel units away from each other
-          for (let i = 0; i < positioned.length; i++) {
-            for (let j = i + 1; j < positioned.length; j++) {
-              const a = positioned[i];
-              const b = positioned[j];
-              const dx = b.x - a.x;
-              const dy = b.y - a.y;
-              const d = Math.hypot(dx, dy);
-              if (d < minDist && d > 0.01) {
-                const push = (minDist - d) * 0.46;
-                const ux = dx / d;
-                const uy = dy / d;
-                a.x -= ux * push; a.y -= uy * push;
-                b.x += ux * push; b.y += uy * push;
-              } else if (d <= 0.01) {
-                a.x -= 10; b.x += 10;
-              }
-            }
-          }
-        }
+        solveUnitCollisions(positioned, activeBattleAnchors, minDist, 6);
 
         // Exponential spring damping so displaced counters glide smoothly with zero jitter!
         const springs = springOffsetsRef.current;
@@ -1942,7 +1905,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.restore();
 
             const chuteBob = Math.sin(animSec * 4.5) * 3.5;
-            const cy = y - 22 + chuteBob;
+            const cy = y - 29 + chuteBob;
             ctx.beginPath();
             ctx.arc(x, cy, 8, Math.PI, 0);
             ctx.closePath();
@@ -1952,9 +1915,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.lineWidth = 1.2;
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(x - 7, cy); ctx.lineTo(x, cy + 10);
-            ctx.moveTo(x, cy); ctx.lineTo(x, cy + 10);
-            ctx.moveTo(x + 7, cy); ctx.lineTo(x, cy + 10);
+            ctx.moveTo(x - 7, cy); ctx.lineTo(x, cy + 11);
+            ctx.moveTo(x, cy); ctx.lineTo(x, cy + 11);
+            ctx.moveTo(x + 7, cy); ctx.lineTo(x, cy + 11);
             ctx.strokeStyle = 'rgba(255, 245, 210, 0.85)';
             ctx.lineWidth = 0.9;
             ctx.stroke();
@@ -1994,6 +1957,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             entity: { kind: 'unit', data: su.unit },
           });
         }
+      } else if (springOffsetsRef.current.size > 0) {
+        springOffsetsRef.current.clear();
       }
       springsSettledRef.current = allSpringsSettled;
 

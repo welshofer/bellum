@@ -34,6 +34,7 @@ import {
   computeStaggeredBeachYOffset,
   pointInRing,
   sampleProjectedKeyframes,
+  solveUnitCollisions,
   tryPlaceScreenLabelBox,
 } from '../src/map/geometry';
 import {
@@ -51,9 +52,9 @@ import {
   resolveWorldEraFlags,
   shouldSkipCountryBaseOccupation,
 } from '../src/map/constants';
-import { getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
+import { getBattleVictorColors, getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
 import { computeAirArcLift } from '../src/map/drawOverlays';
-import { selectVisibleOdysseyLabels } from '../src/map/drawEntities';
+import { resolveBattleMarkerStyle, selectVisibleOdysseyLabels } from '../src/map/drawEntities';
 import { computeUnitChevronOffset } from '../src/map/drawUnitBadge';
 import { computeProjectedHeadingDeg } from '../src/data/units';
 import { parseDateToDay } from '../src/utils/time';
@@ -605,5 +606,42 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(mapSrc, /intDay >= KOREA_SPLIT_DAY && ly\.frontlines && k >= 1\.5/);
     assert.match(mapSrc, /ly\.political && isDayInInclusiveRange\(day, VICHY_START, VICHY_END\) && k >= 1\.8/);
     assert.match(mapSrc, /isPostWarEurope && ly\.political && k >= 2\.2/);
+  });
+
+  it('styles political/contested battles distinctively, enforces battle-clear unit collisions, and clears parachute/springs (ATTR-10)', () => {
+    const vc = getBattleVictorColors('classic');
+    const pol = resolveBattleMarkerStyle({ type: 'political', victor: 'political' }, vc);
+    const con = resolveBattleMarkerStyle({ type: 'land', victor: 'contested' }, vc);
+    const allied = resolveBattleMarkerStyle({ type: 'land', victor: 'allies' }, vc);
+    assert.notEqual(pol.aura, vc.alliesAura, 'Political events must not inherit Allied blue aura');
+    assert.notEqual(con.fill, vc.alliesFill, 'Contested battles must not inherit Allied blue fill');
+    assert.notEqual(con.aura, vc.alliesAura, 'Contested battles must not inherit Allied blue aura');
+    // Negative control: Allied victories retain Allied fill & aura
+    assert.equal(allied.fill, vc.alliesFill);
+    assert.equal(allied.aura, vc.alliesAura);
+
+    // Clustered units pushed around a Priority-1 battle anchor must finish outside battle keepClear radius
+    const anchor = { x: 200, y: 200, r: 34 };
+    const units = [
+      { x: 200, y: 200 },
+      { x: 208, y: 196 },
+      { x: 192, y: 196 },
+      { x: 200, y: 190 },
+    ];
+    solveUnitCollisions(units, [anchor], 38, 6);
+    for (const u of units) {
+      const distToBattle = Math.hypot(u.x - anchor.x, u.y - (anchor.y - 6));
+      assert.ok(
+        distToBattle >= anchor.r + 15.9,
+        `Unit finished inside battle keep-out radius (${distToBattle.toFixed(1)} < ${anchor.r + 16})`
+      );
+    }
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const entitiesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+    assert.match(mapSrc, /else if \(springOffsetsRef\.current\.size > 0\)\s*\{\s*springOffsetsRef\.current\.clear\(\);/);
+    assert.match(mapSrc, /const cy = y - 29 \+ chuteBob;/);
+    assert.match(entitiesSrc, /zTier:\s*0 \| 1 \| 2/);
+    assert.match(entitiesSrc, /priorityBias:\s*active \? undefined : 0\.16/);
   });
 });
