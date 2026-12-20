@@ -170,4 +170,11 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.match(quizSrc, /shouldResetQuizForFilterChange\(difficulty, d\)/);
     assert.match(quizSrc, /shouldResetQuizForFilterChange\(theaterFilter, t\.id\)/);
   });
+
+  it('matches q-16 Korea partition date to August 1945 and reflects June–August 1944 Marianas capture in q-12 (FUNC-28)', () => {
+    const q12 = QUIZ_QUESTIONS.find((q) => q.id === 'q-12-saipan-b29')!;
+    const q16 = QUIZ_QUESTIONS.find((q) => q.id === 'q-16-postwar-korea')!;
+    assert.match(q12.prompt, /June–August 1944/);
+    assert.equal(q16.date, '1945-08-15');
+  });
 });

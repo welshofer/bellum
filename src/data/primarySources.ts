@@ -83,7 +83,7 @@ export const CHAPTER_PRIMARY_SOURCES: Record<string, PrimarySourceQuote> = {
     quote: 'The Battle of Kursk broke the backbone of Hitler’s armored forces; from that point onward, the strategic initiative stayed firmly in Allied hands.',
     speaker: 'Marshal Georgy Zhukov',
     role: 'Deputy Supreme Commander, Red Army',
-    date: 'Summer 1943',
+    date: '1969 (Reflecting on Summer 1943)',
     source: 'Reminiscences & Reflections on Kursk',
   },
   'ch-10-imphal-saipan-dday': {

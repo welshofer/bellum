@@ -223,7 +223,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     theater: 'Pacific Theater',
     date: '1944-06-15',
     camera: { center: [143.0, 22.0], zoom: 2.3 },
-    prompt: 'Why did the June 1944 capture of Saipan and Tinian in the Marianas force Japanese Prime Minister Tojo to resign?',
+    prompt: 'Why did the June–August 1944 capture of Saipan and Tinian in the Marianas force Japanese Prime Minister Tojo to resign?',
     options: [
       'It cut off Japanese oil from Siberia',
       'It placed Tokyo and Japan’s Home Islands within direct B-29 Superfortress bombing range',
@@ -285,7 +285,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     id: 'q-16-postwar-korea',
     difficulty: 'standard',
     theater: 'Post-War World',
-    date: '1946-03-05',
+    date: '1945-08-15',
     camera: { center: [127.5, 38.0], zoom: 3.6 },
     prompt: 'Which line of latitude hastily divided Soviet and U.S. occupation zones on the Korean Peninsula in August 1945?',
     options: [
