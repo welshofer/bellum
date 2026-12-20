@@ -261,4 +261,26 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.match(appSrc, /deleteBookmarkWithReconcile\(/);
     assert.match(appSrc, /presentingDeck:\s*hasSlidePresenterBar/);
   });
+
+  it('rejects null/boolean/blank zoom coercion, strips C0 control chars, and assigns collision-free fallback IDs (SEC-2)', () => {
+    const raw = JSON.stringify([
+      { id: '__proto__', title: 'Null\x00Zoom\x07Slide', note: 'Line1\x1b[31mNote', date: '1944-06-06', center: [0, 49], zoom: null },
+      { title: 'EmptyZoom', date: '1944-06-06', center: [0, 49], zoom: '' },
+      { title: 'BoolZoom', date: '1944-06-06', center: [0, 49], zoom: false },
+      { title: 'ValidStringZoom', date: '1944-06-06', center: [0, 49], zoom: '4.5' },
+      { title: '\x00\x07\x1f', date: '1944-06-06', center: [0, 49], zoom: 3 },
+    ]);
+    const parsed = parseBookmarksJson(raw);
+    assert.ok(parsed);
+    assert.equal(parsed.length, 4, 'Control-char-only title must be rejected');
+    assert.equal(parsed[0].zoom, 2.2, 'null zoom must fall back to 2.2, not coerce to 0.5');
+    assert.equal(parsed[1].zoom, 2.2, 'empty string zoom must fall back to 2.2');
+    assert.equal(parsed[2].zoom, 2.2, 'boolean zoom must fall back to 2.2');
+    // Negative control: valid numeric string still parses cleanly
+    assert.equal(parsed[3].zoom, 4.5);
+    assert.equal(parsed[0].title, 'Null Zoom Slide');
+    assert.ok(!/[\u0000-\u001f\u007f]/.test(parsed[0].note));
+    assert.notEqual(parsed[0].id, '__proto__');
+    assert.equal(new Set(parsed.map((b) => b.id)).size, 4);
+  });
 });

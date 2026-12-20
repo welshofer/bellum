@@ -47,11 +47,41 @@ const STRICT_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SAFE_ID_RE = /^[a-z0-9_-]{1,64}$/i;
 const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
 const VALID_SPOTLIGHT_IDS = new Set<string>(FACTION_SPOTLIGHTS.map((f) => f.id));
+const ATLAS_QUERY_KEYS = [
+  'date',
+  'cam',
+  'lon',
+  'lat',
+  'z',
+  'peak',
+  'ghost',
+  'stats',
+  'palette',
+  'theme',
+  'spotlight',
+  'entity',
+] as const;
 
 function parseFiniteNum(raw: string | null): number | null {
-  if (!raw || raw.length > 16) return null;
-  const n = Number(raw);
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 16) return null;
+  const n = Number(trimmed);
   return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Returns true only when the query string includes at least one recognized BELLUM
+ * atlas deep-link parameter, ignoring external tracking params like utm_source or fbclid.
+ */
+export function hasAtlasParams(search: string): boolean {
+  if (!search || search.length <= 1) return false;
+  try {
+    const sp = new URLSearchParams(search);
+    return ATLAS_QUERY_KEYS.some((key) => sp.has(key));
+  } catch {
+    return false;
+  }
 }
 
 export function encodeEntityParam(entity: SelectedEntity): string | null {

@@ -15,7 +15,9 @@ export function buildWarIntensityProfile(
   events: readonly BattleEvent[],
   buckets = 64
 ): IntensityBucket[] {
-  const safeBuckets = Math.max(8, Math.floor(buckets));
+  const safeBuckets = Number.isFinite(buckets)
+    ? Math.min(256, Math.max(8, Math.floor(buckets)))
+    : 64;
   const parsed = events.map((e) => ({
     s: parseDateToDay(e.date),
     e: parseDateToDay(e.endDate),
@@ -61,5 +63,6 @@ export function intensityToColor(intensity: number): string {
 }
 
 export function getTimelineDayPct(day: number): number {
+  if (!Number.isFinite(day)) return 0;
   return Math.max(0, Math.min(100, ((day - MIN_DAY) / (MAX_DAY - MIN_DAY)) * 100));
 }

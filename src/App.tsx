@@ -12,7 +12,7 @@ import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operatio
 import { resolveChapterForDay } from './data/globalOperations';
 import { MILITARY_UNITS, sampleUnitAtDay } from './data/units';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
-import { buildAtlasShareUrl, parseAtlasUrlParams } from './utils/urlState';
+import { buildAtlasShareUrl, hasAtlasParams, parseAtlasUrlParams } from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
 import { ShareLinkOutcome, TopBar, executeShareDeepLink } from './components/TopBar';
 import { ClassroomSidebar } from './components/ClassroomSidebar';
@@ -192,7 +192,7 @@ export function App() {
   const [showPerfHud, setShowPerfHud] = useState<boolean>(false);
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
     const hasDeepLink =
-      typeof window !== 'undefined' && window.location.search.length > 1;
+      typeof window !== 'undefined' && hasAtlasParams(window.location.search);
     if (hasDeepLink) return false;
     return !readStorage<boolean>('tour_dismissed', false, (v): v is boolean => typeof v === 'boolean');
   });
