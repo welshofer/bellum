@@ -283,4 +283,78 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.notEqual(parsed[0].id, '__proto__');
     assert.equal(new Set(parsed.map((b) => b.id)).size, 4);
   });
+
+  it('clones center & sanitizes control chars in appendBookmarkWithLimit, selects adjacent presenter slide, labels form inputs, restores Edit focus, and guards export (USE-15)', () => {
+    const sharedCenter: [number, number] = [2.4, 49.3];
+    const appended = appendBookmarkWithLimit(
+      [],
+      {
+        id: 'bm-mut-test',
+        title: 'Normandy\x07\x1b[31m Landings',
+        note: 'Talk\x00about\x1fMulberry',
+        date: '1944-06-06',
+        center: sharedCenter,
+        zoom: 99,
+        showAxisPeak: false,
+        ghostBenchmark: 'peak-1942',
+        showTelemetry: false,
+        createdAt: 1700000099000,
+      },
+      () => true
+    );
+    assert.equal(appended.outcome, 'saved');
+    // Mutating caller's center tuple must NOT mutate stored bookmark
+    sharedCenter[0] = -170;
+    sharedCenter[1] = -40;
+    assert.deepEqual(appended.next[0].center, [2.4, 49.3]);
+    assert.equal(appended.next[0].zoom, 12);
+    assert.ok(!/[\u0000-\u001f\u007f]/.test(appended.next[0].title));
+    assert.ok(!/[\u0000-\u001f\u007f]/.test(appended.next[0].note));
+
+    // Deleting active slide while presenting with selectAdjacentWhenPresenting=true selects adjacent replacement
+    const delFirst = deleteBookmarkWithReconcile(
+      STARTER_LECTURE_DECK.slice(0, 3),
+      STARTER_LECTURE_DECK[0].id,
+      STARTER_LECTURE_DECK[0].id,
+      true,
+      () => true,
+      true
+    );
+    assert.equal(delFirst.nextActiveSlideId, STARTER_LECTURE_DECK[1].id);
+    assert.equal(delFirst.nextPresentingDeck, true);
+
+    const delLastOfThree = deleteBookmarkWithReconcile(
+      STARTER_LECTURE_DECK.slice(0, 3),
+      STARTER_LECTURE_DECK[2].id,
+      STARTER_LECTURE_DECK[2].id,
+      true,
+      () => true,
+      true
+    );
+    assert.equal(delLastOfThree.nextActiveSlideId, STARTER_LECTURE_DECK[1].id);
+
+    // Negative control: deleting the final remaining slide exits presenter cleanly
+    const delOnly = deleteBookmarkWithReconcile(
+      STARTER_LECTURE_DECK.slice(0, 1),
+      STARTER_LECTURE_DECK[0].id,
+      STARTER_LECTURE_DECK[0].id,
+      true,
+      () => true,
+      true
+    );
+    assert.equal(delOnly.nextActiveSlideId, null);
+    assert.equal(delOnly.nextPresentingDeck, false);
+
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'),
+      'utf8'
+    );
+    assert.match(modalSrc, /aria-label="New slide title"/);
+    assert.match(modalSrc, /aria-label="Teacher talking-point note"/);
+    assert.match(modalSrc, /editBtnRefs\.current\[prevId\]\?\.focus\(\)/);
+    assert.match(modalSrc, /Export failed — browser blocked file download/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /deleteBookmarkWithReconcile\(bookmarks, id, activeSlideId, presentingDeck, undefined, true\)/);
+  });
 });

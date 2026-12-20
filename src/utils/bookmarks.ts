@@ -185,6 +185,45 @@ export function saveBookmarks(items: LessonBookmark[]): boolean {
   return writeStorage(BOOKMARKS_KEY, items.slice(0, MAX_BOOKMARKS));
 }
 
+function cloneAndSanitizeBookmark(bookmark: LessonBookmark): LessonBookmark {
+  const cleanTitle = cleanBookmarkText(bookmark.title || '', 120) || 'Untitled Slide';
+  const cleanNote = cleanBookmarkText(bookmark.note || '', 400);
+  const parsedDay = ISO_RE.test(bookmark.date) ? parseStrictISODateToDay(bookmark.date) : null;
+  const safeDate =
+    parsedDay !== null
+      ? formatDayISO(clamp(parsedDay, MIN_DAY, MAX_DAY))
+      : formatDayISO(MIN_DAY);
+  const rawLon = Array.isArray(bookmark.center) ? bookmark.center[0] : 0;
+  const rawLat = Array.isArray(bookmark.center) ? bookmark.center[1] : 0;
+  const safeLon = Number.isFinite(rawLon) ? clamp(rawLon, -180, 360) : 0;
+  const safeLat = Number.isFinite(rawLat) ? clamp(rawLat, -62, 78) : 0;
+  const safeZoom = Number.isFinite(bookmark.zoom) ? clamp(bookmark.zoom, 0.5, 12) : 2.2;
+  const ghostId = VALID_GHOST_IDS.has(bookmark.ghostBenchmark)
+    ? bookmark.ghostBenchmark
+    : 'peak-1942';
+  const rawId =
+    typeof bookmark.id === 'string'
+      ? bookmark.id.replace(CTRL_CHAR_RE, '').trim().slice(0, 64)
+      : '';
+  const safeId =
+    rawId.length > 0 && rawId !== '__proto__' && rawId !== 'constructor' && rawId !== 'prototype'
+      ? rawId
+      : createBookmarkId();
+
+  return {
+    id: safeId,
+    title: cleanTitle,
+    note: cleanNote,
+    date: safeDate,
+    center: [safeLon, safeLat],
+    zoom: Number(safeZoom.toFixed(2)),
+    showAxisPeak: Boolean(bookmark.showAxisPeak),
+    ghostBenchmark: ghostId,
+    showTelemetry: Boolean(bookmark.showTelemetry),
+    createdAt: Number.isFinite(bookmark.createdAt) ? bookmark.createdAt : Date.now(),
+  };
+}
+
 export function appendBookmarkWithLimit(
   current: LessonBookmark[],
   bookmark: LessonBookmark,
@@ -193,7 +232,8 @@ export function appendBookmarkWithLimit(
   if (current.length >= MAX_BOOKMARKS) {
     return { next: current, outcome: 'limit_reached' };
   }
-  const next = [...current, bookmark];
+  const safeBookmark = cloneAndSanitizeBookmark(bookmark);
+  const next = [...current, safeBookmark];
   const persisted = persistFn(next);
   return { next, outcome: persisted ? 'saved' : 'storage_error' };
 }
@@ -226,18 +266,31 @@ export function deleteBookmarkWithReconcile(
   deleteId: string,
   currentActiveSlideId: string | null,
   presentingDeck: boolean,
-  persistFn: (items: LessonBookmark[]) => boolean = saveBookmarks
+  persistFn: (items: LessonBookmark[]) => boolean = saveBookmarks,
+  selectAdjacentWhenPresenting = false
 ): {
   next: LessonBookmark[];
   nextActiveSlideId: string | null;
   nextPresentingDeck: boolean;
   outcome: BookmarkSaveOutcome;
 } {
+  const deletedIdx = current.findIndex((b) => b.id === deleteId);
   const next = current.filter((b) => b.id !== deleteId);
   const persisted = persistFn(next);
+  let nextActiveSlideId: string | null =
+    currentActiveSlideId === deleteId ? null : currentActiveSlideId;
+  if (
+    selectAdjacentWhenPresenting &&
+    presentingDeck &&
+    currentActiveSlideId === deleteId &&
+    next.length > 0
+  ) {
+    const safeIdx = deletedIdx >= 0 ? Math.min(deletedIdx, next.length - 1) : 0;
+    nextActiveSlideId = next[safeIdx].id;
+  }
   return {
     next,
-    nextActiveSlideId: currentActiveSlideId === deleteId ? null : currentActiveSlideId,
+    nextActiveSlideId,
     nextPresentingDeck: next.length === 0 ? false : presentingDeck,
     outcome: persisted ? 'saved' : 'storage_error',
   };
