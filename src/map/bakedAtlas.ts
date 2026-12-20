@@ -34,6 +34,7 @@ import { GLOBAL_D3_PROJ, projectGlobal } from './projection';
 import { DDAY_BEACHES, OCEAN_LABELS } from './constants';
 import {
   buildGhostOutlinesByBenchmark,
+  computePointsBBox,
   GHOST_TRACK_IDS_BY_BENCHMARK,
   makePolyPath2D,
   type GhostOutlineEntry,
@@ -244,6 +245,7 @@ export function buildBakedGlobalAtlas() {
       endDay: parseDateToDay(f.endDate),
       breachedDay: f.breachedDate ? parseDateToDay(f.breachedDate) : Infinity,
       pts,
+      bbox: computePointsBBox(pts, 14),
       linePath,
       midPt: pts[Math.floor(pts.length / 2)] || null,
     };
@@ -259,25 +261,35 @@ export function buildBakedGlobalAtlas() {
       startDay: parseDateToDay(r.startDate),
       endDay: parseDateToDay(r.endDate),
       pts,
+      bbox: computePointsBBox(pts, 16),
       path2D,
       midPt: pts[Math.floor(pts.length / 2)] || null,
     };
   });
 
-  const airOps = AIR_OPERATIONS.map((op) => ({
-    op,
-    startDay: parseDateToDay(op.startDate),
-    endDay: parseDateToDay(op.endDate),
-    originPt: projectGlobal(op.origin[0], op.origin[1]),
-    targets: op.targets.map((t) => ({ name: t.name, pt: projectGlobal(t.coords[0], t.coords[1]) })),
-  }));
+  const airOps = AIR_OPERATIONS.map((op) => {
+    const originPt = projectGlobal(op.origin[0], op.origin[1]);
+    const targets = op.targets.map((t) => ({ name: t.name, pt: projectGlobal(t.coords[0], t.coords[1]) }));
+    return {
+      op,
+      startDay: parseDateToDay(op.startDate),
+      endDay: parseDateToDay(op.endDate),
+      originPt,
+      targets,
+      bbox: computePointsBBox([originPt, ...targets.map((t) => t.pt)], 48),
+    };
+  });
 
-  const forceArrows = FORCE_ARROWS.map((a) => ({
-    arrow: a,
-    startDay: parseDateToDay(a.startDate),
-    endDay: parseDateToDay(a.endDate),
-    pts: a.points.map(([lon, lat]) => projectGlobal(lon, lat)),
-  }));
+  const forceArrows = FORCE_ARROWS.map((a) => {
+    const pts = a.points.map(([lon, lat]) => projectGlobal(lon, lat));
+    return {
+      arrow: a,
+      startDay: parseDateToDay(a.startDate),
+      endDay: parseDateToDay(a.endDate),
+      pts,
+      bbox: computePointsBBox(pts, 18),
+    };
+  });
 
   const pockets = ENCIRCLEMENT_POCKETS.map((pk) => ({
     pocket: pk,

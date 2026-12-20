@@ -156,6 +156,7 @@ export interface GhostOutlineEntry {
   trackId: string;
   controller: FrontlineTrack['controller'];
   pts: [number, number][];
+  bbox: WorldBBox;
   color: string;
   isOcean: boolean;
 }
@@ -230,6 +231,7 @@ export function buildGhostOutlinesByBenchmark(
         trackId: item.track.id,
         controller: item.track.controller,
         pts,
+        bbox: computePointsBBox(pts, 18),
         color,
         isOcean: !!item.track.oceanPerimeter,
       });
