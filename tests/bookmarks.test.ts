@@ -8,6 +8,7 @@ import {
   STARTER_LECTURE_DECK,
   appendBookmarkWithLimit,
   createBookmarkId,
+  deleteBookmarkWithReconcile,
   loadBookmarks,
   parseBookmarksJson,
   reconcileDeckReplacement,
@@ -204,5 +205,60 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.match(modalSrc, /editTitleInputRef\.current\?\.focus\(\)/);
     assert.match(modalSrc, /focus-within:ring-2/);
     assert.match(modalSrc, /type="file"[\s\S]*?accept="\.json,application\/json"[\s\S]*?className="sr-only"/);
+  });
+
+  it('reconciles delete state, surfaces storage errors, aborts FileReader on close/unmount, and wires visible presenter state to hotkeys (REL-4)', () => {
+    // Deleting the last slide clears activeSlideId and presentingDeck
+    const singleDeck = STARTER_LECTURE_DECK.slice(0, 1);
+    const deletedLast = deleteBookmarkWithReconcile(
+      singleDeck,
+      singleDeck[0].id,
+      singleDeck[0].id,
+      true,
+      () => true
+    );
+    assert.equal(deletedLast.next.length, 0);
+    assert.equal(deletedLast.nextActiveSlideId, null);
+    assert.equal(deletedLast.nextPresentingDeck, false);
+    assert.equal(deletedLast.outcome, 'saved');
+
+    // Negative control: deleting a non-active slide from a multi-slide deck preserves activeSlideId & presentingDeck
+    const deletedOther = deleteBookmarkWithReconcile(
+      STARTER_LECTURE_DECK.slice(0, 3),
+      STARTER_LECTURE_DECK[2].id,
+      STARTER_LECTURE_DECK[0].id,
+      true,
+      () => true
+    );
+    assert.equal(deletedOther.next.length, 2);
+    assert.equal(deletedOther.nextActiveSlideId, STARTER_LECTURE_DECK[0].id);
+    assert.equal(deletedOther.nextPresentingDeck, true);
+    assert.equal(deletedOther.outcome, 'saved');
+
+    // Storage failure during delete propagates 'storage_error'
+    const deletedStorageErr = deleteBookmarkWithReconcile(
+      STARTER_LECTURE_DECK.slice(0, 2),
+      STARTER_LECTURE_DECK[0].id,
+      STARTER_LECTURE_DECK[0].id,
+      true,
+      () => false
+    );
+    assert.equal(deletedStorageErr.outcome, 'storage_error');
+    assert.equal(deletedStorageErr.nextActiveSlideId, null);
+    assert.equal(deletedStorageErr.nextPresentingDeck, true);
+
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'),
+      'utf8'
+    );
+    assert.match(modalSrc, /importReaderRef\.current\.abort\(\)/);
+    assert.match(modalSrc, /if \(importReaderRef\.current !== reader\) return;/);
+    assert.match(modalSrc, /role="alert"[^>]*>\{importError\}/);
+    assert.match(modalSrc, /Reordered for this session only/);
+    assert.match(modalSrc, /Deleted for this session only/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /deleteBookmarkWithReconcile\(/);
+    assert.match(appSrc, /presentingDeck:\s*hasSlidePresenterBar/);
   });
 });

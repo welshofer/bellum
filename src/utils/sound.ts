@@ -5,10 +5,12 @@ export const STALE_SUSPENDED_CUE_MS = 250;
 
 let audioCtx: AudioContext | null = null;
 let enabledCache: boolean | null = null;
+let resumePromise: Promise<void> | null = null;
 
 /** Resets cached AudioContext handle (primarily for deterministic tests). */
 export function resetAudioContextForTest(): void {
   audioCtx = null;
+  resumePromise = null;
 }
 
 function getAudioContext(): AudioContext | null {
@@ -41,6 +43,9 @@ export function isSoundEnabled(): boolean {
 export function setSoundEnabled(next: boolean): void {
   enabledCache = next;
   writeStorage(SOUND_KEY, next);
+  if (!next && audioCtx && audioCtx.state === 'running' && typeof audioCtx.suspend === 'function') {
+    void audioCtx.suspend().catch(() => {});
+  }
 }
 
 function emitTone(
@@ -95,10 +100,22 @@ function scheduleTone(
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  if (ctx.state === 'suspended') {
+  const state = ctx.state as string;
+  if (state === 'suspended' || state === 'interrupted') {
     const requestedAt = Date.now();
-    void ctx
-      .resume()
+    if (!resumePromise) {
+      const pending = ctx.resume();
+      resumePromise = pending;
+      void pending.then(
+        () => {
+          if (resumePromise === pending) resumePromise = null;
+        },
+        () => {
+          if (resumePromise === pending) resumePromise = null;
+        }
+      );
+    }
+    void resumePromise
       .then(() => {
         if (!isSoundEnabled()) return;
         if (ctx.state !== 'running') return;

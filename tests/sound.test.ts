@@ -170,4 +170,103 @@ describe('Web Audio war-room soundscape engine', () => {
       setSoundEnabled(false);
     }
   });
+
+  it('coalesces concurrent resume() calls, recovers iOS Safari interrupted contexts, and suspends running audio on mute (REL-4)', async () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const origDateNow = Date.now;
+
+    let fakeNow = 50_000;
+    let initialState = 'suspended';
+    let resumeCalls = 0;
+    let suspendCalls = 0;
+    let resolveResume: (() => void) | null = null;
+    const instances: FakeIOSAudioContext[] = [];
+
+    class FakeIOSAudioContext {
+      state: string = initialState;
+      currentTime = 2.0;
+      destination = {};
+      oscs: number[] = [];
+      constructor() {
+        instances.push(this);
+      }
+      resume(): Promise<void> {
+        resumeCalls += 1;
+        return new Promise<void>((res) => {
+          resolveResume = () => {
+            this.state = 'running';
+            res();
+          };
+        });
+      }
+      suspend(): Promise<void> {
+        suspendCalls += 1;
+        this.state = 'suspended';
+        return Promise.resolve();
+      }
+      createOscillator() {
+        this.oscs.push(1);
+        return {
+          type: 'sine',
+          frequency: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {},
+          stop: () => {},
+          onended: null,
+        };
+      }
+      createGain() {
+        return {
+          gain: {
+            setValueAtTime: () => {},
+            linearRampToValueAtTime: () => {},
+            exponentialRampToValueAtTime: () => {},
+          },
+          connect: () => {},
+          disconnect: () => {},
+        };
+      }
+    }
+
+    try {
+      Date.now = () => fakeNow;
+      (globalThis as Record<string, unknown>).window = {
+        AudioContext: FakeIOSAudioContext,
+      };
+      resetAudioContextForTest();
+      setSoundEnabled(true);
+
+      // 1. Multi-note playDispatch() on suspended context coalesces into a single resume() call
+      initialState = 'suspended';
+      playDispatch();
+      assert.equal(resumeCalls, 1, 'Expected two-tone playDispatch to coalesce concurrent resume() calls');
+      fakeNow += 15;
+      resolveResume?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(instances[0].oscs.length, 2, 'Both dispatch tones should play after coalesced resume');
+
+      // 2. Muting a running context invokes suspend()
+      setSoundEnabled(false);
+      assert.equal(suspendCalls, 1, 'Muting a running AudioContext should call suspend()');
+
+      // 3. iOS Safari 'interrupted' state recovers via resume()
+      resetAudioContextForTest();
+      setSoundEnabled(true);
+      initialState = 'interrupted';
+      playClick();
+      assert.equal(resumeCalls, 2, 'Interrupted iOS Safari context should attempt resume()');
+      fakeNow += 10;
+      resolveResume?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(instances[1].oscs.length, 1, 'Fresh cue on recovered interrupted context should play');
+    } finally {
+      Date.now = origDateNow;
+      (globalThis as Record<string, unknown>).window = origWindow;
+      resetAudioContextForTest();
+      setSoundEnabled(false);
+    }
+  });
 });
