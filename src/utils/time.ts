@@ -69,6 +69,7 @@ export function formatDayISO(day: number): string {
 }
 
 export function clamp(v: number, min: number, max: number): number {
+  if (Number.isNaN(v)) return min;
   return Math.max(min, Math.min(max, v));
 }
 

@@ -103,4 +103,12 @@ describe('time utilities', () => {
     assert.equal(formatDayLong(Number.POSITIVE_INFINITY), 'September 1, 1931');
     assert.equal(getWarPhase(Number.NaN).label, 'MANCHURIA & RISE OF AXIS');
   });
+
+  it('recovers safely to min when clamp receives NaN while preserving finite & infinite bounds (STAB-12)', () => {
+    assert.equal(clamp(Number.NaN, -100, 100), -100);
+    assert.equal(clamp(Number.NaN, MIN_DAY, MAX_DAY), MIN_DAY);
+    assert.equal(clamp(Number.NEGATIVE_INFINITY, 0, 10), 0);
+    assert.equal(clamp(Number.POSITIVE_INFINITY, 0, 10), 10);
+    assert.equal(clamp(5, 0, 10), 5);
+  });
 });

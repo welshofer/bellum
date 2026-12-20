@@ -111,4 +111,24 @@ describe('classroom custom map annotations & pins', () => {
     assert.match(mapSrc, /consecutiveNullCtx < 5/);
     assert.match(appSrc, /const saved = saveAnnotations\(capped\)/);
   });
+
+  it('mints strictly unique monotonic annotation IDs even under Date.now/Math.random collisions and syncs sanitization in App (STAB-12)', () => {
+    const origNow = Date.now;
+    const origRand = Math.random;
+    try {
+      Date.now = () => 1700000000000;
+      Math.random = () => 0.123456;
+      const ids = new Set<string>();
+      for (let i = 0; i < 100; i++) {
+        ids.add(createAnnotation({ lon: 2, lat: 49, dateISO: '1944-06-06', index: i + 1 }).id);
+      }
+      assert.equal(ids.size, 100, 'Monotonic annotationIdSeq must prevent same-ms random collisions');
+    } finally {
+      Date.now = origNow;
+      Math.random = origRand;
+    }
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /const capped = sanitizeAnnotations\(next\);/);
+  });
 });
