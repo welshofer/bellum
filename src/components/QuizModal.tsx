@@ -27,6 +27,10 @@ export type QuizKeyAction =
   | { type: 'next' }
   | { type: 'restart' };
 
+export function shouldResetQuizForFilterChange<T>(current: T, next: T): boolean {
+  return current !== next;
+}
+
 export function selectQuizDeck(
   questions: readonly QuizQuestion[],
   difficulty: 'all' | QuizDifficulty,
@@ -89,6 +93,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   onFocusQuestion,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const playAgainBtnRef = useRef<HTMLButtonElement>(null);
   const [difficulty, setDifficulty] = useState<'all' | QuizDifficulty>('all');
   const [theaterFilter, setTheaterFilter] = useState<QuizTheaterBucket>('all');
   const [blitzMode, setBlitzMode] = useState(false);
@@ -110,7 +116,30 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   const current = deck[idx] || deck[0];
   const lastFocusedKeyRef = useRef<string>('');
 
-  useFocusTrap(isOpen && !suspended, dialogRef);
+  // Focus dialog container (not the first header filter button) so Enter advances cleanly instead of resetting
+  useFocusTrap(isOpen && !suspended, dialogRef, dialogRef);
+
+  // Move focus cleanly to Next Question / Play Again after answering, and restore to dialog on next question
+  useEffect(() => {
+    if (!isOpen || suspended) return;
+    if (finished) {
+      const rafId = window.requestAnimationFrame(() => playAgainBtnRef.current?.focus());
+      return () => window.cancelAnimationFrame(rafId);
+    }
+    if (picked !== null) {
+      const rafId = window.requestAnimationFrame(() => nextBtnRef.current?.focus());
+      return () => window.cancelAnimationFrame(rafId);
+    }
+    if (
+      typeof document !== 'undefined' &&
+      dialogRef.current &&
+      (!dialogRef.current.contains(document.activeElement) ||
+        document.activeElement === document.body)
+    ) {
+      dialogRef.current.focus();
+    }
+    return undefined;
+  }, [finished, idx, isOpen, picked, suspended]);
 
   // Auto-frame the live map once per question change (guarded against parent callback churn)
   useEffect(() => {
@@ -266,7 +295,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             <button
               key={d}
               aria-pressed={difficulty === d}
-              onClick={() => resetQuiz(d)}
+              onClick={() => {
+                if (shouldResetQuizForFilterChange(difficulty, d)) resetQuiz(d);
+              }}
               className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] uppercase transition cursor-pointer ${
                 difficulty === d
                   ? 'bg-[#d4a857] text-[#0c1118] font-bold'
@@ -299,7 +330,9 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               <button
                 key={t.id}
                 aria-pressed={theaterFilter === t.id}
-                onClick={() => resetQuiz(undefined, t.id)}
+                onClick={() => {
+                  if (shouldResetQuizForFilterChange(theaterFilter, t.id)) resetQuiz(undefined, t.id);
+                }}
                 className={`px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap transition cursor-pointer ${
                   theaterFilter === t.id
                     ? 'bg-[#d4a857]/25 border border-[#d4a857]/60 text-[#ffe094] font-semibold'
@@ -350,6 +383,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           </p>
           <div className="flex items-center justify-center gap-2 pt-1">
             <button
+              ref={playAgainBtnRef}
               onClick={() => resetQuiz()}
               className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#d4a857] text-[#0c1118] text-xs font-bold hover:brightness-110 transition cursor-pointer"
             >
@@ -458,6 +492,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                   <Compass className="w-3.5 h-3.5" /> Reframe Map Clue
                 </button>
                 <button
+                  ref={nextBtnRef}
                   onClick={handleNext}
                   className="px-3.5 py-1.5 rounded-lg bg-[#d4a857] text-[#0c1118] text-xs font-bold hover:brightness-110 transition cursor-pointer"
                 >
@@ -466,6 +501,15 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               </div>
             </div>
           )}
+          <div aria-live="polite" className="sr-only">
+            {picked === -1
+              ? `Time expired. Correct answer: ${String.fromCharCode(65 + current.correctIndex)}. ${current.options[current.correctIndex]}.`
+              : picked !== null
+              ? picked === current.correctIndex
+                ? `Correct! ${current.explanation}`
+                : `Incorrect. Correct answer: ${String.fromCharCode(65 + current.correctIndex)}. ${current.options[current.correctIndex]}.`
+              : ''}
+          </div>
           <div className="text-[10px] font-mono-tech text-[#7f8e9f] flex items-center justify-between pt-0.5">
             <span>Keys: 1–4 or A–D to answer · Enter for next · Esc to close</span>
           </div>

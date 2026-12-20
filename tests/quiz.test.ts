@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { QUIZ_QUESTIONS, matchesQuizTheater } from '../src/data/quizQuestions';
-import { resolveQuizKeyAction, selectQuizDeck } from '../src/components/QuizModal';
+import {
+  resolveQuizKeyAction,
+  selectQuizDeck,
+  shouldResetQuizForFilterChange,
+} from '../src/components/QuizModal';
 import { resolveFocusTrapWrapTarget } from '../src/hooks/useFocusTrap';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
@@ -119,7 +123,7 @@ describe('classroom WWII strategy quiz dataset', () => {
     const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
     assert.match(quizSrc, /duration-1000 ease-linear/);
     assert.doesNotMatch(quizSrc, /duration-1000 linear\b/);
-    assert.match(quizSrc, /useFocusTrap\(isOpen && !suspended, dialogRef\)/);
+    assert.match(quizSrc, /useFocusTrap\(isOpen && !suspended, dialogRef, dialogRef\)/);
     assert.match(quizSrc, /if \(!isOpen \|\| suspended \|\| !current\) return;/);
 
     const searchSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SearchModal.tsx'), 'utf8');
@@ -131,5 +135,39 @@ describe('classroom WWII strategy quiz dataset', () => {
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /useFocusTrap\(helpOpen, helpDialogRef\)/);
     assert.match(appSrc, /suspended=\{searchOpen \|\| bookmarksOpen \|\| helpOpen\}/);
+  });
+
+  it('balances correct answers evenly across A/B/C/D and guards QuizModal focus/filter resets (FUNC-16)', () => {
+    const counts = [0, 0, 0, 0];
+    for (const q of QUIZ_QUESTIONS) {
+      counts[q.correctIndex] += 1;
+    }
+    for (let i = 0; i < 4; i++) {
+      assert.ok(
+        counts[i] >= 6 && counts[i] <= 10,
+        `Answer slot ${String.fromCharCode(65 + i)} count (${counts[i]}) is unbalanced: ${JSON.stringify(counts)}`
+      );
+    }
+    // Spot-check factual answers moved to C/D still match their exact historical option text
+    const q3 = QUIZ_QUESTIONS.find((q) => q.id === 'q-03-maginot-bypass')!;
+    assert.match(q3.options[q3.correctIndex], /Ardennes Forest/);
+    const q4 = QUIZ_QUESTIONS.find((q) => q.id === 'q-04-battle-britain')!;
+    assert.match(q4.options[q4.correctIndex], /Chain Home/);
+    const q24 = QUIZ_QUESTIONS.find((q) => q.id === 'q-24-enigma-bletchley')!;
+    assert.match(q24.options[q24.correctIndex], /Enigma/);
+
+    // Clicking the active difficulty/theater pill must NOT reset progress
+    assert.equal(shouldResetQuizForFilterChange('all', 'all'), false);
+    assert.equal(shouldResetQuizForFilterChange('europe', 'europe'), false);
+    // Negative control: switching to a different filter DOES reset cleanly
+    assert.equal(shouldResetQuizForFilterChange('all', 'ap_history'), true);
+    assert.equal(shouldResetQuizForFilterChange('europe', 'pacific'), true);
+
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
+    assert.match(quizSrc, /nextBtnRef\.current\?\.focus\(\)/);
+    assert.match(quizSrc, /playAgainBtnRef\.current\?\.focus\(\)/);
+    assert.match(quizSrc, /aria-live="polite"/);
+    assert.match(quizSrc, /shouldResetQuizForFilterChange\(difficulty, d\)/);
+    assert.match(quizSrc, /shouldResetQuizForFilterChange\(theaterFilter, t\.id\)/);
   });
 });
