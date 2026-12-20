@@ -23,6 +23,11 @@ import { FORTIFICATIONS, KEY_CITIES, MAJOR_RIVERS, TERRAIN_ZONES } from '../src/
 import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../src/data/pacificIslands';
 import { RELIEF_FEATURES, TACTICAL_LANDMARKS, getNorthernWinterIntensity } from '../src/data/terrainAndTactical';
 import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../src/data/telemetry';
+import {
+  GHOST_TRACK_IDS_BY_BENCHMARK,
+  buildGhostOutlinesByBenchmark,
+} from '../src/map/geometry';
+import { projectGlobal } from '../src/map/projection';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -323,5 +328,50 @@ describe('historical dataset integrity', () => {
         }
       }
     }
+  });
+
+  it('bakes valid Ghost Frontline Comparison outlines for all 4 benchmarks including Western Europe and V-E Day (FUNC-1)', () => {
+    const knownTrackIds = new Set(FRONTLINE_TRACKS.map((t) => t.id));
+    for (const [bmId, ids] of Object.entries(GHOST_TRACK_IDS_BY_BENCHMARK)) {
+      for (const id of ids) {
+        assert.ok(knownTrackIds.has(id), `Ghost benchmark ${bmId} references nonexistent track ID '${id}'`);
+      }
+    }
+
+    const prebaked = FRONTLINE_TRACKS.map((track) => {
+      let prevRing: [number, number][] | null = null;
+      const keyframes = track.keyframes.map((kf) => {
+        const resampled = resampleClosedRing(kf.ring, 52);
+        const aligned = prevRing ? alignRingToPrevious(prevRing, resampled) : resampled;
+        prevRing = aligned;
+        return {
+          day: parseDateToDay(kf.date),
+          pts: aligned.map(([lon, lat]) => projectGlobal(lon, lat)),
+        };
+      });
+      return {
+        track,
+        startDay: parseDateToDay(track.startDate),
+        endDay: parseDateToDay(track.endDate),
+        keyframes,
+      };
+    });
+
+    const outlines = buildGhostOutlinesByBenchmark(prebaked);
+
+    const peakIds = new Set(outlines['peak-1942'].map((o) => o.trackId));
+    assert.ok(peakIds.has('blitzkrieg-west-1940'), 'Peak 1942 must include Western Europe Axis extent');
+    assert.ok(peakIds.has('eastern-front-axis'), 'Peak 1942 must include Eastern Front Axis extent');
+    assert.ok(peakIds.has('pacific-japan-perimeter-1941-45'), 'Peak 1942 must include Pacific extent');
+
+    const ddayIds = new Set(outlines['dday-1944'].map((o) => o.trackId));
+    assert.ok(ddayIds.has('blitzkrieg-west-1940'));
+    assert.ok(ddayIds.has('western-allies-1944-45'));
+    assert.ok(ddayIds.has('italian-front-1943-45'));
+
+    const veIds = new Set(outlines['veday-1945'].map((o) => o.trackId));
+    assert.ok(veIds.has('western-allies-1944-45'), 'V-E Day must include Western Allied Elbe front');
+    assert.ok(veIds.has('red-army-final-1945'), 'V-E Day must include Red Army Elbe front');
+    assert.ok(!veIds.has('blitzkrieg-west-1940'), 'V-E Day must not include surrendered Axis France polygon');
   });
 });
