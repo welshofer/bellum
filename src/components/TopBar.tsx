@@ -78,7 +78,7 @@ interface TopBarProps {
   onOpenSearch: () => void;
   onOpenBookmarks: () => void;
   bookmarkCount: number;
-  onExportPng: () => void;
+  onExportPng: () => Promise<boolean> | boolean | void;
   quizOpen: boolean;
   onToggleQuiz: () => void;
   storyMode: boolean;
@@ -147,13 +147,18 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   };
 
   const handleExport = () => {
-    onExportPng();
-    setExported(true);
-    window.clearTimeout(exportTimerRef.current);
-    exportTimerRef.current = window.setTimeout(() => {
-      exportTimerRef.current = 0;
-      setExported(false);
-    }, 1800);
+    void Promise.resolve(onExportPng()).then((ok) => {
+      if (ok !== true) {
+        setExported(false);
+        return;
+      }
+      setExported(true);
+      window.clearTimeout(exportTimerRef.current);
+      exportTimerRef.current = window.setTimeout(() => {
+        exportTimerRef.current = 0;
+        setExported(false);
+      }, 1800);
+    });
   };
   return (
     <header className="war-panel absolute top-2.5 left-3 right-3 z-30 h-12 rounded-xl px-3 flex items-center justify-between gap-2">

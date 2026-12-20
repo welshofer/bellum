@@ -230,8 +230,20 @@ export function App() {
   });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
-  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [shareToast, setShareToast] = useState<{
+    text: string;
+    tone: 'ok' | 'warn' | 'error';
+  } | null>(null);
   const shareToastTimerRef = useRef<number>(0);
+
+  const showToast = useCallback(
+    (text: string, tone: 'ok' | 'warn' | 'error' = 'ok', durationMs = 2800) => {
+      setShareToast({ text, tone });
+      window.clearTimeout(shareToastTimerRef.current);
+      shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), durationMs);
+    },
+    []
+  );
 
   const camSeqRef = useRef(initialParams.cam || initialParams.viewport ? 1 : 0);
   const lastChapterIdRef = useRef<string>('');
@@ -286,17 +298,15 @@ export function App() {
         : undefined,
     });
     const entityNote = selected ? ` · ${selected.data.name}` : '';
-    const msg =
-      outcome === 'copied'
-        ? `Deep link copied (${formatDayISO(captureDay)}${entityNote})`
-        : outcome === 'address_bar_only'
-        ? 'Link updated in address bar — copy URL manually'
-        : 'Share link unavailable in this browser context';
-    setShareToast(msg);
-    window.clearTimeout(shareToastTimerRef.current);
-    shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 3200);
+    if (outcome === 'copied') {
+      showToast(`Deep link copied (${formatDayISO(captureDay)}${entityNote})`, 'ok', 3200);
+    } else if (outcome === 'address_bar_only') {
+      showToast('Link updated in address bar — copy URL manually', 'warn', 3400);
+    } else {
+      showToast('Share link unavailable in this browser context', 'error', 3400);
+    }
     return outcome;
-  }, [activeCameraId, factionSpotlight, ghostBenchmark, mapTheme, palette, selected, showAxisPeak, showTelemetry]);
+  }, [activeCameraId, factionSpotlight, ghostBenchmark, mapTheme, palette, selected, showAxisPeak, showTelemetry, showToast]);
 
   const setDayBoth = useCallback((d: number) => {
     const clamped = clamp(Math.floor(d), MIN_DAY, MAX_DAY);
@@ -379,9 +389,12 @@ export function App() {
     }
   }, [exitStoryMode, presentationMode, storyMode]);
 
-  const handleExportPng = useCallback(() => {
+  const handleExportPng = useCallback(async (): Promise<boolean> => {
     const canvas = mapCanvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      showToast('PNG export unavailable — map canvas not ready', 'error', 2800);
+      return false;
+    }
     const activeGhost = showAxisPeak
       ? GHOST_BENCHMARKS.find((b) => b.id === ghostBenchmark)?.label || null
       : null;
@@ -390,36 +403,30 @@ export function App() {
         ? FACTION_SPOTLIGHTS.find((f) => f.id === factionSpotlight)?.label || null
         : null;
     const captureDay = dayRef.current;
-    const chapterTitle = activeChapter.title;
-    const chapterNumber = activeChapter.number;
+    const captureChapter = resolveChapterForDay(Math.floor(captureDay), CLASSROOM_CHAPTERS);
     const capturePalette = palette;
-    import('./utils/exportSnapshot')
-      .then(({ exportAnnotatedMapPng }) =>
-        exportAnnotatedMapPng({
-          sourceCanvas: canvas,
-          day: captureDay,
-          chapterTitle,
-          chapterNumber,
-          ghostLabel: activeGhost,
-          palette: capturePalette,
-          spotlightLabel: activeSpotlightLabel,
-        })
-      )
-      .then((ok) => {
-        setShareToast(
-          ok
-            ? `Slide PNG exported (bellum-ww2-${formatDayISO(captureDay)}.png)`
-            : 'PNG export failed — browser blocked canvas snapshot'
-        );
-        window.clearTimeout(shareToastTimerRef.current);
-        shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2800);
-      })
-      .catch(() => {
-        setShareToast('PNG export failed — browser blocked canvas snapshot');
-        window.clearTimeout(shareToastTimerRef.current);
-        shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2800);
+    try {
+      const { exportAnnotatedMapPng } = await import('./utils/exportSnapshot');
+      const ok = await exportAnnotatedMapPng({
+        sourceCanvas: canvas,
+        day: captureDay,
+        chapterTitle: captureChapter.title,
+        chapterNumber: captureChapter.number,
+        ghostLabel: activeGhost,
+        palette: capturePalette,
+        spotlightLabel: activeSpotlightLabel,
       });
-  }, [activeChapter.number, activeChapter.title, factionSpotlight, ghostBenchmark, palette, showAxisPeak]);
+      if (ok) {
+        showToast(`Slide PNG exported (bellum-ww2-${formatDayISO(captureDay)}.png)`, 'ok', 2800);
+      } else {
+        showToast('PNG export failed — browser blocked canvas snapshot', 'error', 3200);
+      }
+      return ok;
+    } catch {
+      showToast('PNG export failed — browser blocked canvas snapshot', 'error', 3200);
+      return false;
+    }
+  }, [factionSpotlight, ghostBenchmark, palette, showAxisPeak, showToast]);
 
   const flyTo = useCallback(
     (center: [number, number], zoom: number, cameraId = 'custom', preserveTracking = false) => {
@@ -576,11 +583,9 @@ export function App() {
       flyTo(plan.center, plan.zoom, 'custom');
       setSpeedDaysPerSec(plan.speedDaysPerSec);
       setIsPlaying(true);
-      setShareToast(`Replaying ${b.shortName} (${plan.speedDaysPerSec} d/s)`);
-      window.clearTimeout(shareToastTimerRef.current);
-      shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2400);
+      showToast(`Replaying ${b.shortName} (${plan.speedDaysPerSec} d/s)`, 'ok', 2400);
     },
-    [flyTo, setDayBoth]
+    [flyTo, setDayBoth, showToast]
   );
 
   const handleInspectUnitFromOOB = useCallback(
@@ -914,9 +919,7 @@ export function App() {
         setFactionSpotlight('all');
         setRulerActive(false);
         setAnnotateActive(false);
-        setShareToast('All map layers & filters restored');
-        window.clearTimeout(shareToastTimerRef.current);
-        shareToastTimerRef.current = window.setTimeout(() => setShareToast(null), 2200);
+        showToast('All map layers & filters restored', 'ok', 2200);
       },
       onTogglePerfHud: () => setShowPerfHud((v) => !v),
       onToggleHelp: () => setHelpOpen((v) => !v),
@@ -1076,14 +1079,20 @@ export function App() {
         onReplayBattle={handleReplayBattle}
       />
 
-      {/* Share Deep-Link Confirmation Toast */}
+      {/* Share / Export / Action Feedback Toast */}
       {shareToast && (
         <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 rounded-full border border-[#5ee8a7]/55 bg-[#0c1f19]/92 px-4 py-1.5 font-mono-tech text-[11px] text-[#aef8d3] shadow-2xl backdrop-blur-md"
+          role={shareToast.tone === 'error' ? 'alert' : 'status'}
+          aria-live={shareToast.tone === 'error' ? 'assertive' : 'polite'}
+          className={`pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md ${
+            shareToast.tone === 'error'
+              ? 'border-[#ff7878]/65 bg-[#2a0f14]/94 text-[#ffd4d4]'
+              : shareToast.tone === 'warn'
+              ? 'border-[#f5cc74]/60 bg-[#241b0c]/94 text-[#ffe7ad]'
+              : 'border-[#5ee8a7]/55 bg-[#0c1f19]/92 text-[#aef8d3]'
+          }`}
         >
-          ✓ {shareToast}
+          {shareToast.tone === 'error' ? '✕' : shareToast.tone === 'warn' ? '⚠' : '✓'} {shareToast.text}
         </div>
       )}
 
