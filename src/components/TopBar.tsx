@@ -170,6 +170,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   useDismissablePopover(toolsMenuOpen, closeToolsMenu, toolsMenuRefs);
   const copyTimerRef = useRef<number>(0);
   const exportTimerRef = useRef<number>(0);
+  const isMountedRef = useRef<boolean>(true);
+  const exportingRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!toolsMenuOpen) return;
@@ -218,9 +220,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
     [getVisibleMenuItems]
   );
 
-  useEffect(() => () => {
-    window.clearTimeout(copyTimerRef.current);
-    window.clearTimeout(exportTimerRef.current);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      window.clearTimeout(copyTimerRef.current);
+      window.clearTimeout(exportTimerRef.current);
+    };
   }, []);
 
   const syncPresetScroll = useCallback(() => {
@@ -257,6 +263,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
   const handleShare = () => {
     void Promise.resolve(onCopyShareLink()).then((outcome) => {
+      if (!isMountedRef.current) return;
       if (outcome !== 'copied') {
         setCopied(false);
         return;
@@ -265,13 +272,18 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {
         copyTimerRef.current = 0;
-        setCopied(false);
+        if (isMountedRef.current) setCopied(false);
       }, 1800);
+    }).catch(() => {
+      if (isMountedRef.current) setCopied(false);
     });
   };
 
   const handleExport = () => {
+    if (exportingRef.current) return;
+    exportingRef.current = true;
     void Promise.resolve(onExportPng()).then((ok) => {
+      if (!isMountedRef.current) return;
       if (ok !== true) {
         setExported(false);
         return;
@@ -280,8 +292,12 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       window.clearTimeout(exportTimerRef.current);
       exportTimerRef.current = window.setTimeout(() => {
         exportTimerRef.current = 0;
-        setExported(false);
+        if (isMountedRef.current) setExported(false);
       }, 1800);
+    }).catch(() => {
+      if (isMountedRef.current) setExported(false);
+    }).finally(() => {
+      exportingRef.current = false;
     });
   };
   return (

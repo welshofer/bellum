@@ -281,3 +281,68 @@ test('ignores IME composition and suppresses key-repeat strobing on discrete tog
     { type: 'step_chapter', delta: 1 }
   );
 });
+
+test('guards Cmd/Ctrl+Shift+K, aligns Escape z-order (tour > deck, tools > story), and exits presentationMode cleanly (USE-16)', () => {
+  // Cmd/Ctrl+Shift+K must NOT be hijacked by atlas search
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'k', metaKey: true, shiftKey: true }), BASE_CTX),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'K', ctrlKey: true, shiftKey: true }), BASE_CTX),
+    { type: 'none' }
+  );
+  // Negative control: unshifted Cmd+K and Ctrl+K still open search
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'k', metaKey: true, shiftKey: false }), BASE_CTX),
+    { type: 'toggle_search', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'K', ctrlKey: true, shiftKey: false }), BASE_CTX),
+    { type: 'toggle_search', preventDefault: true }
+  );
+
+  // Escape z-order: tour (z-40) > deck (z-30), and active annotate/ruler tools > storyMode
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      tourOpen: true,
+      presentingDeck: true,
+    }),
+    { type: 'escape', target: 'tour' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      annotateActive: true,
+      storyMode: true,
+    }),
+    { type: 'escape', target: 'annotate' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      rulerActive: true,
+      storyMode: true,
+    }),
+    { type: 'escape', target: 'ruler' }
+  );
+
+  // Escape in presentationMode clears active selection first, then exits presentationMode on next Escape
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      presentationMode: true,
+      hasSelection: true,
+    }),
+    { type: 'escape', target: 'selection' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      presentationMode: true,
+      hasSelection: false,
+    }),
+    { type: 'escape', target: 'presentation' }
+  );
+});

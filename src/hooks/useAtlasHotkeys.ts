@@ -16,6 +16,8 @@ export interface UseAtlasHotkeysOptions {
   annotateActive: boolean;
   rulerActive: boolean;
   trackedUnitId: string | null;
+  presentationMode?: boolean;
+  hasSelection?: boolean;
   setDayBoth: (d: number) => void;
   onToggleSearch: () => void;
   onOpenSearch: () => void;
@@ -45,6 +47,7 @@ export interface UseAtlasHotkeysOptions {
   onExitRuler: () => void;
   onStopTracking: () => void;
   onClearSelection: () => void;
+  onExitPresentation?: () => void;
 }
 
 export interface HotkeyTargetLike {
@@ -79,6 +82,8 @@ export interface HotkeyContext {
   annotateActive: boolean;
   rulerActive: boolean;
   trackedUnitId: string | null;
+  presentationMode?: boolean;
+  hasSelection?: boolean;
 }
 
 export type AtlasHotkeyAction =
@@ -116,6 +121,7 @@ export type AtlasHotkeyAction =
         | 'annotate'
         | 'ruler'
         | 'tracking'
+        | 'presentation'
         | 'selection';
     };
 
@@ -197,7 +203,7 @@ function classifyUnfilteredHotkeyAction(
   e: HotkeyEventLike,
   ctx: HotkeyContext
 ): AtlasHotkeyAction {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
     return { type: 'toggle_search', preventDefault: true };
   }
 
@@ -206,12 +212,14 @@ function classifyUnfilteredHotkeyAction(
     if (ctx.bookmarksOpen) return { type: 'escape', target: 'bookmarks' };
     if (ctx.quizOpen) return { type: 'escape', target: 'quiz' };
     if (ctx.helpOpen) return { type: 'escape', target: 'help' };
-    if (ctx.storyMode) return { type: 'escape', target: 'story' };
-    if (ctx.presentingDeck) return { type: 'escape', target: 'deck' };
     if (ctx.tourOpen) return { type: 'escape', target: 'tour' };
     if (ctx.annotateActive) return { type: 'escape', target: 'annotate' };
     if (ctx.rulerActive) return { type: 'escape', target: 'ruler' };
+    if (ctx.storyMode) return { type: 'escape', target: 'story' };
+    if (ctx.presentingDeck) return { type: 'escape', target: 'deck' };
     if (ctx.trackedUnitId) return { type: 'escape', target: 'tracking' };
+    if (ctx.hasSelection) return { type: 'escape', target: 'selection' };
+    if (ctx.presentationMode) return { type: 'escape', target: 'presentation' };
     return { type: 'escape', target: 'selection' };
   }
 
@@ -364,6 +372,8 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
           annotateActive: cur.annotateActive,
           rulerActive: cur.rulerActive,
           trackedUnitId: cur.trackedUnitId,
+          presentationMode: cur.presentationMode,
+          hasSelection: cur.hasSelection,
         }
       );
 
@@ -471,6 +481,9 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
               break;
             case 'tracking':
               cur.onStopTracking();
+              break;
+            case 'presentation':
+              cur.onExitPresentation?.();
               break;
             case 'selection':
               cur.onClearSelection();

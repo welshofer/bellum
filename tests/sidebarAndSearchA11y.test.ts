@@ -339,4 +339,12 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.match(topBarSrc, /if \(window\.innerWidth >= 1536\)\s*\{\s*setToolsMenuOpen\(false\);/);
     assert.match(topBarSrc, /isElementFocusableInTree\(el, toolsMenuRef\.current\)/);
   });
+
+  it('guards TopBar async share & PNG export handlers against unmount races, re-entrancy, and rejections (USE-16)', () => {
+    const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+    assert.match(topBarSrc, /isMountedRef\.current = false/);
+    assert.match(topBarSrc, /if \(exportingRef\.current\) return;/);
+    assert.match(topBarSrc, /exportingRef\.current = false/);
+    assert.ok((topBarSrc.match(/\.catch\(\(\) =>/g) || []).length >= 2, 'Both handleShare and handleExport must attach .catch()');
+  });
 });
