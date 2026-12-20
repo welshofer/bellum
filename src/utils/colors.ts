@@ -417,3 +417,79 @@ export function getGhostOutlineColor(
   if (controller === 'vichy') return ps.vichy.stroke;
   return ps.germany.stroke;
 }
+
+const COLORBLIND_ALIGNMENT_FILL: Record<Alignment, string> = {
+  allied: '#0072b2',
+  axis: '#b84f00',
+  axis_cobelligerent: '#c97e00',
+  soviet: '#009e8a',
+  neutral: '#58606b',
+  neutral_pro_axis: '#7d6250',
+  neutral_pro_allied: '#3a6c8c',
+  contested: '#9b5c80',
+  allied_zones: '#3c6e91',
+};
+
+export function getAlignmentFill(
+  alignment: Alignment,
+  palette: CartographicPalette = 'classic'
+): string {
+  return palette === 'colorblind' ? COLORBLIND_ALIGNMENT_FILL[alignment] : ALIGNMENT_FILL[alignment];
+}
+
+export interface TelemetryPaletteColors {
+  usnCarriers: string;
+  usnCarriersText: string;
+  ijnCarriers: string;
+  ijnCarriersText: string;
+  atlanticBuilt: string;
+  atlanticBuiltText: string;
+  atlanticSunk: string;
+  atlanticSunkText: string;
+  atlanticSunkDash?: string;
+  alliedAir: string;
+  alliedAirText: string;
+  axisAir: string;
+  axisAirText: string;
+  axisAirDash?: string;
+  casualties: string;
+}
+
+export function getTelemetryPaletteColors(
+  palette: CartographicPalette = 'classic'
+): TelemetryPaletteColors {
+  if (palette === 'colorblind') {
+    return {
+      usnCarriers: '#56b4e9',
+      usnCarriersText: '#7ccbf7',
+      ijnCarriers: '#e69f00',
+      ijnCarriersText: '#ffd24d',
+      atlanticBuilt: '#56b4e9',
+      atlanticBuiltText: '#7ccbf7',
+      atlanticSunk: '#e66100',
+      atlanticSunkText: '#ff9652',
+      atlanticSunkDash: '3 2',
+      alliedAir: '#56b4e9',
+      alliedAirText: '#7ccbf7',
+      axisAir: '#e66100',
+      axisAirText: '#ff9652',
+      axisAirDash: '3 2',
+      casualties: '#cc79a7',
+    };
+  }
+  return {
+    usnCarriers: '#3d9cf0',
+    usnCarriersText: '#7ac8ff',
+    ijnCarriers: '#e87932',
+    ijnCarriersText: '#ff9c59',
+    atlanticBuilt: '#44cf95',
+    atlanticBuiltText: '#6fe8b6',
+    atlanticSunk: '#e64b4e',
+    atlanticSunkText: '#ff7878',
+    alliedAir: '#4fa8f5',
+    alliedAirText: '#7ec4ff',
+    axisAir: '#cf3e44',
+    axisAirText: '#f2787a',
+    casualties: '#e06b52',
+  };
+}

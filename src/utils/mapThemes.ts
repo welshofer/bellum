@@ -15,6 +15,13 @@ export interface MapThemeSpec {
   graticule: string;
   oceanLabel: string;
   containerBg: string;
+  borderStroke: string;
+  borderLineWidth: number;
+  minimapOcean: string;
+  minimapLand: string;
+  minimapCoast: string;
+  minimapFrameFill: string;
+  minimapFrameStroke: string;
 }
 
 export const MAP_THEMES: Record<MapThemeId, MapThemeSpec> = {
@@ -33,6 +40,13 @@ export const MAP_THEMES: Record<MapThemeId, MapThemeSpec> = {
     graticule: 'rgba(150, 185, 220, 0.075)',
     oceanLabel: 'rgba(130, 175, 215, 0.28)',
     containerBg: '#08121d',
+    borderStroke: 'rgba(232, 224, 206, 0.30)',
+    borderLineWidth: 0.65,
+    minimapOcean: '#08131f',
+    minimapLand: '#2b3d52',
+    minimapCoast: 'rgba(212, 168, 87, 0.35)',
+    minimapFrameFill: 'rgba(212, 168, 87, 0.16)',
+    minimapFrameStroke: '#ffd666',
   },
   parchment: {
     id: 'parchment',
@@ -49,6 +63,13 @@ export const MAP_THEMES: Record<MapThemeId, MapThemeSpec> = {
     graticule: 'rgba(228, 198, 142, 0.09)',
     oceanLabel: 'rgba(226, 200, 150, 0.30)',
     containerBg: '#14100b',
+    borderStroke: 'rgba(238, 214, 164, 0.34)',
+    borderLineWidth: 0.72,
+    minimapOcean: '#16130e',
+    minimapLand: '#3e3528',
+    minimapCoast: 'rgba(232, 198, 134, 0.44)',
+    minimapFrameFill: 'rgba(232, 198, 134, 0.20)',
+    minimapFrameStroke: '#f5d487',
   },
   projector: {
     id: 'projector',
@@ -65,6 +86,13 @@ export const MAP_THEMES: Record<MapThemeId, MapThemeSpec> = {
     graticule: 'rgba(190, 224, 255, 0.12)',
     oceanLabel: 'rgba(195, 228, 255, 0.38)',
     containerBg: '#0d2036',
+    borderStroke: 'rgba(235, 246, 255, 0.56)',
+    borderLineWidth: 0.95,
+    minimapOcean: '#0d2036',
+    minimapLand: '#364f69',
+    minimapCoast: 'rgba(185, 226, 255, 0.52)',
+    minimapFrameFill: 'rgba(255, 224, 102, 0.22)',
+    minimapFrameStroke: '#ffe680',
   },
 };
 

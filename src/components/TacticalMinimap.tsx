@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Globe2, Minimize2 } from 'lucide-react';
 import { BakedGlobalAtlas } from '../map/bakedAtlas';
 import { WORLD_H, WORLD_W, computeMinimapRects, invertGlobal } from '../map/projection';
+import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { buildMinimapViewportSignature } from '../utils/perfUtils';
 
 interface TacticalMinimapProps {
@@ -12,6 +13,7 @@ interface TacticalMinimapProps {
   telemetryOpen: boolean;
   telemetryHeight?: number;
   presentationMode: boolean;
+  mapTheme?: MapThemeId;
 }
 
 const MINI_W = 176;
@@ -43,14 +45,16 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   telemetryOpen,
   telemetryHeight = 0,
   presentationMode,
+  mapTheme = 'obsidian',
 }) => {
   const [expanded, setExpanded] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
 
-  // Bake miniature land silhouette once
+  // Bake miniature land silhouette when atlas or map theme changes
   useEffect(() => {
+    const theme = getMapTheme(mapTheme);
     const c = document.createElement('canvas');
     c.width = MINI_W * 2;
     c.height = MINI_H * 2;
@@ -58,19 +62,19 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     if (ctx) {
       const sx = (MINI_W * 2) / WORLD_W;
       const sy = (MINI_H * 2) / WORLD_H;
-      ctx.fillStyle = '#08131f';
+      ctx.fillStyle = theme.minimapOcean;
       ctx.fillRect(0, 0, c.width, c.height);
       ctx.save();
       ctx.scale(sx, sy);
-      ctx.fillStyle = '#2b3d52';
+      ctx.fillStyle = theme.minimapLand;
       ctx.fill(baked.landPath);
-      ctx.strokeStyle = 'rgba(212, 168, 87, 0.35)';
+      ctx.strokeStyle = theme.minimapCoast;
       ctx.lineWidth = 4;
       ctx.stroke(baked.landPath);
       ctx.restore();
     }
     baseCanvasRef.current = c;
-  }, [baked]);
+  }, [baked, mapTheme]);
 
   // Draw live viewport box at lightweight ~12.5Hz sync, skipping unchanged frames & pausing when hidden
   useEffect(() => {
@@ -78,6 +82,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     let timer = 0;
     let lastSig = '';
     let cancelled = false;
+    const theme = getMapTheme(mapTheme);
 
     const scheduleNext = () => {
       if (cancelled || (typeof document !== 'undefined' && document.hidden)) return;
@@ -91,7 +96,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
       const base = baseCanvasRef.current;
       if (canvas && base) {
         const vp = viewportRef.current;
-        const sig = buildMinimapViewportSignature(vp);
+        const sig = `${mapTheme}|${buildMinimapViewportSignature(vp)}`;
         if (sig !== lastSig) {
           const ctx = canvas.getContext('2d');
           if (ctx) {
@@ -100,9 +105,9 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
 
             const rects = computeMinimapRects(vp, MINI_W * 2, MINI_H * 2);
             for (const r of rects) {
-              ctx.fillStyle = 'rgba(212, 168, 87, 0.16)';
+              ctx.fillStyle = theme.minimapFrameFill;
               ctx.fillRect(r.x, r.y, r.w, r.h);
-              ctx.strokeStyle = '#ffd666';
+              ctx.strokeStyle = theme.minimapFrameStroke;
               ctx.lineWidth = 2.4;
               ctx.strokeRect(r.x, r.y, r.w, r.h);
             }
@@ -132,7 +137,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
     };
-  }, [expanded, presentationMode, viewportRef, baked]);
+  }, [expanded, presentationMode, viewportRef, baked, mapTheme]);
 
   if (presentationMode) return null;
 

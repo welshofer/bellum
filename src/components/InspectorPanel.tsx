@@ -45,12 +45,12 @@ import {
   getRelatedForBattle,
 } from '../utils/relations';
 import {
-  ALIGNMENT_FILL,
   ALIGNMENT_LABEL,
   CartographicPalette,
-  FACTION_COLORS,
-  POSTWAR_ZONE_COLORS,
+  getAlignmentFill,
   getCountryBaseFill,
+  getFactionColors,
+  getPostWarZoneColors,
   getPowerShading,
   getStatusMeterColors,
 } from '../utils/colors';
@@ -244,7 +244,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {selected?.kind === 'country' && (() => {
           const c = selected.data;
           const phase = getCountryPhaseAtDay(c, currentDay);
-          const col = ALIGNMENT_FILL[phase.alignment];
+          const col = getAlignmentFill(phase.alignment, palette);
           return (
             <div className="space-y-3.5">
               <div>
@@ -316,7 +316,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                       ? powerShading.western_allies.stroke
                       : palette === 'colorblind'
                       ? getCountryBaseFill(c.id, palette)
-                      : ALIGNMENT_FILL[ph.alignment];
+                      : getAlignmentFill(ph.alignment, palette);
                     return (
                       <button
                         key={idx}
@@ -364,7 +364,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                           </span>
                           <span
                             className="w-2.5 h-2.5 rounded-full"
-                            style={{ backgroundColor: ALIGNMENT_FILL[ph.alignment] }}
+                            style={{ backgroundColor: getAlignmentFill(ph.alignment, palette) }}
                           />
                         </div>
                         <div className="text-[11.5px] font-medium text-[#ede7da] mt-0.5">{ph.statusLabel}</div>
@@ -383,7 +383,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {selected?.kind === 'unit' && (() => {
           const u = selected.data;
           const sampled = sampleUnitAtDay(u, currentDay);
-          const fCol = FACTION_COLORS[u.faction];
+          const fCol = getFactionColors(palette)[u.faction];
           return (
             <div className="space-y-3.5">
               <div>
@@ -773,7 +773,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {/* ================= SELECTED POST-WAR ZONE ================= */}
         {selected?.kind === 'postwar_zone' && (() => {
           const z = selected.data;
-          const zCol = POSTWAR_ZONE_COLORS[z.power];
+          const zCol = getPostWarZoneColors(palette)[z.power];
           return (
             <div className="space-y-3.5">
               <div>

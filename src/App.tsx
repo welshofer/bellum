@@ -1297,6 +1297,7 @@ export function App() {
         leftSidebarOpen={!presentationMode && leftOpen}
         rightSidebarOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
         onHeightChange={setTelemetryHeight}
+        palette={palette}
       />
 
       {/* Bottom Interactive Timeline Scrubber (1931–1946) */}
