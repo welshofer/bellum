@@ -183,6 +183,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
             </span>
             <button
               onClick={() => setExpanded(false)}
+              aria-label="Minimize Tactical Overview Map"
               title="Minimize Tactical Overview Map"
               className="text-[#8d9aa9] hover:text-[#f5cc74] cursor-pointer"
             >

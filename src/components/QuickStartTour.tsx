@@ -150,6 +150,7 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
               <button
                 key={i}
                 aria-label={`Go to tour step ${i + 1}`}
+                aria-current={i === step ? 'step' : undefined}
                 onClick={() => setStep(i)}
                 className={`h-1.5 rounded-full transition-all cursor-pointer ${
                   i === step ? 'w-5 bg-[#f5cc74]' : 'w-1.5 bg-white/20 hover:bg-white/40'

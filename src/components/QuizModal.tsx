@@ -265,6 +265,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           {(['all', 'standard', 'ap_history'] as const).map((d) => (
             <button
               key={d}
+              aria-pressed={difficulty === d}
               onClick={() => resetQuiz(d)}
               className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] uppercase transition cursor-pointer ${
                 difficulty === d
@@ -297,6 +298,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             ] as const).map((t) => (
               <button
                 key={t.id}
+                aria-pressed={theaterFilter === t.id}
                 onClick={() => resetQuiz(undefined, t.id)}
                 className={`px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap transition cursor-pointer ${
                   theaterFilter === t.id
@@ -313,6 +315,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               setBlitzMode((v) => !v);
               setSecondsLeft(BLITZ_SECONDS);
             }}
+            aria-pressed={blitzMode}
             title="Toggle 30-second Timed Blitz per question"
             className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap shrink-0 border transition cursor-pointer ${
               blitzMode

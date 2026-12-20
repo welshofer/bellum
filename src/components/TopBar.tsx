@@ -27,6 +27,22 @@ import { useDismissablePopover } from '../hooks/useDismissablePopover';
 export type ShareLinkOutcome = 'copied' | 'address_bar_only' | 'unavailable';
 
 /**
+ * Pure WAI-ARIA Menu keyboard index resolver (ArrowDown, ArrowUp, Home, End).
+ */
+export function resolveMenuFocusIndex(
+  currentIndex: number,
+  totalItems: number,
+  key: string
+): number | null {
+  if (totalItems <= 0) return null;
+  if (key === 'ArrowDown') return (currentIndex + 1 + totalItems) % totalItems;
+  if (key === 'ArrowUp') return (currentIndex - 1 + totalItems) % totalItems;
+  if (key === 'Home') return 0;
+  if (key === 'End') return totalItems - 1;
+  return null;
+}
+
+/**
  * Safely updates browser history and copies an atlas deep link to the clipboard,
  * reporting honest outcomes when non-HTTP(S) origins, SecurityErrors, or clipboard
  * restrictions prevent automatic copying.
@@ -120,11 +136,48 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const [exported, setExported] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
+  const toolsTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const toolsMenuRefs = useMemo(() => [toolsMenuRef], []);
-  const closeToolsMenu = useCallback(() => setToolsMenuOpen(false), []);
+  const closeToolsMenu = useCallback(() => {
+    const returnFocus = Boolean(
+      typeof document !== 'undefined' &&
+        toolsMenuRef.current &&
+        toolsMenuRef.current.contains(document.activeElement)
+    );
+    setToolsMenuOpen(false);
+    if (returnFocus) {
+      window.requestAnimationFrame(() => toolsTriggerRef.current?.focus());
+    }
+  }, []);
   useDismissablePopover(toolsMenuOpen, closeToolsMenu, toolsMenuRefs);
   const copyTimerRef = useRef<number>(0);
   const exportTimerRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const rafId = window.requestAnimationFrame(() => {
+      menuItemRefs.current[0]?.focus();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [toolsMenuOpen]);
+
+  const handleToolsMenuKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const items = menuItemRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
+    if (items.length === 0) return;
+    const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+    const nextIdx = resolveMenuFocusIndex(activeIdx < 0 ? 0 : activeIdx, items.length, e.key);
+    if (nextIdx !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      items[nextIdx]?.focus();
+    }
+  }, []);
 
   useEffect(() => () => {
     window.clearTimeout(copyTimerRef.current);
@@ -222,6 +275,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           onClick={onOpenSearch}
+          aria-label="Global Atlas Search"
           title="Search Battles, Units, Countries, Forts & Dates (⌘K or /)"
           className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-white/12 bg-[#0d1521]/80 text-[11px] font-medium text-[#c5cfd9] hover:text-[#f8db93] hover:border-[#d4a857]/45 transition cursor-pointer"
         >
@@ -346,7 +400,14 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         {/* Responsive Overflow Tools Menu (ensures Compare, Stats, Auto & PNG Export work on tablets & 1024px projectors!) */}
         <div ref={toolsMenuRef} className="relative 2xl:hidden">
           <button
+            ref={toolsTriggerRef}
             onClick={() => setToolsMenuOpen((v) => !v)}
+            onKeyDown={(e) => {
+              if (!toolsMenuOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                setToolsMenuOpen(true);
+              }
+            }}
             aria-haspopup="menu"
             aria-expanded={toolsMenuOpen}
             aria-label="More Atlas Tools"
@@ -362,70 +423,96 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           {toolsMenuOpen && (
             <div
               role="menu"
+              aria-label="Additional Atlas Tools"
+              onKeyDown={handleToolsMenuKeyDown}
               className="war-panel absolute right-0 top-full mt-2 w-48 rounded-xl p-1.5 border border-[#d4a857]/40 shadow-2xl space-y-0.5 z-50"
             >
               <button
-                role="menuitem"
+                ref={(el) => {
+                  menuItemRefs.current[0] = el;
+                }}
+                role="menuitemcheckbox"
+                aria-checked={showAxisPeak}
                 onClick={() => {
                   onToggleAxisPeak();
-                  setToolsMenuOpen(false);
+                  closeToolsMenu();
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><History className="w-3.5 h-3.5 text-[#ff8a8d]" /> Ghost Compare</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{showAxisPeak ? 'ON' : 'OFF'}</span>
               </button>
               <button
-                role="menuitem"
+                ref={(el) => {
+                  menuItemRefs.current[1] = el;
+                }}
+                role="menuitemcheckbox"
+                aria-checked={showTelemetry}
                 onClick={() => {
                   onToggleTelemetry();
-                  setToolsMenuOpen(false);
+                  closeToolsMenu();
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><BarChart3 className="w-3.5 h-3.5 text-[#f0c771]" /> Telemetry HUD</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{showTelemetry ? 'ON' : 'OFF'}</span>
               </button>
               <button
-                role="menuitem"
+                ref={(el) => {
+                  menuItemRefs.current[2] = el;
+                }}
+                role="menuitemcheckbox"
+                aria-checked={autoFollow}
                 onClick={() => {
                   onToggleAutoFollow();
-                  setToolsMenuOpen(false);
+                  closeToolsMenu();
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><Video className="w-3.5 h-3.5 text-[#7ec4ff]" /> Auto-Follow Cam</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{autoFollow ? 'ON' : 'OFF'}</span>
               </button>
               <button
-                role="menuitem"
+                ref={(el) => {
+                  menuItemRefs.current[3] = el;
+                }}
+                role="menuitemcheckbox"
+                aria-checked={storyMode}
                 onClick={() => {
                   onToggleStoryMode();
-                  setToolsMenuOpen(false);
+                  closeToolsMenu();
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><Film className="w-3.5 h-3.5 text-[#f5cc74]" /> Story Mode (T)</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{storyMode ? 'ON' : 'OFF'}</span>
               </button>
               <button
-                role="menuitem"
+                ref={(el) => {
+                  menuItemRefs.current[4] = el;
+                }}
+                role="menuitemcheckbox"
+                aria-checked={quizOpen}
                 onClick={() => {
                   onToggleQuiz();
-                  setToolsMenuOpen(false);
+                  closeToolsMenu();
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><Trophy className="w-3.5 h-3.5 text-[#f5cc74]" /> Strategy Quiz</span>
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{quizOpen ? 'ON' : 'OFF'}</span>
               </button>
               <button
-                role="menuitem"
+                ref={(el) => {
+                  menuItemRefs.current[5] = el;
+                }}
+                role="menuitemcheckbox"
+                aria-checked={soundEnabled}
                 onClick={() => {
                   onToggleSound();
-                  setToolsMenuOpen(false);
+                  closeToolsMenu();
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
                   {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#f5cc74]" /> : <VolumeX className="w-3.5 h-3.5 text-[#9aa6b5]" />}
@@ -434,12 +521,15 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{soundEnabled ? 'ON' : 'OFF'}</span>
               </button>
               <button
+                ref={(el) => {
+                  menuItemRefs.current[6] = el;
+                }}
                 role="menuitem"
                 onClick={() => {
                   handleExport();
-                  setToolsMenuOpen(false);
+                  closeToolsMenu();
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 cursor-pointer"
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5 text-[#6be0a6]" /> Export Slide PNG
               </button>
@@ -463,6 +553,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <button
           onClick={onTogglePresentation}
           aria-pressed={presentationMode}
+          aria-label={presentationMode ? 'Exit Classroom Presentation Mode' : 'Enter Classroom Presentation Mode'}
           title="Classroom Presentation Mode (Shortcut: F)"
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
             presentationMode

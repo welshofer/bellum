@@ -1218,6 +1218,7 @@ export function App() {
                 <button
                   key={bm.id}
                   onClick={() => setGhostBenchmark(bm.id)}
+                  aria-pressed={active}
                   title={bm.label}
                   className={`px-2 py-0.5 rounded-full font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
                     active
@@ -1231,6 +1232,7 @@ export function App() {
             })}
             <button
               onClick={() => setShowAxisPeak(false)}
+              aria-label="Hide Ghost Comparison Overlay"
               title="Hide Ghost Comparison Overlay (Shortcut: G)"
               className="p-0.5 ml-0.5 text-[#c99] hover:text-white cursor-pointer"
             >
