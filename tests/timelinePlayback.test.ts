@@ -8,6 +8,7 @@ import { findAdjacentBattleEvent } from '../src/components/TimelineBar';
 import {
   MAJOR_DISPATCH_EVENTS,
   findCrossedDispatchEvent,
+  reconcileLoopBoundsForDay,
   resolvePlayStartDay,
   snapPlaybackDay,
   stepPlaybackFrame,
@@ -120,4 +121,42 @@ test('findAdjacentBattleEvent never skips consecutive-day events and TimelineBar
   assert.match(timelineSrc, /group-focus-visible:opacity-100/);
   assert.match(timelineSrc, /aria-label=\{`Loop Active Chapter/);
   assert.match(timelineSrc, /aria-pressed=\{active\}/);
+});
+
+test('reconcileLoopBoundsForDay rebinds external chapter jumps and guided modes clear loopChapter (FUNC-15)', () => {
+  const ch3 = CLASSROOM_CHAPTERS[2];
+  const ch10 = CLASSROOM_CHAPTERS[9];
+  const ch3Bounds = { start: parseDateToDay(ch3.startDate), end: parseDateToDay(ch3.endDate) };
+  const ch10Bounds = { start: parseDateToDay(ch10.startDate), end: parseDateToDay(ch10.endDate) };
+
+  // External jump from Ch 3 to D-Day (Ch 10) while playing & looping must rebind immediately to Ch 10
+  const dday = parseDateToDay('1944-06-06');
+  const rebound = reconcileLoopBoundsForDay(dday, ch3Bounds.start + 15, ch3Bounds, 1.6);
+  assert.deepEqual(rebound, ch10Bounds);
+  const stepAfterJump = stepPlaybackFrame(dday, 0.05, 16, true, rebound.start, rebound.end);
+  assert.equal(stepAfterJump.wrapped, false);
+  assert.ok(stepAfterJump.nextDay > dday);
+
+  // External backward jump from Ch 10 to Ch 3 rebinds cleanly to Ch 3
+  const reboundBack = reconcileLoopBoundsForDay(ch3Bounds.start + 10, dday, ch10Bounds, 1.6);
+  assert.deepEqual(reboundBack, ch3Bounds);
+
+  // Negative control: normal continuous playback approaching ch3End (day === prevTickDay) keeps Ch 3 bounds and wraps!
+  const nearEnd = ch3Bounds.end - 0.3;
+  const kept = reconcileLoopBoundsForDay(nearEnd, nearEnd, ch3Bounds, 1.6);
+  assert.deepEqual(kept, ch3Bounds);
+  const wrapped = stepPlaybackFrame(nearEnd, 0.05, 16, true, kept.start, kept.end);
+  assert.equal(wrapped.wrapped, true);
+  assert.equal(wrapped.nextDay, ch3Bounds.start);
+
+  // Guided multi-chapter modes clear loopChapter in App.tsx while manual Play preserves it
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  for (const fnName of ['handlePlayUnitOdyssey', 'handleReplayBattle', 'handleToggleStoryMode']) {
+    const startIdx = appSrc.indexOf(`const ${fnName} =`);
+    assert.ok(startIdx > 0, `Expected ${fnName} in App.tsx`);
+    const body = appSrc.slice(startIdx, startIdx + 900);
+    assert.match(body, /setLoopChapter\(false\)/, `${fnName} must clear loopChapter`);
+  }
+  const playIdx = appSrc.indexOf('const handleTogglePlay =');
+  assert.doesNotMatch(appSrc.slice(playIdx, playIdx + 400), /setLoopChapter\(false\)/);
 });

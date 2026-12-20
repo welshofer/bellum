@@ -574,6 +574,7 @@ export function App() {
       const u = MILITARY_UNITS.find((item) => item.id === unitId);
       if (!u || u.waypoints.length === 0) return;
       const wp0 = u.waypoints[0];
+      setLoopChapter(false);
       setDayBoth(parseDateToDay(wp0.date));
       flyTo([wp0.lon, wp0.lat], 2.9, 'custom', true);
       setTrackedUnitId(unitId);
@@ -603,6 +604,7 @@ export function App() {
   const handleReplayBattle = useCallback(
     (b: BattleEvent) => {
       const plan = computeBattleReplayPlan(b);
+      setLoopChapter(false);
       setTrackedUnitId(null);
       setActiveDispatch(null);
       setDayBoth(plan.startDay);
@@ -848,6 +850,7 @@ export function App() {
         ? resolveChapterForDay(restartDay, CLASSROOM_CHAPTERS)
         : activeChapter;
     lastChapterIdRef.current = targetChapter.id;
+    setLoopChapter(false);
     setStoryMode(true);
     setPresentationMode(true);
     setAutoFollow(true);
