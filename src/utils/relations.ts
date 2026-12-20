@@ -8,6 +8,7 @@ import {
   PacificIslandNode,
   SelectedEntity,
   TacticalLandmark,
+  UnitBranch,
 } from '../types/ww2';
 import { BATTLE_EVENTS } from '../data/operations';
 import { MILITARY_UNITS, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
@@ -39,27 +40,102 @@ const PARSED_LANDMARKS = TACTICAL_LANDMARKS.map((lm) => ({
   endDay: parseDateToDay(lm.endDate),
 }));
 
+const COUNTRY_EVENT_KEYWORDS: Record<string, readonly string[]> = {
+  '840': ['pearl harbor', 'midway', 'guadalcanal', 'normandy', 'd-day', 'iwo jima', 'okinawa', 'hiroshima', 'nagasaki', 'trinity', 'torch', 'bulge', 'leyte', 'saipan', 'coral sea'],
+  '124': ['normandy', 'd-day', 'atlantic', 'dieppe', 'sicily', 'italy', 'cassino', 'scheldt', 'juno'],
+  '036': ['coral sea', 'singapore', 'guadalcanal', 'el alamein', 'new guinea', 'kokoda', 'darwin', 'leyte'],
+  '076': ['cassino', 'italy', 'italian', 'atlantic', 'monte cassino'],
+  '643': ['barbarossa', 'moscow', 'stalingrad', 'kursk', 'leningrad', 'bagration', 'berlin', 'manchuria', 'khalkhin', 'winter war'],
+  '826': ['britain', 'dunkirk', 'el alamein', 'normandy', 'd-day', 'singapore', 'atlantic', 'market garden', 'imphal', 'bismarck', 'blitz'],
+  '392': ['pearl harbor', 'midway', 'guadalcanal', 'leyte', 'iwo jima', 'okinawa', 'hiroshima', 'nagasaki', 'singapore', 'nanjing', 'manchuria', 'coral sea', 'saipan'],
+  '276': ['poland', 'france', 'britain', 'barbarossa', 'stalingrad', 'kursk', 'normandy', 'bulge', 'berlin', 'dresden', 'anschluss', 'munich', 'bismarck'],
+  '156': ['manchuria', 'marco polo', 'nanjing', 'shanghai', 'ichigo', 'china', 'burma', 'imphal'],
+  '554': ['el alamein', 'crete', 'cassino', 'coral sea', 'guadalcanal'],
+  '356': ['imphal', 'kohima', 'burma', 'singapore', 'el alamein', 'cassino'],
+};
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function sanitizeIdiomCollisions(text: string): string {
+  return text.replace(/turkey\s+shoot/gi, '');
+}
+
+function getUnitMinDistanceToBattleKm(
+  unit: MilitaryUnit,
+  bCoord: [number, number],
+  bStart: number,
+  bEnd: number
+): { dist: number; coords: [number, number] } | null {
+  const midDay = Math.floor((bStart + bEnd) / 2);
+  let bestDist = Number.POSITIVE_INFINITY;
+  let bestCoords: [number, number] | null = null;
+
+  const sampleDays = [bStart, midDay, bEnd];
+  for (const d of sampleDays) {
+    const sample = sampleUnitAtDay(unit, d);
+    if (!sample) continue;
+    const dist = haversineKm(bCoord, [sample.lon, sample.lat]);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestCoords = [sample.lon, sample.lat];
+    }
+  }
+
+  const wps = getUnitParsedWaypoints(unit.id);
+  for (const wp of wps) {
+    if (wp.day < bStart - 5 || wp.day > bEnd + 5) continue;
+    const dist = haversineKm(bCoord, [wp.lon, wp.lat]);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestCoords = [wp.lon, wp.lat];
+    }
+  }
+
+  return bestCoords ? { dist: bestDist, coords: bestCoords } : null;
+}
+
+const WIDE_RANGE_BRANCHES: ReadonlySet<UnitBranch> = new Set([
+  'carrier',
+  'battleship',
+  'naval_fleet',
+  'uboat',
+  'convoy',
+  'troopship',
+  'bomber',
+  'fighter',
+]);
+
+function isWideRangeEngagement(unit: MilitaryUnit, battle: BattleEvent): boolean {
+  return (
+    WIDE_RANGE_BRANCHES.has(unit.branch) ||
+    battle.type === 'naval_battle' ||
+    battle.type === 'air_battle' ||
+    battle.type === 'amphibious'
+  );
+}
+
 export function getRelatedForBattle(battle: BattleEvent, limit = 6): RelatedLink[] {
   const bStart = parseDateToDay(battle.date);
   const bEnd = parseDateToDay(battle.endDate);
-  const midDay = Math.floor((bStart + bEnd) / 2);
   const bCoord: [number, number] = [battle.lon, battle.lat];
   const links: { link: RelatedLink; dist: number }[] = [];
 
   for (const u of MILITARY_UNITS) {
-    const sample = sampleUnitAtDay(u, midDay) || sampleUnitAtDay(u, bStart);
-    if (!sample) continue;
-    const dist = haversineKm(bCoord, [sample.lon, sample.lat]);
-    if (dist <= 950) {
+    const best = getUnitMinDistanceToBattleKm(u, bCoord, bStart, bEnd);
+    if (!best) continue;
+    const maxDist = isWideRangeEngagement(u, battle) ? 1150 : 950;
+    if (best.dist <= maxDist) {
       links.push({
-        dist,
+        dist: best.dist,
         link: {
           id: `u:${u.id}`,
           label: u.name,
           sub: `${u.shortCode} · ${u.commander}`,
           badge: 'UNIT',
           entity: { kind: 'unit', data: u },
-          coords: [sample.lon, sample.lat],
+          coords: best.coords,
           zoom: 3.0,
         },
       });
@@ -117,13 +193,17 @@ export function getRelatedBattlesForUnit(unit: MilitaryUnit, limit = 5): Related
 
   for (const item of PARSED_BATTLES) {
     if (item.endDay < uStart - 15 || item.startDay > uEnd + 15) continue;
-    const midDay = Math.floor((item.startDay + item.endDay) / 2);
-    const sample = sampleUnitAtDay(unit, midDay);
-    if (!sample) continue;
-    const dist = haversineKm([item.b.lon, item.b.lat], [sample.lon, sample.lat]);
-    if (dist <= 750) {
+    const best = getUnitMinDistanceToBattleKm(
+      unit,
+      [item.b.lon, item.b.lat],
+      item.startDay,
+      item.endDay
+    );
+    if (!best) continue;
+    const maxDistKm = isWideRangeEngagement(unit, item.b) ? 1150 : 750;
+    if (best.dist <= maxDistKm) {
       matched.push({
-        dist,
+        dist: best.dist,
         day: item.startDay,
         link: {
           id: `b:${item.b.id}`,
@@ -201,14 +281,26 @@ export function getRelatedBattlesForLandmark(landmark: TacticalLandmark, limit =
  */
 export function getRelatedBattlesForCountry(country: CountryProfile, limit = 5): RelatedLink[] {
   const nameLower = country.name.toLowerCase();
+  const nameRe = new RegExp(`\\b${escapeRegExp(nameLower)}\\b`, 'i');
+  const keywords = COUNTRY_EVENT_KEYWORDS[country.id] || [];
   const matched: { link: RelatedLink; score: number; day: number }[] = [];
+
   for (const item of PARSED_BATTLES) {
     const dist = haversineKm(country.labelCoords, [item.b.lon, item.b.lat]);
-    const textHit =
-      item.b.name.toLowerCase().includes(nameLower) ||
-      item.b.theater.toLowerCase().includes(nameLower);
-    if (dist <= 950 || textHit) {
-      const score = (textHit ? 0 : 400) + dist - item.b.importance * 120;
+    const cleanName = sanitizeIdiomCollisions(item.b.name);
+    const cleanTheater = sanitizeIdiomCollisions(item.b.theater);
+    const directTextHit = nameRe.test(cleanName) || nameRe.test(cleanTheater);
+    let aliasHit = false;
+    if (!directTextHit && keywords.length > 0) {
+      const corpus = `${cleanName} ${item.b.shortName} ${cleanTheater} ${item.b.commanders}`.toLowerCase();
+      aliasHit = keywords.some((kw) => corpus.includes(kw));
+    }
+
+    if (dist <= 950 || directTextHit || aliasHit) {
+      const score =
+        (directTextHit ? 0 : aliasHit ? 120 : 400) +
+        Math.min(dist, aliasHit ? 2500 : dist) -
+        item.b.importance * 120;
       matched.push({
         score,
         day: item.startDay,
@@ -251,6 +343,50 @@ function minDistanceToPointsKm(
   return best;
 }
 
+function unwrapDeltaLon(lonA: number, lonB: number): number {
+  let d = lonB - lonA;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return d;
+}
+
+/**
+ * Shortest great-circle distance (km) from a point to a polyline, projecting onto
+ * every segment [points[i], points[i+1]] with antimeridian-safe longitude unwrapping.
+ */
+export function minDistanceToPolylineKm(
+  target: [number, number],
+  points: readonly [number, number][]
+): number {
+  if (points.length === 0) return Number.POSITIVE_INFINITY;
+  if (points.length === 1) return haversineKm(target, points[0]);
+
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const dLonAB = unwrapDeltaLon(a[0], b[0]);
+    const dLatAB = b[1] - a[1];
+    const dLonAT = unwrapDeltaLon(a[0], target[0]);
+    const dLatAT = target[1] - a[1];
+    const cosLat = Math.max(0.1, Math.cos((((a[1] + b[1]) * 0.5) * Math.PI) / 180));
+    const vx = dLonAB * cosLat;
+    const vy = dLatAB;
+    const lenSq = vx * vx + vy * vy;
+    const t =
+      lenSq > 1e-12
+        ? clamp((dLonAT * cosLat * vx + dLatAT * vy) / lenSq, 0, 1)
+        : 0;
+    let projLon = a[0] + dLonAB * t;
+    while (projLon > 180) projLon -= 360;
+    while (projLon < -180) projLon += 360;
+    const projLat = a[1] + dLatAB * t;
+    const d = haversineKm(target, [projLon, projLat]);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 /**
  * Finds battles overlapping a fortification line's active window and geographical corridor.
  */
@@ -265,7 +401,7 @@ export function getRelatedBattlesForFortification(
 
   for (const item of PARSED_BATTLES) {
     if (item.endDay < fStart - 30 || item.startDay > fEnd + 30) continue;
-    const dist = minDistanceToPointsKm([item.b.lon, item.b.lat], fort.coordinates);
+    const dist = minDistanceToPolylineKm([item.b.lon, item.b.lat], fort.coordinates);
     if (dist <= 600) {
       matched.push({
         dist,
@@ -339,7 +475,7 @@ export function getRelatedBattlesForNavalRoute(
 
   for (const item of PARSED_BATTLES) {
     if (item.endDay < rStart - 30 || item.startDay > rEnd + 30) continue;
-    const dist = minDistanceToPointsKm([item.b.lon, item.b.lat], route.coordinates);
+    const dist = minDistanceToPolylineKm([item.b.lon, item.b.lat], route.coordinates);
     if (dist <= 1200) {
       matched.push({
         dist,
