@@ -217,3 +217,11 @@ export function pickClosestVisibleShift(
   }
   return best ? { shift: best.shift, sx: best.sx } : null;
 }
+
+/**
+ * Detects a true globe horizontal wrap discontinuity in zoom-invariant world space
+ * (horizontal delta > half a world width), preserving legitimate long-range Pacific legs at all zooms.
+ */
+export function isWorldWrapSeam(worldX0: number, worldX1: number): boolean {
+  return Math.abs(worldX1 - worldX0) > WORLD_W * 0.5;
+}

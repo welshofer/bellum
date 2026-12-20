@@ -3,13 +3,13 @@ import { getIslandStateAtDay } from '../data/pacificIslands';
 import { FACTION_COLORS } from '../utils/colors';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { HitTarget } from './drawOverlays';
+import { isWorldWrapSeam } from './projection';
 
 export interface DrawOdysseyParams {
   ctx: CanvasRenderingContext2D;
   unit: MilitaryUnit;
   cachedWps: { day: number; worldPt: [number, number] }[];
   day: number;
-  viewportWidth: number;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -24,7 +24,6 @@ export function drawSelectedUnitOdyssey({
   unit,
   cachedWps,
   day,
-  viewportWidth,
   overlayTileShifts,
   toScreenShift,
   onScreen,
@@ -44,7 +43,7 @@ export function drawSelectedUnitOdyssey({
     for (let i = 0; i < screenPts.length - 1; i++) {
       const a = screenPts[i];
       const b = screenPts[i + 1];
-      if (Math.hypot(b.sp[0] - a.sp[0], b.sp[1] - a.sp[1]) > viewportWidth * 0.85) continue;
+      if (isWorldWrapSeam(a.wp.worldPt[0], b.wp.worldPt[0])) continue;
       const isPast = b.wp.day <= day;
       ctx.beginPath();
       ctx.moveTo(a.sp[0], a.sp[1]);

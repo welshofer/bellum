@@ -11,6 +11,7 @@ import {
   haversineKm,
   interpolateGreatCircle,
   invertGlobal,
+  isWorldWrapSeam,
   kmPerWorldPxAtLat,
   kmToMiles,
   kmToNauticalMiles,
@@ -207,5 +208,22 @@ describe('map geometry helpers & morph rules', () => {
         assert.ok(Math.abs(chosen.sx - viewW / 2) <= Math.abs(sx - viewW / 2) + 1e-6);
       }
     }
+  });
+
+  it('evaluates odyssey and motion-wake wrap seams in zoom-invariant world space (ATTR-1)', () => {
+    // 100° unwrapped Pacific hop (Pearl Harbor 202.05° -> Darwin 130.84° = 71.2°) must NOT be dropped
+    const pearlW = projectGlobal(202.05, 21.35);
+    const darwinW = projectGlobal(130.84, -12.46);
+    assert.equal(isWorldWrapSeam(pearlW[0], darwinW[0]), false);
+
+    // 100° hop (~569 world px < 1024) stays valid regardless of zoom k
+    const aW = projectGlobal(100, 10);
+    const bW = projectGlobal(200, 10);
+    assert.equal(isWorldWrapSeam(aW[0], bW[0]), false);
+
+    // True ~350° globe wrap jump (~1991 world px > 1024) IS detected as a wrap seam
+    const westEdge = projectGlobal(-175, 20);
+    const eastEdge = projectGlobal(175, 20);
+    assert.equal(isWorldWrapSeam(westEdge[0], eastEdge[0]), true);
   });
 });

@@ -28,6 +28,7 @@ import {
   clampCameraSnapshotLat,
   computeTileShifts,
   invertGlobal,
+  isWorldWrapSeam,
   kmPerWorldPxAtLat,
   normalizeLon,
   pickClosestVisibleShift,
@@ -1332,7 +1333,6 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           unit: sel.data,
           cachedWps: selectedUnitProjRef.current.pts,
           day,
-          viewportWidth: sz.width,
           overlayTileShifts,
           toScreenShift,
           onScreen,
@@ -1500,18 +1500,23 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
             ctx.save();
             ctx.lineCap = 'round';
+            let prevWorld = projectGlobal(su.trail[0][0], su.trail[0][1]);
+            let p0 = toScreenShift(prevWorld, shift);
             for (let ti = 0; ti < su.trail.length - 1; ti++) {
-              const p0 = toScreenShift(projectGlobal(su.trail[ti][0], su.trail[ti][1]), shift);
-              const p1 = toScreenShift(projectGlobal(su.trail[ti + 1][0], su.trail[ti + 1][1]), shift);
-              if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 180) continue; // skip wrap seam
-              const frac = (ti + 1) / (su.trail.length - 1);
-              ctx.beginPath();
-              ctx.moveTo(p0[0], p0[1]);
-              ctx.lineTo(p1[0], p1[1]);
-              ctx.strokeStyle = fCol.border;
-              ctx.globalAlpha = frac * 0.42 * su.opacity * spotAlpha;
-              ctx.lineWidth = 1.0 + frac * 1.8;
-              ctx.stroke();
+              const nextWorld = projectGlobal(su.trail[ti + 1][0], su.trail[ti + 1][1]);
+              const p1 = toScreenShift(nextWorld, shift);
+              if (!isWorldWrapSeam(prevWorld[0], nextWorld[0])) {
+                const frac = (ti + 1) / (su.trail.length - 1);
+                ctx.beginPath();
+                ctx.moveTo(p0[0], p0[1]);
+                ctx.lineTo(p1[0], p1[1]);
+                ctx.strokeStyle = fCol.border;
+                ctx.globalAlpha = frac * 0.42 * su.opacity * spotAlpha;
+                ctx.lineWidth = 1.0 + frac * 1.8;
+                ctx.stroke();
+              }
+              prevWorld = nextWorld;
+              p0 = p1;
             }
             ctx.restore();
           }
