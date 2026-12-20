@@ -8,7 +8,12 @@ import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
 import type { BakedGlobalAtlas } from './bakedAtlas';
 import { BOB_END, BOB_START, GhostBenchmarkId, isDayInInclusiveRange } from './constants';
-import { WorldBBox, bboxesIntersect, traceSmoothClosedSpline } from './geometry';
+import {
+  WorldBBox,
+  bboxesIntersect,
+  sampleQuadraticArc,
+  traceSmoothClosedSpline,
+} from './geometry';
 
 export interface IndexableCountryFeature {
   profile: { id: string } | null | undefined;
@@ -111,7 +116,6 @@ export function drawWorldMilitaryOverlays({
   viewportWidth,
   viewportHeight,
   overlayTileShifts,
-  isPostWarEurope,
   showAxisPeak,
   ghostBenchmark,
   palette = 'classic',
@@ -164,24 +168,6 @@ export function drawWorldMilitaryOverlays({
             ctx.fill(c.path2D);
             ctx.stroke(c.path2D);
           }
-        }
-      }
-    }
-
-    // Post-War Zone Hit Targets
-    if (isPostWarEurope && ly.political) {
-      for (const pz of bk.postwarZones) {
-        const lp = toScreenShift(pz.labelPt, shift);
-        if (onScreen(lp[0], lp[1])) {
-          hits.push({
-            kind: 'postwar_zone',
-            x: lp[0],
-            y: lp[1],
-            r: 16,
-            label: pz.zone.name,
-            sub: 'Post-War Allied Occupation Zone (1945–1946)',
-            entity: { kind: 'postwar_zone', data: pz.zone },
-          });
         }
       }
     }
@@ -583,16 +569,23 @@ export function drawWorldMilitaryOverlays({
           ctx.stroke();
           ctx.restore();
 
+          const opScreen = toScreenShift(oPt, shift);
+          const cpScreen = toScreenShift([cx, cy], shift);
           const tp = toScreenShift(tPt, shift);
-          if (onScreen(tp[0], tp[1])) {
+          if (
+            onScreen(tp[0], tp[1]) ||
+            onScreen(opScreen[0], opScreen[1]) ||
+            onScreen(cpScreen[0], cpScreen[1])
+          ) {
             hits.push({
               kind: 'air',
               x: tp[0],
               y: tp[1],
-              r: 14,
+              r: 12,
               label: op.name,
               sub: `${op.aircraft} → ${tgt.name}`,
               entity: { kind: 'air', data: op },
+              polyline: sampleQuadraticArc(opScreen, cpScreen, tp, 10),
             });
           }
         });

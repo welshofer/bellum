@@ -127,6 +127,29 @@ export function computeStaggeredBeachYOffset(index: number): number {
   return index % 2 === 0 ? -15 : -30;
 }
 
+/**
+ * Samples a quadratic Bezier curve from p0 through control point ctrl to p1
+ * into `segments + 1` points for accurate polyline hit-testing along curved flight arcs.
+ */
+export function sampleQuadraticArc(
+  p0: [number, number],
+  ctrl: [number, number],
+  p1: [number, number],
+  segments = 10
+): [number, number][] {
+  const n = Math.max(2, Math.min(32, Math.floor(segments)));
+  const out: [number, number][] = new Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const inv = 1 - u;
+    out[i] = [
+      inv * inv * p0[0] + 2 * inv * u * ctrl[0] + u * u * p1[0],
+      inv * inv * p0[1] + 2 * inv * u * ctrl[1] + u * u * p1[1],
+    ];
+  }
+  return out;
+}
+
 export function makePolyPath2D(pts: [number, number][]): Path2D {
   const p = new Path2D();
   for (let i = 0; i < pts.length; i++) {
