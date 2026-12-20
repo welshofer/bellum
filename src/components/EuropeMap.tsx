@@ -1034,7 +1034,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                     ? bk.manchuriaSovietClipPath
                     : item.track.id === 'se-asia-burma-singapore-1941-45'
                     ? bk.seAsiaClipPath
-                    : item.track.id === 'north-africa-axis-1940-43' || item.track.id === 'north-africa-allies-1940-43'
+                    : item.track.id === 'north-africa-italy-1940-41' ||
+                      item.track.id === 'north-africa-axis-1940-43' ||
+                      item.track.id === 'north-africa-allies-1940-43'
                     ? bk.northAfricaClipPath
                     : item.track.id === 'east-africa-italy-1935-41' || item.track.id === 'east-africa-allies-1941'
                     ? bk.eastAfricaClipPath

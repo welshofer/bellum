@@ -386,7 +386,7 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
   },
 
   // =========================================================================
-  // 5. EASTERN FRONT — BARBAROSSA TO BERLIN (June 22, 1941 - Jan 15, 1945)
+  // 5. EASTERN FRONT — BARBAROSSA TO V-E DAY (June 22, 1941 - May 8, 1945)
   // Western anchor sits cleanly along Germany's 1938 eastern border (Pomerania/Silesia)
   // so ALL of occupied Poland + Eastern Front has seamless continuous German crimson shading!
   // =========================================================================
@@ -395,7 +395,7 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
     label: 'Eastern Front — German Occupied Soviet & Polish Territory',
     controller: 'germany',
     startDate: '1941-06-22',
-    endDate: '1945-01-15',
+    endDate: '1945-05-08',
     keyframes: [
       {
         date: '1941-06-22', // Barbarossa Launch Line
@@ -501,6 +501,30 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
           [18.0, 50.5], [17.4, 51.8], [16.4, 52.8], [18.4, 54.6],
         ],
       },
+      {
+        date: '1945-02-05', // East Prussia, Pomerania & Bohemia holdout while Red Army reaches Oder
+        ring: [
+          [21.6, 56.8], [21.0, 55.0], [19.4, 54.3], [18.4, 52.8],
+          [17.2, 50.8], [17.8, 49.2], [16.4, 48.8], [15.0, 50.2],
+          [15.4, 51.6], [15.2, 52.8], [16.4, 53.8], [18.4, 54.8],
+        ],
+      },
+      {
+        date: '1945-04-14', // Shrinking Courland / Bohemia / Pomerania enclaves
+        ring: [
+          [21.6, 56.8], [21.0, 56.0], [19.2, 54.5], [17.8, 53.2],
+          [16.2, 50.8], [16.6, 49.6], [15.4, 49.2], [14.4, 50.2],
+          [14.6, 51.4], [14.8, 52.4], [16.0, 53.4], [18.6, 55.0],
+        ],
+      },
+      {
+        date: '1945-05-08', // Final V-E Day collapse (Courland & Bohemia pockets surrender)
+        ring: [
+          [16.4, 50.4], [16.2, 50.0], [15.6, 49.6], [14.8, 49.5],
+          [14.2, 49.8], [14.0, 50.2], [14.4, 50.5], [15.2, 50.6],
+          [15.6, 50.5], [15.9, 50.5], [16.2, 50.4], [16.4, 50.4],
+        ],
+      },
     ],
   },
 
@@ -528,6 +552,13 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
         ring: [
           [24.0, 59.2], [22.5, 55.0], [21.1, 52.2], [20.6, 50.2],
           [19.4, 47.8], [19.2, 44.8], [28.5, 42.5], [31.5, 52.0], [31.0, 59.0],
+        ],
+      },
+      {
+        date: '1945-01-12', // Vistula River winter hold immediately before Vistula-Oder Offensive!
+        ring: [
+          [23.5, 59.2], [22.2, 55.0], [21.1, 52.2], [20.6, 50.2],
+          [19.0, 47.5], [19.0, 44.8], [28.5, 42.5], [31.5, 52.0], [31.0, 59.0],
         ],
       },
       {
@@ -876,15 +907,30 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
   // Clipped cleanly to exact Libya + Egypt + Tunisia 50m national borders!
   // =========================================================================
   {
-    id: 'north-africa-axis-1940-43',
-    label: 'North African Axis Advance (Graziani -> Rommel Afrika Korps)',
-    controller: 'germany',
+    id: 'north-africa-italy-1940-41',
+    label: 'Italian North African Offensive (Graziani into Egypt -> Operation Compass)',
+    controller: 'italy',
     startDate: '1940-09-13',
-    endDate: '1943-05-13',
+    endDate: '1941-02-11',
     keyframes: [
       { date: '1940-09-13', ring: [[24.8, 32.0], [26.3, 31.6], [26.0, 29.8], [24.8, 28.8], [24.2, 29.6]] },
+      { date: '1940-12-08', ring: [[24.8, 32.0], [26.3, 31.6], [26.0, 29.8], [24.8, 28.8], [24.2, 29.6]] }, // Holds Sidi Barrani before Operation Compass
       { date: '1941-02-06', ring: [[17.8, 31.2], [19.6, 30.8], [19.4, 28.6], [18.0, 27.6], [16.5, 29.2]] }, // Compass throws Italy back to El Agheila!
+      { date: '1941-02-11', ring: [[17.8, 31.2], [19.6, 30.8], [19.4, 28.6], [18.0, 27.6], [16.5, 29.2]] },
+    ],
+  },
+  {
+    id: 'north-africa-axis-1940-43',
+    label: 'North African Axis Advance (Rommel Afrika Korps -> El Alamein -> Tunisia)',
+    controller: 'germany',
+    startDate: '1941-02-12',
+    endDate: '1943-05-13',
+    keyframes: [
+      { date: '1941-02-12', ring: [[17.8, 31.2], [19.6, 30.8], [19.4, 28.6], [18.0, 27.6], [16.5, 29.2]] }, // Afrika Korps arrives at Tripoli / El Agheila!
       { date: '1941-04-15', ring: [[17.8, 31.8], [25.2, 31.8], [25.0, 29.0], [22.0, 27.2], [17.8, 27.6]] }, // Rommel surges back to Egyptian border!
+      { date: '1941-11-18', ring: [[17.8, 31.8], [25.2, 31.8], [25.0, 29.0], [22.0, 27.2], [17.8, 27.6]] }, // Eve of Operation Crusader (Tobruk besieged)
+      { date: '1942-01-20', ring: [[17.8, 31.2], [19.6, 30.8], [19.4, 28.6], [18.0, 27.6], [16.5, 29.2]] }, // Operation Crusader pushes Rommel back to El Agheila!
+      { date: '1942-05-25', ring: [[17.8, 32.0], [23.3, 32.1], [23.1, 29.4], [20.5, 27.4], [17.8, 27.6]] }, // Gazala Line (Eve of Battle of Gazala)
       { date: '1942-07-02', ring: [[17.8, 31.8], [29.0, 31.0], [28.7, 29.2], [24.5, 27.0], [17.8, 27.4]] }, // PEAK! Tobruk falls — Rommel reaches EL ALAMEIN!
       { date: '1942-10-23', ring: [[17.8, 31.8], [29.0, 31.0], [28.7, 29.2], [24.5, 27.0], [17.8, 27.4]] }, // Eve of Second El Alamein
       { date: '1942-11-20', ring: [[10.5, 33.4], [20.1, 32.1], [19.8, 28.6], [15.5, 27.2], [10.5, 28.0]] }, // Retreating past Benghazi after El Alamein!
@@ -903,6 +949,9 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
       { date: '1940-12-09', ring: [[25.5, 31.8], [28.2, 31.4], [28.2, 28.8], [26.8, 28.2], [25.3, 28.8]] },
       { date: '1941-02-06', ring: [[19.3, 31.6], [26.2, 31.8], [26.2, 28.6], [22.8, 27.2], [19.2, 28.0]] }, // Operation Compass sweeps Cyrenaica!
       { date: '1941-04-15', ring: [[25.2, 31.8], [27.5, 31.4], [27.5, 28.8], [26.2, 28.2], [25.0, 28.8]] }, // Pushed back by Rommel
+      { date: '1941-11-18', ring: [[25.2, 31.8], [27.5, 31.4], [27.5, 28.8], [26.2, 28.2], [25.0, 28.8]] }, // Operation Crusader launches!
+      { date: '1942-01-20', ring: [[19.4, 31.6], [26.5, 31.8], [26.5, 28.6], [22.8, 27.2], [19.2, 28.0]] }, // Crusader relieves Tobruk & retakes Cyrenaica!
+      { date: '1942-05-25', ring: [[23.4, 32.1], [27.8, 31.5], [27.8, 28.8], [25.5, 27.8], [23.2, 29.0]] }, // Gazala defense line
       { date: '1942-07-02', ring: [[29.0, 31.2], [30.6, 31.4], [30.5, 28.8], [29.7, 28.4], [28.8, 28.8]] }, // Holding El Alamein line!
       { date: '1942-10-23', ring: [[29.0, 31.2], [30.6, 31.4], [30.5, 28.8], [29.7, 28.4], [28.8, 28.8]] },
       { date: '1942-11-20', ring: [[20.0, 33.0], [29.6, 31.5], [29.5, 28.6], [24.8, 27.0], [19.9, 27.6]] }, // Montgomery breaks through El Alamein!
