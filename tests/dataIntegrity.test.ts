@@ -442,4 +442,48 @@ describe('historical dataset integrity', () => {
     assert.ok(veIds.has('red-army-final-1945'), 'V-E Day must include Red Army Elbe front');
     assert.ok(!veIds.has('blitzkrieg-west-1940'), 'V-E Day must not include surrendered Axis France polygon');
   });
+
+  it('clears airborne_drop status after 12 days and routes maritime unit transits around continents (FUNC-19)', () => {
+    const ab82 = MILITARY_UNITS.find((u) => u.id === 'us-82-airborne')!;
+    const dday = parseDateToDay('1944-06-06');
+    // Negative control: within 12-day post-drop window, status stays airborne_drop
+    const dayPlus5 = sampleUnitAtDay(ab82, dday + 5)!;
+    assert.equal(dayPlus5.status, 'airborne_drop');
+    assert.ok(dayPlus5.dropOrigin !== undefined);
+    // Past 12 days (e.g. June 26, well before Aug 1), must exit airborne_drop and clear dropOrigin/dropProgress
+    const dayPlus20 = sampleUnitAtDay(ab82, dday + 20)!;
+    assert.notEqual(dayPlus20.status, 'airborne_drop');
+    assert.equal(dayPlus20.dropOrigin, undefined);
+    assert.equal(dayPlus20.dropProgress, undefined);
+
+    // British Pacific Fleet sails south of Australia (not Simpson Desert lat -23)
+    const bpf = MILITARY_UNITS.find((u) => u.id === 'uk-british-pacific-fleet')!;
+    const bpfTransit = sampleUnitAtDay(bpf, parseDateToDay('1945-02-05'))!;
+    assert.ok(bpfTransit.lat < -30, `BPF should round southern Australia, got lat=${bpfTransit.lat}`);
+
+    // Brazilian FEB crosses Atlantic & Gibraltar (not Sahara Desert)
+    const feb = MILITARY_UNITS.find((u) => u.id === 'allies-brazil-feb')!;
+    const febAtlantic = sampleUnitAtDay(feb, parseDateToDay('1944-07-09'))!;
+    assert.ok(febAtlantic.lon < -10, `FEB should transit Atlantic, got lon=${febAtlantic.lon}`);
+
+    // Bismarck routes north of Iceland (not across central Iceland)
+    const bis = MILITARY_UNITS.find((u) => u.id === 'ger-bismarck')!;
+    const bisNorth = sampleUnitAtDay(bis, parseDateToDay('1941-05-23'))!;
+    assert.ok(bisNorth.lat > 65.5, `Bismarck should pass north of Iceland, got lat=${bisNorth.lat}`);
+
+    // Kido Butai sails via Malacca & Japan Home Waters (not inland Indochina)
+    const kb = MILITARY_UNITS.find((u) => u.id === 'jpn-kido-butai')!;
+    const kbHome = sampleUnitAtDay(kb, parseDateToDay('1942-05-10'))!;
+    assert.ok(kbHome.lon > 128 && kbHome.lat > 28, `Kido Butai should stage near Japan, got [${kbHome.lon}, ${kbHome.lat}]`);
+
+    // Big Red One routes out of Med past Gibraltar (not across Axis France)
+    const bro = MILITARY_UNITS.find((u) => u.id === 'us-1-inf-big-red-one')!;
+    const broSea = sampleUnitAtDay(bro, parseDateToDay('1943-11-04'))!;
+    assert.ok(broSea.lon < -8, `1st Infantry should transit Atlantic west of Iberia, got lon=${broSea.lon}`);
+
+    // 9th Australian Division routes via Red Sea / Indian Ocean / Fremantle
+    const aus9 = MILITARY_UNITS.find((u) => u.id === 'aus-9-div-tobruk')!;
+    const ausSea = sampleUnitAtDay(aus9, parseDateToDay('1943-02-09'))!;
+    assert.ok(ausSea.lat < 10 && ausSea.lon > 65 && ausSea.lon < 95, `9th AUS should cross Indian Ocean, got [${ausSea.lon}, ${ausSea.lat}]`);
+  });
 });
