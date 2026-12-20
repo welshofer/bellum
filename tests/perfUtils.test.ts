@@ -8,6 +8,7 @@ import {
   buildUnitSampleCacheKey,
   computeSpringAlpha,
   pruneSpringOffsets,
+  resetPerfCounters,
 } from '../src/utils/perfUtils';
 import { buildRulerPointsKey, getCachedRulerGeometry } from '../src/map/drawRuler';
 import { LayerVisibility } from '../src/types/ww2';
@@ -191,5 +192,38 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /if \(trackedId && !isFlyingRef\.current\)/);
     assert.match(mapSrc, /if \(isInitialTarget \|\| stateRef\.current\.reducedMotion\)/);
+  });
+
+  it('tracks winterPillTopPx in static frame signatures and resets Perf HUD counters across visibility changes (REL-1)', () => {
+    const base = {
+      day: 4660,
+      tx: 120.5,
+      ty: -45.2,
+      k: 2.5,
+      width: 1440,
+      height: 900,
+      dpr: 2,
+      palette: 'classic' as const,
+      layers: BASE_LAYERS,
+      selected: null,
+      hoverCountryId: null,
+      showAxisPeak: false,
+      ghostBenchmark: 'peak-1942' as const,
+      presentationMode: false,
+      rulerActive: false,
+      rulerPointCount: 0,
+      winterPillTopPx: 64,
+    };
+    const sTop = buildStaticFrameSignature(base);
+    const sShifted = buildStaticFrameSignature({ ...base, winterPillTopPx: 130 });
+    assert.notEqual(sTop, sShifted, 'winterPillTopPx change must invalidate reduced-motion idle frame cache');
+
+    const counters = { frames: 42, totalRenderMs: 210, frontHits: 38, frontTotal: 40, lastFlushMs: 12345 };
+    resetPerfCounters(counters);
+    assert.deepEqual(counters, { frames: 0, totalRenderMs: 0, frontHits: 0, frontTotal: 0, lastFlushMs: 0 });
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /IDLE \(REDUCED MOTION\)/);
+    assert.match(mapSrc, /resetPerfCounters\(perfStatsRef\.current\)/);
   });
 });
