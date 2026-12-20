@@ -161,6 +161,69 @@ export function tryPlaceScreenLabelBox(
 }
 
 /**
+ * Resolves overlapping screen-space military unit positions by running pairwise unit-unit
+ * separation FIRST and Priority-1 active battle-anchor clearance SECOND in every pass
+ * so unit repulsion never shoves counters back onto battle starbursts.
+ */
+export function solveUnitCollisions(
+  units: { x: number; y: number }[],
+  battleAnchors: readonly { x: number; y: number; r: number }[],
+  minDist: number,
+  iterations = 6
+): void {
+  const pushClearOfBattles = (strength: number) => {
+    for (let ui = 0; ui < units.length; ui++) {
+      const uItem = units[ui];
+      for (let bi = 0; bi < battleAnchors.length; bi++) {
+        const ba = battleAnchors[bi];
+        const dx = uItem.x - ba.x;
+        const dy = uItem.y - (ba.y - 6);
+        const d = Math.hypot(dx, dy);
+        const keepClear = ba.r + 16;
+        if (d < keepClear) {
+          const push = (keepClear - d) * strength;
+          if (d > 0.01) {
+            uItem.x += (dx / d) * push;
+            uItem.y += (dy / d) * push;
+          } else {
+            uItem.y += keepClear * strength;
+          }
+        }
+      }
+    }
+  };
+
+  for (let iter = 0; iter < iterations; iter++) {
+    // 1. Repel units away from each other
+    for (let i = 0; i < units.length; i++) {
+      for (let j = i + 1; j < units.length; j++) {
+        const a = units[i];
+        const b = units[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d < minDist && d > 0.01) {
+          const push = (minDist - d) * 0.46;
+          const ux = dx / d;
+          const uy = dy / d;
+          a.x -= ux * push;
+          a.y -= uy * push;
+          b.x += ux * push;
+          b.y += uy * push;
+        } else if (d <= 0.01) {
+          a.x -= 10;
+          b.x += 10;
+        }
+      }
+    }
+    // 2. Enforce Priority-1 battle-anchor clearance AFTER pairwise repulsion
+    pushClearOfBattles(0.65);
+  }
+  // Final hard pass guarantees no unit finishes inside a Priority-1 battle keep-out radius
+  pushClearOfBattles(1.0);
+}
+
+/**
  * Staggers closely-spaced D-Day Normandy beach callouts vertically so all 5 beaches
  * (Utah, Omaha, Gold, Juno, Sword) remain legible simultaneously at k >= 4.2.
  */

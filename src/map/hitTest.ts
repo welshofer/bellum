@@ -89,7 +89,7 @@ export function pickBestHitTarget(
     }
 
     if (!Number.isFinite(normDist)) continue;
-    const score = normDist + (KIND_PRIORITY_BIAS[h.kind] ?? 0.5);
+    const score = normDist + (h.priorityBias ?? KIND_PRIORITY_BIAS[h.kind] ?? 0.5);
     if (score < bestScore) {
       bestScore = score;
       best = h;

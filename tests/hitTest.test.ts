@@ -247,4 +247,26 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.match(mapSrc, /onPointerCancel=\{handlePointerUpOrCancel\}/);
     assert.match(mapSrc, /consumePointerClick\(pointerTapRef\.current/);
   });
+
+  it('gives faded recent battles lower hit priority than active units while keeping active battles highest (ATTR-10)', () => {
+    const recentBattle: HitTarget = {
+      ...makeTarget('battle', 100, 100, 10),
+      priorityBias: 0.16,
+      label: 'recent-battle',
+    };
+    const activeUnit = makeTarget('unit', 100, 100, 18);
+    assert.equal(
+      pickBestHitTarget([recentBattle, activeUnit], 100, 100)?.kind,
+      'unit',
+      'Active unit at same pixel must beat faded recent battle'
+    );
+
+    // Negative control: active battle (default bias 0.0) still beats co-located unit
+    const activeBattle = makeTarget('battle', 100, 100, 16);
+    assert.equal(
+      pickBestHitTarget([activeBattle, activeUnit], 100, 100)?.kind,
+      'battle',
+      'Active battle must retain highest click priority over co-located unit'
+    );
+  });
 });
