@@ -26,6 +26,7 @@ export interface StaticFrameKeyInput {
   mapTheme?: MapThemeId;
   annotationCount?: number;
   annotationsSignature?: string;
+  winterPillTopPx?: number;
 }
 
 /**
@@ -68,6 +69,7 @@ export function buildStaticFrameSignature(input: StaticFrameKeyInput): string {
     input.factionSpotlight || 'all',
     input.mapTheme || 'obsidian',
     `${input.annotationCount ?? 0}:${input.annotationsSignature ?? ''}`,
+    input.winterPillTopPx ?? 64,
   ].join('|');
 }
 
@@ -137,4 +139,21 @@ export function computeSpringAlpha(
   if (clampedBase === 0 || clampedBase === 1) return clampedBase;
   const safeDt = Number.isFinite(dtMs) ? Math.min(Math.max(dtMs, 1), 100) : 16.667;
   return 1 - Math.pow(1 - clampedBase, safeDt / (1000 / 60));
+}
+
+export interface PerfCounters {
+  frames: number;
+  totalRenderMs: number;
+  frontHits: number;
+  frontTotal: number;
+  lastFlushMs: number;
+}
+
+/** Resets rolling Perf HUD accumulators so hidden-tab gaps never produce false 0 FPS telemetry. */
+export function resetPerfCounters(ps: PerfCounters): void {
+  ps.frames = 0;
+  ps.totalRenderMs = 0;
+  ps.frontHits = 0;
+  ps.frontTotal = 0;
+  ps.lastFlushMs = 0;
 }

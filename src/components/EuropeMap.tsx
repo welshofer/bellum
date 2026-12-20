@@ -59,6 +59,7 @@ import {
   buildUnitSampleCacheKey,
   computeSpringAlpha,
   pruneSpringOffsets,
+  resetPerfCounters,
 } from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
@@ -605,8 +606,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           annotationsSignature: stateRef.current.annotations
             .map((a) => `${a.id}:${a.lon}:${a.lat}:${a.color}:${a.label}`)
             .join(';'),
+          winterPillTopPx: stateRef.current.winterPillTopPx,
         });
         if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
+          if (stateRef.current.showPerfHud && perfHudRef.current) {
+            perfHudRef.current.textContent =
+              `PERF  IDLE (REDUCED MOTION)  ·  HITS ${hitTargetsRef.current.length}  ·  ZOOM ${k.toFixed(2)}×`;
+          }
           rafId = requestAnimationFrame(render);
           return;
         }
@@ -1776,6 +1782,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     };
 
     const handleVisibility = () => {
+      resetPerfCounters(perfStatsRef.current);
+      lastRenderMs = 0;
       if (!document.hidden && !isDisposed && rafId === 0) {
         rafId = requestAnimationFrame(render);
       }
