@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   WORLD_W,
+  adjustTransformOnResize,
   chooseScaleBar,
   clampCameraSnapshotLat,
   haversineKm,
@@ -14,6 +15,7 @@ import {
   kmToNauticalMiles,
   normalizeLon,
   projectGlobal,
+  shouldApplyTargetCamera,
 } from '../src/map/projection';
 import { pointInRing, sampleProjectedKeyframes } from '../src/map/geometry';
 import { isHandledByMorphTrack } from '../src/map/constants';
@@ -131,5 +133,28 @@ describe('map geometry helpers & morph rules', () => {
     assert.equal(isHandledByMorphTrack('250', parseDateToDay('1940-06-14')), true);
     assert.equal(isHandledByMorphTrack('250', parseDateToDay('1945-06-01')), false);
     assert.equal(isHandledByMorphTrack('156', parseDateToDay('1937-08-01')), true);
+  });
+
+  it('deduplicates targetCamera by seq and preserves current world center on viewport resize (STAB-2)', () => {
+    assert.equal(shouldApplyTargetCamera(undefined, 0), false);
+    assert.equal(shouldApplyTargetCamera(1, 0), true);
+    assert.equal(shouldApplyTargetCamera(1, 1), false, 'Resize must not replay an already-applied seq');
+    assert.equal(shouldApplyTargetCamera(2, 1), true);
+
+    const k = 2.5;
+    const worldCenter: [number, number] = [1150, 420];
+    const prevSize = { width: 1920, height: 1080 };
+    const nextSize = { width: 1440, height: 900 };
+    const t0 = {
+      x: prevSize.width / 2 - worldCenter[0] * k,
+      y: prevSize.height / 2 - worldCenter[1] * k,
+      k,
+    };
+    const t1 = adjustTransformOnResize(t0, prevSize, nextSize);
+    const centerAfterX = (nextSize.width / 2 - t1.x) / t1.k;
+    const centerAfterY = (nextSize.height / 2 - t1.y) / t1.k;
+    assert.ok(Math.abs(centerAfterX - worldCenter[0]) < 1e-6);
+    assert.ok(Math.abs(centerAfterY - worldCenter[1]) < 1e-6);
+    assert.equal(t1.k, k);
   });
 });
