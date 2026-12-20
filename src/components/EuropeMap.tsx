@@ -64,6 +64,7 @@ import {
   buildUnitSampleCacheKey,
   computeSpringAlpha,
   pruneSpringOffsets,
+  resetCanvasCacheKeys,
   resetPerfCounters,
 } from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
@@ -493,6 +494,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     }
   }, [targetCamera, size]);
 
+  const ensureHitCtx = useCallback((): CanvasRenderingContext2D | null => {
+    if (!hitCtxRef.current && typeof document !== 'undefined') {
+      const hc = document.createElement('canvas');
+      hc.width = 2;
+      hc.height = 2;
+      hitCtxRef.current = hc.getContext('2d');
+    }
+    return hitCtxRef.current;
+  }, []);
+
   // Cached consistent occupier hatch patterns (rebuilt cleanly whenever palette switches!)
   const patternsRef = useRef<Record<string, CanvasPattern | null>>({});
   useEffect(() => {
@@ -514,13 +525,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     };
     worldBaseCacheKeyRef.current = '';
     frontCacheKeyRef.current = '';
-    if (!hitCtxRef.current) {
-      const hc = document.createElement('canvas');
-      hc.width = 2;
-      hc.height = 2;
-      hitCtxRef.current = hc.getContext('2d');
-    }
-  }, [palette]);
+    ensureHitCtx();
+  }, [ensureHitCtx, palette]);
 
   // =========================================================================
   // MAIN LOCKED-60-FPS SEAMLESS GLOBAL RENDER LOOP (Auto-pauses when tab hidden)
@@ -585,6 +591,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         worldBaseCanvasRef.current = document.createElement('canvas');
         worldBaseCanvasRef.current.width = WORLD_W * WORLD_CACHE_SCALE;
         worldBaseCanvasRef.current.height = WORLD_H * WORLD_CACHE_SCALE;
+        worldBaseCacheKeyRef.current = '';
       }
 
       if (!frontCanvasRef.current) frontCanvasRef.current = document.createElement('canvas');
@@ -1939,6 +1946,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       releaseCanvas(oceanCanvasRef);
       releaseCanvas(worldBaseCanvasRef);
       releaseCanvas(frontCanvasRef);
+      resetCanvasCacheKeys({
+        ocean: oceanCacheKeyRef,
+        worldBase: worldBaseCacheKeyRef,
+        front: frontCacheKeyRef,
+        frontHasContent: frontHasContentRef,
+        lastStaticSig: lastStaticSigRef,
+      });
       hitCtxRef.current = null;
       textWidthCacheRef.current.clear();
     };
@@ -1952,7 +1966,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   // ULTRA-FAST WRAPPED Global Country Hit-Testing (< 0.05ms!), gated on layers.political
   const findCountryAtScreen = (sx: number, sy: number): CountryProfile | null => {
     if (!stateRef.current.layers.political) return null;
-    const hctx = hitCtxRef.current;
+    const hctx = ensureHitCtx();
     if (!hctx) return null;
     const t = transformRef.current;
     const rawWx = (sx - t.x) / t.k;
@@ -1972,7 +1986,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   // Clipped Post-War Occupation Zone hit-testing (restricted to Germany & Austria paths when political layer is ON)
   const findPostWarZoneAtScreen = (sx: number, sy: number) => {
-    const hctx = hitCtxRef.current;
+    const hctx = ensureHitCtx();
     if (!hctx) return null;
     const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
     if (!stateRef.current.layers.political || activeDay <= VE_DAY) return null;

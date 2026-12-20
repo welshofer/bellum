@@ -157,3 +157,23 @@ export function resetPerfCounters(ps: PerfCounters): void {
   ps.frontTotal = 0;
   ps.lastFlushMs = 0;
 }
+
+export interface CanvasCacheKeyRefs {
+  ocean: { current: string };
+  worldBase: { current: string };
+  front: { current: string };
+  frontHasContent: { current: boolean };
+  lastStaticSig: { current: string };
+}
+
+/**
+ * Invalidates all offscreen canvas cache keys and reduced-motion idle signatures
+ * so StrictMode remounts, HMR reloads, or context restores never blit blank caches.
+ */
+export function resetCanvasCacheKeys(refs: CanvasCacheKeyRefs): void {
+  refs.ocean.current = '';
+  refs.worldBase.current = '';
+  refs.front.current = '';
+  refs.frontHasContent.current = false;
+  refs.lastStaticSig.current = '';
+}

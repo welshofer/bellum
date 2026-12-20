@@ -8,6 +8,7 @@ import {
   buildUnitSampleCacheKey,
   computeSpringAlpha,
   pruneSpringOffsets,
+  resetCanvasCacheKeys,
   resetPerfCounters,
 } from '../src/utils/perfUtils';
 import { buildRulerPointsKey, getCachedRulerGeometry } from '../src/map/drawRuler';
@@ -225,5 +226,28 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /IDLE \(REDUCED MOTION\)/);
     assert.match(mapSrc, /resetPerfCounters\(perfStatsRef\.current\)/);
+  });
+
+  it('invalidates all offscreen canvas cache keys on remount/reallocation and lazily recreates hitCtxRef (STAB-9)', () => {
+    const cacheRefs = {
+      ocean: { current: 'obsidian|1440x900' },
+      worldBase: { current: '1942|obsidian|classic' },
+      front: { current: '4660|120|45' },
+      frontHasContent: { current: true },
+      lastStaticSig: { current: '4660|sig' },
+    };
+    resetCanvasCacheKeys(cacheRefs);
+    assert.equal(cacheRefs.ocean.current, '');
+    assert.equal(cacheRefs.worldBase.current, '');
+    assert.equal(cacheRefs.front.current, '');
+    assert.equal(cacheRefs.frontHasContent.current, false);
+    assert.equal(cacheRefs.lastStaticSig.current, '');
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /if \(!worldBaseCanvasRef\.current\) \{[\s\S]*?worldBaseCacheKeyRef\.current = '';/);
+    assert.match(mapSrc, /resetCanvasCacheKeys\(\{/);
+    assert.match(mapSrc, /const ensureHitCtx = useCallback/);
+    assert.match(mapSrc, /const findCountryAtScreen[\s\S]{0,160}ensureHitCtx\(\)/);
+    assert.match(mapSrc, /const findPostWarZoneAtScreen[\s\S]{0,120}ensureHitCtx\(\)/);
   });
 });
