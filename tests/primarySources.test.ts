@@ -16,6 +16,9 @@ describe('primary source historical quotes and WWII glossary', () => {
       assert.ok(src.source.length >= 5);
     }
     assert.equal(getPrimarySourceForChapter('non-existent'), null);
+    const ch9Quote = getPrimarySourceForChapter('ch-09-kursk-italy-tarawa')!;
+    assert.match(ch9Quote.date, /1969/, 'Zhukov memoir quote must transparently disclose 1969 publication');
+    assert.match(ch9Quote.date, /Summer 1943/i);
   });
 
   it('contains unique, classroom-ready WWII glossary terms', () => {

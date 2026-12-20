@@ -655,4 +655,28 @@ describe('historical dataset integrity', () => {
     const tarawa = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-tarawa')!;
     assert.equal(getIslandStateAtDay(tarawa, parseDateToDay('1943-11-23')).owner, 'allies');
   });
+
+  it('aligns chapter dateRange labels, Doolittle Raid chapter boundary, and existing camera preset labels (FUNC-28)', () => {
+    // April 18, 1942 Doolittle Raid resolves to Chapter 7; April 17 stays in Chapter 6
+    assert.equal(resolveChapterForDay(parseDateToDay('1942-04-18')).id, 'ch-07-midway-guadalcanal');
+    assert.equal(resolveChapterForDay(parseDateToDay('1942-04-17')).id, 'ch-06-pearl-harbor-singapore');
+
+    const ch9 = CLASSROOM_CHAPTERS.find((c) => c.id === 'ch-09-kursk-italy-tarawa')!;
+    assert.ok(ch9.keyTakeaways.some((t) => t.includes('"North Africa"')));
+    for (const ch of CLASSROOM_CHAPTERS) {
+      for (const tk of ch.keyTakeaways) {
+        assert.doesNotMatch(tk, /Italy & Med/, `Nonexistent preset "Italy & Med" in ${ch.id}`);
+      }
+    }
+
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    for (const ch of CLASSROOM_CHAPTERS) {
+      const sMonth = months[Number(ch.startDate.slice(5, 7)) - 1];
+      const sYear = ch.startDate.slice(0, 4);
+      const eYear = ch.endDate.slice(0, 4);
+      assert.ok(ch.dateRange.includes(sYear), `${ch.id} dateRange '${ch.dateRange}' missing startYear ${sYear}`);
+      assert.ok(ch.dateRange.includes(eYear), `${ch.id} dateRange '${ch.dateRange}' missing endYear ${eYear}`);
+      assert.ok(ch.dateRange.startsWith(sMonth), `${ch.id} dateRange '${ch.dateRange}' should start with ${sMonth}`);
+    }
+  });
 });
