@@ -2,7 +2,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createAnnotation, sanitizeAnnotations } from '../src/utils/annotations';
+import {
+  MAX_ANNOTATIONS,
+  createAnnotation,
+  sanitizeAnnotations,
+  saveAnnotations,
+} from '../src/utils/annotations';
 import { parseBookmarksJson } from '../src/utils/bookmarks';
 import { parseDirectDateQuery } from '../src/utils/searchIndex';
 import { parseAtlasUrlParams } from '../src/utils/urlState';
@@ -76,5 +81,34 @@ describe('classroom custom map annotations & pins', () => {
     assert.match(mapSrc, /addEventListener\?\.\('loadingdone', flushFontCaches\)/);
     assert.match(mapSrc, /textWidthCacheRef\.current\.clear\(\)/);
     assert.match(mapSrc, /lastStaticSigRef\.current = ''/);
+  });
+
+  it('rejects dangerous annotation IDs, preserves colliding fallback pins, returns save status, and frees offscreen canvases on unmount (STAB-7)', () => {
+    assert.equal(MAX_ANNOTATIONS, 30);
+
+    // Dangerous prototype-polluting IDs & control-char IDs are replaced with safe IDs; fallback collisions do not drop valid pins
+    const sanitized = sanitizeAnnotations([
+      { id: 'pin-2', lon: 2.35, lat: 48.86, label: 'Paris', color: 'gold', dateISO: '1944-06-06' },
+      { lon: 13.4, lat: 52.5, label: 'Missing ID collides with pin-2', color: 'crimson', dateISO: '1945-05-08' },
+      { id: '__proto__', lon: 37.6, lat: 55.7, label: 'Moscow', color: 'emerald', dateISO: '1941-12-05' },
+      { id: 'constructor', lon: 139.7, lat: 35.7, label: 'Tokyo', color: 'cyan', dateISO: '1945-09-02' },
+    ]);
+    assert.equal(sanitized.length, 4, 'All 4 valid pins must be preserved without dropping fallback collisions');
+    assert.ok(!sanitized.some((p) => p.id === '__proto__' || p.id === 'constructor' || p.id === 'prototype'));
+    assert.equal(new Set(sanitized.map((p) => p.id)).size, 4);
+
+    // saveAnnotations returns boolean (false when storage unavailable in Node)
+    assert.equal(typeof saveAnnotations(sanitized), 'boolean');
+
+    // EuropeMap caps rulerPoints & annotations, zeroes offscreen canvases on unmount, and bounds null 2D context retries
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(mapSrc, /const MAX_RULER_POINTS = 25;/);
+    assert.match(mapSrc, /if \(existing\.length >= MAX_ANNOTATIONS\) return;/);
+    assert.match(mapSrc, /releaseCanvas\(oceanCanvasRef\)/);
+    assert.match(mapSrc, /releaseCanvas\(worldBaseCanvasRef\)/);
+    assert.match(mapSrc, /releaseCanvas\(frontCanvasRef\)/);
+    assert.match(mapSrc, /consecutiveNullCtx < 5/);
+    assert.match(appSrc, /const saved = saveAnnotations\(capped\)/);
   });
 });
