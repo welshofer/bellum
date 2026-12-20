@@ -55,10 +55,52 @@ function collectBuilt(dir) {
 collectBuilt(outDir);
 builtFiles.sort();
 
-const res = spawnSync(process.execPath, ['--test', ...builtFiles], {
-  stdio: 'inherit',
-  cwd: rootDir,
-});
+const TIMING_SENSITIVE_SUITES = new Set([
+  'perfBenchmark.test.mjs',
+  'securityFuzz.test.mjs',
+]);
 
-fs.rmSync(outDir, { recursive: true, force: true });
-process.exit(res.status ?? 1);
+const parallelFiles = [];
+const isolatedFiles = [];
+for (const file of builtFiles) {
+  if (TIMING_SENSITIVE_SUITES.has(path.basename(file))) {
+    isolatedFiles.push(file);
+  } else {
+    parallelFiles.push(file);
+  }
+}
+
+let exitCode = 0;
+try {
+  if (parallelFiles.length > 0) {
+    const parallelRes = spawnSync(
+      process.execPath,
+      ['--test', '--test-concurrency=4', ...parallelFiles],
+      {
+        stdio: 'inherit',
+        cwd: rootDir,
+      }
+    );
+    if ((parallelRes.status ?? 1) !== 0) {
+      exitCode = parallelRes.status ?? 1;
+    }
+  }
+
+  if (isolatedFiles.length > 0) {
+    const isolatedRes = spawnSync(
+      process.execPath,
+      ['--test', '--test-concurrency=1', ...isolatedFiles],
+      {
+        stdio: 'inherit',
+        cwd: rootDir,
+      }
+    );
+    if ((isolatedRes.status ?? 1) !== 0 && exitCode === 0) {
+      exitCode = isolatedRes.status ?? 1;
+    }
+  }
+} finally {
+  fs.rmSync(outDir, { recursive: true, force: true });
+}
+
+process.exit(exitCode);
