@@ -32,6 +32,47 @@ export function bboxesIntersect(a: WorldBBox, b: WorldBBox): boolean {
   return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 }
 
+/** Fast point-in-bbox test with optional world-space radial padding for circular overlays. */
+export function isPointInBBox(
+  pt: readonly [number, number],
+  box: WorldBBox,
+  pad = 0
+): boolean {
+  return (
+    pt[0] + pad >= box[0] &&
+    pt[0] - pad <= box[2] &&
+    pt[1] + pad >= box[1] &&
+    pt[1] - pad <= box[3]
+  );
+}
+
+/** Tests whether a horizontal world-space band [bandMinY, bandMaxY] intersects the viewport vertically. */
+export function isVerticalBandVisible(
+  bandMinY: number,
+  bandMaxY: number,
+  viewMinY: number,
+  viewMaxY: number
+): boolean {
+  return bandMinY <= viewMaxY && bandMaxY >= viewMinY;
+}
+
+/** Merges multiple world-space bounding boxes into one tight enclosing WorldBBox. */
+export function mergeWorldBBoxes(boxes: readonly WorldBBox[]): WorldBBox | null {
+  if (boxes.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (b[0] < minX) minX = b[0];
+    if (b[1] < minY) minY = b[1];
+    if (b[2] > maxX) maxX = b[2];
+    if (b[3] > maxY) maxY = b[3];
+  }
+  return [minX, minY, maxX, maxY];
+}
+
 export function createHatchPattern(
   color: string,
   spacing = 8,

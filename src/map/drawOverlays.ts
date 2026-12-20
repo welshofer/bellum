@@ -11,6 +11,7 @@ import { BOB_END, BOB_START, GhostBenchmarkId, isDayInInclusiveRange } from './c
 import {
   WorldBBox,
   bboxesIntersect,
+  isPointInBBox,
   sampleQuadraticArc,
   traceSmoothClosedSpline,
 } from './geometry';
@@ -360,7 +361,11 @@ export function drawWorldMilitaryOverlays({
     }
 
     // Battle of Britain Chain Home Radar Waves
-    if (ly.airWar && isDayInInclusiveRange(day, BOB_START, BOB_END)) {
+    if (
+      ly.airWar &&
+      isDayInInclusiveRange(day, BOB_START, BOB_END) &&
+      isPointInBBox(bk.radarPt, tileViewBox, 60 / k)
+    ) {
       ctx.save();
       for (let w = 0; w < 3; w++) {
         const phase = (animSec * 0.65 + w / 3) % 1;
@@ -380,6 +385,7 @@ export function drawWorldMilitaryOverlays({
       for (const item of bk.ukSites) {
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         const rad = (item.site.kind === 'airfield_cluster' ? 13 : 10) / k;
+        if (!isPointInBBox(item.pt, tileViewBox, rad + 4)) continue;
         ctx.save();
         ctx.beginPath();
         ctx.arc(item.pt[0], item.pt[1], rad, 0, Math.PI * 2);
@@ -618,6 +624,7 @@ export function drawWorldMilitaryOverlays({
       for (const item of bk.pockets) {
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         const rad = Math.max(8 / k, item.pocket.radiusDeg * 5.2);
+        if (!isPointInBBox(item.pt, tileViewBox, rad + 4)) continue;
         ctx.save();
         ctx.beginPath();
         ctx.arc(item.pt[0], item.pt[1], rad, 0, Math.PI * 2);

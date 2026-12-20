@@ -113,6 +113,7 @@ import {
   computePointsBBox,
   computeStaggeredBeachYOffset,
   createHatchPattern,
+  isVerticalBandVisible,
   sampleProjectedKeyframes,
   traceSmoothClosedSpline,
   tryPlaceScreenLabelBox,
@@ -911,9 +912,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           frontHasContentRef.current = false;
           const fctx = frontCanvasRef.current.getContext('2d');
           if (fctx) {
-            fctx.setTransform(1, 0, 0, 1, 0, 0);
-            fctx.clearRect(0, 0, targetW, targetH);
-
+            let clearedFront = false;
             let drewLandFront = false;
             const paintItalyBaseOnFront =
               ly.political && ly.occupationShading && Boolean(bk.italyPath) && intDay >= ITALY_ARM_DAY && intDay < ITALY_END_DAY;
@@ -931,15 +930,37 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 viewMaxY,
               ];
 
+              const tileHasItaly =
+                paintItalyBaseOnFront && (!bk.italyBBox || bboxesIntersect(bk.italyBBox, tileViewBox));
+              const tileHasYugo =
+                paintYugoBaseOnFront &&
+                (!bk.yugoslaviaBBox || bboxesIntersect(bk.yugoslaviaBBox, tileViewBox));
+              let tileHasTrack = false;
+              if (!tileHasItaly && !tileHasYugo) {
+                for (let fi = 0; fi < sampledLandFronts.length; fi++) {
+                  if (bboxesIntersect(sampledLandFronts[fi].bbox, tileViewBox)) {
+                    tileHasTrack = true;
+                    break;
+                  }
+                }
+              }
+              if (!tileHasItaly && !tileHasYugo && !tileHasTrack) continue;
+
+              if (!clearedFront) {
+                fctx.setTransform(1, 0, 0, 1, 0, 0);
+                fctx.clearRect(0, 0, targetW, targetH);
+                clearedFront = true;
+              }
+
               fctx.save();
               fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
               fctx.translate(t.x + shift * k, t.y);
               fctx.scale(k, k);
-              // Hardware clip per tile directly to 50m world landPath (zero Path2D cloning / destination-in pass!)
+              // Hardware clip per tile directly to 50m world landPath (only for non-empty tiles!)
               fctx.clip(bk.landPath);
 
               // Base German occupation for Italy & Yugoslavia drawn on frontCanvas BEFORE clearsOpposing tracks
-              if (paintItalyBaseOnFront && bk.italyPath) {
+              if (tileHasItaly && bk.italyPath) {
                 drewLandFront = true;
                 fctx.fillStyle = powerShading.germany.fill;
                 fctx.fill(bk.italyPath);
@@ -948,7 +969,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   fctx.fill(bk.italyPath);
                 }
               }
-              if (paintYugoBaseOnFront && bk.yugoslaviaClipPath) {
+              if (tileHasYugo && bk.yugoslaviaClipPath) {
                 drewLandFront = true;
                 fctx.fillStyle = powerShading.germany.fill;
                 fctx.fill(bk.yugoslaviaClipPath);
@@ -1057,23 +1078,34 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.restore();
         }
 
-        // 3. Pacific Ocean Defensive Perimeter (Day-cached smooth organic spline!)
-        for (let oi = 0; oi < sampledOceanFronts.length; oi++) {
-          const { pts } = sampledOceanFronts[oi];
-
+        // 3. Pacific Ocean Defensive Perimeter (Day-cached smooth organic spline + bbox culling!)
+        if (sampledOceanFronts.length > 0) {
+          const oceanPad = 24 / Math.max(0.45, k) + 16;
+          const oceanMinY = -t.y / k - oceanPad;
+          const oceanMaxY = (sz.height - t.y) / k + oceanPad;
           for (const shift of overlayTileShifts) {
-            ctx.save();
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.translate(t.x + shift * k, t.y);
-            ctx.scale(k, k);
-            traceSmoothClosedSpline(ctx, pts, 0.46);
-            ctx.fillStyle = 'rgba(225, 92, 42, 0.14)';
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(255, 148, 82, 0.88)';
-            ctx.lineWidth = 2.2 / k;
-            ctx.setLineDash([7 / k, 4 / k]);
-            ctx.stroke();
-            ctx.restore();
+            const tileViewBox: WorldBBox = [
+              -t.x / k - shift - oceanPad,
+              oceanMinY,
+              (sz.width - t.x) / k - shift + oceanPad,
+              oceanMaxY,
+            ];
+            for (let oi = 0; oi < sampledOceanFronts.length; oi++) {
+              const { pts, bbox } = sampledOceanFronts[oi];
+              if (!bboxesIntersect(bbox, tileViewBox)) continue;
+              ctx.save();
+              ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              ctx.translate(t.x + shift * k, t.y);
+              ctx.scale(k, k);
+              traceSmoothClosedSpline(ctx, pts, 0.46);
+              ctx.fillStyle = 'rgba(225, 92, 42, 0.14)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 148, 82, 0.88)';
+              ctx.lineWidth = 2.2 / k;
+              ctx.setLineDash([7 / k, 4 / k]);
+              ctx.stroke();
+              ctx.restore();
+            }
           }
         }
       }
@@ -1100,7 +1132,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             })()
           : null;
 
+      const layerCPad = 24 / Math.max(0.45, k) + 16;
+      const layerCMinY = -t.y / k - layerCPad;
+      const layerCMaxY = (sz.height - t.y) / k + layerCPad;
+      const snowBandVisible =
+        winterSnowBand !== null &&
+        isVerticalBandVisible(winterSnowBand.snowTopY, winterSnowBand.snowBotY, layerCMinY, layerCMaxY);
+
       for (const shift of tileShifts) {
+        const tileViewBox: WorldBBox = [
+          -t.x / k - shift - layerCPad,
+          layerCMinY,
+          (sz.width - t.x) / k - shift + layerCPad,
+          layerCMaxY,
+        ];
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.translate(t.x + shift * k, t.y);
@@ -1108,24 +1153,33 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
         if (isPostWarEurope && ly.political) {
           const zoneColors = getPostWarZoneColors(activePalette);
-          for (const pz of bk.postwarZones) {
-            const clipPath = pz.isAustria ? bk.austriaPath : bk.germanyPath;
-            if (!clipPath) continue;
-            const style = zoneColors[pz.zone.power];
-            const patKey = `${pz.zone.power}_zone`;
+          const drawClippedZoneGroup = (
+            clipPath: Path2D | null,
+            groupBBox: WorldBBox | null,
+            zones: typeof bk.postwarZones
+          ) => {
+            if (!clipPath || zones.length === 0) return;
+            if (groupBBox && !bboxesIntersect(groupBBox, tileViewBox)) return;
             ctx.save();
             ctx.clip(clipPath);
-            ctx.fillStyle = style.fill;
-            ctx.fill(pz.path2D);
-            if (ly.occupationShading && patternsRef.current[patKey]) {
-              ctx.fillStyle = patternsRef.current[patKey]!;
+            for (let zi = 0; zi < zones.length; zi++) {
+              const pz = zones[zi];
+              const style = zoneColors[pz.zone.power];
+              const patKey = `${pz.zone.power}_zone`;
+              ctx.fillStyle = style.fill;
               ctx.fill(pz.path2D);
+              if (ly.occupationShading && patternsRef.current[patKey]) {
+                ctx.fillStyle = patternsRef.current[patKey]!;
+                ctx.fill(pz.path2D);
+              }
+              ctx.strokeStyle = style.stroke;
+              ctx.lineWidth = 1.4 / k;
+              ctx.stroke(pz.path2D);
             }
-            ctx.strokeStyle = style.stroke;
-            ctx.lineWidth = 1.4 / k;
-            ctx.stroke(pz.path2D);
             ctx.restore();
-          }
+          };
+          drawClippedZoneGroup(bk.germanyPath, bk.germanyBBox, bk.postwarGermanyZones);
+          drawClippedZoneGroup(bk.austriaPath, bk.austriaBBox, bk.postwarAustriaZones);
         }
 
         if (ly.political) {
@@ -1169,8 +1223,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.stroke(bk.riversPath);
         }
 
-        // Dynamic Seasonal Northern Winter Snow & Frost Veil (Nov–Mar — Finland, Moscow, Stalingrad, Ardennes!)
-        if (winterSnowBand) {
+        // Dynamic Seasonal Northern Winter Snow & Frost Veil (only clipped when northern band intersects viewport!)
+        if (winterSnowBand && snowBandVisible) {
           ctx.save();
           ctx.clip(bk.landPath);
           const frostGrad = ctx.createLinearGradient(

@@ -10,7 +10,13 @@ import { buildWarIntensityProfile } from '../src/utils/timelineHeatmap';
 import { pickBestHitTarget } from '../src/map/hitTest';
 import { buildStaticFrameSignature } from '../src/utils/perfUtils';
 import { HitTarget, indexBakedCountries } from '../src/map/drawOverlays';
-import { bboxesIntersect, computePointsBBox } from '../src/map/geometry';
+import {
+  bboxesIntersect,
+  computePointsBBox,
+  isPointInBBox,
+  isVerticalBandVisible,
+  mergeWorldBBoxes,
+} from '../src/map/geometry';
 import { projectGlobal } from '../src/map/projection';
 import { MAX_DAY, MIN_DAY } from '../src/utils/time';
 
@@ -246,5 +252,39 @@ describe('hot-path engine performance benchmarks', () => {
       `README.md test file count out of sync with disk (${testFiles.length} *.test.ts files)`
     );
     assert.doesNotMatch(readme, /32 Zero-Dependency Test Files/);
+  });
+
+  it('culls off-screen winter snow bands, radial overlays, frontline tiles, and groups post-war zone clips (PERF-5)', () => {
+    const london = projectGlobal(-0.12, 51.5);
+    const sydney = projectGlobal(151.2, -33.86);
+    const snowTopY = projectGlobal(0, 77)[1];
+    const snowBotY = projectGlobal(0, 45.5)[1];
+
+    // Southern Hemisphere viewport excludes the Northern Winter snow band
+    assert.equal(isVerticalBandVisible(snowTopY, snowBotY, sydney[1] - 60, sydney[1] + 60), false);
+    // Negative control: European viewport intersects the Northern Winter snow band
+    assert.equal(isVerticalBandVisible(snowTopY, snowBotY, london[1] - 60, london[1] + 60), true);
+
+    // Point-in-bbox culling for radar / UK staging / encirclement pockets
+    const europeBox = computePointsBBox([projectGlobal(-10, 35), projectGlobal(30, 60)], 0);
+    assert.equal(isPointInBBox(london, europeBox, 12), true);
+    assert.equal(isPointInBBox(sydney, europeBox, 12), false);
+
+    // Merged bbox encloses union of constituent boxes and returns null on empty input
+    assert.equal(mergeWorldBBoxes([]), null);
+    const merged = mergeWorldBBoxes([
+      [10, 20, 30, 40],
+      [25, 5, 50, 35],
+    ]);
+    assert.deepEqual(merged, [10, 5, 50, 40]);
+
+    // Source verification: lazy frontCanvas clear, grouped post-war clips, and radial culling
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(mapSrc, /if \(!tileHasItaly && !tileHasYugo && !tileHasTrack\) continue;/);
+    assert.match(mapSrc, /drawClippedZoneGroup\(bk\.germanyPath, bk\.germanyBBox, bk\.postwarGermanyZones\)/);
+    assert.match(mapSrc, /isVerticalBandVisible\(winterSnowBand\.snowTopY, winterSnowBand\.snowBotY/);
+    assert.match(overlaysSrc, /isPointInBBox\(bk\.radarPt, tileViewBox/);
+    assert.match(overlaysSrc, /isPointInBBox\(item\.pt, tileViewBox, rad \+ 4\)/);
   });
 });
