@@ -28,6 +28,7 @@ import {
   adjustTransformOnResize,
   chooseScaleBar,
   clampCameraSnapshotLat,
+  computeShortestWrapWorldX,
   computeTileShifts,
   constrainVerticalPanY,
   invertGlobal,
@@ -469,8 +470,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     // Scale relative to viewport width so zoom presets look consistent on any monitor!
     const baseFit = size.width / WORLD_W;
     const k = clamp(targetCamera.zoom * baseFit * 1.45, 0.45, 14);
-    const tx = size.width / 2 - pt[0] * k;
-    const ty = size.height / 2 - pt[1] * k;
+    const curT = transformRef.current;
+    const curCenterWx = curT.k > 0 ? (size.width / 2 - curT.x) / curT.k : pt[0];
+    const wrappedWx = isInitialTarget ? pt[0] : computeShortestWrapWorldX(pt[0], curCenterWx);
+    const tx = size.width / 2 - wrappedWx * k;
+    const ty = constrainVerticalPanY(size.height / 2 - pt[1] * k, k, size.height);
     const newTransform = d3Zoom.zoomIdentity.translate(tx, ty).scale(k);
     if (isInitialTarget || stateRef.current.reducedMotion) {
       isFlyingRef.current = false;
@@ -625,9 +629,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             const [ux, uy] = projectGlobal(sampledTrack.lon, sampledTrack.lat);
             // Pick wrapped horizontal copy closest to current viewport center so Pacific wraps smoothly
             const curCenterWx = (sz.width / 2 - curT.x) / curK;
-            const wrapShift = Math.round((curCenterWx - ux) / WORLD_W) * WORLD_W;
-            const desiredTx = sz.width / 2 - (ux + wrapShift) * curK;
-            const desiredTy = sz.height / 2 - uy * curK;
+            const wrappedUx = computeShortestWrapWorldX(ux, curCenterWx);
+            const desiredTx = sz.width / 2 - wrappedUx * curK;
+            const desiredTy = constrainVerticalPanY(sz.height / 2 - uy * curK, curK, sz.height);
             const trackAlpha = computeSpringAlpha(frameDtMs, 0.14, isReducedMotion);
             const nx = curT.x + (desiredTx - curT.x) * trackAlpha;
             const ny = curT.y + (desiredTy - curT.y) * trackAlpha;
@@ -2219,11 +2223,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     isFlyingRef.current = false;
     stateRef.current.onStopTracking?.();
     stateRef.current.onManualViewportChange?.();
-    const curK = transformRef.current.k;
+    const curT = transformRef.current;
+    const curK = curT.k;
     const { width, height } = stateRef.current.size;
     const [wx, wy] = projectGlobal(lon, lat);
-    const tx = width / 2 - wx * curK;
-    const ty = height / 2 - wy * curK;
+    const curCenterWx = curK > 0 ? (width / 2 - curT.x) / curK : wx;
+    const wrappedWx = computeShortestWrapWorldX(wx, curCenterWx);
+    const tx = width / 2 - wrappedWx * curK;
+    const ty = constrainVerticalPanY(height / 2 - wy * curK, curK, height);
     const nextT = d3Zoom.zoomIdentity.translate(tx, ty).scale(curK);
     transformRef.current = nextT;
     d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, nextT);
@@ -2241,7 +2248,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const wx = (sx - curT.x) / curT.k;
     const wy = (sy - curT.y) / curT.k;
     const nextT = d3Zoom.zoomIdentity
-      .translate(size.width / 2 - wx * nextK, size.height / 2 - wy * nextK)
+      .translate(
+        size.width / 2 - wx * nextK,
+        constrainVerticalPanY(size.height / 2 - wy * nextK, nextK, size.height)
+      )
       .scale(nextK);
     const dur = resolveZoomTransitionDuration(420, stateRef.current.reducedMotion);
     if (dur === 0) {
