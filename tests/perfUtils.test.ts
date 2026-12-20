@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  D3_TRANSITION_END_EVENTS,
+  resolveZoomTransitionDuration,
+} from '../src/map/projection';
+import {
   buildMinimapViewportSignature,
   buildStaticFrameSignature,
   buildUnitSampleCacheKey,
@@ -249,5 +253,19 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(mapSrc, /const ensureHitCtx = useCallback/);
     assert.match(mapSrc, /const findCountryAtScreen[\s\S]{0,160}ensureHitCtx\(\)/);
     assert.match(mapSrc, /const findPostWarZoneAtScreen[\s\S]{0,120}ensureHitCtx\(\)/);
+  });
+
+  it('clears isFlyingRef on D3 transition cancel, guards handleZoomBy/dblclick, and snaps reducedMotion synchronously (STAB-10)', () => {
+    assert.equal(D3_TRANSITION_END_EVENTS, 'end interrupt cancel');
+    assert.equal(resolveZoomTransitionDuration(280, false), 280);
+    assert.equal(resolveZoomTransitionDuration(280, true), 0);
+    assert.equal(resolveZoomTransitionDuration(-10, false), 0);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.doesNotMatch(mapSrc, /\.on\('end interrupt'\s*,/);
+    const cancelListeners = mapSrc.match(/\.on\(D3_TRANSITION_END_EVENTS,/g) || [];
+    assert.equal(cancelListeners.length, 3, 'targetCamera, handleZoomBy, and handleDoubleClick must handle cancel');
+    assert.match(mapSrc, /const handleZoomBy[\s\S]*?if \(dur === 0\)[\s\S]*?zoomBehaviorRef\.current\.scaleBy/);
+    assert.match(mapSrc, /const handleDoubleClick[\s\S]*?if \(dur === 0\)[\s\S]*?zoomBehaviorRef\.current\.transform/);
   });
 });

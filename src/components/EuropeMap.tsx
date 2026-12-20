@@ -21,6 +21,7 @@ import {
 } from '../utils/colors';
 import { clamp, formatDayISO, lerp } from '../utils/time';
 import {
+  D3_TRANSITION_END_EVENTS,
   WORLD_CACHE_SCALE,
   WORLD_H,
   WORLD_W,
@@ -35,6 +36,7 @@ import {
   normalizeLon,
   pickClosestVisibleShift,
   projectGlobal,
+  resolveZoomTransitionDuration,
   shouldApplyTargetCamera,
   shouldSnapTargetCamera,
 } from '../map/projection';
@@ -392,6 +394,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         transformRef.current = event.transform;
         const srcType = event.sourceEvent?.type;
         if (srcType) {
+          isFlyingRef.current = false;
           stateRef.current.onManualViewportChange?.();
           if (hoverRafRef.current) {
             cancelAnimationFrame(hoverRafRef.current);
@@ -487,7 +490,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         .on('start', () => {
           isFlyingRef.current = true;
         })
-        .on('end interrupt', () => {
+        .on(D3_TRANSITION_END_EVENTS, () => {
           isFlyingRef.current = false;
         })
         .call(zoomBehaviorRef.current.transform, newTransform);
@@ -2188,11 +2191,23 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const handleZoomBy = (factor: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
     stateRef.current.onManualViewportChange?.();
-    const dur = stateRef.current.reducedMotion ? 0 : 280;
+    const dur = resolveZoomTransitionDuration(280, stateRef.current.reducedMotion);
+    if (dur === 0) {
+      isFlyingRef.current = false;
+      d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.scaleBy, factor);
+      return;
+    }
+    isFlyingRef.current = true;
     d3Selection
       .select(canvasRef.current)
       .transition()
       .duration(dur)
+      .on('start', () => {
+        isFlyingRef.current = true;
+      })
+      .on(D3_TRANSITION_END_EVENTS, () => {
+        isFlyingRef.current = false;
+      })
       .call(zoomBehaviorRef.current.scaleBy, factor);
   };
 
@@ -2202,6 +2217,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const handlePanToLonLat = useCallback((lon: number, lat: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
+    isFlyingRef.current = false;
     stateRef.current.onStopTracking?.();
     stateRef.current.onManualViewportChange?.();
     const curK = transformRef.current.k;
@@ -2228,11 +2244,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const nextT = d3Zoom.zoomIdentity
       .translate(size.width / 2 - wx * nextK, size.height / 2 - wy * nextK)
       .scale(nextK);
-    const dur = stateRef.current.reducedMotion ? 0 : 420;
+    const dur = resolveZoomTransitionDuration(420, stateRef.current.reducedMotion);
+    if (dur === 0) {
+      isFlyingRef.current = false;
+      transformRef.current = nextT;
+      d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, nextT);
+      return;
+    }
+    isFlyingRef.current = true;
     d3Selection
       .select(canvasRef.current)
       .transition()
       .duration(dur)
+      .on('start', () => {
+        isFlyingRef.current = true;
+      })
+      .on(D3_TRANSITION_END_EVENTS, () => {
+        isFlyingRef.current = false;
+      })
       .call(zoomBehaviorRef.current.transform, nextT);
   };
 
