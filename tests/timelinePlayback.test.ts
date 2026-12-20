@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { resolveChapterForDay } from '../src/data/globalOperations';
+import { findAdjacentBattleEvent } from '../src/components/TimelineBar';
 import {
   MAJOR_DISPATCH_EVENTS,
   findCrossedDispatchEvent,
@@ -95,4 +98,26 @@ test('snapPlaybackDay floors fractional playback dayRef and clamps to [MIN_DAY, 
   // Bounds clamping
   assert.equal(snapPlaybackDay(MIN_DAY - 5.2), MIN_DAY);
   assert.equal(snapPlaybackDay(MAX_DAY + 3.9), MAX_DAY);
+});
+
+test('findAdjacentBattleEvent never skips consecutive-day events and TimelineBar elevates pins with ARIA states (USE-6)', () => {
+  const trinityDay = parseDateToDay('1945-07-16');
+  const potsdamDay = parseDateToDay('1945-07-17');
+
+  const nextFromTrinity = findAdjacentBattleEvent(trinityDay, 1);
+  assert.equal(nextFromTrinity?.e.id, 'ev-potsdam', 'Next Major Event from Trinity (1945-07-16) must land on Potsdam (1945-07-17)');
+  assert.equal(nextFromTrinity?.d, potsdamDay);
+
+  const prevFromPotsdam = findAdjacentBattleEvent(potsdamDay, -1);
+  assert.equal(prevFromPotsdam?.e.id, 'ev-trinity-test-1945', 'Previous Major Event from Potsdam must land on Trinity');
+  assert.equal(prevFromPotsdam?.d, trinityDay);
+
+  // Fractional day on Trinity still advances cleanly to Potsdam
+  assert.equal(findAdjacentBattleEvent(trinityDay + 0.8, 1)?.e.id, 'ev-potsdam');
+
+  const timelineSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'), 'utf8');
+  assert.match(timelineSrc, /h-3 pointer-events-none z-30/);
+  assert.match(timelineSrc, /group-focus-visible:opacity-100/);
+  assert.match(timelineSrc, /aria-label=\{`Loop Active Chapter/);
+  assert.match(timelineSrc, /aria-pressed=\{active\}/);
 });
