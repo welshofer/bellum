@@ -262,7 +262,16 @@ export function drawWorldMilitaryOverlays({
         if (day < item.startDay || day > item.endDay) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { route, pts, path2D, midPt } = item;
-        const spotAlpha = getSpotlightAlpha(route.faction, factionSpotlight);
+        const spotAlpha = getSpotlightAlpha(route.faction, factionSpotlight, {
+          theater:
+            route.type === 'convoy_pacific'
+              ? 'pacific'
+              : route.type === 'convoy_atlantic' || route.type === 'convoy_arctic' || route.type === 'uboat_zone'
+              ? 'atlantic'
+              : undefined,
+          lon: route.coordinates[0]?.[0],
+          day,
+        });
         ctx.save();
         ctx.globalAlpha = spotAlpha;
         if (route.type === 'uboat_zone') {
@@ -399,7 +408,11 @@ export function drawWorldMilitaryOverlays({
 
         const fCol = factionColors[arrow.faction]?.arrow || factionColors.germany.arrow;
         ctx.save();
-        ctx.globalAlpha = getSpotlightAlpha(arrow.faction, factionSpotlight);
+        ctx.globalAlpha = getSpotlightAlpha(arrow.faction, factionSpotlight, {
+          theater: arrow.theater,
+          lon: arrow.points[0]?.[0],
+          day,
+        });
         ctx.beginPath();
         ctx.moveTo(drawn[0][0], drawn[0][1]);
         for (let i = 1; i < drawn.length - 1; i++) {
@@ -447,7 +460,10 @@ export function drawWorldMilitaryOverlays({
         if (day < item.startDay || day > item.endDay) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { op, originPt: oPt, targets } = item;
-        const airSpotAlpha = getSpotlightAlpha(op.faction, factionSpotlight);
+        const airSpotAlpha = getSpotlightAlpha(op.faction, factionSpotlight, {
+          lon: op.origin[0],
+          day,
+        });
         const isVWeapon = op.type === 'v1_v2';
         const isAtomic = op.type === 'atomic';
         const isAirlift = op.type === 'airlift';
