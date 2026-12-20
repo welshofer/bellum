@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   TopHudState,
   computeBottomDockOffsets,
+  computeSlidePresenterInsets,
   computeStoryCardInsets,
   computeTopHudOffsets,
   formatLiveRegionAnnouncement,
@@ -447,4 +448,51 @@ test('createRetryableLazy recreates lazy wrappers on reset and ModalErrorBoundar
   assert.match(appSrc, /onRetry=\{handleRetryBookmarkModal\}/);
   assert.match(appSrc, /onRetry=\{handleRetryQuizModal\}/);
   assert.match(appSrc, /onRetry=\{handleRetryTourModal\}/);
+});
+
+test('clamps StoryCaptionCard & Slide Presenter insets on compact viewports and bounds top-center banners (USE-19)', () => {
+  // Compact viewport (<1024px) clamps horizontal insets to 16px even when sidebars are open
+  const compactStory = computeStoryCardInsets({
+    leftPanelVisible: true,
+    rightPanelVisible: true,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    timelineHeight: 140,
+    isCompactViewport: true,
+  });
+  assert.equal(compactStory.leftPx, 16);
+  assert.equal(compactStory.rightPx, 16);
+  assert.equal(compactStory.bottomPx, 160);
+
+  assert.deepEqual(
+    computeSlidePresenterInsets({
+      leftPanelVisible: true,
+      rightPanelVisible: true,
+      isCompactViewport: true,
+    }),
+    { leftPx: 16, rightPx: 16 }
+  );
+
+  // Negative controls: desktop viewports (false or omitted) retain exact 328px/366px clearances
+  const desktopStory = computeStoryCardInsets({
+    leftPanelVisible: true,
+    rightPanelVisible: true,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+  });
+  assert.equal(desktopStory.leftPx, 328);
+  assert.equal(desktopStory.rightPx, 366);
+  assert.deepEqual(
+    computeSlidePresenterInsets({
+      leftPanelVisible: true,
+      rightPanelVisible: true,
+      isCompactViewport: false,
+    }),
+    { leftPx: 328, rightPx: 366 }
+  );
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /computeSlidePresenterInsets\(/);
+  const clampCount = (appSrc.match(/max-w-\[calc\(100vw-24px\)\]/g) || []).length;
+  assert.ok(clampCount >= 5, `Expected >=5 top-center HUD banners clamped with max-w-[calc(100vw-24px)], found ${clampCount}`);
 });
