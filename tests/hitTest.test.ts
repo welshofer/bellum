@@ -11,6 +11,7 @@ import {
   pickBestHitTarget,
   recordPointerDown,
   recordPointerUp,
+  resolveHistoricalPickPriority,
 } from '../src/map/hitTest';
 import { HitTarget } from '../src/map/drawOverlays';
 import { PACIFIC_ISLAND_HIT_MIN_ZOOM } from '../src/map/drawEntities';
@@ -275,5 +276,23 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.equal(PACIFIC_ISLAND_HIT_MIN_ZOOM, 0.72);
     assert.ok(0.8 >= PACIFIC_ISLAND_HIT_MIN_ZOOM, 'Standard Pacific Theater zoom (k=0.8) must allow clicking atolls');
     assert.ok(0.5 < PACIFIC_ISLAND_HIT_MIN_ZOOM, 'Negative control: global zoomed-out view (k=0.5) suppresses crowded island hits');
+  });
+
+  it('picks 1938 Germany/Poland polygons pre-V-E Day and falls back to post-1945 borders after V-E Day (FUNC-22)', () => {
+    // Pre-V-E Day: East Prussia / Silesia picks Germany ('276'), pre-partition Kresy picks Poland ('616')
+    assert.equal(resolveHistoricalPickPriority(false, true, true, false), '276');
+    assert.equal(resolveHistoricalPickPriority(false, true, true, true), '276', 'Germany takes priority where 1938 polygons meet');
+    assert.equal(resolveHistoricalPickPriority(false, true, false, true), '616');
+    // After Poland partition (Oct 1939..May 1945): ger1938 still applies, pol1938 does not
+    assert.equal(resolveHistoricalPickPriority(false, false, true, false), '276');
+    assert.equal(resolveHistoricalPickPriority(false, false, false, true), null);
+    // Negative control: Post-war Europe (May 9 1945+) defers to modern Oder-Neisse polygons
+    assert.equal(resolveHistoricalPickPriority(true, false, true, true), null);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(mapSrc, /resolveHistoricalPickPriority\(/);
+    assert.match(overlaysSrc, /if \(!isPostWarEurope && countryId === '276' && bk\.ger1938Path\)/);
+    assert.match(overlaysSrc, /if \(!isPostWarEurope && prePolPartition && countryId === '616' && bk\.pol1938Path\)/);
   });
 });

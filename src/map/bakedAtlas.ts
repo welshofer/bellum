@@ -89,6 +89,8 @@ export function buildBakedGlobalAtlas() {
   const YUGO_BLOC = new Set(['688', '191', '070', '705', '499', '807']);
   const CZECH_BLOC = new Set(['203', '703']);
   const KOREA_BLOC = new Set(['408', '410']);
+  const SUDAN_BLOC = new Set(['729', '728']); // Anglo-Egyptian Sudan (South Sudan did not exist until 2011)
+  const ROMANIA_PRE1940_BLOC = new Set(['642', '498']); // Greater Romania + Bessarabia prior to June 1940
 
   const buildHistoricalBorderMesh = (dissolveCzech: boolean, dissolveKorea: boolean, dissolveBaltics: boolean) => {
     const ussrSet = dissolveBaltics ? USSR_EXPANDED_BLOC : USSR_BASE_BLOC;
@@ -96,6 +98,8 @@ export function buildBakedGlobalAtlas() {
       (INDIA_BLOC.has(idA) && INDIA_BLOC.has(idB)) ||
       (ussrSet.has(idA) && ussrSet.has(idB)) ||
       (YUGO_BLOC.has(idA) && YUGO_BLOC.has(idB)) ||
+      (SUDAN_BLOC.has(idA) && SUDAN_BLOC.has(idB)) ||
+      (!dissolveBaltics && ROMANIA_PRE1940_BLOC.has(idA) && ROMANIA_PRE1940_BLOC.has(idB)) ||
       (dissolveCzech && CZECH_BLOC.has(idA) && CZECH_BLOC.has(idB)) ||
       (dissolveKorea && KOREA_BLOC.has(idA) && KOREA_BLOC.has(idB));
 
@@ -179,6 +183,14 @@ export function buildBakedGlobalAtlas() {
   const pol1938Path = pol1938F ? new Path2D(pathStr(pol1938F) || '') : null;
   const rom1938Path = rom1938F ? new Path2D(pathStr(rom1938F) || '') : null;
   const fin1938Path = fin1938F ? new Path2D(pathStr(fin1938F) || '') : null;
+
+  const featureBBox = (f: GeoJSON.Feature | null): WorldBBox | null => {
+    if (!f) return null;
+    const b = pathStr.bounds(f);
+    return [b[0][0], b[0][1], b[1][0], b[1][1]];
+  };
+  const ger1938BBox = featureBBox(ger1938F);
+  const pol1938BBox = featureBBox(pol1938F);
 
   const sudetenPath = makePolyPath2D(SUDETENLAND_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
   const karafutoPath = makePolyPath2D(KARAFUTO_KURILS_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
@@ -365,6 +377,8 @@ export function buildBakedGlobalAtlas() {
     yugoslaviaClipPath,
     ger1938Path,
     pol1938Path,
+    ger1938BBox,
+    pol1938BBox,
     rom1938Path,
     fin1938Path,
     sudetenPath,

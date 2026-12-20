@@ -225,3 +225,20 @@ export function consumePointerClick(
   }
   return true;
 }
+
+/**
+ * Resolves pre-V-E Day historical 1938 country picking priority (East Prussia / Silesia / 1938 Poland Kresy)
+ * so clicks inside visually painted 1938 borders select Germany ('276') or Poland ('616') rather than
+ * post-1945 modern polygons. Returns null after V-E Day when modern Oder-Neisse borders apply.
+ */
+export function resolveHistoricalPickPriority(
+  isPostWarEurope: boolean,
+  prePolPartition: boolean,
+  inGer1938: boolean,
+  inPol1938: boolean
+): '276' | '616' | null {
+  if (isPostWarEurope) return null;
+  if (inGer1938) return '276';
+  if (prePolPartition && inPol1938) return '616';
+  return null;
+}

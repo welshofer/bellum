@@ -64,6 +64,7 @@ import {
   pickBestHitTarget,
   recordPointerDown,
   recordPointerUp,
+  resolveHistoricalPickPriority,
 } from '../map/hitTest';
 import {
   drawBattleMarkers,
@@ -116,6 +117,7 @@ import {
   computeBeachCalloutPositions,
   computePointsBBox,
   createHatchPattern,
+  isPointInBBox,
   isVerticalBandVisible,
   sampleProjectedKeyframes,
   solveUnitCollisions,
@@ -230,6 +232,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     wh: WORLD_H,
   });
   const lastScaleKeyRef = useRef<string>('');
+  const pointerInsideRef = useRef<boolean>(false);
+  const lastCenterCoordKeyRef = useRef<string>('');
 
   const transformRef = useRef<d3Zoom.ZoomTransform>(d3Zoom.zoomIdentity);
   const initializedViewRef = useRef<boolean>(false);
@@ -746,6 +750,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       const centerLonLat = invertGlobal(vpWx + vpWw / 2, vpWy + vpWh / 2);
       const centerLat = centerLonLat[1];
+      if (!pointerInsideRef.current && coordReadoutRef.current) {
+        const cLon = normalizeLon(centerLonLat[0]);
+        const cKey = `${centerLat.toFixed(2)}|${cLon.toFixed(2)}`;
+        if (lastCenterCoordKeyRef.current !== cKey) {
+          lastCenterCoordKeyRef.current = cKey;
+          coordReadoutRef.current.textContent = `${Math.abs(centerLat).toFixed(2)}°${centerLat >= 0 ? 'N' : 'S'}  ${Math.abs(cLon).toFixed(2)}°${cLon >= 0 ? 'E' : 'W'}`;
+        }
+      }
       if (cameraSnapshotRef) {
         const baseFit = sz.width / WORLD_W;
         const snapshotLat = clampCameraSnapshotLat(centerLat);
@@ -1576,6 +1588,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 ctx.stroke();
                 ctx.fillStyle = '#9be0ff';
                 ctx.fillText(b.name, c.labelX, c.labelY);
+                placedLabels.push({
+                  x: c.labelX - c.width / 2,
+                  y: c.labelY - 6,
+                  w: c.width,
+                  h: 12,
+                });
               }
             }
           }
@@ -2115,7 +2133,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     if (hoverRafRef.current) cancelAnimationFrame(hoverRafRef.current);
   }, []);
 
-  // ULTRA-FAST WRAPPED Global Country Hit-Testing (< 0.05ms!), gated on layers.political
+  // ULTRA-FAST WRAPPED Global Country Hit-Testing (< 0.05ms!), honoring pre-V-E 1938 Germany/Poland borders
   const findCountryAtScreen = (sx: number, sy: number): CountryProfile | null => {
     if (!stateRef.current.layers.political) return null;
     const hctx = ensureHitCtx();
@@ -2124,6 +2142,32 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const rawWx = (sx - t.x) / t.k;
     const wx = ((rawWx % WORLD_W) + WORLD_W) % WORLD_W;
     const wy = (sy - t.y) / t.k;
+
+    const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
+    const { isPostWarEurope, prePolPartition } = resolveWorldEraFlags(activeDay);
+    if (!isPostWarEurope) {
+      const inGer1938 = Boolean(
+        baked.ger1938Path &&
+          (!baked.ger1938BBox || isPointInBBox([wx, wy], baked.ger1938BBox)) &&
+          hctx.isPointInPath(baked.ger1938Path, wx, wy)
+      );
+      const inPol1938 = Boolean(
+        prePolPartition &&
+          baked.pol1938Path &&
+          (!baked.pol1938BBox || isPointInBBox([wx, wy], baked.pol1938BBox)) &&
+          hctx.isPointInPath(baked.pol1938Path, wx, wy)
+      );
+      const historicalId = resolveHistoricalPickPriority(
+        isPostWarEurope,
+        prePolPartition,
+        inGer1938,
+        inPol1938
+      );
+      if (historicalId) {
+        const histProfile = baked.countriesByProfileId.get(historicalId)?.[0]?.profile;
+        if (histProfile) return histProfile;
+      }
+    }
 
     for (const c of baked.countries) {
       if (!c.profile) continue;
@@ -2204,6 +2248,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   };
 
   const handlePointerMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    pointerInsideRef.current = true;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -2456,6 +2501,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         onPointerCancel={handlePointerUpOrCancel}
         onMouseMove={handlePointerMove}
         onMouseLeave={() => {
+          pointerInsideRef.current = false;
+          lastCenterCoordKeyRef.current = '';
           if (hoverRafRef.current) {
             cancelAnimationFrame(hoverRafRef.current);
             hoverRafRef.current = 0;
