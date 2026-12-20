@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { LAYER_ITEMS, LayerToggleItem } from '../src/components/ClassroomSidebar';
+import { ensureLayerForEntity } from '../src/utils/hudLayout';
+import { BATTLE_EVENTS } from '../src/data/operations';
+import { MILITARY_UNITS } from '../src/data/units';
+import { FORTIFICATIONS } from '../src/data/fortifications';
+import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
+import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
+import { POSTWAR_ZONES } from '../src/data/frontlines';
+import { COUNTRIES } from '../src/data/countries';
+import { AIR_OPERATIONS, NAVAL_ROUTES } from '../src/data/operations';
 import { LayerVisibility } from '../src/types/ww2';
 
 type LabelEl = React.ReactElement<{
@@ -81,4 +92,59 @@ test('LAYER_ITEMS exposes all 13 cartographic layers with non-empty metadata', (
   for (const item of LAYER_ITEMS) {
     assert.ok(item.label.length > 0 && item.desc.length > 0);
   }
+});
+
+test('ensureLayerForEntity reveals hidden entity layers immutably and preserves reference equality when visible (FUNC-31)', () => {
+  const allOff: LayerVisibility = {
+    political: false,
+    occupationShading: false,
+    frontlines: false,
+    units: false,
+    arrows: false,
+    fortifications: false,
+    airWar: false,
+    navalWar: false,
+    battles: false,
+    ukBuildup: false,
+    geography: false,
+    seasons: false,
+    labels: false,
+  };
+  const allOn: LayerVisibility = {
+    political: true,
+    occupationShading: true,
+    frontlines: true,
+    units: true,
+    arrows: true,
+    fortifications: true,
+    airWar: true,
+    navalWar: true,
+    battles: true,
+    ukBuildup: true,
+    geography: true,
+    seasons: true,
+    labels: true,
+  };
+
+  assert.equal(ensureLayerForEntity(allOff, { kind: 'battle', data: BATTLE_EVENTS[0] }).battles, true);
+  assert.equal(ensureLayerForEntity(allOff, { kind: 'unit', data: MILITARY_UNITS[0] }).units, true);
+  assert.equal(ensureLayerForEntity(allOff, { kind: 'fortification', data: FORTIFICATIONS[0] }).fortifications, true);
+  assert.equal(ensureLayerForEntity(allOff, { kind: 'air', data: AIR_OPERATIONS[0] }).airWar, true);
+  assert.equal(ensureLayerForEntity(allOff, { kind: 'naval', data: NAVAL_ROUTES[0] }).navalWar, true);
+  const islLayers = ensureLayerForEntity(allOff, { kind: 'island', data: PACIFIC_ISLAND_NODES[0] });
+  assert.equal(islLayers.frontlines, true);
+  assert.equal(islLayers.labels, true);
+  assert.equal(ensureLayerForEntity(allOff, { kind: 'landmark', data: TACTICAL_LANDMARKS[0] }).labels, true);
+  const pzLayers = ensureLayerForEntity(allOff, { kind: 'postwar_zone', data: POSTWAR_ZONES[0] });
+  assert.equal(pzLayers.political, true);
+  assert.equal(pzLayers.labels, true);
+  assert.equal(ensureLayerForEntity(allOff, { kind: 'country', data: COUNTRIES[0] }).political, true);
+
+  // Negative controls: strict reference equality when already enabled or entity is null
+  assert.equal(ensureLayerForEntity(allOn, { kind: 'battle', data: BATTLE_EVENTS[0] }), allOn);
+  assert.equal(ensureLayerForEntity(allOff, null), allOff);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok((appSrc.match(/ensureLayerForEntity\(/g) || []).length >= 6);
+  assert.match(appSrc, /onJumpDirectDate=\{\(isoDate\) => \{[\s\S]{0,120}setTrackedUnitId\(null\);/);
 });

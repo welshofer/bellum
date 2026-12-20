@@ -1,3 +1,4 @@
+import type { LayerVisibility, SelectedEntity } from '../types/ww2';
 import { formatDayISO } from './time';
 
 export interface TopHudState {
@@ -183,4 +184,39 @@ export function shouldAutoFollowChapter(input: {
   if (input.nextChapterId === input.prevChapterId) return false;
   if (input.trackedUnitId) return false;
   return (input.storyMode || input.autoFollow) && input.isPlaying;
+}
+
+const ENTITY_REQUIRED_LAYERS: Record<
+  NonNullable<SelectedEntity>['kind'],
+  readonly (keyof LayerVisibility)[]
+> = {
+  battle: ['battles'],
+  unit: ['units'],
+  fortification: ['fortifications'],
+  air: ['airWar'],
+  naval: ['navalWar'],
+  island: ['frontlines', 'labels'],
+  landmark: ['labels'],
+  postwar_zone: ['political', 'labels'],
+  country: ['political'],
+};
+
+/**
+ * Ensures the cartographic layer(s) needed to render `entity` are enabled.
+ * Returns the exact same `layers` object reference when already visible so React skips re-renders.
+ */
+export function ensureLayerForEntity(
+  layers: LayerVisibility,
+  entity: SelectedEntity
+): LayerVisibility {
+  if (!entity) return layers;
+  const required = ENTITY_REQUIRED_LAYERS[entity.kind];
+  if (required.every((k) => layers[k])) {
+    return layers;
+  }
+  const next: LayerVisibility = { ...layers };
+  for (const k of required) {
+    next[k] = true;
+  }
+  return next;
 }

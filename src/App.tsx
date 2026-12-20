@@ -40,6 +40,7 @@ import {
   computeBottomDockOffsets,
   computeStoryCardInsets,
   computeTopHudOffsets,
+  ensureLayerForEntity,
   formatLiveRegionAnnouncement,
   resolvePresentationToggle,
   shouldAutoFollowChapter,
@@ -604,6 +605,7 @@ export function App() {
       if (!u || u.waypoints.length === 0) return;
       const wp0 = u.waypoints[0];
       setLoopChapter(false);
+      setLayers((prev) => ensureLayerForEntity(prev, { kind: 'unit', data: u }));
       setDayBoth(parseDateToDay(wp0.date));
       flyTo([wp0.lon, wp0.lat], 2.9, 'custom', true);
       setTrackedUnitId(unitId);
@@ -625,6 +627,7 @@ export function App() {
       setDayBoth(parseDateToDay(b.date));
       flyTo([b.lon, b.lat], 3.3, 'custom');
       setSelected({ kind: 'battle', data: b });
+      setLayers((prev) => ensureLayerForEntity(prev, { kind: 'battle', data: b }));
       openRightInspector();
     },
     [flyTo, openRightInspector, setDayBoth]
@@ -634,6 +637,7 @@ export function App() {
     (b: BattleEvent) => {
       const plan = computeBattleReplayPlan(b);
       setLoopChapter(false);
+      setLayers((prev) => ensureLayerForEntity(prev, { kind: 'battle', data: b }));
       setTrackedUnitId(null);
       setActiveDispatch(null);
       setDayBoth(plan.startDay);
@@ -656,6 +660,7 @@ export function App() {
         flyTo([wp0.lon, wp0.lat], 3.1, 'custom', track);
       }
       setSelected({ kind: 'unit', data: u });
+      setLayers((prev) => ensureLayerForEntity(prev, { kind: 'unit', data: u }));
       openRightInspector();
       if (track) {
         setTrackedUnitId(u.id);
@@ -669,6 +674,7 @@ export function App() {
       const b = BATTLE_EVENTS.find((ev) => ev.id === battleId);
       if (b) {
         setSelected({ kind: 'battle', data: b });
+        setLayers((prev) => ensureLayerForEntity(prev, { kind: 'battle', data: b }));
         openRightInspector();
       }
     },
@@ -751,7 +757,9 @@ export function App() {
         flyTo(entry.coords, entry.zoom ?? 3.0, 'custom');
       }
       if (entry.entity) {
-        setSelected(entry.entity);
+        const entity = entry.entity;
+        setLayers((prev) => ensureLayerForEntity(prev, entity));
+        setSelected(entity);
         openRightInspector();
       }
     },
@@ -1479,6 +1487,7 @@ export function App() {
               onSelectEntry={handleSelectSearchEntry}
               onJumpDirectDate={(isoDate) => {
                 setIsPlaying(false);
+                setTrackedUnitId(null);
                 setDayBoth(parseDateToDay(isoDate));
               }}
             />
