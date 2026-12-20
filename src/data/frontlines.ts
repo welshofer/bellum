@@ -1176,6 +1176,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-british-germany',
     name: 'British Occupation Zone (Germany)',
+    country: 'germany',
     power: 'uk',
     labelCoords: [8.4, 52.8],
     coordinates: [
@@ -1188,6 +1189,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-us-germany',
     name: 'U.S. Occupation Zone (Germany)',
+    country: 'germany',
     power: 'usa',
     labelCoords: [10.8, 49.6],
     coordinates: [
@@ -1200,6 +1202,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-french-germany',
     name: 'French Occupation Zone (Germany)',
+    country: 'germany',
     power: 'france',
     labelCoords: [7.6, 48.9],
     coordinates: [
@@ -1212,6 +1215,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-soviet-germany',
     name: 'Soviet Occupation Zone (East Germany)',
+    country: 'germany',
     power: 'ussr',
     labelCoords: [12.5, 52.0],
     coordinates: [
@@ -1224,6 +1228,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-soviet-austria',
     name: 'Soviet Zone (Eastern Austria)',
+    country: 'austria',
     power: 'ussr',
     labelCoords: [16.1, 48.2],
     coordinates: [
@@ -1234,6 +1239,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-us-austria',
     name: 'U.S. Zone (Austria)',
+    country: 'austria',
     power: 'usa',
     labelCoords: [13.5, 47.8],
     coordinates: [
@@ -1244,6 +1250,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-british-austria',
     name: 'British Zone (Southern Austria)',
+    country: 'austria',
     power: 'uk',
     labelCoords: [14.6, 46.9],
     coordinates: [
@@ -1254,6 +1261,7 @@ export const POSTWAR_ZONES: PostWarZone[] = [
   {
     id: 'zone-french-austria',
     name: 'French Zone (Western Austria)',
+    country: 'austria',
     power: 'france',
     labelCoords: [10.8, 47.2],
     coordinates: [
