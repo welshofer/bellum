@@ -127,3 +127,20 @@ test('Quick Date Picker stays open across multi-segment date edits and exposes a
     'Quick Date chips should still close the popover on click'
   );
 });
+
+test('shouldDismissOnEscape ignores IME composition and yields to foreground aria-modal dialogs (USE-8)', () => {
+  assert.equal(shouldDismissOnEscape(true, 'Escape', { isComposing: true }), false);
+  assert.equal(shouldDismissOnEscape(true, 'Escape', { hasForegroundModal: true }), false);
+  // Negative control: dismisses normally when no foreground modal or IME composition is active
+  assert.equal(
+    shouldDismissOnEscape(true, 'Escape', { isComposing: false, hasForegroundModal: false }),
+    true
+  );
+
+  const hookSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/hooks/useDismissablePopover.ts'),
+    'utf8'
+  );
+  assert.match(hookSrc, /document\.querySelector\('\[aria-modal="true"\]'\)/);
+  assert.match(hookSrc, /e\.isComposing \|\| e\.key === 'Process' \|\| e\.keyCode === 229/);
+});

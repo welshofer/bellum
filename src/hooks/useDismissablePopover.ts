@@ -21,9 +21,17 @@ export function shouldDismissOnPointerDown<T>(
 
 /**
  * Determines whether a keydown event should dismiss an open popover.
+ * Ignores IME composition and yields when a foreground [aria-modal="true"] dialog sits above.
  */
-export function shouldDismissOnEscape(isOpen: boolean, key: string): boolean {
-  return isOpen && key === 'Escape';
+export function shouldDismissOnEscape(
+  isOpen: boolean,
+  key: string,
+  opts?: { isComposing?: boolean; hasForegroundModal?: boolean }
+): boolean {
+  if (!isOpen || key !== 'Escape') return false;
+  if (opts?.isComposing) return false;
+  if (opts?.hasForegroundModal) return false;
+  return true;
 }
 
 /**
@@ -46,7 +54,17 @@ export function useDismissablePopover(
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (shouldDismissOnEscape(true, e.key)) {
+      const popoverInsideModal = refs.some((r) => Boolean(r.current?.closest('[aria-modal="true"]')));
+      const hasForegroundModal =
+        !popoverInsideModal &&
+        typeof document !== 'undefined' &&
+        Boolean(document.querySelector('[aria-modal="true"]'));
+      if (
+        shouldDismissOnEscape(true, e.key, {
+          isComposing: e.isComposing || e.key === 'Process' || e.keyCode === 229,
+          hasForegroundModal,
+        })
+      ) {
         e.preventDefault();
         e.stopPropagation();
         onClose();

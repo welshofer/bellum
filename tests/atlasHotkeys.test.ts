@@ -237,3 +237,47 @@ test('computeSteppedDay floors fractional dayRef before applying arrow-key delta
   assert.equal(steppedMinus7, 4655);
   assert.ok(Number.isInteger(steppedMinus7));
 });
+
+test('ignores IME composition and suppresses key-repeat strobing on discrete toggles while preserving continuous repeats (USE-8)', () => {
+  // IME composition events must never fire hotkeys
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: ' ', code: 'Space', isComposing: true }), BASE_CTX),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Process', code: 'KeyF' }), BASE_CTX),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape', keyCode: 229 }), { ...BASE_CTX, helpOpen: true }),
+    { type: 'none' }
+  );
+
+  // Held discrete keys must not strobe play/pause, presentation, layers, modals, or Escape
+  for (const ev of [
+    makeKey({ key: ' ', code: 'Space', repeat: true }),
+    makeKey({ key: 'f', repeat: true }),
+    makeKey({ key: 'g', repeat: true }),
+    makeKey({ key: 'b', repeat: true }),
+    makeKey({ key: 'q', repeat: true }),
+    makeKey({ key: 't', repeat: true }),
+    makeKey({ key: 'k', metaKey: true, repeat: true }),
+    makeKey({ key: 'Escape', repeat: true }),
+  ]) {
+    assert.deepEqual(resolveAtlasHotkeyAction(ev, BASE_CTX), { type: 'none' });
+  }
+
+  // Negative control: continuous navigation/zoom/chapter keys still repeat smoothly when held
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'ArrowRight', repeat: true }), BASE_CTX),
+    { type: 'step_days', delta: 7, preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: '+', repeat: true }), BASE_CTX),
+    { type: 'zoom_by', factor: 1.4, preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: ']', repeat: true }), BASE_CTX),
+    { type: 'step_chapter', delta: 1 }
+  );
+});
