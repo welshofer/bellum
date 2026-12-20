@@ -7,6 +7,31 @@ export interface ProjectedKeyframe {
   pts: [number, number][];
 }
 
+export type WorldBBox = [minX: number, minY: number, maxX: number, maxY: number];
+
+/** Computes the tight [minX, minY, maxX, maxY] bounding box of projected 2D world points. */
+export function computePointsBBox(pts: readonly [number, number][], pad = 0): WorldBBox {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i][0];
+    const y = pts[i][1];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (minX === Infinity) return [0, 0, 0, 0];
+  return [minX - pad, minY - pad, maxX + pad, maxY + pad];
+}
+
+/** Fast axis-aligned bounding-box overlap test for viewport frustum culling. */
+export function bboxesIntersect(a: WorldBBox, b: WorldBBox): boolean {
+  return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+}
+
 export function createHatchPattern(
   color: string,
   spacing = 8,
