@@ -22,6 +22,7 @@ import {
   getRelatedBattlesForNavalRoute,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
+  minDistanceToPolylineKm,
 } from '../src/utils/relations';
 import { parseDateToDay } from '../src/utils/time';
 
@@ -119,5 +120,52 @@ describe('historical entity cross-link relations', () => {
     assert.match(inspectorSrc, /getRelatedBattlesForFortification/);
     assert.match(inspectorSrc, /getRelatedBattlesForAirOp/);
     assert.match(inspectorSrc, /getRelatedBattlesForNavalRoute/);
+  });
+
+  it('prevents Turkey/Marianas collision, matches major overseas belligerents, links naval/amphibious units, and measures polyline segments (FUNC-9)', () => {
+    const turkey = COUNTRIES.find((c) => c.id === '792');
+    assert.ok(turkey, 'Expected Turkey in dataset');
+    const turkeyLinks = getRelatedBattlesForCountry(turkey, 10);
+    assert.ok(
+      !turkeyLinks.some((l) => l.label.toLowerCase().includes('marianas') || l.label.toLowerCase().includes('turkey shoot')),
+      `Turkey must not falsely match Marianas Turkey Shoot: ${turkeyLinks.map((l) => l.label).join(', ')}`
+    );
+
+    for (const [id, label] of [
+      ['840', 'United States'],
+      ['124', 'Canada'],
+      ['036', 'Australia'],
+      ['076', 'Brazil'],
+      ['643', 'USSR'],
+    ] as const) {
+      const country = COUNTRIES.find((c) => c.id === id);
+      assert.ok(country, `Expected ${label} (${id}) in dataset`);
+      const links = getRelatedBattlesForCountry(country, 5);
+      assert.ok(links.length >= 2, `Expected >=2 historically relevant events for ${label}, got ${links.length}`);
+    }
+
+    const bismarck = MILITARY_UNITS.find((u) => u.id === 'ger-bismarck');
+    assert.ok(bismarck);
+    const bismarckBattles = getRelatedBattlesForUnit(bismarck, 5);
+    assert.ok(
+      bismarckBattles.some((b) => b.id === 'b:ev-bismarck'),
+      `Expected Bismarck to link to ev-bismarck, got ${bismarckBattles.map((b) => b.id).join(', ')}`
+    );
+
+    const torchUnit = MILITARY_UNITS.find((u) => u.id === 'us-torch-2corps');
+    assert.ok(torchUnit);
+    const torchBattles = getRelatedBattlesForUnit(torchUnit, 5);
+    assert.ok(
+      torchBattles.some((b) => b.id === 'b:ev-torch'),
+      `Expected US II Corps to link to ev-torch, got ${torchBattles.map((b) => b.id).join(', ')}`
+    );
+
+    // Mid-segment distance on a long east-west Atlantic leg (vertices 40° apart, point dead center)
+    const segDist = minDistanceToPolylineKm([-30, 45], [[-50, 45], [-10, 45]]);
+    assert.ok(segDist < 100, `Expected mid-segment distance < 100km, got ${segDist}`);
+
+    // Antimeridian segment from 170°E to 170°W with target at 180°
+    const datelineDist = minDistanceToPolylineKm([180, 20], [[170, 20], [-170, 20]]);
+    assert.ok(datelineDist < 50, `Expected antimeridian mid-segment distance < 50km, got ${datelineDist}`);
   });
 });
