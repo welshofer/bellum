@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as d3Selection from 'd3-selection';
 import * as d3Zoom from 'd3-zoom';
 import 'd3-transition';
@@ -63,7 +63,6 @@ import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { TacticalMinimap } from './TacticalMinimap';
 import {
-  ANSCHLUSS_DAY,
   BLACK_PIT_END,
   BLACK_PIT_START,
   DDAY_END,
@@ -634,7 +633,6 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const isPostWarEurope = day > VE_DAY;
       const prePolPartition = day < POLAND_END;
       const preBessarabia = day < ROM_BESS_DAY;
-      const preAnschluss = day < ANSCHLUSS_DAY;
       const preWinterWarEnd = day < WINTER_WAR_END;
       const hasKarafutoJapan = day < KARAFUTO_END;
       const hasViennaTransylvania = day >= VIENNA_AWARD_START && day <= VIENNA_AWARD_END;
@@ -655,7 +653,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // LAYER A2: WORLD-SPACE POLITICAL BASE ATLAS (4096×2520 — ZERO pan/zoom re-rasterization!)
       // Redraws ONLY ~4 times across the entire 1931-1946 era!
       // ------------------------------------------------------------------
-      const worldEraKey = `${activeTheme}|${activePalette}|${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${preAnschluss ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
+      const worldEraKey = `${activeTheme}|${activePalette}|${ly.political ? 1 : 0}|${ly.geography ? 1 : 0}|${isPostWarEurope ? 1 : 0}|${prePolPartition ? 1 : 0}|${preBessarabia ? 1 : 0}|${preWinterWarEnd ? 1 : 0}|${hasKarafutoJapan ? 1 : 0}|${hasViennaTransylvania ? 1 : 0}`;
       if (worldBaseCacheKeyRef.current !== worldEraKey) {
         worldBaseCacheKeyRef.current = worldEraKey;
         renderWorldBaseCanvas(worldBaseCanvasRef.current, {
@@ -1999,18 +1997,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     zoomControlRef.current = { zoomBy: handleZoomBy };
   }
 
-  const handlePanToLonLat = (lon: number, lat: number) => {
+  const handlePanToLonLat = useCallback((lon: number, lat: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
     stateRef.current.onStopTracking?.();
     stateRef.current.onManualViewportChange?.();
     const curK = transformRef.current.k;
+    const { width, height } = stateRef.current.size;
     const [wx, wy] = projectGlobal(lon, lat);
-    const tx = size.width / 2 - wx * curK;
-    const ty = size.height / 2 - wy * curK;
+    const tx = width / 2 - wx * curK;
+    const ty = height / 2 - wy * curK;
     const nextT = d3Zoom.zoomIdentity.translate(tx, ty).scale(curK);
     transformRef.current = nextT;
     d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, nextT);
-  };
+  }, []);
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (stateRef.current.rulerActive || stateRef.current.annotateActive || !canvasRef.current || !zoomBehaviorRef.current) return;

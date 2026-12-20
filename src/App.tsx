@@ -845,6 +845,38 @@ export function App() {
     }
   }, [rightOpen]);
 
+  // Stable memoized callbacks so React.memo HUD components stay idle during 15Hz playback ticks
+  const handleToggleAutoFollow = useCallback(() => setAutoFollow((a) => !a), []);
+  const handleToggleAxisPeak = useCallback(() => setShowAxisPeak((v) => !v), []);
+  const handleToggleTelemetry = useCallback(() => setShowTelemetry((v) => !v), []);
+  const handleCloseTelemetry = useCallback(() => setShowTelemetry(false), []);
+  const handleToggleLoopChapter = useCallback(() => setLoopChapter((v) => !v), []);
+  const handleOpenSearch = useCallback(() => setSearchOpen(true), []);
+  const handleOpenBookmarks = useCallback(() => setBookmarksOpen(true), []);
+  const handleOpenHelp = useCallback(() => setHelpOpen(true), []);
+  const handleToggleQuiz = useCallback(() => {
+    setIsPlaying(false);
+    setQuizOpen((v) => !v);
+  }, []);
+  const handleCloseLeft = useCallback(() => setLeftOpen(false), []);
+  const handleCloseRight = useCallback(() => {
+    if (presentationMode) setSelected(null);
+    else setRightOpen(false);
+  }, [presentationMode]);
+  const handleDismissDispatch = useCallback(() => setActiveDispatch(null), []);
+  const handleStopTracking = useCallback(() => setTrackedUnitId(null), []);
+  const handleResetGlobalView = useCallback(() => {
+    if (CAMERA_VIEWS[0]) handleSelectCamera(CAMERA_VIEWS[0]);
+  }, [handleSelectCamera]);
+  const handleManualViewportChange = useCallback(() => setActiveCameraId('custom'), []);
+  const handleScrubDay = useCallback(
+    (d: number) => {
+      setIsPlaying(false);
+      setDayBoth(d);
+    },
+    [setDayBoth]
+  );
+
   const isTourVisible =
     tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
 
@@ -956,7 +988,7 @@ export function App() {
         telemetryOpen={showTelemetry && !presentationMode}
         telemetryHeight={telemetryHeight}
         trackedUnitId={trackedUnitId}
-        onStopTracking={() => setTrackedUnitId(null)}
+        onStopTracking={handleStopTracking}
         rulerActive={rulerActive}
         onToggleRuler={handleToggleRuler}
         annotateActive={annotateActive}
@@ -971,8 +1003,8 @@ export function App() {
         factionSpotlight={factionSpotlight}
         mapTheme={mapTheme}
         zoomControlRef={mapZoomControlRef}
-        onResetGlobalView={() => CAMERA_VIEWS[0] && handleSelectCamera(CAMERA_VIEWS[0])}
-        onManualViewportChange={() => setActiveCameraId('custom')}
+        onResetGlobalView={handleResetGlobalView}
+        onManualViewportChange={handleManualViewportChange}
         winterPillTopPx={topHud.winterPillTopPx}
       />
 
@@ -981,11 +1013,11 @@ export function App() {
         activeCameraId={activeCameraId}
         onSelectCamera={handleSelectCamera}
         autoFollow={autoFollow}
-        onToggleAutoFollow={() => setAutoFollow((a) => !a)}
+        onToggleAutoFollow={handleToggleAutoFollow}
         showAxisPeak={showAxisPeak}
-        onToggleAxisPeak={() => setShowAxisPeak((v) => !v)}
+        onToggleAxisPeak={handleToggleAxisPeak}
         showTelemetry={showTelemetry}
-        onToggleTelemetry={() => setShowTelemetry((v) => !v)}
+        onToggleTelemetry={handleToggleTelemetry}
         onCopyShareLink={handleCopyShareLink}
         presentationMode={presentationMode}
         onTogglePresentation={handleTogglePresentation}
@@ -993,20 +1025,17 @@ export function App() {
         onToggleLeft={handleToggleLeft}
         rightOpen={rightOpen}
         onToggleRight={handleToggleRight}
-        onOpenSearch={() => setSearchOpen(true)}
-        onOpenBookmarks={() => setBookmarksOpen(true)}
+        onOpenSearch={handleOpenSearch}
+        onOpenBookmarks={handleOpenBookmarks}
         bookmarkCount={bookmarks.length}
         onExportPng={handleExportPng}
         quizOpen={quizOpen}
-        onToggleQuiz={() => {
-          setIsPlaying(false);
-          setQuizOpen((v) => !v);
-        }}
+        onToggleQuiz={handleToggleQuiz}
         storyMode={storyMode}
         onToggleStoryMode={handleToggleStoryMode}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
-        onOpenHelp={() => setHelpOpen(true)}
+        onOpenHelp={handleOpenHelp}
       />
 
       {/* Left Classroom Chapters, Events, OOB Units, Layers & Legend Sidebar */}
@@ -1028,7 +1057,7 @@ export function App() {
         mapTheme={mapTheme}
         onChangeMapTheme={handleChangeMapTheme}
         isOpen={!presentationMode && leftOpen}
-        onClose={() => setLeftOpen(false)}
+        onClose={handleCloseLeft}
       />
 
       {/* Right Classroom Briefing & Entity Dossier Inspector */}
@@ -1040,10 +1069,7 @@ export function App() {
         onJumpToDate={handleJumpToDate}
         palette={palette}
         isOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
-        onClose={() => {
-          if (presentationMode) setSelected(null);
-          else setRightOpen(false);
-        }}
+        onClose={handleCloseRight}
         trackedUnitId={trackedUnitId}
         onToggleTrackUnit={handleToggleTrackUnit}
         onPlayUnitOdyssey={handlePlayUnitOdyssey}
@@ -1159,7 +1185,7 @@ export function App() {
       <DispatchToast
         battle={activeDispatch}
         onInspect={handleInspectBattle}
-        onDismiss={() => setActiveDispatch(null)}
+        onDismiss={handleDismissDispatch}
         topPx={topHud.dispatchTopPx}
       />
 
@@ -1265,12 +1291,9 @@ export function App() {
       {/* Collapsible Live Strategic Telemetry Bar (Carriers, Atlantic Tonnage & War Production) */}
       <TelemetryBar
         currentDay={currentDay}
-        onChangeDay={(d) => {
-          setIsPlaying(false);
-          setDayBoth(d);
-        }}
+        onChangeDay={handleScrubDay}
         isOpen={showTelemetry && !presentationMode}
-        onClose={() => setShowTelemetry(false)}
+        onClose={handleCloseTelemetry}
         leftSidebarOpen={!presentationMode && leftOpen}
         rightSidebarOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
         onHeightChange={setTelemetryHeight}
@@ -1279,10 +1302,7 @@ export function App() {
       {/* Bottom Interactive Timeline Scrubber (1931–1946) */}
       <TimelineBar
         currentDay={currentDay}
-        onChangeDay={(d) => {
-          setIsPlaying(false);
-          setDayBoth(d);
-        }}
+        onChangeDay={handleScrubDay}
         isPlaying={isPlaying}
         onTogglePlay={handleTogglePlay}
         speedDaysPerSec={speedDaysPerSec}
@@ -1291,7 +1311,7 @@ export function App() {
         presentationMode={presentationMode}
         activeChapter={activeChapter}
         loopChapter={loopChapter}
-        onToggleLoopChapter={() => setLoopChapter((v) => !v)}
+        onToggleLoopChapter={handleToggleLoopChapter}
       />
 
       {/* Global Atlas Fuzzy Search & Date Jump Command Palette (Lazy Chunk) */}
