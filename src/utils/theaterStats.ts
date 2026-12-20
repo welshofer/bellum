@@ -5,7 +5,7 @@ import { sampleTelemetryAtDay } from '../data/telemetry';
 import { MILITARY_UNITS } from '../data/units';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
 import { MilitaryUnit } from '../types/ww2';
-import { parseDateToDay } from './time';
+import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from './time';
 
 const DUPLICATE_SUBREPUBLIC_IDS = new Set([
   '804',
@@ -71,6 +71,7 @@ export interface GlobalWarSnapshot {
   axisUnits: number;
   alliedUnits: number;
   sovietUnits: number;
+  neutralUnits: number;
   totalActiveUnits: number;
   pacificAllied: number;
   pacificJapan: number;
@@ -83,7 +84,7 @@ export interface GlobalWarSnapshot {
  * Pacific island ownership, and active engagements for any timeline day (1931–1946).
  */
 export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
-  const keyDay = Math.floor(day);
+  const keyDay = Number.isFinite(day) ? clamp(Math.floor(day), MIN_DAY, MAX_DAY) : MIN_DAY;
   const cached = SNAPSHOT_CACHE.get(keyDay);
   if (cached) return cached;
 
@@ -127,12 +128,14 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
   let axisUnits = 0;
   let alliedUnits = 0;
   let sovietUnits = 0;
+  let neutralUnits = 0;
   for (const uw of PARSED_UNIT_WINDOWS) {
     if (!uw.hasWaypoints || keyDay < uw.start || keyDay > uw.end) continue;
     const side = classifyUnitSideAtDay(uw.faction, keyDay);
     if (side === 'axis') axisUnits++;
     else if (side === 'soviet') sovietUnits++;
     else if (side === 'allied') alliedUnits++;
+    else neutralUnits++;
   }
 
   let pacificAllied = 0;
@@ -160,7 +163,8 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
     axisUnits,
     alliedUnits,
     sovietUnits,
-    totalActiveUnits: axisUnits + alliedUnits + sovietUnits,
+    neutralUnits,
+    totalActiveUnits: axisUnits + alliedUnits + sovietUnits + neutralUnits,
     pacificAllied,
     pacificJapan,
     pacificContested,
@@ -185,20 +189,27 @@ export interface StrategicDelta {
 
 const BENCHMARK_SNAPSHOT_CACHE = new Map<
   GhostBenchmarkId,
-  { snap: GlobalWarSnapshot; tm: ReturnType<typeof sampleTelemetryAtDay>; day: number; shortLabel: string }
+  {
+    id: GhostBenchmarkId;
+    snap: GlobalWarSnapshot;
+    tm: ReturnType<typeof sampleTelemetryAtDay>;
+    day: number;
+    shortLabel: string;
+  }
 >();
 
 function getBenchmarkBaseline(id: GhostBenchmarkId) {
-  const hit = BENCHMARK_SNAPSHOT_CACHE.get(id);
-  if (hit) return hit;
   const meta = GHOST_BENCHMARKS.find((b) => b.id === id) || GHOST_BENCHMARKS[1];
+  const hit = BENCHMARK_SNAPSHOT_CACHE.get(meta.id);
+  if (hit) return hit;
   const entry = {
+    id: meta.id,
     snap: computeGlobalWarSnapshot(meta.day),
     tm: sampleTelemetryAtDay(meta.day),
     day: meta.day,
     shortLabel: meta.shortLabel,
   };
-  BENCHMARK_SNAPSHOT_CACHE.set(id, entry);
+  BENCHMARK_SNAPSHOT_CACHE.set(meta.id, entry);
   return entry;
 }
 
@@ -210,14 +221,15 @@ export function computeStrategicDelta(
   currentDay: number,
   benchmarkId: GhostBenchmarkId
 ): StrategicDelta {
+  const safeDay = Number.isFinite(currentDay) ? clamp(currentDay, MIN_DAY, MAX_DAY) : MIN_DAY;
   const base = getBenchmarkBaseline(benchmarkId);
-  const curSnap = computeGlobalWarSnapshot(currentDay);
-  const curTm = sampleTelemetryAtDay(currentDay);
+  const curSnap = computeGlobalWarSnapshot(safeDay);
+  const curTm = sampleTelemetryAtDay(safeDay);
 
   return {
-    benchmarkId,
+    benchmarkId: base.id,
     benchmarkShortLabel: base.shortLabel,
-    daysDelta: Math.round(currentDay - base.day),
+    daysDelta: Math.round(safeDay - base.day),
     axisNationsDelta: curSnap.axis - base.snap.axis,
     alliedNationsDelta: curSnap.allied - base.snap.allied,
     usnCarriersDelta: Math.round(curTm.usnCarriers - base.tm.usnCarriers),

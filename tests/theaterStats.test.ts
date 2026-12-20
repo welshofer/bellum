@@ -78,6 +78,37 @@ describe('global theater balance & territory control estimator', () => {
     // totalNations invariant holds strictly across every sampled date
     for (const snap of [preMunich, sept39, winterWar, mid42, lapland, postPartition]) {
       assert.equal(snap.totalNations, snap.allied + snap.axis + snap.soviet + snap.neutral);
+      assert.equal(
+        snap.totalActiveUnits,
+        snap.axisUnits + snap.alliedUnits + snap.sovietUnits + snap.neutralUnits
+      );
     }
+  });
+
+  it('counts neutral active units during Winter War, guards non-finite days, and canonicalizes unknown benchmark IDs (STAB-6)', () => {
+    const winterWar = computeGlobalWarSnapshot(parseDateToDay('1940-01-15'));
+    assert.ok(
+      winterWar.neutralUnits >= 1,
+      `Expected >=1 neutral active unit (Finland Winter War) on 1940-01-15, got ${winterWar.neutralUnits}`
+    );
+    assert.equal(
+      winterWar.totalActiveUnits,
+      winterWar.axisUnits + winterWar.alliedUnits + winterWar.sovietUnits + winterWar.neutralUnits
+    );
+
+    const nanSnap = computeGlobalWarSnapshot(Number.NaN);
+    const infSnap = computeGlobalWarSnapshot(Number.POSITIVE_INFINITY);
+    assert.ok(Number.isFinite(nanSnap.totalNations) && nanSnap.totalNations > 0);
+    assert.ok(Number.isFinite(infSnap.totalNations) && infSnap.totalNations > 0);
+
+    const nanDelta = computeStrategicDelta(Number.NaN, 'peak-1942');
+    assert.ok(Number.isFinite(nanDelta.daysDelta));
+
+    const fallbackDelta = computeStrategicDelta(
+      parseDateToDay('1945-05-15'),
+      'nonexistent-benchmark' as unknown as 'peak-1942'
+    );
+    assert.equal(fallbackDelta.benchmarkId, 'peak-1942');
+    assert.equal(fallbackDelta.benchmarkShortLabel, 'Peak ’42');
   });
 });
