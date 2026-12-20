@@ -1,4 +1,6 @@
+import type { FrontlineTrack } from '../data/frontlines';
 import { lerp } from '../utils/time';
+import { GHOST_BENCHMARKS, GhostBenchmarkId } from './constants';
 
 export interface ProjectedKeyframe {
   day: number;
@@ -123,4 +125,91 @@ export function sampleProjectedKeyframes(
     arr[j] = [lerp(k0.pts[j][0], k1.pts[j][0], u), lerp(k0.pts[j][1], k1.pts[j][1], u)];
   }
   return arr;
+}
+
+export interface GhostOutlineEntry {
+  trackId: string;
+  controller: FrontlineTrack['controller'];
+  pts: [number, number][];
+  color: string;
+  isOcean: boolean;
+}
+
+/** Validated FRONTLINE_TRACKS IDs contributing to each multi-date ghost comparison benchmark. */
+export const GHOST_TRACK_IDS_BY_BENCHMARK: Record<GhostBenchmarkId, readonly string[]> = {
+  'barbarossa-1941': [
+    'eastern-front-axis',
+    'blitzkrieg-west-1940',
+    'north-africa-axis-1940-43',
+    'china-japan-1931-45',
+  ],
+  'peak-1942': [
+    'eastern-front-axis',
+    'blitzkrieg-west-1940',
+    'north-africa-axis-1940-43',
+    'china-japan-1931-45',
+    'se-asia-burma-singapore-1941-45',
+    'pacific-japan-perimeter-1941-45',
+  ],
+  'dday-1944': [
+    'eastern-front-axis',
+    'blitzkrieg-west-1940',
+    'western-allies-1944-45',
+    'italian-front-1943-45',
+    'china-japan-1931-45',
+    'se-asia-burma-singapore-1941-45',
+    'pacific-japan-perimeter-1941-45',
+  ],
+  'veday-1945': [
+    'western-allies-1944-45',
+    'red-army-final-1945',
+    'china-japan-1931-45',
+    'se-asia-burma-singapore-1941-45',
+    'pacific-japan-perimeter-1941-45',
+  ],
+};
+
+export interface PrebakedGhostSourceTrack {
+  track: FrontlineTrack;
+  startDay: number;
+  endDay: number;
+  keyframes: ProjectedKeyframe[];
+}
+
+export function buildGhostOutlinesByBenchmark(
+  tracks: readonly PrebakedGhostSourceTrack[]
+): Record<GhostBenchmarkId, GhostOutlineEntry[]> {
+  const ghostOutlinesByBenchmark: Record<GhostBenchmarkId, GhostOutlineEntry[]> = {
+    'barbarossa-1941': [],
+    'peak-1942': [],
+    'dday-1944': [],
+    'veday-1945': [],
+  };
+  for (const bm of GHOST_BENCHMARKS) {
+    const allowedIds = new Set(GHOST_TRACK_IDS_BY_BENCHMARK[bm.id]);
+    const out: GhostOutlineEntry[] = [];
+    for (const item of tracks) {
+      if (!allowedIds.has(item.track.id)) continue;
+      if (bm.day < item.startDay || bm.day > item.endDay) continue;
+      const pts = sampleProjectedKeyframes(item.keyframes, bm.day, 0);
+      if (pts.length < 3) continue;
+      const color =
+        item.track.controller === 'japan'
+          ? '#ff9e52'
+          : item.track.controller === 'western_allies'
+          ? '#7ec4ff'
+          : item.track.controller === 'ussr'
+          ? '#5ee8a7'
+          : '#ff6b72';
+      out.push({
+        trackId: item.track.id,
+        controller: item.track.controller,
+        pts,
+        color,
+        isOcean: !!item.track.oceanPerimeter,
+      });
+    }
+    ghostOutlinesByBenchmark[bm.id] = out;
+  }
+  return ghostOutlinesByBenchmark;
 }
