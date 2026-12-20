@@ -99,4 +99,23 @@ describe('Track Camera unit targeting & StrictMode safety (STAB-3)', () => {
     assert.ok(searchBlock, 'Expected handleSelectSearchEntry in App.tsx');
     assert.match(searchBlock[0], /setTrackedUnitId\(null\)/);
   });
+
+  it('clears trackedUnitId by default inside flyTo and on map double-click zoom (FUNC-5)', () => {
+    const { src } = loadResolveUnitTrackToggleFromApp();
+    const flyToBlock = src.match(/const flyTo = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(flyToBlock, 'Expected flyTo callback in App.tsx');
+    assert.match(flyToBlock[0], /preserveTracking = false/);
+    assert.match(flyToBlock[0], /if \(!preserveTracking\)\s*\{\s*setTrackedUnitId\(null\);/);
+
+    // Explicit unit-tracking callers must opt into preserveTracking
+    const odysseyBlock = src.match(/const handlePlayUnitOdyssey = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(odysseyBlock && /flyTo\([^)]*,\s*true\)/.test(odysseyBlock[0]));
+    const oobBlock = src.match(/const handleInspectUnitFromOOB = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(oobBlock && /flyTo\([^)]*,\s*track\)/.test(oobBlock[0]));
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const dblBlock = mapSrc.match(/const handleDoubleClick = [\s\S]*?\n  \};/);
+    assert.ok(dblBlock, 'Expected handleDoubleClick in EuropeMap.tsx');
+    assert.match(dblBlock[0], /onStopTracking\?\.\(\)/);
+  });
 });

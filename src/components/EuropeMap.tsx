@@ -1926,6 +1926,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (stateRef.current.rulerActive || stateRef.current.annotateActive || !canvasRef.current || !zoomBehaviorRef.current) return;
+    stateRef.current.onStopTracking?.();
     stateRef.current.onManualViewportChange?.();
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
