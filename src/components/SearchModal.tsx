@@ -17,6 +17,7 @@ import {
   parseDirectDateQuery,
   searchAtlas,
 } from '../utils/searchIndex';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -104,7 +105,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const [category, setCategory] = useState<SearchCategory>('all');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogPanelRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useFocusTrap(isOpen, dialogPanelRef, inputRef);
 
   const directDate = useMemo(() => parseDirectDateQuery(query), [query]);
   const results = useMemo(() => searchAtlas(query, category, 20), [query, category]);
@@ -185,7 +189,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="war-panel w-full max-w-2xl rounded-2xl border border-[#d4a857]/45 overflow-hidden shadow-2xl"
+        ref={dialogPanelRef}
+        tabIndex={-1}
+        className="war-panel w-full max-w-2xl rounded-2xl border border-[#d4a857]/45 overflow-hidden shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleDialogKeyDown}
       >

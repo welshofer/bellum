@@ -53,6 +53,7 @@ import {
 } from './utils/sound';
 import { resolvePlayStartDay, useTimelinePlayback } from './hooks/useTimelinePlayback';
 import { useAtlasHotkeys } from './hooks/useAtlasHotkeys';
+import { useFocusTrap } from './hooks/useFocusTrap';
 import type { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
@@ -204,6 +205,7 @@ export function App() {
   });
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapZoomControlRef = useRef<{ zoomBy: (factor: number) => void } | null>(null);
+  const helpDialogRef = useRef<HTMLDivElement>(null);
   const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [annotateActive, setAnnotateActive] = useState<boolean>(false);
@@ -869,13 +871,61 @@ export function App() {
   const handleToggleTelemetry = useCallback(() => setShowTelemetry((v) => !v), []);
   const handleCloseTelemetry = useCallback(() => setShowTelemetry(false), []);
   const handleToggleLoopChapter = useCallback(() => setLoopChapter((v) => !v), []);
-  const handleOpenSearch = useCallback(() => setSearchOpen(true), []);
-  const handleOpenBookmarks = useCallback(() => setBookmarksOpen(true), []);
-  const handleOpenHelp = useCallback(() => setHelpOpen(true), []);
+  const handleOpenSearch = useCallback(() => {
+    setSearchOpen(true);
+    setBookmarksOpen(false);
+    setQuizOpen(false);
+    setHelpOpen(false);
+  }, []);
+  const handleToggleSearch = useCallback(() => {
+    const next = !searchOpen;
+    setSearchOpen(next);
+    if (next) {
+      setBookmarksOpen(false);
+      setQuizOpen(false);
+      setHelpOpen(false);
+    }
+  }, [searchOpen]);
+  const handleOpenBookmarks = useCallback(() => {
+    setBookmarksOpen(true);
+    setSearchOpen(false);
+    setQuizOpen(false);
+    setHelpOpen(false);
+  }, []);
+  const handleToggleBookmarks = useCallback(() => {
+    const next = !bookmarksOpen;
+    setBookmarksOpen(next);
+    if (next) {
+      setSearchOpen(false);
+      setQuizOpen(false);
+      setHelpOpen(false);
+    }
+  }, [bookmarksOpen]);
+  const handleOpenHelp = useCallback(() => {
+    setHelpOpen(true);
+    setSearchOpen(false);
+    setBookmarksOpen(false);
+    setQuizOpen(false);
+  }, []);
+  const handleToggleHelp = useCallback(() => {
+    const next = !helpOpen;
+    setHelpOpen(next);
+    if (next) {
+      setSearchOpen(false);
+      setBookmarksOpen(false);
+      setQuizOpen(false);
+    }
+  }, [helpOpen]);
   const handleToggleQuiz = useCallback(() => {
     setIsPlaying(false);
-    setQuizOpen((v) => !v);
-  }, []);
+    const next = !quizOpen;
+    setQuizOpen(next);
+    if (next) {
+      setSearchOpen(false);
+      setBookmarksOpen(false);
+      setHelpOpen(false);
+    }
+  }, [quizOpen]);
   const handleCloseLeft = useCallback(() => setLeftOpen(false), []);
   const handleCloseRight = useCallback(() => {
     if (presentationMode) setSelected(null);
@@ -915,8 +965,8 @@ export function App() {
       rulerActive,
       trackedUnitId,
       setDayBoth,
-      onToggleSearch: () => setSearchOpen((v) => !v),
-      onOpenSearch: () => setSearchOpen(true),
+      onToggleSearch: handleToggleSearch,
+      onOpenSearch: handleOpenSearch,
       onTogglePlay: handleTogglePlay,
       onTogglePresentation: handleTogglePresentation,
       onToggleRuler: handleToggleRuler,
@@ -924,8 +974,8 @@ export function App() {
       onToggleAxisPeak: () => setShowAxisPeak((v) => !v),
       onToggleLoopChapter: () => setLoopChapter((v) => !v),
       onToggleTelemetry: () => setShowTelemetry((v) => !v),
-      onToggleBookmarks: () => setBookmarksOpen((v) => !v),
-      onToggleQuiz: () => setQuizOpen((v) => !v),
+      onToggleBookmarks: handleToggleBookmarks,
+      onToggleQuiz: handleToggleQuiz,
       onToggleStoryMode: handleToggleStoryMode,
       onResetAllLayers: () => {
         setLayers(DEFAULT_LAYERS);
@@ -935,7 +985,7 @@ export function App() {
         showToast('All map layers & filters restored', 'ok', 2200);
       },
       onTogglePerfHud: () => setShowPerfHud((v) => !v),
-      onToggleHelp: () => setHelpOpen((v) => !v),
+      onToggleHelp: handleToggleHelp,
       onSelectCamera: handleSelectCamera,
       onSelectChapter: handleSelectChapter,
       onCloseSearch: () => setSearchOpen(false),
@@ -956,12 +1006,17 @@ export function App() {
       bookmarksOpen,
       exitStoryMode,
       handleDismissTour,
+      handleOpenSearch,
       handleSelectCamera,
       handleSelectChapter,
       handleToggleAnnotate,
+      handleToggleBookmarks,
+      handleToggleHelp,
       handleTogglePlay,
       handleTogglePresentation,
+      handleToggleQuiz,
       handleToggleRuler,
+      handleToggleSearch,
       handleToggleStoryMode,
       helpOpen,
       hasSlidePresenterBar,
@@ -975,6 +1030,7 @@ export function App() {
     ]
   );
   useAtlasHotkeys(hotkeyOptions);
+  useFocusTrap(helpOpen, helpDialogRef);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
@@ -1405,6 +1461,7 @@ export function App() {
           <Suspense fallback={null}>
             <LazyQuizModal
               isOpen={quizOpen}
+              suspended={searchOpen || bookmarksOpen || helpOpen}
               onClose={() => setQuizOpen(false)}
               onFocusQuestion={handleFocusQuizQuestion}
             />
@@ -1451,7 +1508,9 @@ export function App() {
           onClick={() => setHelpOpen(false)}
         >
           <div
-            className="war-panel war-fade-in max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-4 border-[#d4a857]/40"
+            ref={helpDialogRef}
+            tabIndex={-1}
+            className="war-panel war-fade-in max-w-lg w-full max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-4 border-[#d4a857]/40 focus:outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
