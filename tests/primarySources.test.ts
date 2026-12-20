@@ -5,6 +5,7 @@ import {
   WWII_GLOSSARY,
   getPrimarySourceForChapter,
 } from '../src/data/primarySources';
+import { filterGlossaryEntries } from '../src/components/ClassroomSidebar';
 
 describe('primary source historical quotes and WWII glossary', () => {
   it('provides an authentic primary source quote for every single classroom chapter', () => {
@@ -21,13 +22,21 @@ describe('primary source historical quotes and WWII glossary', () => {
     assert.match(ch9Quote.date, /Summer 1943/i);
   });
 
-  it('contains unique, classroom-ready WWII glossary terms', () => {
-    assert.ok(WWII_GLOSSARY.length >= 10);
+  it('contains >=24 unique classroom-ready WWII glossary terms across all 5 categories with filter support (ATTR-13)', () => {
+    assert.ok(WWII_GLOSSARY.length >= 24, `Expected >=24 glossary terms, got ${WWII_GLOSSARY.length}`);
     const seen = new Set<string>();
+    const cats = new Set<string>();
     for (const entry of WWII_GLOSSARY) {
       assert.ok(!seen.has(entry.term), `Duplicate glossary term: ${entry.term}`);
       seen.add(entry.term);
+      cats.add(entry.category);
       assert.ok(entry.definition.length >= 30);
     }
+    for (const req of ['doctrine', 'diplomacy', 'intelligence', 'homefront', 'postwar']) {
+      assert.ok(cats.has(req), `Missing glossary category ${req}`);
+    }
+    assert.ok(filterGlossaryEntries(WWII_GLOSSARY, 'manhattan', 'all').some((e) => e.term === 'Manhattan Project'));
+    assert.ok(filterGlossaryEntries(WWII_GLOSSARY, '', 'intelligence').length >= 4);
+    assert.equal(filterGlossaryEntries(WWII_GLOSSARY, 'nonexistent-xyz', 'all').length, 0);
   });
 });

@@ -177,4 +177,24 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.match(q12.prompt, /June–August 1944/);
     assert.equal(q16.date, '1945-08-15');
   });
+
+  it('provides 36 curriculum questions with exact [9,9,9,9] A/B/C/D answer balance covering core WWII milestones (ATTR-13)', () => {
+    assert.equal(QUIZ_QUESTIONS.length, 36);
+    const counts = [0, 0, 0, 0];
+    for (const q of QUIZ_QUESTIONS) counts[q.correctIndex] += 1;
+    assert.deepEqual(counts, [9, 9, 9, 9], `Expected exact [9,9,9,9] balance, got ${JSON.stringify(counts)}`);
+
+    for (const id of [
+      'q-29-dunkirk',
+      'q-30-sino-japanese',
+      'q-31-dday-overlord',
+      'q-32-bagration',
+      'q-33-leyte-gulf',
+      'q-34-holocaust-auschwitz',
+      'q-35-battle-of-berlin',
+      'q-36-atomic-bombings',
+    ]) {
+      assert.ok(QUIZ_QUESTIONS.some((q) => q.id === id), `Missing curriculum question ${id}`);
+    }
+  });
 });

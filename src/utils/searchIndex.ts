@@ -10,6 +10,7 @@ import {
 import { FORTIFICATIONS } from '../data/fortifications';
 import { POSTWAR_ZONES } from '../data/frontlines';
 import { PACIFIC_ISLAND_NODES } from '../data/pacificIslands';
+import { WWII_GLOSSARY } from '../data/primarySources';
 import { TACTICAL_LANDMARKS } from '../data/terrainAndTactical';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay, parseStrictISODateToDay } from './time';
 
@@ -285,6 +286,53 @@ function buildSearchEntries(): SearchEntry[] {
       entity: { kind: 'postwar_zone', data: pz },
       titleLower: normalizeSearchText(pz.name),
       keywords: buildNormalizedKeywords(`${pz.name} ${pz.power} ${pz.description} postwar cold war`),
+    });
+  }
+
+  const chapterById = new Map(CLASSROOM_CHAPTERS.map((ch) => [ch.id, ch]));
+  const GLOSSARY_CHAPTER_MAP: Record<string, string> = {
+    Blitzkrieg: 'ch-04-blitzkrieg-britain',
+    Appeasement: 'ch-02-china-1937',
+    'Lend-Lease': 'ch-05-north-africa-barbarossa',
+    'Enigma / Ultra': 'ch-08-alamein-stalingrad-torch',
+    'Kessel (Cauldron)': 'ch-08-alamein-stalingrad-torch',
+    'Island Hopping (Leapfrogging)': 'ch-09-kursk-italy-tarawa',
+    'Vichy France': 'ch-04-blitzkrieg-britain',
+    'Double V Campaign': 'ch-09-kursk-italy-tarawa',
+    'Kamikaze ("Divine Wind")': 'ch-11-leyte-bulge',
+    'Nuremberg Principles': 'ch-14-postwar-global',
+    'Iron Curtain': 'ch-14-postwar-global',
+    'Total War': 'ch-08-alamein-stalingrad-torch',
+    'The Holocaust (Shoah)': 'ch-12-iwo-okinawa-berlin',
+    'Atlantic Charter': 'ch-05-north-africa-barbarossa',
+    'Unconditional Surrender': 'ch-08-alamein-stalingrad-torch',
+    'Potsdam Declaration': 'ch-13-atomic-manchuria-vj',
+    'Manhattan Project': 'ch-13-atomic-manchuria-vj',
+    'Magic / JN-25': 'ch-07-midway-guadalcanal',
+    'Chain Home Radar': 'ch-04-blitzkrieg-britain',
+    'Operation Fortitude': 'ch-10-imphal-saipan-dday',
+    'Mulberry Harbors': 'ch-10-imphal-saipan-dday',
+    'Rationing & Rosie the Riveter': 'ch-08-alamein-stalingrad-torch',
+    'United Nations': 'ch-14-postwar-global',
+    'Marshall Plan': 'ch-14-postwar-global',
+  };
+
+  for (const g of WWII_GLOSSARY) {
+    const linkedCh = chapterById.get(GLOSSARY_CHAPTER_MAP[g.term] || 'ch-14-postwar-global');
+    const slug = normalizeSearchText(g.term).replace(/\s+/g, '-');
+    entries.push({
+      id: `glossary:${slug}`,
+      category: 'chapter',
+      kindLabel: 'GLOSSARY',
+      title: g.term,
+      subtitle: g.definition,
+      dateHint: g.category.toUpperCase(),
+      jumpDate: linkedCh?.jumpDate,
+      coords: linkedCh?.camera.center,
+      zoom: linkedCh?.camera.zoom,
+      chapter: linkedCh,
+      titleLower: normalizeSearchText(g.term),
+      keywords: buildNormalizedKeywords(`${g.term} ${g.category} ${g.definition} glossary term`),
     });
   }
 

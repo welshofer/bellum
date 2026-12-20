@@ -188,4 +188,69 @@ export const WWII_GLOSSARY: GlossaryEntry[] = [
     category: 'postwar',
     definition: 'Term popularized by Winston Churchill (March 1946) describing the ideological and military divide separating Soviet-controlled Eastern Europe from Western democracies.',
   },
+  {
+    term: 'Total War',
+    category: 'homefront',
+    definition: 'Complete mobilization of a nation’s factories, science, agriculture, civilian workforce, and propaganda toward military victory—blurring the line between battlefield and home front.',
+  },
+  {
+    term: 'The Holocaust (Shoah)',
+    category: 'postwar',
+    definition: 'Nazi Germany’s systematic, state-sponsored genocide murdering six million European Jews alongside millions of Roma, Soviet POWs, disabled people, Poles, and political prisoners.',
+  },
+  {
+    term: 'Atlantic Charter',
+    category: 'diplomacy',
+    definition: 'August 1941 joint declaration by Roosevelt and Churchill aboard HMS Prince of Wales defining Allied post-war goals: self-determination, free seas, economic cooperation, and no territorial aggrandizement.',
+  },
+  {
+    term: 'Unconditional Surrender',
+    category: 'diplomacy',
+    definition: 'Policy announced by Roosevelt and Churchill at the January 1943 Casablanca Conference requiring Axis powers to capitulate without negotiated terms to prevent a repeat of 1918’s "stab-in-the-back" myth.',
+  },
+  {
+    term: 'Potsdam Declaration',
+    category: 'diplomacy',
+    definition: 'July 26, 1945 ultimatum issued by the U.S., UK, and China demanding Imperial Japan’s unconditional surrender or facing "prompt and utter destruction."',
+  },
+  {
+    term: 'Manhattan Project',
+    category: 'homefront',
+    definition: 'Top-secret Allied wartime scientific program led by Gen. Leslie Groves and J. Robert Oppenheimer across Los Alamos, Oak Ridge, and Hanford that developed the first nuclear weapons.',
+  },
+  {
+    term: 'Magic / JN-25',
+    category: 'intelligence',
+    definition: 'Allied cryptanalysis breakthroughs cracking Japan’s Purple diplomatic cipher (Magic) and JN-25 naval fleet code—enabling the decisive U.S. ambush at the Battle of Midway.',
+  },
+  {
+    term: 'Chain Home Radar',
+    category: 'intelligence',
+    definition: 'Britain’s pioneering coastal early-warning radar network integrated with the Dowding fighter-control system, allowing RAF Spitfires and Hurricanes to intercept Luftwaffe raids efficiently.',
+  },
+  {
+    term: 'Operation Fortitude',
+    category: 'intelligence',
+    definition: 'Allied D-Day deception campaign combining phantom radio nets, double agents, and Patton’s fictional FUSAG army to convince Hitler the main invasion would strike Pas-de-Calais instead of Normandy.',
+  },
+  {
+    term: 'Mulberry Harbors',
+    category: 'doctrine',
+    definition: 'Two colossal prefabricated concrete-and-steel artificial ports towed across the English Channel after D-Day so Allied armies could land millions of tons of supplies without capturing a French port first.',
+  },
+  {
+    term: 'Rationing & Rosie the Riveter',
+    category: 'homefront',
+    definition: 'Home-front conservation of fuel, rubber, and food paired with millions of women entering shipyards, aircraft plants, and munitions factories—powering Allied industrial supremacy.',
+  },
+  {
+    term: 'United Nations',
+    category: 'postwar',
+    definition: 'Global intergovernmental organization chartered by 50 nations in San Francisco (June 1945) to replace the League of Nations and prevent future world wars through collective security.',
+  },
+  {
+    term: 'Marshall Plan',
+    category: 'postwar',
+    definition: 'Post-war U.S. economic recovery initiative (European Recovery Program, 1948–1951) investing over $13 billion to rebuild war-shattered Western European economies and stabilize democracies.',
+  },
 ];
