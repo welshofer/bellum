@@ -427,11 +427,17 @@ export function App() {
       });
   }, [activeChapter.number, activeChapter.title, factionSpotlight, ghostBenchmark, palette, showAxisPeak]);
 
-  const flyTo = useCallback((center: [number, number], zoom: number, cameraId = 'custom') => {
-    camSeqRef.current += 1;
-    setActiveCameraId(cameraId);
-    setTargetCamera({ center, zoom, seq: camSeqRef.current });
-  }, []);
+  const flyTo = useCallback(
+    (center: [number, number], zoom: number, cameraId = 'custom', preserveTracking = false) => {
+      if (!preserveTracking) {
+        setTrackedUnitId(null);
+      }
+      camSeqRef.current += 1;
+      setActiveCameraId(cameraId);
+      setTargetCamera({ center, zoom, seq: camSeqRef.current });
+    },
+    []
+  );
 
   const handleFocusQuizQuestion = useCallback(
     (date: string, center: [number, number], zoom: number) => {
@@ -530,7 +536,7 @@ export function App() {
         setDayBoth(parseDateToDay(plan.jumpDate));
       }
       if (plan.targetCenter) {
-        flyTo(plan.targetCenter, 2.8, 'custom');
+        flyTo(plan.targetCenter, 2.8, 'custom', true);
       }
     },
     [flyTo, setDayBoth, trackedUnitId]
@@ -542,7 +548,7 @@ export function App() {
       if (!u || u.waypoints.length === 0) return;
       const wp0 = u.waypoints[0];
       setDayBoth(parseDateToDay(wp0.date));
-      flyTo([wp0.lon, wp0.lat], 2.9, 'custom');
+      flyTo([wp0.lon, wp0.lat], 2.9, 'custom', true);
       setTrackedUnitId(unitId);
       setSpeedDaysPerSec(16);
       setIsPlaying(true);
@@ -587,11 +593,11 @@ export function App() {
     (u: MilitaryUnit, track = false) => {
       const live = sampleUnitAtDay(u, dayRef.current);
       if (live) {
-        flyTo([live.lon, live.lat], 3.1, 'custom');
+        flyTo([live.lon, live.lat], 3.1, 'custom', track);
       } else if (u.waypoints.length > 0) {
         const wp0 = u.waypoints[0];
         setDayBoth(parseDateToDay(wp0.date));
-        flyTo([wp0.lon, wp0.lat], 3.1, 'custom');
+        flyTo([wp0.lon, wp0.lat], 3.1, 'custom', track);
       }
       setSelected({ kind: 'unit', data: u });
       setRightOpen(true);
