@@ -1604,7 +1604,253 @@ const EUROPEAN_COUNTRIES: CountryProfile[] = [
   },
 ];
 
-export const COUNTRIES: CountryProfile[] = [...EUROPEAN_COUNTRIES, ...GLOBAL_COUNTRIES];
+const PREWAR_1931_PHASES: Record<string, CountryPhase[]> = {
+  '040': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'neutral',
+      occupier: null,
+      officialName: 'Republic / Federal State of Austria',
+      statusLabel: 'Independent Alpine Republic (Austrofascist Era)',
+      leader: 'Chancellors Engelbert Dollfuss / Kurt Schuschnigg',
+      summary: 'Reeling from the 1931 Creditanstalt bank crash, Austria suppresses both socialists and Austrian Nazis—surviving a failed 1934 Nazi putsch (during which Dollfuss is assassinated and Mussolini mobilizes Italian troops at the Brenner Pass to block Hitler).',
+      keyFact: 'In July 1934, Benito Mussolini—not Britain or France—deterred Hitler’s first attempt to seize Austria.',
+    },
+  ],
+  '826': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'allied',
+      occupier: null,
+      officialName: 'United Kingdom of Great Britain & Northern Ireland',
+      statusLabel: 'Global Empire in Depression & Early Rearmament',
+      leader: 'PMs Ramsay MacDonald / Stanley Baldwin',
+      summary: 'Britain leaves the gold standard in September 1931 amid the Great Depression, governs the world’s largest maritime empire, and begins cautious air and naval rearmament (including early Chain Home radar experiments) as German and Japanese aggression grows.',
+      keyFact: 'By 1935, Britain was quietly developing the Chain Home radar network that would prove decisive in the 1940 Battle of Britain.',
+    },
+  ],
+  '250': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'allied',
+      occupier: null,
+      officialName: 'French Third Republic',
+      statusLabel: 'Democratic Great Power Building the Maginot Line',
+      leader: 'PMs Pierre Laval / Léon Blum (Popular Front)',
+      summary: 'Politically polarized by the Great Depression and the 1936 Popular Front reforms, France invests heavily in the defensive Maginot Line fortresses and seeks diplomatic alliances across Eastern Europe to contain a resurgent Germany.',
+      keyFact: 'When Hitler remilitarized the Rhineland in March 1936 with just 19 battalions, France had Europe’s largest standing army—yet chose not to intervene.',
+    },
+  ],
+  '616': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'neutral',
+      occupier: null,
+      officialName: 'Second Polish Republic',
+      statusLabel: 'Sovereign Republic Balancing Germany & USSR',
+      leader: 'Marshal Józef Piłsudski / Foreign Min. Józef Beck',
+      summary: 'Restored after WWI between Nazi Germany and Stalin’s Soviet Union, Poland pursues a delicate policy of non-aggression pacts with both Moscow (1932) and Berlin (1934) while building the port of Gdynia and modernizing its armed forces.',
+      keyFact: 'Polish mathematicians Marian Rejewski, Jerzy Różycki, and Henryk Zygalski first broke Germany’s Enigma cipher machine in December 1932!',
+    },
+  ],
+  '643': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'soviet',
+      occupier: null,
+      officialName: 'Union of Soviet Socialist Republics (USSR)',
+      statusLabel: 'Rapid Industrialization & Great Purge',
+      leader: 'Joseph Stalin',
+      summary: 'Stalin drives breakneck heavy industrialization under the Five-Year Plans—forging vast tank and tractor factories—while collectivization triggers devastating famine and the 1937 Great Purge decimates the Red Army’s senior officer corps.',
+      keyFact: 'The 1937–38 Great Purge executed 3 of 5 Soviet Marshals and over 30,000 Red Army officers just before WWII erupted.',
+    },
+  ],
+  '380': [
+    {
+      start: '1931-09-01',
+      end: '1936-10-31',
+      alignment: 'neutral_pro_axis',
+      occupier: null,
+      officialName: 'Kingdom of Italy (Fascist Dictatorship)',
+      statusLabel: 'Fascist Empire Builder (Invasion of Ethiopia 1935)',
+      leader: 'Benito Mussolini (Il Duce)',
+      summary: 'Mussolini initially opposes German expansion into Austria (1934) and joins the Stresa Front, but his brutal October 1935 invasion of Ethiopia triggers League of Nations sanctions and drives Fascist Italy into partnership with Nazi Germany.',
+      keyFact: 'Italy’s 1935 invasion of Ethiopia exposed the League of Nations’ inability to stop military aggression.',
+    },
+    {
+      start: '1936-11-01',
+      end: '1937-12-31',
+      alignment: 'axis',
+      occupier: null,
+      officialName: 'Kingdom of Italy (Rome-Berlin Axis)',
+      statusLabel: 'Rome-Berlin Axis Partner (Intervention in Spain)',
+      leader: 'Benito Mussolini (Il Duce)',
+      summary: 'In November 1936 Mussolini proclaims the "Rome-Berlin Axis" with Nazi Germany and commits tens of thousands of Italian troops and aircraft to General Franco’s Nationalists in the Spanish Civil War, joining the Anti-Comintern Pact in November 1937.',
+      keyFact: 'Mussolini coined the term "Axis" in a November 1, 1936 speech in Milan.',
+    },
+  ],
+  '434': [
+    {
+      start: '1931-09-01',
+      end: '1936-10-31',
+      alignment: 'neutral_pro_axis',
+      occupier: null,
+      officialName: 'Italian Libya (Fascist Colony)',
+      statusLabel: 'Italian North African Colony',
+      leader: 'Marshal Italo Balbo (Governor-General)',
+      summary: 'After brutally crushing Senussi resistance under Omar al-Mukhtar in 1931, Fascist Italy unifies Tripolitania and Cyrenaica into Italian Libya and builds the coastal Via Balbia highway that later becomes the main artery of the Desert War.',
+      keyFact: 'Completed in 1937, the 1,822 km Via Balbia coastal road was the single lifeline for Rommel’s Afrika Korps and the British Eighth Army.',
+    },
+    {
+      start: '1936-11-01',
+      end: '1937-12-31',
+      alignment: 'axis',
+      occupier: null,
+      officialName: 'Italian Libya (Rome-Berlin Axis Colony)',
+      statusLabel: 'Axis Mediterranean Staging Colony',
+      leader: 'Marshal Italo Balbo',
+      summary: 'With Mussolini’s alignment with Nazi Germany in the Rome-Berlin Axis, Italian Libya becomes a strategic threat flanking British Egypt and the Suez Canal.',
+      keyFact: 'Over 100,000 Italian colonists settled in Libya during the 1930s.',
+    },
+  ],
+  '203': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'allied',
+      occupier: null,
+      officialName: 'First Czechoslovak Republic',
+      statusLabel: 'Industrial Democracy & Little Entente Anchor',
+      leader: 'Presidents Tomáš Masaryk / Edvard Beneš',
+      summary: 'Central Europe’s most resilient interwar democracy builds a modern army, world-class Škoda armaments industry, and mountain border fortresses along the Sudetenland while maintaining mutual defense treaties with France and the USSR.',
+      keyFact: 'Czechoslovakia was one of the world’s top arms exporters in the 1930s—making it a prime target of Hitler’s expansion.',
+    },
+  ],
+  '348': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'neutral',
+      occupier: null,
+      officialName: 'Kingdom of Hungary (Regency)',
+      statusLabel: 'Revisionist Interwar Regency',
+      leader: 'Regent Adm. Miklós Horthy',
+      summary: 'Resentful of the 1920 Treaty of Trianon that stripped two-thirds of its pre-WWI territory, conservative Hungary deepens economic ties with Fascist Italy and Germany in hopes of revising Central European borders.',
+      keyFact: 'Treaty of Trianon territorial revisionism was the central driving force of Hungarian foreign policy throughout the 1930s.',
+    },
+  ],
+  '642': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'neutral',
+      occupier: null,
+      officialName: 'Kingdom of Romania (Greater Romania)',
+      statusLabel: 'Little Entente Monarchy & Ploiești Oil Producer',
+      leader: 'King Carol II',
+      summary: 'Enlarged after WWI with Transylvania and Bessarabia, Romania initially aligns with France and the Little Entente while its Ploiești oilfields make it one of Europe’s most coveted strategic prizes.',
+      keyFact: 'Romania’s Ploiești refineries produced the lion’s share of continental Europe’s natural crude oil.',
+    },
+  ],
+  '100': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'neutral',
+      occupier: null,
+      officialName: 'Tsardom of Bulgaria',
+      statusLabel: 'Independent Balkan Monarchy',
+      leader: 'Tsar Boris III',
+      summary: 'Disarmed after WWI under the Treaty of Neuilly, Bulgaria maintains formal neutrality during the 1930s while Tsar Boris III consolidates royal rule and expands agricultural trade with Germany.',
+      keyFact: 'By 1938, over half of Bulgaria’s foreign trade was tied to the German economy.',
+    },
+  ],
+  '688': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'neutral',
+      occupier: null,
+      officialName: 'Kingdom of Yugoslavia',
+      statusLabel: 'Multi-Ethnic Balkan Monarchy (Little Entente)',
+      leader: 'King Alexander I (assassinated 1934) / Prince Paul',
+      summary: 'After King Alexander I is assassinated in Marseille in 1934, Regent Prince Paul steers the diverse kingdom carefully between French/British alliances and growing German-Italian pressure.',
+      keyFact: 'Yugoslavia anchored the interwar Little Entente alongside Czechoslovakia and Romania.',
+    },
+  ],
+  '752': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'neutral',
+      occupier: null,
+      officialName: 'Kingdom of Sweden',
+      statusLabel: 'Neutral Nordic Democracy',
+      leader: 'PM Per Albin Hansson',
+      summary: 'Sweden builds its welfare-state democracy ("Folkhemmet") while maintaining strict Nordic neutrality and exporting high-grade northern Kiruna iron ore across Europe.',
+      keyFact: 'Sweden’s high-grade iron ore mines above the Arctic Circle became vital to European steel production.',
+    },
+  ],
+  '818': [
+    {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: 'allied',
+      occupier: null,
+      officialName: 'Kingdom of Egypt (Anglo-Egyptian Treaty 1936)',
+      statusLabel: 'British Suez Canal Strategic Protectorate',
+      leader: 'King Fuad I / King Farouk (from 1936)',
+      summary: 'Alarmed by Italy’s 1935 conquest of neighboring Ethiopia, Egypt signs the 1936 Anglo-Egyptian Treaty guaranteeing British military bases along the vital Suez Canal corridor.',
+      keyFact: 'The Suez Canal cut the British Empire’s shipping route to India and Australia by over 7,000 kilometers.',
+    },
+  ],
+};
+
+function withPrewar1931Coverage(profiles: CountryProfile[]): CountryProfile[] {
+  return profiles.map((c) => {
+    const first = c.phases[0];
+    if (!first || first.start <= '1931-09-01') return c;
+    const custom = PREWAR_1931_PHASES[c.id];
+    if (custom) {
+      return { ...c, phases: [...custom, ...c.phases] };
+    }
+    const interwarAlignment =
+      first.alignment === 'soviet'
+        ? 'soviet'
+        : first.alignment === 'allied'
+        ? 'allied'
+        : first.alignment === 'neutral_pro_allied'
+        ? 'neutral_pro_allied'
+        : 'neutral';
+    const prePhase: CountryPhase = {
+      start: '1931-09-01',
+      end: '1937-12-31',
+      alignment: interwarAlignment,
+      occupier: null,
+      officialName: first.officialName,
+      statusLabel:
+        interwarAlignment === 'soviet'
+          ? 'Soviet Republic (Five-Year Plans Era)'
+          : interwarAlignment === 'allied'
+          ? 'Interwar Allied Territory / Commonwealth'
+          : 'Independent Interwar State (Neutral)',
+      leader: first.leader,
+      summary: `Interwar period (1931–1937) navigating the Great Depression and rising European tension before the 1938–1939 crises. ${first.summary}`,
+      keyFact: first.keyFact,
+    };
+    return { ...c, phases: [prePhase, ...c.phases] };
+  });
+}
+
+export const COUNTRIES: CountryProfile[] = [
+  ...withPrewar1931Coverage(EUROPEAN_COUNTRIES),
+  ...GLOBAL_COUNTRIES,
+];
 
 // Map country ID to CountryProfile for O(1) lookup, plus alias microstates / USSR republics / global colonies
 const COUNTRY_MAP = new Map<string, CountryProfile>();
