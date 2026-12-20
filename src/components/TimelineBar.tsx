@@ -103,6 +103,25 @@ const SORTED_BATTLES = [...BATTLE_EVENTS]
   .map((e) => ({ e, d: parseDateToDay(e.date) }))
   .sort((a, b) => a.d - b.d);
 
+/**
+ * Finds the next (+1) or previous (-1) chronological battle event strictly after/before
+ * the floored current timeline day without skipping consecutive-day turning points.
+ */
+export function findAdjacentBattleEvent(
+  currentDay: number,
+  dir: -1 | 1,
+  sortedBattles: readonly { e: (typeof BATTLE_EVENTS)[number]; d: number }[] = SORTED_BATTLES
+): { e: (typeof BATTLE_EVENTS)[number]; d: number } | null {
+  const cur = Number.isFinite(currentDay) ? Math.floor(currentDay) : MIN_DAY;
+  if (dir === 1) {
+    return sortedBattles.find((x) => x.d > cur) ?? null;
+  }
+  for (let i = sortedBattles.length - 1; i >= 0; i--) {
+    if (sortedBattles[i].d < cur) return sortedBattles[i];
+  }
+  return null;
+}
+
 export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   currentDay,
   onChangeDay,
@@ -152,20 +171,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   }, []);
 
   const stepToAdjacentEvent = (dir: -1 | 1) => {
-    if (dir === 1) {
-      const next = SORTED_BATTLES.find((x) => x.d > currentDay + 2);
-      if (next) {
-        onChangeDay(next.d);
-        onSelectBattleDate(next.e.id);
-      }
-    } else {
-      for (let i = SORTED_BATTLES.length - 1; i >= 0; i--) {
-        if (SORTED_BATTLES[i].d < currentDay - 2) {
-          onChangeDay(SORTED_BATTLES[i].d);
-          onSelectBattleDate(SORTED_BATTLES[i].e.id);
-          break;
-        }
-      }
+    const target = findAdjacentBattleEvent(currentDay, dir);
+    if (target) {
+      onChangeDay(target.d);
+      onSelectBattleDate(target.e.id);
     }
   };
 
@@ -295,6 +304,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
           <button
             onClick={onToggleLoopChapter}
             aria-pressed={loopChapter}
+            aria-label={`Loop Active Chapter ${activeChapter.number} (${activeChapter.dateRange})`}
             title={`Loop Active Chapter Ch.${activeChapter.number} (${activeChapter.dateRange}) during playback · Shortcut: L`}
             className={`p-1.5 rounded-lg border transition cursor-pointer ${
               loopChapter
@@ -353,6 +363,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
                 <button
                   key={opt.label}
                   onClick={() => onChangeSpeed(opt.daysPerSec)}
+                  aria-pressed={active}
+                  aria-label={`Playback speed ${opt.label}`}
                   title={opt.title}
                   className={`px-2 py-1 rounded-md font-mono-tech text-[10.5px] font-medium transition cursor-pointer ${
                     active
@@ -382,7 +394,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         )}
 
         {/* Turning-Point Milestone Pins */}
-        <div className="absolute top-0 left-0 right-0 h-3 pointer-events-none">
+        <div className="absolute top-0 left-0 right-0 h-3 pointer-events-none z-30">
           {majorPins.map((pin) => {
             const isNear = Math.abs(currentDay - pin.day) < 16;
             return (
@@ -392,18 +404,19 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
                   onChangeDay(pin.day);
                   onSelectBattleDate(pin.id);
                 }}
+                aria-label={`Jump to ${pin.shortName} (${formatDayShort(pin.day)})`}
                 title={`${pin.shortName} (${formatDayShort(pin.day)})`}
                 style={{ left: `${pin.pct}%`, transform: `translate(-50%, ${pin.stagger}px)` }}
-                className="pointer-events-auto group absolute top-0.5 flex flex-col items-center cursor-pointer hover:z-40"
+                className="pointer-events-auto group absolute top-0.5 p-1 -m-1 flex flex-col items-center cursor-pointer hover:z-40 focus-visible:z-40"
               >
                 <span
                   className={`block rounded-full transition-all ${
                     isNear
                       ? 'w-2.5 h-2.5 bg-[#ffe082] shadow-[0_0_8px_#ffe082]'
-                      : 'w-1.5 h-1.5 bg-[#d4a857]/75 group-hover:w-2.5 group-hover:h-2.5 group-hover:bg-[#ffe082]'
+                      : 'w-1.5 h-1.5 bg-[#d4a857]/75 group-hover:w-2.5 group-hover:h-2.5 group-hover:bg-[#ffe082] group-focus-visible:w-2.5 group-focus-visible:h-2.5 group-focus-visible:bg-[#ffe082]'
                   }`}
                 />
-                <span className="pointer-events-none opacity-0 group-hover:opacity-100 absolute bottom-4 whitespace-nowrap rounded bg-[#0c131d] border border-[#d4a857]/50 px-2 py-0.5 text-[10px] font-medium text-[#f5e6c4] shadow-xl transition-opacity z-40">
+                <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute bottom-4 whitespace-nowrap rounded bg-[#0c131d] border border-[#d4a857]/50 px-2 py-0.5 text-[10px] font-medium text-[#f5e6c4] shadow-xl transition-opacity z-40">
                   {pin.shortName} · {pin.date.slice(0, 7)}
                 </span>
               </button>
