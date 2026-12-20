@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampTooltipPosition, pickBestHitTarget } from '../src/map/hitTest';
+import { clampTooltipPosition, findClippedPostWarZone, pickBestHitTarget } from '../src/map/hitTest';
 import { HitTarget } from '../src/map/drawOverlays';
+import { VE_DAY } from '../src/map/constants';
+import { parseDateToDay } from '../src/utils/time';
 
 function makeTarget(kind: HitTarget['kind'], x: number, y: number, r = 16): HitTarget {
   return {
@@ -49,5 +51,78 @@ describe('priority spatial hit testing & tooltip clamping', () => {
 
     const nearBottom = clampTooltipPosition(300, 790, 1280, 800);
     assert.ok(nearBottom.ty + 104 <= 800 - 16);
+  });
+
+  it('clips post-war occupation zone hits strictly to Germany/Austria paths and respects layers.political (FUNC-7)', () => {
+    const postwarDay = parseDateToDay('1945-06-05');
+
+    // Neighboring countries inside raw bounding hulls must NOT be hijacked when outside Germany/Austria clips
+    assert.equal(
+      findClippedPostWarZone([6.13, 49.61], {
+        day: postwarDay,
+        veDay: VE_DAY,
+        politicalEnabled: true,
+        inGermany: false,
+        inAustria: false,
+      }),
+      null,
+      'Luxembourg must not match French/US Germany zone'
+    );
+    assert.equal(
+      findClippedPostWarZone([7.75, 48.58], {
+        day: postwarDay,
+        veDay: VE_DAY,
+        politicalEnabled: true,
+        inGermany: false,
+        inAustria: false,
+      }),
+      null,
+      'Strasbourg (France) must not match German zone'
+    );
+    assert.equal(
+      findClippedPostWarZone([17.11, 48.14], {
+        day: postwarDay,
+        veDay: VE_DAY,
+        politicalEnabled: true,
+        inGermany: false,
+        inAustria: false,
+      }),
+      null,
+      'Bratislava (Czechoslovakia) must not match Soviet Austria zone'
+    );
+
+    // Munich (inside Germany clip) -> U.S. Germany; Salzburg (inside Austria clip) -> U.S. Austria
+    assert.equal(
+      findClippedPostWarZone([11.58, 48.14], {
+        day: postwarDay,
+        veDay: VE_DAY,
+        politicalEnabled: true,
+        inGermany: true,
+        inAustria: false,
+      })?.id,
+      'zone-us-germany'
+    );
+    assert.equal(
+      findClippedPostWarZone([13.05, 47.80], {
+        day: postwarDay,
+        veDay: VE_DAY,
+        politicalEnabled: true,
+        inGermany: false,
+        inAustria: true,
+      })?.id,
+      'zone-us-austria'
+    );
+
+    // Turning off political borders disables post-war zone selection
+    assert.equal(
+      findClippedPostWarZone([11.58, 48.14], {
+        day: postwarDay,
+        veDay: VE_DAY,
+        politicalEnabled: false,
+        inGermany: true,
+        inAustria: false,
+      }),
+      null
+    );
   });
 });

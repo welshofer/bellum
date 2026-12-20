@@ -10,7 +10,6 @@ import {
   SelectedEntity,
 } from '../types/ww2';
 import { getCountryPhaseAtDay } from '../data/countries';
-import { POSTWAR_ZONES } from '../data/frontlines';
 import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
 import {
@@ -44,7 +43,7 @@ import {
   createAnnotation,
 } from '../utils/annotations';
 import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
-import { clampTooltipPosition, pickBestHitTarget } from '../map/hitTest';
+import { clampTooltipPosition, findClippedPostWarZone, pickBestHitTarget } from '../map/hitTest';
 import {
   drawBattleMarkers,
   drawPacificIslandNodes,
@@ -88,7 +87,6 @@ import {
 } from '../map/constants';
 import {
   createHatchPattern,
-  pointInRing,
   sampleProjectedKeyframes,
   traceSmoothClosedSpline,
 } from '../map/geometry';
@@ -1736,6 +1734,28 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     return null;
   };
 
+  // Clipped Post-War Occupation Zone hit-testing (restricted to Germany & Austria paths when political layer is ON)
+  const findPostWarZoneAtScreen = (sx: number, sy: number) => {
+    const hctx = hitCtxRef.current;
+    if (!hctx) return null;
+    const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
+    if (!stateRef.current.layers.political || activeDay <= VE_DAY) return null;
+    const t = transformRef.current;
+    const rawWx = (sx - t.x) / t.k;
+    const wx = ((rawWx % WORLD_W) + WORLD_W) % WORLD_W;
+    const wy = (sy - t.y) / t.k;
+    const inGermany = Boolean(baked.germanyPath && hctx.isPointInPath(baked.germanyPath, wx, wy));
+    const inAustria = Boolean(baked.austriaPath && hctx.isPointInPath(baked.austriaPath, wx, wy));
+    if (!inGermany && !inAustria) return null;
+    return findClippedPostWarZone(invertGlobal(wx, wy), {
+      day: activeDay,
+      veDay: VE_DAY,
+      politicalEnabled: stateRef.current.layers.political,
+      inGermany,
+      inAustria,
+    });
+  };
+
   // Zero-React-re-render imperative tooltip updater (coalesced cleanly to 1x per frame!)
   const updateTooltipDOM = (
     info: { x: number; y: number; title: string; subtitle: string; badge?: string } | null
@@ -1797,6 +1817,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           title: bestHit.label,
           subtitle: bestHit.sub,
           badge: bestHit.kind.replace('_', ' ').toUpperCase(),
+        });
+        return;
+      }
+
+      const postWarZone = findPostWarZoneAtScreen(x, y);
+      if (postWarZone) {
+        hoverCountryIdRef.current = null;
+        updateTooltipDOM({
+          x,
+          y,
+          title: postWarZone.name,
+          subtitle: postWarZone.description,
+          badge: 'POST-WAR ZONE',
         });
         return;
       }
@@ -1876,19 +1909,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       return;
     }
 
-    const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
-    if (activeDay > VE_DAY) {
-      const t = transformRef.current;
-      const rawWx = (x - t.x) / t.k;
-      const wx = ((rawWx % WORLD_W) + WORLD_W) % WORLD_W;
-      const wy = (y - t.y) / t.k;
-      const lonLat = invertGlobal(wx, wy);
-      for (const zone of POSTWAR_ZONES) {
-        if (pointInRing(lonLat, zone.coordinates)) {
-          onSelect({ kind: 'postwar_zone', data: zone });
-          return;
-        }
-      }
+    const postWarZone = findPostWarZoneAtScreen(x, y);
+    if (postWarZone) {
+      onSelect({ kind: 'postwar_zone', data: postWarZone });
+      return;
     }
 
     const country = findCountryAtScreen(x, y);

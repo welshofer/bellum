@@ -1,4 +1,7 @@
+import { POSTWAR_ZONES } from '../data/frontlines';
+import type { PostWarZone } from '../types/ww2';
 import { HitTarget } from './drawOverlays';
+import { pointInRing } from './geometry';
 
 const KIND_PRIORITY_BIAS: Record<HitTarget['kind'], number> = {
   battle: 0.0,
@@ -60,4 +63,32 @@ export function clampTooltipPosition(
     : Math.max(12, Math.min(viewportW - tipW - 12, x - tipW - 14));
   const ty = Math.max(60, Math.min(viewportH - tipH - 16, y - 68));
   return { tx, ty };
+}
+
+/**
+ * Resolves a Post-War Occupation Zone only when political borders are enabled,
+ * the active date is after V-E Day, and the clicked/hovered point lies inside
+ * the clipped Germany or Austria national polygon (preventing oversized bounding
+ * hulls from hijacking neighboring countries).
+ */
+export function findClippedPostWarZone(
+  lonLat: [number, number],
+  opts: {
+    day: number;
+    veDay: number;
+    politicalEnabled: boolean;
+    inGermany: boolean;
+    inAustria: boolean;
+  }
+): PostWarZone | null {
+  if (!opts.politicalEnabled || opts.day <= opts.veDay) return null;
+  if (!opts.inGermany && !opts.inAustria) return null;
+  for (const zone of POSTWAR_ZONES) {
+    const isAustria = zone.id.includes('austria');
+    if (isAustria ? !opts.inAustria : !opts.inGermany) continue;
+    if (pointInRing(lonLat, zone.coordinates)) {
+      return zone;
+    }
+  }
+  return null;
 }
