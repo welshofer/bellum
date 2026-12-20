@@ -40,6 +40,7 @@ import {
   computeTopHudOffsets,
   formatLiveRegionAnnouncement,
   resolvePresentationToggle,
+  shouldAutoFollowChapter,
 } from './utils/hudLayout';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
 import { readStorage, writeStorage } from './utils/storage';
@@ -365,13 +366,24 @@ export function App() {
     [leftPanelVisible, presentationMode, rightPanelVisible, showTelemetry, telemetryHeight]
   );
 
+  const prevAutoFollowBeforeStoryRef = useRef<boolean>(false);
+
+  const exitStoryMode = useCallback((alsoExitPresentation = true) => {
+    setStoryMode(false);
+    setIsPlaying(false);
+    setAutoFollow(prevAutoFollowBeforeStoryRef.current);
+    if (alsoExitPresentation) {
+      setPresentationMode(false);
+    }
+  }, []);
+
   const handleTogglePresentation = useCallback(() => {
     const next = resolvePresentationToggle(presentationMode, storyMode);
     setPresentationMode(next.nextPresentationMode);
     if (!next.nextStoryMode && storyMode) {
-      setStoryMode(false);
+      exitStoryMode(false);
     }
-  }, [presentationMode, storyMode]);
+  }, [exitStoryMode, presentationMode, storyMode]);
 
   const handleExportPng = useCallback(() => {
     const canvas = mapCanvasRef.current;
@@ -435,21 +447,28 @@ export function App() {
     window.clearTimeout(shareToastTimerRef.current);
   }, []);
 
-  // Optional Auto-Follow Camera & Story Mode dynamic chapter pacing during playback
+  // Optional Auto-Follow Camera & Story Mode dynamic chapter pacing during active playback
   useEffect(() => {
-    if (!autoFollow && !storyMode) {
-      lastChapterIdRef.current = activeChapter.id;
+    const prevId = lastChapterIdRef.current;
+    lastChapterIdRef.current = activeChapter.id;
+    if (
+      !shouldAutoFollowChapter({
+        autoFollow,
+        storyMode,
+        isPlaying,
+        trackedUnitId,
+        prevChapterId: prevId,
+        nextChapterId: activeChapter.id,
+      })
+    ) {
       return;
     }
-    if (activeChapter.id !== lastChapterIdRef.current) {
-      lastChapterIdRef.current = activeChapter.id;
-      flyTo(activeChapter.camera.center, activeChapter.camera.zoom, 'auto');
-      if (storyMode) {
-        setSpeedDaysPerSec(activeChapter.suggestedSpeed);
-        playChapterChime();
-      }
+    flyTo(activeChapter.camera.center, activeChapter.camera.zoom, 'auto');
+    if (storyMode) {
+      setSpeedDaysPerSec(activeChapter.suggestedSpeed);
+      playChapterChime();
     }
-  }, [activeChapter, autoFollow, flyTo, storyMode]);
+  }, [activeChapter, autoFollow, flyTo, isPlaying, storyMode, trackedUnitId]);
 
   useTimelinePlayback({
     currentDay,
@@ -764,32 +783,42 @@ export function App() {
   const handleStartDeckPresentation = useCallback(() => {
     if (bookmarks.length === 0) return;
     const currentSlide = bookmarks.find((b) => b.id === activeSlideId) || bookmarks[0];
-    setStoryMode(false);
+    if (storyMode) {
+      exitStoryMode(false);
+    }
     setBookmarksOpen(false);
     setPresentingDeck(true);
     handleApplyBookmark(currentSlide);
-  }, [activeSlideId, bookmarks, handleApplyBookmark]);
+  }, [activeSlideId, bookmarks, exitStoryMode, handleApplyBookmark, storyMode]);
 
   const handleToggleStoryMode = useCallback(() => {
-    setStoryMode((prev) => {
-      const next = !prev;
-      if (next) {
-        setPresentationMode(true);
-        setAutoFollow(true);
-        setSelected(null);
-        setQuizOpen(false);
-        setTourOpen(false);
-        setSpeedDaysPerSec(activeChapter.suggestedSpeed);
-        flyTo(activeChapter.camera.center, activeChapter.camera.zoom, 'auto');
-        setIsPlaying(true);
-        playChapterChime();
-      } else {
-        setIsPlaying(false);
-        setPresentationMode(false);
-      }
-      return next;
-    });
-  }, [activeChapter.camera.center, activeChapter.camera.zoom, activeChapter.suggestedSpeed, flyTo]);
+    if (storyMode) {
+      exitStoryMode(true);
+      return;
+    }
+    prevAutoFollowBeforeStoryRef.current = autoFollow;
+    const restartDay = resolvePlayStartDay(dayRef.current, false, activeChapter);
+    if (restartDay !== null) {
+      setDayBoth(restartDay);
+    }
+    const targetChapter =
+      restartDay !== null
+        ? resolveChapterForDay(restartDay, CLASSROOM_CHAPTERS)
+        : activeChapter;
+    lastChapterIdRef.current = targetChapter.id;
+    setStoryMode(true);
+    setPresentationMode(true);
+    setAutoFollow(true);
+    setSelected(null);
+    setTrackedUnitId(null);
+    setPresentingDeck(false);
+    setQuizOpen(false);
+    setTourOpen(false);
+    setSpeedDaysPerSec(targetChapter.suggestedSpeed);
+    flyTo(targetChapter.camera.center, targetChapter.camera.zoom, 'auto');
+    setIsPlaying(true);
+    playChapterChime();
+  }, [activeChapter, autoFollow, exitStoryMode, flyTo, setDayBoth, storyMode]);
 
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((prev) => {
@@ -851,11 +880,7 @@ export function App() {
       onCloseSearch: () => setSearchOpen(false),
       onCloseBookmarks: () => setBookmarksOpen(false),
       onCloseQuiz: () => setQuizOpen(false),
-      onExitStoryMode: () => {
-        setStoryMode(false);
-        setIsPlaying(false);
-        setPresentationMode(false);
-      },
+      onExitStoryMode: () => exitStoryMode(true),
       onExitDeckPresentation: () => setPresentingDeck(false),
       onDismissTour: handleDismissTour,
       onCloseHelp: () => setHelpOpen(false),
@@ -868,6 +893,7 @@ export function App() {
       activeChapter.id,
       annotateActive,
       bookmarksOpen,
+      exitStoryMode,
       handleDismissTour,
       handleSelectCamera,
       handleSelectChapter,
@@ -1172,11 +1198,7 @@ export function App() {
             const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
             if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
           }}
-          onExit={() => {
-            setStoryMode(false);
-            setIsPlaying(false);
-            setPresentationMode(false);
-          }}
+          onExit={() => exitStoryMode(true)}
         />
       )}
 
@@ -1306,6 +1328,7 @@ export function App() {
               setSearchOpen(true);
             }}
             onTryCompareStats={() => {
+              handleDismissTour();
               setDayBoth(parseDateToDay('1945-04-15'));
               setShowAxisPeak(true);
               setGhostBenchmark('peak-1942');
@@ -1444,6 +1467,9 @@ export function App() {
               <button
                 onClick={() => {
                   setHelpOpen(false);
+                  if (storyMode) exitStoryMode(true);
+                  else setPresentationMode(false);
+                  setQuizOpen(false);
                   setTourOpen(true);
                 }}
                 className="px-3 py-1.5 rounded-lg border border-[#d4a857]/50 bg-[#d4a857]/15 text-[#fae0a2] hover:bg-[#d4a857]/25 text-xs font-semibold transition cursor-pointer"

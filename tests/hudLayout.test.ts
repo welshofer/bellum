@@ -6,6 +6,7 @@ import {
   computeTopHudOffsets,
   formatLiveRegionAnnouncement,
   resolvePresentationToggle,
+  shouldAutoFollowChapter,
 } from '../src/utils/hudLayout';
 import { parseDateToDay } from '../src/utils/time';
 
@@ -191,4 +192,55 @@ test('formatLiveRegionAnnouncement stays invariant across playback ticks within 
     isPlaying: false,
   });
   assert.equal(paused, 'Chapter 10: D-Day & Saipan. Current date: 1944-06-06.');
+});
+
+test('shouldAutoFollowChapter ignores paused jumps and active unit tracking (FUNC-4)', () => {
+  // Paused cross-chapter jump (e.g. Search, Bookmark, Quiz, Battle inspect) must NOT hijack camera
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: true,
+      storyMode: false,
+      isPlaying: false,
+      trackedUnitId: null,
+      prevChapterId: 'ch-01',
+      nextChapterId: 'ch-10',
+    }),
+    false
+  );
+  // Active playback across chapter boundary WITH autoFollow enabled flies to new chapter
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: true,
+      storyMode: false,
+      isPlaying: true,
+      trackedUnitId: null,
+      prevChapterId: 'ch-09',
+      nextChapterId: 'ch-10',
+    }),
+    true
+  );
+  // Active unit tracking suppresses chapter camera takeover
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: true,
+      storyMode: false,
+      isPlaying: true,
+      trackedUnitId: 'us-1-inf-big-red-one',
+      prevChapterId: 'ch-09',
+      nextChapterId: 'ch-10',
+    }),
+    false
+  );
+  // Story Mode always advances chapter cameras cleanly
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: false,
+      storyMode: true,
+      isPlaying: true,
+      trackedUnitId: null,
+      prevChapterId: 'ch-09',
+      nextChapterId: 'ch-10',
+    }),
+    true
+  );
 });
