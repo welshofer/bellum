@@ -1197,6 +1197,9 @@ export const ENCIRCLEMENT_POCKETS: EncirclementPocket[] = [
   { id: 'bastogne-siege', label: 'Bastogne Besieged (101st Airborne)', trappedFaction: 'allies', startDate: '1944-12-20', endDate: '1944-12-26', lon: 5.72, lat: 50.00, radiusDeg: 0.36, note: 'Surrounded in freezing fog, Gen. McAuliffe replies "NUTS!" until Patton’s 4th Armored breaks through Dec 26.' },
   { id: 'ruhr-pocket', label: 'Ruhr Pocket', trappedFaction: 'germany', startDate: '1945-04-01', endDate: '1945-04-21', lon: 7.45, lat: 51.45, radiusDeg: 0.72, note: 'Over 317,000 German troops of Army Group B encircled and captured in Germany’s industrial heartland.' },
   { id: 'berlin-encirclement', label: 'Battle of Berlin', trappedFaction: 'germany', startDate: '1945-04-25', endDate: '1945-05-02', lon: 13.40, lat: 52.52, radiusDeg: 0.52, note: 'Red Army encircles Berlin; Hitler commits suicide April 30; city surrenders May 2.' },
+  { id: 'tobruk-siege', label: 'Siege of Tobruk ("Rats of Tobruk")', trappedFaction: 'allies', startDate: '1941-04-10', endDate: '1941-11-27', lon: 23.96, lat: 32.08, radiusDeg: 0.42, note: 'Australian, British, Polish & Indian garrison holds the Libyan port 241 days against Rommel’s Afrika Korps.' },
+  { id: 'bataan-siege', label: 'Siege of Bataan & Corregidor', trappedFaction: 'allies', startDate: '1942-01-07', endDate: '1942-04-09', lon: 120.49, lat: 14.55, radiusDeg: 0.40, note: 'Cut off without naval relief, Filipino and U.S. defenders delay Japan’s timetable for 3 months before surrender.' },
+  { id: 'imphal-siege', label: 'Siege of Imphal & Kohima', trappedFaction: 'allies', startDate: '1944-03-29', endDate: '1944-06-22', lon: 93.94, lat: 24.82, radiusDeg: 0.48, note: 'Resupplied entirely by RAF/USAAF C-47 airlift, British-Indian 14th Army breaks Japan’s invasion of India.' },
 ];
 
 export const SUDETENLAND_POLYGON: [number, number][] = [

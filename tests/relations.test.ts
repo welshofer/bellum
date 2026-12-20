@@ -270,5 +270,13 @@ describe('historical entity cross-link relations', () => {
     );
     assert.match(inspectorSrc, /selected\.kind === 'postwar_zone'.*getRelatedBattlesForPostWarZone/);
     assert.match(inspectorSrc, /Post-War Milestones & Conferences/);
+
+    // China links directly to Operation Ichi-Go via fixed 'ichi-go' keyword (ATTR-12)
+    const china = COUNTRIES.find((c) => c.id === '156')!;
+    const chinaLinks = getRelatedBattlesForCountry(china, 15);
+    assert.ok(
+      chinaLinks.some((l) => l.id === 'b:ev-ichigo-1944'),
+      `Expected China to link to ev-ichigo-1944, got ${chinaLinks.map((l) => l.id).join(', ')}`
+    );
   });
 });

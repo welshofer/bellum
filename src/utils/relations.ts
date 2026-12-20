@@ -52,7 +52,7 @@ const COUNTRY_EVENT_KEYWORDS: Record<string, readonly string[]> = {
   '826': ['britain', 'dunkirk', 'el alamein', 'normandy', 'd-day', 'singapore', 'battle of the atlantic', 'atlantic charter', 'market garden', 'imphal', 'bismarck', 'blitz'],
   '392': ['pearl harbor', 'midway', 'guadalcanal', 'leyte', 'iwo jima', 'okinawa', 'hiroshima', 'nagasaki', 'singapore', 'nanjing', 'manchuria', 'coral sea', 'saipan'],
   '276': ['poland', 'france', 'battle of britain', 'barbarossa', 'stalingrad', 'kursk', 'normandy', 'bulge', 'berlin', 'dresden', 'anschluss', 'munich', 'bismarck'],
-  '156': ['manchuria', 'marco polo', 'nanjing', 'shanghai', 'ichigo', 'china', 'burma', 'imphal'],
+  '156': ['manchuria', 'marco polo', 'nanjing', 'shanghai', 'ichi-go', 'china', 'burma', 'imphal'],
   '554': ['el alamein', 'crete', 'cassino', 'coral sea', 'guadalcanal'],
   '356': ['imphal', 'kohima', 'burma', 'singapore', 'el alamein', 'cassino'],
 };
