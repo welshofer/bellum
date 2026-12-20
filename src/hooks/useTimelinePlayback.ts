@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { BattleEvent, ClassroomChapter } from '../types/ww2';
-import { BATTLE_EVENTS } from '../data/operations';
+import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
+import { resolveChapterForDay } from '../data/globalOperations';
 import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from '../utils/time';
 import { playDispatch } from '../utils/sound';
 
@@ -42,6 +43,33 @@ export interface PlaybackStepResult {
  */
 export function snapPlaybackDay(day: number): number {
   return clamp(Math.floor(day), MIN_DAY, MAX_DAY);
+}
+
+/**
+ * Reconciles active chapter loop bounds when dayRef is externally mutated during
+ * active playback (e.g., Chapter click, Search jump, or Timeline scrub before
+ * React.startTransition commits activeChapter), preventing stale bounds from
+ * wrapping the playhead back to the previous chapter.
+ */
+export function reconcileLoopBoundsForDay(
+  day: number,
+  prevTickDay: number,
+  loopBounds: { start: number; end: number },
+  maxFrameDelta: number,
+  chapters: readonly ClassroomChapter[] = CLASSROOM_CHAPTERS
+): { start: number; end: number } {
+  if (!Number.isFinite(day) || chapters.length === 0) return loopBounds;
+  const safeMaxDelta = Number.isFinite(maxFrameDelta) && maxFrameDelta >= 0 ? maxFrameDelta : 0;
+  const externalJump = Number.isFinite(prevTickDay) && Math.abs(day - prevTickDay) > 0.5;
+  const farOutside = day < loopBounds.start || day > loopBounds.end + Math.max(1, safeMaxDelta);
+  if (!externalJump && !farOutside) {
+    return loopBounds;
+  }
+  const ch = resolveChapterForDay(Math.floor(day), chapters as ClassroomChapter[]);
+  return {
+    start: parseDateToDay(ch.startDate),
+    end: parseDateToDay(ch.endDate),
+  };
 }
 
 /**
@@ -178,10 +206,21 @@ export function useTimelinePlayback({
     let rafId = 0;
     let lastTs = performance.now();
     let lastUiSync = 0;
+    let prevTickDay = dayRef.current;
 
     const tick = (now: number) => {
       const dt = (now - lastTs) / 1000;
       lastTs = now;
+      if (loopChapter) {
+        const maxFrameDelta =
+          (Number.isFinite(speedDaysPerSec) && speedDaysPerSec > 0 ? speedDaysPerSec : 0) * 0.1;
+        loopBoundsRef.current = reconcileLoopBoundsForDay(
+          dayRef.current,
+          prevTickDay,
+          loopBoundsRef.current,
+          maxFrameDelta
+        );
+      }
       const { start: chStart, end: chEnd } = loopBoundsRef.current;
       const step = stepPlaybackFrame(
         dayRef.current,
@@ -192,6 +231,7 @@ export function useTimelinePlayback({
         chEnd
       );
       dayRef.current = step.nextDay;
+      prevTickDay = step.nextDay;
       if (step.wrapped) {
         setCurrentDay(Math.floor(step.nextDay));
       } else if (step.reachedEnd) {
