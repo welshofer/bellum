@@ -298,4 +298,64 @@ describe('printable classroom lesson handout generator', () => {
     assert.match(sidebarSrc, /CSV export failed/);
     assert.match(sidebarSrc, /Markdown export failed/);
   });
+
+  it('skips duplicate window.open on explicit null preopenedWindow, adds break-inside print CSS, and revokes Blob URLs on click throws (REL-8)', () => {
+    const html = buildChapterHandoutHtml(CLASSROOM_CHAPTERS[0], getPrimarySourceForChapter(CLASSROOM_CHAPTERS[0].id), []);
+    assert.match(html, /break-inside:\s*avoid/);
+
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const origDocument = (globalThis as Record<string, unknown>).document;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+
+    let windowOpenCalls = 0;
+    const revokedUrls: string[] = [];
+    try {
+      (globalThis as Record<string, unknown>).window = {
+        open: () => {
+          windowOpenCalls++;
+          return {
+            closed: false,
+            opener: null,
+            location: { href: '', replace: () => {} },
+            close: () => {},
+          };
+        },
+        setTimeout: () => 1,
+      };
+      (globalThis as Record<string, unknown>).document = {
+        createElement: () => ({ href: '', download: '', click: () => {} }),
+      };
+      URL.createObjectURL = () => 'blob:rel8-null-test';
+      URL.revokeObjectURL = (u: string) => {
+        revokedUrls.push(u);
+      };
+
+      // Explicit null means caller already tried synchronously and was blocked -> 0 window.open calls
+      assert.equal(openPrintableChapterHandout(CLASSROOM_CHAPTERS[0], null), 'downloaded');
+      assert.equal(windowOpenCalls, 0);
+
+      // Negative control: omitted (undefined) preopenedWindow DOES call window.open once and prints
+      assert.equal(openPrintableChapterHandout(CLASSROOM_CHAPTERS[0]), 'printed');
+      assert.equal(windowOpenCalls, 1);
+
+      // Throwing link.click() still revokes Blob URL immediately in finally
+      (globalThis as Record<string, unknown>).document = {
+        createElement: () => ({
+          href: '',
+          download: '',
+          click: () => {
+            throw new Error('Blocked click');
+          },
+        }),
+      };
+      assert.throws(() => openPrintableChapterHandout(CLASSROOM_CHAPTERS[0], null), /Blocked click/);
+      assert.deepEqual(revokedUrls, ['blob:rel8-null-test']);
+    } finally {
+      (globalThis as Record<string, unknown>).window = origWindow;
+      (globalThis as Record<string, unknown>).document = origDocument;
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+  });
 });

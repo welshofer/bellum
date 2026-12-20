@@ -133,6 +133,7 @@ export function buildChapterHandoutHtml(
   @media print {
     body { padding: 0; }
     .print-bar { display: none; }
+    header, .quote-box, .discussion, tr { break-inside: avoid; page-break-inside: avoid; }
   }
 </style>
 </head>
@@ -195,7 +196,7 @@ export function openPrintableChapterHandout(
   const blobUrl = URL.createObjectURL(blob);
 
   let win: Window | null = preopenedWindow ?? null;
-  if (!win) {
+  if (preopenedWindow === undefined) {
     try {
       // Open without 'noopener' feature string because WHATWG HTML returns null even on success
       // when 'noopener' is set; immediately sever win.opener before navigating to the CSP-hardened blob.
@@ -234,7 +235,16 @@ export function openPrintableChapterHandout(
     `bellum-chapter-${String(chapter.number).padStart(2, '0')}-handout.html`,
     'bellum-handout.html'
   );
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5_000);
+  let clickedOk = false;
+  try {
+    link.click();
+    clickedOk = true;
+  } finally {
+    if (clickedOk) {
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5_000);
+    } else {
+      URL.revokeObjectURL(blobUrl);
+    }
+  }
   return 'downloaded';
 }
