@@ -114,3 +114,20 @@ export function formatLiveRegionAnnouncement(input: {
   const base = `Chapter ${input.chapterNumber}: ${input.chapterTitle}.`;
   return input.isPlaying ? base : `${base} Current date: ${formatDayISO(input.day)}.`;
 }
+
+/**
+ * Determines whether Auto-Follow / Story Mode should fly the camera to the newly active chapter.
+ * Auto-Follow only fires during active playback (never clobbering paused jumps) and yields to unit tracking.
+ */
+export function shouldAutoFollowChapter(input: {
+  autoFollow: boolean;
+  storyMode: boolean;
+  isPlaying: boolean;
+  trackedUnitId: string | null;
+  prevChapterId: string;
+  nextChapterId: string;
+}): boolean {
+  if (input.nextChapterId === input.prevChapterId) return false;
+  if (input.trackedUnitId) return false;
+  return input.storyMode || (input.autoFollow && input.isPlaying);
+}
