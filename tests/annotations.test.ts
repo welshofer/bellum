@@ -130,5 +130,10 @@ describe('classroom custom map annotations & pins', () => {
 
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /const capped = sanitizeAnnotations\(next\);/);
+
+    // SEC-4: dynamic label cull margin and pill deconfliction in drawAnnotations
+    const annDrawSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawAnnotations.ts'), 'utf8');
+    assert.match(annDrawSrc, /tryPlaceScreenLabelBox\(/);
+    assert.match(annDrawSrc, /Math\.max\(120, Math\.ceil\(pw \/ 2\) \+ 20\)/);
   });
 });

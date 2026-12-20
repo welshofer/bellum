@@ -1,4 +1,5 @@
 import { projectGlobal } from './projection';
+import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
 import { ANNOTATION_COLORS, MapAnnotation } from '../utils/annotations';
 
 export interface DrawAnnotationsParams {
@@ -26,15 +27,22 @@ export function drawMapAnnotations({
 
   const labelFont = '600 10.5px "IBM Plex Mono", monospace';
   const numFont = '700 9.5px "IBM Plex Mono", monospace';
+  const placedPills: ScreenLabelBox[] = [];
 
   for (let i = 0; i < annotations.length; i++) {
     const pin = annotations[i];
     const worldPt = projectGlobal(pin.lon, pin.lat);
     const col = ANNOTATION_COLORS[pin.color] || ANNOTATION_COLORS.gold;
+    const text = pin.label;
+    ctx.font = labelFont;
+    const tw = measureCached(ctx, text);
+    const pw = tw + 12;
+    const ph = 18;
+    const cullMargin = Math.max(120, Math.ceil(pw / 2) + 20);
 
     for (const shift of overlayTileShifts) {
       const [sx, sy] = toScreenShift(worldPt, shift);
-      if (!onScreen(sx, sy, 120)) continue;
+      if (!onScreen(sx, sy, cullMargin)) continue;
 
       ctx.save();
 
@@ -72,28 +80,31 @@ export function drawMapAnnotations({
       ctx.fillStyle = '#090f17';
       ctx.fillText(String(i + 1), sx, sy - 19.5);
 
-      // Crisp label tag pill above pin
-      const text = pin.label;
-      ctx.font = labelFont;
-      const tw = measureCached(ctx, text);
-      const pw = tw + 12;
-      const ph = 18;
+      // Deconflicted label tag pill above (or staggered cleanly around) pin
       const px = sx - pw / 2;
-      const py = sy - 49;
+      const candidateYs = [sy - 49, sy - 70, sy + 10];
+      let py: number | null = null;
+      for (const cy of candidateYs) {
+        if (tryPlaceScreenLabelBox({ x: px, y: cy, w: pw, h: ph }, placedPills, 2)) {
+          py = cy;
+          break;
+        }
+      }
+      if (py !== null) {
+        ctx.beginPath();
+        ctx.roundRect(px, py, pw, ph, 5);
+        ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = col.fill;
+        ctx.stroke();
 
-      ctx.beginPath();
-      ctx.roundRect(px, py, pw, ph, 5);
-      ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = col.fill;
-      ctx.stroke();
-
-      ctx.font = labelFont;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = col.text;
-      ctx.fillText(text, sx, py + ph / 2 + 0.5);
+        ctx.font = labelFont;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = col.text;
+        ctx.fillText(text, sx, py + ph / 2 + 0.5);
+      }
 
       ctx.restore();
     }

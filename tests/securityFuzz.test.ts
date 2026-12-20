@@ -9,6 +9,7 @@ import { eventsToCsv, eventsToMarkdown, sanitizeCsvCell } from '../src/utils/exp
 import { buildChapterHandoutHtml, escapeHtml } from '../src/utils/exportHandout';
 import { searchAtlas } from '../src/utils/searchIndex';
 import { isValidMapTheme, getMapTheme } from '../src/utils/mapThemes';
+import { interpolateGreatCircle } from '../src/map/projection';
 
 describe('comprehensive security & adversarial fuzz test suite', () => {
   it('blocks prototype pollution, deeply nested JSON bombs, and >512KB payloads in safeParseJSON', () => {
@@ -132,5 +133,21 @@ describe('comprehensive security & adversarial fuzz test suite', () => {
 
     assert.equal(isValidMapTheme('__proto__'), false);
     assert.equal(getMapTheme('__proto__' as never).id, 'obsidian');
+
+    // SEC-4: O(1) modular unwrapping eliminates while-loop DoS on extreme/non-finite longitudes
+    const t0 = process.cpuUsage();
+    const extreme = interpolateGreatCircle([1e9, 20], [-1e9, 40], 32);
+    const nanArc = interpolateGreatCircle([Number.NaN, Number.POSITIVE_INFINITY], [10, 20], 16);
+    const dtGc = (process.cpuUsage(t0).user + process.cpuUsage(t0).system) / 1000;
+    assert.equal(extreme.length, 33);
+    assert.ok(extreme.every(([lo, la]) => Number.isFinite(lo) && Number.isFinite(la)));
+    assert.ok(nanArc.every(([lo, la]) => Number.isFinite(lo) && Number.isFinite(la)));
+    assert.ok(dtGc < 25, `Extreme great-circle unwrapping must finish in O(1), took ${dtGc.toFixed(2)}ms`);
+
+    // Negative control: normal trans-Pacific Tokyo -> Hawaii arc remains continuous with |dlon| <= 180
+    const pacArc = interpolateGreatCircle([139.7, 35.7], [202.05, 21.35], 24);
+    for (let i = 1; i < pacArc.length; i++) {
+      assert.ok(Math.abs(pacArc[i][0] - pacArc[i - 1][0]) <= 180);
+    }
   });
 });

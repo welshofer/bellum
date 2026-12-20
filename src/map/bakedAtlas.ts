@@ -34,6 +34,7 @@ import { GLOBAL_D3_PROJ, projectGlobal } from './projection';
 import { DDAY_BEACHES, OCEAN_LABELS, resolveCanonicalTopoId } from './constants';
 import {
   buildGhostOutlinesByBenchmark,
+  buildPolylineCumLengths,
   computePointsBBox,
   GHOST_TRACK_IDS_BY_BENCHMARK,
   makePolyPath2D,
@@ -291,6 +292,7 @@ export function buildBakedGlobalAtlas() {
       startDay: parseDateToDay(r.startDate),
       endDay: parseDateToDay(r.endDate),
       pts,
+      cumLengths: buildPolylineCumLengths(pts),
       bbox: computePointsBBox(pts, 16),
       path2D,
       midPt: pts[Math.floor(pts.length / 2)] || null,

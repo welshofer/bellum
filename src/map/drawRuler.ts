@@ -1,4 +1,5 @@
 import { RouteMetrics, computeRouteMetrics } from '../utils/ruler';
+import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
 import { interpolateGreatCircle, projectGlobal } from './projection';
 
 export interface DrawRulerParams {
@@ -55,6 +56,34 @@ export function getCachedRulerGeometry(points: [number, number][]): CachedRulerG
 }
 
 /**
+ * Tests whether a projected screen-space polyline's bounding box intersects the viewport
+ * (handling long segments whose endpoints lie outside the screen while the arc crosses through).
+ */
+export function isScreenPolylineVisible(
+  screenPts: readonly [number, number][],
+  onScreen: (x: number, y: number, pad?: number) => boolean,
+  pad = 80
+): boolean {
+  if (screenPts.length === 0) return false;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < screenPts.length; i++) {
+    const x = screenPts[i][0];
+    const y = screenPts[i][1];
+    if (onScreen(x, y, pad)) return true;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  const cx = minX > 0 ? minX : maxX < 0 ? maxX : 0;
+  const cy = minY > 0 ? minY : maxY < 0 ? maxY : 0;
+  return onScreen(cx, cy, pad);
+}
+
+/**
  * Draws geodesic great-circle distance legs, km/mi segment tags, and numbered pins
  * for the interactive WWII operational range ruler.
  */
@@ -69,24 +98,21 @@ export function drawRulerOverlay({
   if (points.length === 0) return;
 
   const { worldArcs, worldPins, segLabels } = getCachedRulerGeometry(points);
+  const placedPills: ScreenLabelBox[] = [];
   ctx.save();
   for (const shift of overlayTileShifts) {
     for (let i = 0; i < worldArcs.length; i++) {
       const worldArc = worldArcs[i];
       if (worldArc.length < 2) continue;
-      let anyVisible = false;
+      const screenPts: [number, number][] = new Array(worldArc.length);
       for (let j = 0; j < worldArc.length; j++) {
-        const sp = toScreenShift(worldArc[j], shift);
-        if (onScreen(sp[0], sp[1], 80)) {
-          anyVisible = true;
-          break;
-        }
+        screenPts[j] = toScreenShift(worldArc[j], shift);
       }
-      if (!anyVisible) continue;
+      if (!isScreenPolylineVisible(screenPts, onScreen, 80)) continue;
 
       ctx.beginPath();
-      for (let j = 0; j < worldArc.length; j++) {
-        const sp = toScreenShift(worldArc[j], shift);
+      for (let j = 0; j < screenPts.length; j++) {
+        const sp = screenPts[j];
         if (j === 0) ctx.moveTo(sp[0], sp[1]);
         else ctx.lineTo(sp[0], sp[1]);
       }
@@ -101,21 +127,31 @@ export function drawRulerOverlay({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const mid = toScreenShift(worldArc[Math.floor(worldArc.length / 2)], shift);
+      const mid = screenPts[Math.floor(screenPts.length / 2)];
       const segLabel = segLabels[i];
       ctx.font = '700 9.5px "IBM Plex Mono", monospace';
       const tw = measureCached(ctx, segLabel) + 12;
-      ctx.fillStyle = 'rgba(10, 16, 24, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(mid[0] - tw / 2, mid[1] - 10, tw, 18, 4);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 214, 102, 0.65)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fff0b3';
-      ctx.fillText(segLabel, mid[0], mid[1] - 1);
+      const candidateYs = [mid[1] - 10, mid[1] - 30, mid[1] + 12];
+      let pillY: number | null = null;
+      for (const cy of candidateYs) {
+        if (tryPlaceScreenLabelBox({ x: mid[0] - tw / 2, y: cy, w: tw, h: 18 }, placedPills, 3)) {
+          pillY = cy;
+          break;
+        }
+      }
+      if (pillY !== null) {
+        ctx.fillStyle = 'rgba(10, 16, 24, 0.92)';
+        ctx.beginPath();
+        ctx.roundRect(mid[0] - tw / 2, pillY, tw, 18, 4);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 214, 102, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff0b3';
+        ctx.fillText(segLabel, mid[0], pillY + 9);
+      }
     }
 
     for (let i = 0; i < worldPins.length; i++) {

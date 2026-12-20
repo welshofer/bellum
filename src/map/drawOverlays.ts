@@ -18,6 +18,7 @@ import {
   WorldBBox,
   bboxesIntersect,
   isPointInBBox,
+  samplePolylineAtFraction,
   sampleQuadraticArc,
   traceSmoothClosedSpline,
 } from './geometry';
@@ -331,11 +332,7 @@ export function drawWorldMilitaryOverlays({
             ctx.fillStyle = isTroopship || isPacific ? '#8ae6ff' : '#d2eeff';
             for (let n = 0; n < numShips; n++) {
               const prog = (animSec * (isTroopship ? 0.14 : 0.08) + n / numShips) % 1;
-              const segFloat = prog * (pts.length - 1);
-              const si = Math.min(pts.length - 2, Math.floor(segFloat));
-              const sf = segFloat - si;
-              const sx = lerp(pts[si][0], pts[si + 1][0], sf);
-              const sy = lerp(pts[si][1], pts[si + 1][1], sf);
+              const [sx, sy] = samplePolylineAtFraction(pts, item.cumLengths, prog);
               ctx.beginPath();
               ctx.arc(sx, sy, (isTroopship || isPacific ? 2.8 : 2.2) / k, 0, Math.PI * 2);
               ctx.fill();

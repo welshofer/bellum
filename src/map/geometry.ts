@@ -318,6 +318,62 @@ export function sampleQuadraticArc(
   return out;
 }
 
+/**
+ * Precomputes cumulative Euclidean arc lengths for a projected 2D polyline so
+ * animated convoys and tracers travel at constant geometric speed across uneven vertices.
+ */
+export function buildPolylineCumLengths(pts: readonly [number, number][]): number[] {
+  const n = pts.length;
+  if (n === 0) return [];
+  const cum: number[] = new Array(n);
+  cum[0] = 0;
+  for (let i = 1; i < n; i++) {
+    cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  }
+  return cum;
+}
+
+/**
+ * Samples a projected 2D polyline at normalized arc-length fraction `fraction` ∈ [0, 1]
+ * in O(log N) using precomputed `cumLengths`.
+ */
+export function samplePolylineAtFraction(
+  pts: readonly [number, number][],
+  cumLengths: readonly number[],
+  fraction: number
+): [number, number] {
+  const n = pts.length;
+  if (n === 0) return [0, 0];
+  if (n === 1) return [pts[0][0], pts[0][1]];
+  const totalLen = cumLengths[n - 1] ?? 0;
+  if (!Number.isFinite(totalLen) || totalLen <= 1e-9) {
+    return [pts[0][0], pts[0][1]];
+  }
+  const f = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
+  if (f <= 0) return [pts[0][0], pts[0][1]];
+  if (f >= 1) return [pts[n - 1][0], pts[n - 1][1]];
+
+  const target = f * totalLen;
+  let lo = 0;
+  let hi = n - 2;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cumLengths[mid] <= target && target <= cumLengths[mid + 1]) {
+      lo = mid;
+      break;
+    }
+    if (cumLengths[mid + 1] < target) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  const segIdx = Math.max(0, Math.min(n - 2, lo));
+  const segLen = Math.max(1e-9, cumLengths[segIdx + 1] - cumLengths[segIdx]);
+  const u = (target - cumLengths[segIdx]) / segLen;
+  return [
+    lerp(pts[segIdx][0], pts[segIdx + 1][0], u),
+    lerp(pts[segIdx][1], pts[segIdx + 1][1], u),
+  ];
+}
+
 export function makePolyPath2D(pts: [number, number][]): Path2D {
   const p = new Path2D();
   for (let i = 0; i < pts.length; i++) {

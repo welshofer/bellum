@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WW2_RANGE_BENCHMARKS, computeRouteMetrics, normalizeRulerPoint } from '../src/utils/ruler';
+import { isScreenPolylineVisible } from '../src/map/drawRuler';
 import { WORLD_W, projectGlobal } from '../src/map/projection';
 
 describe('WWII geodesic distance & operational range ruler', () => {
@@ -68,5 +69,20 @@ describe('WWII geodesic distance & operational range ruler', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /\{item\.shortName\}/);
     assert.doesNotMatch(mapSrc, /item\.name\.split\(' '\)\[0\]/);
+  });
+
+  it('keeps long ruler arcs visible when crossing the viewport with off-screen endpoints and deconflicts ruler pills (SEC-4)', () => {
+    const onScreen = (x: number, y: number, pad = 80) =>
+      x >= -pad && x <= 1280 + pad && y >= -pad && y <= 800 + pad;
+
+    // Horizontal arc spanning x=-400..2000 at y=400 has ZERO on-screen vertices, yet crosses dead center
+    assert.equal(isScreenPolylineVisible([[-400, 400], [2000, 400]], onScreen, 80), true);
+    // Negative control: arc entirely off-screen above viewport returns false
+    assert.equal(isScreenPolylineVisible([[-400, -300], [2000, -200]], onScreen, 80), false);
+    assert.equal(isScreenPolylineVisible([], onScreen, 80), false);
+
+    const rulerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawRuler.ts'), 'utf8');
+    assert.match(rulerSrc, /tryPlaceScreenLabelBox\(/);
+    assert.match(rulerSrc, /isScreenPolylineVisible\(/);
   });
 });
