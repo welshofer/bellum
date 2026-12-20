@@ -65,4 +65,26 @@ describe('off-screen sidebar and inspector playback compute gating (PERF-1)', ()
     assert.doesNotMatch(inspectorSrc, /PARSED_NAVAL_ROUTES/);
     assert.doesNotMatch(inspectorSrc, /\bnaval\b\s*[,}]/);
   });
+
+  it('keeps React.memo callbacks stable across 15Hz playback, stabilizes hotkey listener, and removes dead preAnschluss rebuild (PERF-3)', () => {
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const topBarBlock = appSrc.match(/<TopBar[\s\S]*?\/>/);
+    assert.ok(topBarBlock, 'Expected <TopBar .../> in App.tsx');
+    assert.doesNotMatch(topBarBlock[0], /=>/, 'TopBar must receive zero inline arrow props so React.memo holds at 15Hz');
+
+    const dispatchBlock = appSrc.match(/<DispatchToast[\s\S]*?\/>/);
+    assert.ok(dispatchBlock, 'Expected <DispatchToast .../> in App.tsx');
+    assert.doesNotMatch(dispatchBlock[0], /=>/, 'DispatchToast must receive zero inline arrow props');
+
+    const timelineSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'), 'utf8');
+    assert.match(timelineSrc, /React\.memo\(/);
+
+    const hotkeySrc = fs.readFileSync(path.resolve(process.cwd(), 'src/hooks/useAtlasHotkeys.ts'), 'utf8');
+    assert.match(hotkeySrc, /optsRef\.current = opts/);
+    assert.match(hotkeySrc, /\}, \[\]\);/);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /const handlePanToLonLat = useCallback\(/);
+    assert.doesNotMatch(mapSrc, /preAnschluss/);
+  });
 });

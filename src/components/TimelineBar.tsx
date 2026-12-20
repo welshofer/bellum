@@ -103,7 +103,7 @@ const SORTED_BATTLES = [...BATTLE_EVENTS]
   .map((e) => ({ e, d: parseDateToDay(e.date) }))
   .sort((a, b) => a.d - b.d);
 
-export const TimelineBar: React.FC<TimelineBarProps> = ({
+export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   currentDay,
   onChangeDay,
   isPlaying,
@@ -494,4 +494,5 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
       </div>
     </div>
   );
-};
+});
+TimelineBar.displayName = 'TimelineBar';

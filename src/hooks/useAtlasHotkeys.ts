@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { CameraView, ClassroomChapter } from '../types/ww2';
 import { CAMERA_VIEWS, CLASSROOM_CHAPTERS } from '../data/operations';
 
@@ -301,8 +301,12 @@ export function computeSteppedDay(currentDayRef: number, delta: number): number 
  * map zoom/reset, and layered modal Escape dismissal.
  */
 export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
+  const optsRef = useRef<UseAtlasHotkeysOptions>(opts);
+  optsRef.current = opts;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const cur = optsRef.current;
       const target = e.target instanceof Element ? e.target : null;
       const action = resolveAtlasHotkeyAction(
         {
@@ -325,16 +329,16 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
             : null,
         },
         {
-          searchOpen: opts.searchOpen,
-          bookmarksOpen: opts.bookmarksOpen,
-          quizOpen: opts.quizOpen,
-          storyMode: opts.storyMode,
-          presentingDeck: opts.presentingDeck,
-          tourOpen: opts.tourOpen,
-          helpOpen: opts.helpOpen,
-          annotateActive: opts.annotateActive,
-          rulerActive: opts.rulerActive,
-          trackedUnitId: opts.trackedUnitId,
+          searchOpen: cur.searchOpen,
+          bookmarksOpen: cur.bookmarksOpen,
+          quizOpen: cur.quizOpen,
+          storyMode: cur.storyMode,
+          presentingDeck: cur.presentingDeck,
+          tourOpen: cur.tourOpen,
+          helpOpen: cur.helpOpen,
+          annotateActive: cur.annotateActive,
+          rulerActive: cur.rulerActive,
+          trackedUnitId: cur.trackedUnitId,
         }
       );
 
@@ -345,106 +349,106 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
 
       switch (action.type) {
         case 'toggle_search':
-          opts.onToggleSearch();
+          cur.onToggleSearch();
           break;
         case 'open_search':
-          opts.onOpenSearch();
+          cur.onOpenSearch();
           break;
         case 'toggle_play':
-          opts.onTogglePlay();
+          cur.onTogglePlay();
           break;
         case 'step_days':
-          opts.setDayBoth(computeSteppedDay(opts.dayRef.current, action.delta));
+          cur.setDayBoth(computeSteppedDay(cur.dayRef.current, action.delta));
           break;
         case 'toggle_presentation':
-          opts.onTogglePresentation();
+          cur.onTogglePresentation();
           break;
         case 'toggle_ruler':
-          opts.onToggleRuler();
+          cur.onToggleRuler();
           break;
         case 'toggle_annotate':
-          opts.onToggleAnnotate();
+          cur.onToggleAnnotate();
           break;
         case 'toggle_axis_peak':
-          opts.onToggleAxisPeak();
+          cur.onToggleAxisPeak();
           break;
         case 'toggle_loop_chapter':
-          opts.onToggleLoopChapter();
+          cur.onToggleLoopChapter();
           break;
         case 'toggle_telemetry':
-          opts.onToggleTelemetry();
+          cur.onToggleTelemetry();
           break;
         case 'toggle_bookmarks':
-          opts.onToggleBookmarks();
+          cur.onToggleBookmarks();
           break;
         case 'toggle_quiz':
-          opts.onToggleQuiz();
+          cur.onToggleQuiz();
           break;
         case 'toggle_story_mode':
-          opts.onToggleStoryMode();
+          cur.onToggleStoryMode();
           break;
         case 'zoom_by':
-          opts.mapZoomControlRef.current?.zoomBy(action.factor);
+          cur.mapZoomControlRef.current?.zoomBy(action.factor);
           break;
         case 'reset_global_view':
-          if (CAMERA_VIEWS[0]) opts.onSelectCamera(CAMERA_VIEWS[0]);
+          if (CAMERA_VIEWS[0]) cur.onSelectCamera(CAMERA_VIEWS[0]);
           break;
         case 'reset_all_layers':
-          opts.onResetAllLayers();
+          cur.onResetAllLayers();
           break;
         case 'toggle_perf_hud':
-          opts.onTogglePerfHud();
+          cur.onTogglePerfHud();
           break;
         case 'toggle_help':
-          opts.onToggleHelp();
+          cur.onToggleHelp();
           break;
         case 'select_camera_index': {
           const cam = CAMERA_VIEWS[action.index];
-          if (cam) opts.onSelectCamera(cam);
+          if (cam) cur.onSelectCamera(cam);
           break;
         }
         case 'step_chapter': {
-          const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === opts.activeChapterId);
+          const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === cur.activeChapterId);
           const nextIdx = idx + action.delta;
           if (idx >= 0 && nextIdx >= 0 && nextIdx < CLASSROOM_CHAPTERS.length) {
-            opts.onSelectChapter(CLASSROOM_CHAPTERS[nextIdx]);
+            cur.onSelectChapter(CLASSROOM_CHAPTERS[nextIdx]);
           }
           break;
         }
         case 'escape':
           switch (action.target) {
             case 'search':
-              opts.onCloseSearch();
+              cur.onCloseSearch();
               break;
             case 'bookmarks':
-              opts.onCloseBookmarks();
+              cur.onCloseBookmarks();
               break;
             case 'quiz':
-              opts.onCloseQuiz();
+              cur.onCloseQuiz();
               break;
             case 'story':
-              opts.onExitStoryMode();
+              cur.onExitStoryMode();
               break;
             case 'deck':
-              opts.onExitDeckPresentation();
+              cur.onExitDeckPresentation();
               break;
             case 'tour':
-              opts.onDismissTour();
+              cur.onDismissTour();
               break;
             case 'help':
-              opts.onCloseHelp();
+              cur.onCloseHelp();
               break;
             case 'annotate':
-              opts.onExitAnnotate();
+              cur.onExitAnnotate();
               break;
             case 'ruler':
-              opts.onExitRuler();
+              cur.onExitRuler();
               break;
             case 'tracking':
-              opts.onStopTracking();
+              cur.onStopTracking();
               break;
             case 'selection':
-              opts.onClearSelection();
+              cur.onClearSelection();
               break;
           }
           break;
@@ -453,5 +457,5 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [opts]);
+  }, []);
 }
