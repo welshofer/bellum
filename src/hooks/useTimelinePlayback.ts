@@ -90,6 +90,7 @@ interface UseTimelinePlaybackOptions {
   speedDaysPerSec: number;
   loopChapter: boolean;
   activeChapter: ClassroomChapter;
+  hasActiveDispatch?: boolean;
   setCurrentDay: (day: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setActiveDispatch: (battle: BattleEvent | null) => void;
@@ -106,6 +107,7 @@ export function useTimelinePlayback({
   speedDaysPerSec,
   loopChapter,
   activeChapter,
+  hasActiveDispatch = false,
   setCurrentDay,
   setIsPlaying,
   setActiveDispatch,
@@ -132,13 +134,22 @@ export function useTimelinePlayback({
     wasPlayingRef.current = isPlaying;
   }, [dayRef, isPlaying, setCurrentDay]);
 
-  // Cancel any pending auto-dismiss timer when playback pauses so stale timers never wipe a new toast
+  // Pause auto-dismiss when playback pauses, and re-arm on resume if a dispatch is still open
   useEffect(() => {
-    if (!isPlaying && dispatchTimerRef.current) {
-      window.clearTimeout(dispatchTimerRef.current);
-      dispatchTimerRef.current = 0;
+    if (!isPlaying) {
+      if (dispatchTimerRef.current) {
+        window.clearTimeout(dispatchTimerRef.current);
+        dispatchTimerRef.current = 0;
+      }
+      return;
     }
-  }, [isPlaying]);
+    if (hasActiveDispatch && !dispatchTimerRef.current) {
+      dispatchTimerRef.current = window.setTimeout(() => {
+        dispatchTimerRef.current = 0;
+        setActiveDispatch(null);
+      }, 4800);
+    }
+  }, [hasActiveDispatch, isPlaying, setActiveDispatch]);
 
   // Trigger Live War Dispatch Toast when crossing Tier-3 turning points during playback
   useEffect(() => {

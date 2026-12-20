@@ -333,8 +333,8 @@ export function App() {
   );
 
   const hasPresentationBanner = presentationMode && !storyMode;
-  const hasGhostCompareBanner = showAxisPeak && !trackedUnitId && !quizOpen && !tourOpen;
-  const hasSpotlightBanner = factionSpotlight !== 'all' && !trackedUnitId && !quizOpen && !tourOpen;
+  const hasGhostCompareBanner = showAxisPeak && !quizOpen && !tourOpen;
+  const hasSpotlightBanner = factionSpotlight !== 'all' && !quizOpen && !tourOpen;
   const hasSlidePresenterBar =
     presentingDeck && !storyMode && !bookmarksOpen && bookmarks.length > 0;
   const topHud = useMemo(
@@ -347,6 +347,7 @@ export function App() {
         hasSpotlight: hasSpotlightBanner,
         hasSlidePresenter: hasSlidePresenterBar,
         hasDispatchToast: Boolean(activeDispatch),
+        hasShareToast: Boolean(shareToast),
       }),
     [
       activeDispatch,
@@ -355,6 +356,7 @@ export function App() {
       hasPresentationBanner,
       hasSlidePresenterBar,
       hasSpotlightBanner,
+      shareToast,
       trackedUnitId,
     ]
   );
@@ -487,21 +489,29 @@ export function App() {
     speedDaysPerSec,
     loopChapter,
     activeChapter,
+    hasActiveDispatch: Boolean(activeDispatch),
     setCurrentDay,
     setIsPlaying,
     setActiveDispatch,
   });
 
-  // Open Inspector automatically whenever user clicks an entity on the map
-  const handleSelectEntity = useCallback((entity: SelectedEntity) => {
-    setSelected(entity);
-    if (entity) {
-      setRightOpen(true);
-      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-        setLeftOpen(false);
-      }
+  const openRightInspector = useCallback(() => {
+    setRightOpen(true);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setLeftOpen(false);
     }
   }, []);
+
+  // Open Inspector automatically whenever user clicks an entity on the map
+  const handleSelectEntity = useCallback(
+    (entity: SelectedEntity) => {
+      setSelected(entity);
+      if (entity) {
+        openRightInspector();
+      }
+    },
+    [openRightInspector]
+  );
 
   const handleSelectChapter = useCallback(
     (ch: ClassroomChapter) => {
@@ -572,9 +582,9 @@ export function App() {
       setDayBoth(parseDateToDay(b.date));
       flyTo([b.lon, b.lat], 3.3, 'custom');
       setSelected({ kind: 'battle', data: b });
-      setRightOpen(true);
+      openRightInspector();
     },
-    [flyTo, setDayBoth]
+    [flyTo, openRightInspector, setDayBoth]
   );
 
   const handleReplayBattle = useCallback(
@@ -602,12 +612,12 @@ export function App() {
         flyTo([wp0.lon, wp0.lat], 3.1, 'custom', track);
       }
       setSelected({ kind: 'unit', data: u });
-      setRightOpen(true);
+      openRightInspector();
       if (track) {
         setTrackedUnitId(u.id);
       }
     },
-    [flyTo, setDayBoth]
+    [flyTo, openRightInspector, setDayBoth]
   );
 
   const handleSelectBattleDate = useCallback(
@@ -615,10 +625,10 @@ export function App() {
       const b = BATTLE_EVENTS.find((ev) => ev.id === battleId);
       if (b) {
         setSelected({ kind: 'battle', data: b });
-        setRightOpen(true);
+        openRightInspector();
       }
     },
-    []
+    [openRightInspector]
   );
 
   const handleToggleLayer = useCallback((key: keyof LayerVisibility) => {
@@ -698,10 +708,10 @@ export function App() {
       }
       if (entry.entity) {
         setSelected(entry.entity);
-        setRightOpen(true);
+        openRightInspector();
       }
     },
-    [flyTo, handleSelectChapter, setDayBoth]
+    [flyTo, handleSelectChapter, openRightInspector, setDayBoth]
   );
 
   const handleSaveBookmark = useCallback(
@@ -1153,7 +1163,8 @@ export function App() {
         <div
           role={shareToast.tone === 'error' ? 'alert' : 'status'}
           aria-live={shareToast.tone === 'error' ? 'assertive' : 'polite'}
-          className={`pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md ${
+          style={{ top: `${topHud.shareToastTopPx}px` }}
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md transition-all ${
             shareToast.tone === 'error'
               ? 'border-[#ff7878]/65 bg-[#2a0f14]/94 text-[#ffd4d4]'
               : shareToast.tone === 'warn'

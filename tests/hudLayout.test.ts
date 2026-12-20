@@ -284,3 +284,52 @@ test('resolveSafeResetUrl guards opaque/file origins and ModalErrorBoundary isol
     assert.match(preceding, /<ModalErrorBoundary/, `${modal} must be wrapped in ModalErrorBoundary`);
   }
 });
+
+test('shareToastTopPx clears top banners, sidebar/TopBar responsive controls avoid clipping, and dispatch timer re-arms on resume (USE-10)', () => {
+  const withToast = computeTopHudOffsets({
+    hasPresentationBanner: false,
+    hasTrackedUnit: true,
+    hasGhostCompare: true,
+    hasGhostDeltas: true,
+    hasSpotlight: true,
+    hasSlidePresenter: false,
+    hasDispatchToast: true,
+    hasShareToast: true,
+  });
+  assert.ok(withToast.ghostCompareTopPx >= withToast.trackedUnitTopPx + 34 + 8);
+  assert.ok(withToast.spotlightTopPx >= withToast.ghostCompareTopPx + 58 + 8);
+  assert.ok(withToast.dispatchTopPx >= withToast.spotlightTopPx + 30 + 8);
+  assert.ok(withToast.shareToastTopPx >= withToast.dispatchTopPx + 74 + 8);
+  assert.ok(withToast.winterPillTopPx >= withToast.shareToastTopPx + 34 + 8);
+
+  // Negative control: omitting hasShareToast leaves winterPillTopPx directly below dispatchTopPx
+  const withoutToast = computeTopHudOffsets({
+    hasPresentationBanner: false,
+    hasTrackedUnit: false,
+    hasGhostCompare: true,
+    hasGhostDeltas: false,
+    hasSpotlight: false,
+    hasSlidePresenter: false,
+  });
+  assert.equal(withoutToast.shareToastTopPx, withoutToast.winterPillTopPx);
+
+  const sidebarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'), 'utf8');
+  assert.match(sidebarSrc, /min-w-0 flex-1 items-center gap-0\.5 overflow-x-auto no-scrollbar/);
+  assert.match(sidebarSrc, /aria-label="Hide Sidebar"[\s\S]{0,120}shrink-0/);
+
+  const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+  assert.match(topBarSrc, /aria-label="Scroll theater presets left"/);
+  assert.match(topBarSrc, /aria-label="Scroll theater presets right"/);
+
+  const tmSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'), 'utf8');
+  assert.match(tmSrc, /grid-cols-1 md:grid-cols-3/);
+  assert.match(tmSrc, /aria-label="Hide Strategic Telemetry HUD"/);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /style=\{\{ top: `\$\{topHud\.shareToastTopPx\}px` \}\}/);
+  assert.match(appSrc, /const hasGhostCompareBanner = showAxisPeak && !quizOpen && !tourOpen;/);
+  assert.match(appSrc, /const openRightInspector = useCallback/);
+
+  const playbackSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/hooks/useTimelinePlayback.ts'), 'utf8');
+  assert.match(playbackSrc, /if \(hasActiveDispatch && !dispatchTimerRef\.current\)/);
+});
