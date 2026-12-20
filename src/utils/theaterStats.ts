@@ -4,7 +4,7 @@ import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../data/pacificIsland
 import { sampleTelemetryAtDay } from '../data/telemetry';
 import { MILITARY_UNITS } from '../data/units';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
-import { MilitaryUnit } from '../types/ww2';
+import { MilitaryUnit, Occupier } from '../types/ww2';
 import { MAX_DAY, MIN_DAY, clamp, parseDateToDay } from './time';
 
 const DUPLICATE_SUBREPUBLIC_IDS = new Set([
@@ -67,6 +67,7 @@ export interface GlobalWarSnapshot {
   soviet: number;
   neutral: number;
   occupiedCount: number;
+  axisOccupiedCount: number;
   totalNations: number;
   axisUnits: number;
   alliedUnits: number;
@@ -77,6 +78,16 @@ export interface GlobalWarSnapshot {
   pacificJapan: number;
   pacificContested: number;
   activeBattles: number;
+}
+
+function isAxisMilitaryOccupier(occupier: Occupier): boolean {
+  return (
+    occupier === 'germany' ||
+    occupier === 'japan' ||
+    occupier === 'italy' ||
+    occupier === 'axis_minor' ||
+    occupier === 'vichy'
+  );
 }
 
 /**
@@ -93,6 +104,7 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
   let soviet = 0;
   let neutral = 0;
   let occupiedCount = 0;
+  let axisOccupiedCount = 0;
 
   for (const c of ELIGIBLE_COUNTRIES) {
     // Deduplicate territories prior to historical partition
@@ -100,22 +112,18 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
     if (c.id === '703' && keyDay < SLOVAKIA_SPLIT_DAY) continue;
 
     const ph = getCountryPhaseAtDay(c, keyDay);
+    const axisOcc = isAxisMilitaryOccupier(ph.occupier);
     if (ph.occupier) occupiedCount++;
+    if (axisOcc) axisOccupiedCount++;
 
-    if (
-      ph.occupier === 'germany' ||
-      ph.occupier === 'japan' ||
-      ph.occupier === 'italy' ||
-      ph.occupier === 'axis_minor' ||
-      ph.occupier === 'vichy'
-    ) {
-      axis++;
-    } else if (ph.alignment === 'axis' || ph.alignment === 'axis_cobelligerent') {
+    if (ph.alignment === 'allied') {
+      allied++;
+    } else if (axisOcc || ph.alignment === 'axis' || ph.alignment === 'axis_cobelligerent') {
       axis++;
     } else if (c.id === '643' || ph.alignment === 'soviet' || ph.occupier === 'ussr') {
       soviet++;
     } else if (
-      ph.alignment === 'allied' ||
+      ph.alignment === 'contested' ||
       ph.alignment === 'allied_zones' ||
       ph.occupier === 'western_allies'
     ) {
@@ -159,6 +167,7 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
     soviet,
     neutral,
     occupiedCount,
+    axisOccupiedCount,
     totalNations: Math.max(1, allied + axis + soviet + neutral),
     axisUnits,
     alliedUnits,

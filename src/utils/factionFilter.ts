@@ -35,6 +35,10 @@ export const FACTION_SPOTLIGHTS: FactionSpotlightOption[] = [
 ];
 
 function isAsiaPacificSpotlightContext(ctx: SpotlightContext): boolean {
+  if (typeof ctx.lon === 'number' && Number.isFinite(ctx.lon)) {
+    const wrapped = ((((ctx.lon + 180) % 360) + 360) % 360) - 180;
+    return wrapped >= 68 || wrapped <= -140;
+  }
   if (ctx.theater) {
     const t = ctx.theater.toLowerCase();
     if (
@@ -63,10 +67,6 @@ function isAsiaPacificSpotlightContext(ctx: SpotlightContext): boolean {
       return false;
     }
   }
-  if (typeof ctx.lon === 'number' && Number.isFinite(ctx.lon)) {
-    const wrapped = ((((ctx.lon + 180) % 360) + 360) % 360) - 180;
-    return wrapped >= 68 || wrapped <= -140;
-  }
   return true;
 }
 
@@ -87,6 +87,14 @@ export function matchesFactionSpotlight(
     return false;
   }
   if (spotlight === 'western_allies') {
+    if (
+      faction === 'finland' &&
+      ctx?.day !== undefined &&
+      Number.isFinite(ctx.day) &&
+      ctx.day > FINLAND_CONTINUATION_END
+    ) {
+      return true;
+    }
     return (
       faction === 'usa' ||
       faction === 'uk' ||
@@ -102,7 +110,13 @@ export function matchesFactionSpotlight(
   if (spotlight === 'japan') return faction === 'japan';
   if (spotlight === 'china') {
     if (faction === 'china') return true;
-    if (faction === 'usa' || faction === 'uk' || faction === 'australia' || faction === 'allies') {
+    if (
+      faction === 'usa' ||
+      faction === 'uk' ||
+      faction === 'canada' ||
+      faction === 'australia' ||
+      faction === 'allies'
+    ) {
       return ctx ? isAsiaPacificSpotlightContext(ctx) : true;
     }
     return false;

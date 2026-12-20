@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   SIDEBAR_TAB_ORDER,
+  filterSidebarEvents,
+  filterSidebarUnits,
   resolveSidebarTabForKey,
+  shouldComputeSidebarUnits,
 } from '../src/components/ClassroomSidebar';
 import {
   resolveSearchModalKeyAction,
@@ -41,6 +44,47 @@ describe('ClassroomSidebar WAI-ARIA tablist & empty states (USE-4)', () => {
     }
     assert.match(src, /Reset Event Filters/);
     assert.match(src, /Reset OOB Filters/);
+  });
+
+  it('folds diacritics in sidebar filters, syncs OOB badges to colorblind palette, and supports Match Spotlight (USE-13)', () => {
+    const unitEntries = MILITARY_UNITS.map((u) => ({ u, sampled: null }));
+    const donitzHits = filterSidebarUnits(unitEntries, {
+      query: 'donitz',
+      branch: 'all',
+      onlyActive: false,
+    });
+    assert.ok(donitzHits.length >= 1, 'Expected ASCII "donitz" to match Dönitz U-boat/naval units');
+
+    const eventEntries = BATTLE_EVENTS.map((b) => ({ b, day: 0 }));
+    const komorowskiHits = filterSidebarEvents(eventEntries, {
+      query: 'bor-komorowski',
+      theater: 'all',
+      onlyMajor: false,
+    });
+    assert.ok(komorowskiHits.some((x) => x.b.id === 'ev-warsaw-uprising'));
+
+    // Spotlight sync filters OOB units to matching faction when enabled
+    const ussrOnly = filterSidebarUnits(unitEntries, {
+      query: '',
+      branch: 'all',
+      onlyActive: false,
+      factionSpotlight: 'ussr',
+      matchSpotlight: true,
+    });
+    assert.ok(ussrOnly.length >= 3);
+    assert.ok(ussrOnly.every((x) => x.u.faction === 'ussr'));
+
+    // Negative control: shouldComputeSidebarUnits still gates closed/non-OOB renders
+    assert.equal(shouldComputeSidebarUnits(false, 'units'), false);
+    assert.equal(shouldComputeSidebarUnits(true, 'chapters'), false);
+
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(src, /getFactionColors\(palette\)/);
+    assert.doesNotMatch(src, /FACTION_COLORS\[u\.faction\]/);
+    assert.match(src, /Match Spotlight/);
   });
 });
 

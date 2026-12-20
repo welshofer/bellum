@@ -19,13 +19,18 @@ import { WWII_GLOSSARY } from '../data/primarySources';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import {
   CartographicPalette,
-  FACTION_COLORS,
   getBattleVictorColors,
   getCountryBaseFill,
+  getFactionColors,
   getPowerShading,
 } from '../utils/colors';
-import { FACTION_SPOTLIGHTS, FactionSpotlight } from '../utils/factionFilter';
+import {
+  FACTION_SPOTLIGHTS,
+  FactionSpotlight,
+  matchesFactionSpotlight,
+} from '../utils/factionFilter';
 import { MAP_THEME_LIST, MapThemeId } from '../utils/mapThemes';
+import { normalizeSearchText } from '../utils/searchIndex';
 import { parseDateToDay } from '../utils/time';
 
 export type SidebarTabId = 'chapters' | 'events' | 'units' | 'layers' | 'legend';
@@ -113,18 +118,19 @@ export const EVENT_THEATER_FILTERS = [
   { id: 'asia', label: 'China/Asia' },
   { id: 'africa', label: 'Africa/Med' },
   { id: 'atlantic', label: 'Atlantic' },
+  { id: 'global', label: 'Global' },
 ] as const;
 
 const CANONICAL_THEATER_FILTERS: Record<string, readonly string[]> = {
   'air war': ['europe'],
-  americas: ['pacific'],
-  atlantic: ['atlantic'],
+  americas: ['pacific', 'global'],
+  atlantic: ['atlantic', 'global'],
   balkans: ['europe'],
   'burma / india': ['asia'],
   china: ['asia'],
   'china / manchuria': ['asia'],
   'east africa': ['africa'],
-  'eastern front': ['east'],
+  'eastern front': ['east', 'europe'],
   europe: ['europe'],
   germany: ['europe'],
   'india / burma': ['asia'],
@@ -137,9 +143,9 @@ const CANONICAL_THEATER_FILTERS: Record<string, readonly string[]> = {
   'north africa': ['africa'],
   pacific: ['pacific'],
   poland: ['europe', 'east'],
-  'post-war': ['europe'],
-  'post-war asia': ['asia'],
-  'pre-war': ['europe'],
+  'post-war': ['europe', 'global'],
+  'post-war asia': ['asia', 'global'],
+  'pre-war': ['europe', 'global'],
   'se asia': ['asia'],
   'se asia / pacific': ['asia', 'pacific'],
   spain: ['europe'],
@@ -161,7 +167,7 @@ export function matchesTheaterFilter(theater: string, filterId: string): boolean
     return (normalized.includes('eastern') || normalized.includes('soviet') || normalized.includes('russia') || normalized.includes('stalingrad') || normalized.includes('poland') || normalized.includes('finland')) && !normalized.includes('africa') && !normalized.includes('asia');
   }
   if (filterId === 'europe') {
-    return normalized.includes('west') || normalized.includes('europe') || normalized.includes('france') || normalized.includes('britain') || normalized.includes('uk') || normalized.includes('germany') || normalized.includes('normandy') || normalized.includes('poland') || normalized.includes('nordic') || normalized.includes('balkan') || normalized.includes('spain') || normalized.includes('air war');
+    return normalized.includes('west') || normalized.includes('eastern') || normalized.includes('europe') || normalized.includes('france') || normalized.includes('britain') || normalized.includes('uk') || normalized.includes('germany') || normalized.includes('normandy') || normalized.includes('poland') || normalized.includes('nordic') || normalized.includes('balkan') || normalized.includes('spain') || normalized.includes('air war');
   }
   if (filterId === 'pacific') {
     return normalized.includes('pacific') || normalized.includes('japan') || normalized.includes('philippines') || normalized.includes('midway') || normalized.includes('guadalcanal');
@@ -170,7 +176,87 @@ export function matchesTheaterFilter(theater: string, filterId: string): boolean
     return normalized.includes('china') || normalized.includes('asia') || normalized.includes('burma') || normalized.includes('india') || normalized.includes('manchuria') || normalized.includes('malaya');
   }
   if (filterId === 'atlantic') return normalized.includes('atlantic');
+  if (filterId === 'global') {
+    return normalized.includes('global') || normalized.includes('post-war') || normalized.includes('pre-war') || normalized.includes('americas') || normalized.includes('atlantic');
+  }
   return true;
+}
+
+export interface SidebarUnitEntry {
+  u: MilitaryUnit;
+  sampled: ReturnType<typeof sampleUnitAtDay>;
+}
+
+/**
+ * Pure diacritic-insensitive Order of Battle filter supporting branch, active-today,
+ * and optional faction spotlight synchronization.
+ */
+export function filterSidebarUnits(
+  entries: readonly SidebarUnitEntry[],
+  opts: {
+    query: string;
+    branch: string;
+    onlyActive: boolean;
+    factionSpotlight?: FactionSpotlight;
+    matchSpotlight?: boolean;
+    currentDay?: number;
+  }
+): SidebarUnitEntry[] {
+  const q = normalizeSearchText(opts.query);
+  const spotlight = opts.matchSpotlight && opts.factionSpotlight ? opts.factionSpotlight : 'all';
+  return entries
+    .filter(({ u, sampled }) => {
+      if (opts.onlyActive && !sampled) return false;
+      if (!matchesBranchFilter(u.branch, opts.branch)) return false;
+      if (spotlight !== 'all') {
+        const liveLon = sampled?.lon ?? u.waypoints[0]?.lon;
+        if (
+          !matchesFactionSpotlight(u.faction, spotlight, {
+            theater: u.theater,
+            lon: liveLon,
+            day: opts.currentDay,
+          })
+        ) {
+          return false;
+        }
+      }
+      if (!q) return true;
+      return (
+        normalizeSearchText(u.name).includes(q) ||
+        normalizeSearchText(u.shortCode).includes(q) ||
+        normalizeSearchText(u.commander).includes(q) ||
+        normalizeSearchText(u.faction).includes(q) ||
+        normalizeSearchText(u.theater).includes(q)
+      );
+    })
+    .sort((a, b) => Number(Boolean(b.sampled)) - Number(Boolean(a.sampled)));
+}
+
+/**
+ * Pure diacritic-insensitive War Diary event filter supporting theater chips and Turning Points.
+ */
+export function filterSidebarEvents(
+  entries: readonly { b: BattleEvent; day: number }[],
+  opts: {
+    query: string;
+    theater: string;
+    onlyMajor: boolean;
+  }
+): { b: BattleEvent; day: number }[] {
+  const q = normalizeSearchText(opts.query);
+  const rawLower = opts.query.trim().toLowerCase();
+  return entries.filter(({ b }) => {
+    if (opts.onlyMajor && b.importance < 3) return false;
+    if (!matchesTheaterFilter(b.theater, opts.theater)) return false;
+    if (!q && !rawLower) return true;
+    if (rawLower && b.date.includes(rawLower)) return true;
+    return (
+      normalizeSearchText(b.name).includes(q) ||
+      normalizeSearchText(b.shortName).includes(q) ||
+      normalizeSearchText(b.theater).includes(q) ||
+      normalizeSearchText(b.commanders).includes(q)
+    );
+  });
 }
 
 interface ClassroomSidebarProps {
@@ -278,8 +364,10 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const [unitQuery, setUnitQuery] = useState('');
   const [unitBranch, setUnitBranch] = useState<string>('all');
   const [onlyActiveUnits, setOnlyActiveUnits] = useState(false);
+  const [matchSpotlight, setMatchSpotlight] = useState(false);
   const [exportNotice, setExportNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const exportNoticeTimerRef = useRef<number>(0);
+  const factionColors = useMemo(() => getFactionColors(palette), [palette]);
 
   useEffect(() => {
     return () => {
@@ -295,41 +383,31 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
   const filteredUnits = useMemo(() => {
     if (!shouldComputeSidebarUnits(isOpen, tab)) return [];
-    const q = unitQuery.trim().toLowerCase();
-    return MILITARY_UNITS.map((u) => ({
-      u,
-      sampled: sampleUnitAtDay(u, currentDay),
-    }))
-      .filter(({ u, sampled }) => {
-        if (onlyActiveUnits && !sampled) return false;
-        if (!matchesBranchFilter(u.branch, unitBranch)) return false;
-        if (!q) return true;
-        return (
-          u.name.toLowerCase().includes(q) ||
-          u.shortCode.toLowerCase().includes(q) ||
-          u.commander.toLowerCase().includes(q) ||
-          u.faction.toLowerCase().includes(q) ||
-          u.theater.toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => Number(Boolean(b.sampled)) - Number(Boolean(a.sampled)));
-  }, [currentDay, isOpen, onlyActiveUnits, tab, unitBranch, unitQuery]);
+    return filterSidebarUnits(
+      MILITARY_UNITS.map((u) => ({
+        u,
+        sampled: sampleUnitAtDay(u, currentDay),
+      })),
+      {
+        query: unitQuery,
+        branch: unitBranch,
+        onlyActive: onlyActiveUnits,
+        factionSpotlight,
+        matchSpotlight,
+        currentDay,
+      }
+    );
+  }, [currentDay, factionSpotlight, isOpen, matchSpotlight, onlyActiveUnits, tab, unitBranch, unitQuery]);
 
-  const filteredEvents = useMemo(() => {
-    const q = eventQuery.trim().toLowerCase();
-    return CHRONO_BATTLES.filter(({ b }) => {
-      if (onlyMajorEvents && b.importance < 3) return false;
-      if (!matchesTheaterFilter(b.theater, eventTheater)) return false;
-      if (!q) return true;
-      return (
-        b.name.toLowerCase().includes(q) ||
-        b.shortName.toLowerCase().includes(q) ||
-        b.theater.toLowerCase().includes(q) ||
-        b.date.includes(q) ||
-        b.commanders.toLowerCase().includes(q)
-      );
-    });
-  }, [eventQuery, eventTheater, onlyMajorEvents]);
+  const filteredEvents = useMemo(
+    () =>
+      filterSidebarEvents(CHRONO_BATTLES, {
+        query: eventQuery,
+        theater: eventTheater,
+        onlyMajor: onlyMajorEvents,
+      }),
+    [eventQuery, eventTheater, onlyMajorEvents]
+  );
 
   if (!isOpen) return null;
 
@@ -746,18 +824,35 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 </button>
               ))}
             </div>
-            <div className="flex items-center justify-between text-[10px] font-mono-tech text-[#8d9aa9]">
+            <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tech text-[#8d9aa9]">
               <span>{filteredUnits.length} formations</span>
-              <button
-                onClick={() => setOnlyActiveUnits((v) => !v)}
-                className={`px-1.5 py-0.5 rounded border transition cursor-pointer ${
-                  onlyActiveUnits
-                    ? 'border-[#5ee8a7]/55 bg-[#5ee8a7]/15 text-[#90f2c4]'
-                    : 'border-white/10 text-[#96a4b5] hover:text-white'
-                }`}
-              >
-                Active Today Only
-              </button>
+              <div className="flex items-center gap-1">
+                {factionSpotlight !== 'all' && (
+                  <button
+                    onClick={() => setMatchSpotlight((v) => !v)}
+                    aria-pressed={matchSpotlight}
+                    title="Filter Order of Battle list to match active Faction Spotlight"
+                    className={`px-1.5 py-0.5 rounded border transition cursor-pointer ${
+                      matchSpotlight
+                        ? 'border-[#d4a857]/60 bg-[#d4a857]/20 text-[#f8db93]'
+                        : 'border-white/10 text-[#96a4b5] hover:text-white'
+                    }`}
+                  >
+                    Match Spotlight
+                  </button>
+                )}
+                <button
+                  onClick={() => setOnlyActiveUnits((v) => !v)}
+                  aria-pressed={onlyActiveUnits}
+                  className={`px-1.5 py-0.5 rounded border transition cursor-pointer ${
+                    onlyActiveUnits
+                      ? 'border-[#5ee8a7]/55 bg-[#5ee8a7]/15 text-[#90f2c4]'
+                      : 'border-white/10 text-[#96a4b5] hover:text-white'
+                  }`}
+                >
+                  Active Today Only
+                </button>
+              </div>
             </div>
           </div>
 
@@ -772,6 +867,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                     setUnitQuery('');
                     setUnitBranch('all');
                     setOnlyActiveUnits(false);
+                    setMatchSpotlight(false);
                   }}
                   className="px-2.5 py-1 rounded-md bg-[#d4a857]/20 border border-[#d4a857]/45 font-mono-tech text-[10px] text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
                 >
@@ -780,7 +876,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               </div>
             ) : (
               filteredUnits.map(({ u, sampled }) => {
-                const fCol = FACTION_COLORS[u.faction] || FACTION_COLORS.allies;
+                const fCol = factionColors[u.faction] || factionColors.allies;
                 return (
                   <div
                     key={u.id}
