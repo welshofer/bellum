@@ -1129,9 +1129,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.translate(t.x + shift * k, t.y);
               ctx.scale(k, k);
               traceSmoothClosedSpline(ctx, pts, 0.46);
-              ctx.fillStyle = 'rgba(225, 92, 42, 0.14)';
+              ctx.fillStyle =
+                activePalette === 'colorblind'
+                  ? 'rgba(230, 159, 0, 0.15)'
+                  : 'rgba(225, 92, 42, 0.14)';
               ctx.fill();
-              ctx.strokeStyle = 'rgba(255, 148, 82, 0.88)';
+              ctx.strokeStyle = powerShading.japan.stroke;
               ctx.lineWidth = 2.2 / k;
               ctx.setLineDash([7 / k, 4 / k]);
               ctx.stroke();
@@ -1195,6 +1198,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.clip(clipPath);
             for (let zi = 0; zi < zones.length; zi++) {
               const pz = zones[zi];
+              const isZoneSel = sel?.kind === 'postwar_zone' && sel.data.id === pz.zone.id;
               const style = zoneColors[pz.zone.power];
               const patKey = `${pz.zone.power}_zone`;
               ctx.fillStyle = style.fill;
@@ -1203,8 +1207,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 ctx.fillStyle = patternsRef.current[patKey]!;
                 ctx.fill(pz.path2D);
               }
-              ctx.strokeStyle = style.stroke;
-              ctx.lineWidth = 1.4 / k;
+              ctx.strokeStyle = isZoneSel ? '#ffe082' : style.stroke;
+              ctx.lineWidth = (isZoneSel ? 2.8 : 1.4) / k;
               ctx.stroke(pz.path2D);
             }
             ctx.restore();
@@ -1728,6 +1732,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           day,
           animSec,
           k,
+          palette: activePalette,
+          factionSpotlight: stateRef.current.factionSpotlight,
           overlayTileShifts,
           toScreenShift,
           onScreen,
@@ -1876,9 +1882,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
+        // Bring currently selected military unit badge to the end of draw order so it sits on top
+        const selectedUnitId = sel?.kind === 'unit' ? sel.data.id : null;
+        if (selectedUnitId) {
+          const selIdx = positioned.findIndex((p) => p.su.unit.id === selectedUnitId);
+          if (selIdx >= 0 && selIdx < positioned.length - 1) {
+            const [selItem] = positioned.splice(selIdx, 1);
+            positioned.push(selItem);
+          }
+        }
+
         for (const item of positioned) {
           const { su, x, y, shift } = item;
-          const isSelected = sel?.kind === 'unit' && sel.data.id === su.unit.id;
+          const isSelected = selectedUnitId === su.unit.id;
           const isDeception = su.status === 'deception';
           const spotAlpha = isSelected
             ? 1

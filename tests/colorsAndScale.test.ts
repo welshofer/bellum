@@ -8,6 +8,7 @@ import {
   getCountryBaseFill,
   getFactionColors,
   getGhostOutlineColor,
+  getIslandNodeColors,
   getPostWarZoneColors,
   getPowerShading,
   getStatusMeterColors,
@@ -149,5 +150,27 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.match(minimapSrc, /getMapTheme\(mapTheme\)/);
     assert.match(mapSrc, /themeSpec\.borderStroke/);
     assert.match(mapSrc, /<TacticalMinimap[\s\S]*mapTheme=\{mapTheme\}/);
+  });
+
+  it('syncs Pacific perimeter and island nodes to colorblind palette & spotlight and highlights selected overlays/units (ATTR-11)', () => {
+    const classicIsl = getIslandNodeColors('classic');
+    const cbIsl = getIslandNodeColors('colorblind');
+    assert.notEqual(classicIsl.japan, cbIsl.japan);
+    assert.notEqual(classicIsl.contested, cbIsl.contested);
+    assert.notEqual(cbIsl.japan, cbIsl.allies);
+    assert.notEqual(cbIsl.contested, cbIsl.japan);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const entitiesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+
+    assert.match(mapSrc, /ctx\.strokeStyle = powerShading\.japan\.stroke;/);
+    assert.match(mapSrc, /const isZoneSel = sel\?\.kind === 'postwar_zone'/);
+    assert.match(mapSrc, /drawPacificIslandNodes\(\{[\s\S]*palette:\s*activePalette[\s\S]*factionSpotlight:/);
+    assert.match(mapSrc, /positioned\.splice\(selIdx, 1\);\s*positioned\.push\(selItem\);/);
+    assert.match(entitiesSrc, /getIslandNodeColors\(palette\)/);
+    assert.match(entitiesSrc, /getSpotlightAlpha\(/);
+    assert.match(overlaysSrc, /const isNavalSel = sel\?\.kind === 'naval'/);
+    assert.match(overlaysSrc, /const isAirSel = sel\?\.kind === 'air'/);
   });
 });
