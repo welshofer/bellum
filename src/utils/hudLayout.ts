@@ -29,6 +29,13 @@ export interface StoryCardInsetInput {
   telemetryOpen: boolean;
   telemetryHeight: number;
   timelineHeight?: number;
+  isCompactViewport?: boolean;
+}
+
+export interface SlidePresenterInsetInput {
+  leftPanelVisible: boolean;
+  rightPanelVisible: boolean;
+  isCompactViewport?: boolean;
 }
 
 export interface BottomDockOffsetInput {
@@ -126,7 +133,8 @@ export function computeBottomDockOffsets(input: BottomDockOffsetInput): BottomDo
 
 /**
  * Computes viewport insets for StoryCaptionCard so it never collides with open
- * sidebars, a wrapped TimelineBar, or an expanded TelemetryBar.
+ * sidebars, a wrapped TimelineBar, or an expanded TelemetryBar, and clamps to
+ * compact 16px margins on narrow viewports (<1024px) to avoid negative card widths.
  */
 export function computeStoryCardInsets(input: StoryCardInsetInput): StoryCardInsets {
   const dockBase =
@@ -134,9 +142,25 @@ export function computeStoryCardInsets(input: StoryCardInsetInput): StoryCardIns
       ? Math.max(128, Math.ceil(input.timelineHeight) + 20)
       : 128;
   return {
+    leftPx: !input.isCompactViewport && input.leftPanelVisible ? 328 : 16,
+    rightPx: !input.isCompactViewport && input.rightPanelVisible ? 366 : 16,
+    bottomPx: dockBase + (input.telemetryOpen ? Math.max(0, input.telemetryHeight) + 8 : 0),
+  };
+}
+
+/**
+ * Computes horizontal viewport insets for the Floating Slide Presenter Mini-Bar,
+ * clamping to 16px margins on narrow viewports (<1024px) where sidebars overlay the canvas.
+ */
+export function computeSlidePresenterInsets(
+  input: SlidePresenterInsetInput
+): { leftPx: number; rightPx: number } {
+  if (input.isCompactViewport) {
+    return { leftPx: 16, rightPx: 16 };
+  }
+  return {
     leftPx: input.leftPanelVisible ? 328 : 16,
     rightPx: input.rightPanelVisible ? 366 : 16,
-    bottomPx: dockBase + (input.telemetryOpen ? Math.max(0, input.telemetryHeight) + 8 : 0),
   };
 }
 

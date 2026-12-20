@@ -38,6 +38,7 @@ import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
 import {
   computeBottomDockOffsets,
+  computeSlidePresenterInsets,
   computeStoryCardInsets,
   computeTopHudOffsets,
   ensureLayerForEntity,
@@ -174,6 +175,16 @@ export function App() {
   const [showTelemetry, setShowTelemetry] = useState<boolean>(initialParams.stats);
   const [telemetryHeight, setTelemetryHeight] = useState<number>(0);
   const [timelineHeight, setTimelineHeight] = useState<number>(106);
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsCompactViewport(window.innerWidth < 1024);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [activeCameraId, setActiveCameraId] = useState<string>(
     initialParams.cam?.id || (initialParams.viewport ? 'custom' : 'global-world')
   );
@@ -414,8 +425,18 @@ export function App() {
         telemetryOpen: showTelemetry && !presentationMode,
         telemetryHeight,
         timelineHeight,
+        isCompactViewport,
       }),
-    [leftPanelVisible, presentationMode, rightPanelVisible, showTelemetry, telemetryHeight, timelineHeight]
+    [isCompactViewport, leftPanelVisible, presentationMode, rightPanelVisible, showTelemetry, telemetryHeight, timelineHeight]
+  );
+  const slidePresenterInsets = useMemo(
+    () =>
+      computeSlidePresenterInsets({
+        leftPanelVisible,
+        rightPanelVisible,
+        isCompactViewport,
+      }),
+    [isCompactViewport, leftPanelVisible, rightPanelVisible]
   );
 
   const prevAutoFollowBeforeStoryRef = useRef<boolean>(false);
@@ -1249,7 +1270,7 @@ export function App() {
           role={shareToast.tone === 'error' ? 'alert' : 'status'}
           aria-live={shareToast.tone === 'error' ? 'assertive' : 'polite'}
           style={{ top: `${topHud.shareToastTopPx}px` }}
-          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md transition-all ${
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] truncate rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md transition-all ${
             shareToast.tone === 'error'
               ? 'border-[#ff7878]/65 bg-[#2a0f14]/94 text-[#ffd4d4]'
               : shareToast.tone === 'warn'
@@ -1265,14 +1286,14 @@ export function App() {
       {hasSpotlightBanner && (
         <div
           style={{ top: `${topHud.spotlightTopPx}px` }}
-          className="absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl transition-all"
+          className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl transition-all"
         >
-          <span className="font-mono-tech text-[10px] font-semibold text-[#f8db93] uppercase">
+          <span className="font-mono-tech text-[10px] font-semibold text-[#f8db93] uppercase truncate">
             Spotlight: {FACTION_SPOTLIGHTS.find((f) => f.id === factionSpotlight)?.label}
           </span>
           <button
             onClick={() => setFactionSpotlight('all')}
-            className="rounded-full px-1.5 py-0.5 bg-white/10 hover:bg-white/20 font-mono-tech text-[9px] text-[#dce4ee] cursor-pointer"
+            className="shrink-0 rounded-full px-1.5 py-0.5 bg-white/10 hover:bg-white/20 font-mono-tech text-[9px] text-[#dce4ee] cursor-pointer"
           >
             Show All
           </button>
@@ -1283,15 +1304,15 @@ export function App() {
       {trackedUnit && (
         <div
           style={{ top: `${topHud.trackedUnitTopPx}px` }}
-          className="absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl transition-all"
+          className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl transition-all"
         >
-          <Navigation className="w-3.5 h-3.5 text-[#78c4ff] animate-pulse" />
-          <span className="font-mono-tech text-[10.5px] font-semibold text-[#d8efff]">
+          <Navigation className="w-3.5 h-3.5 text-[#78c4ff] animate-pulse shrink-0" />
+          <span className="font-mono-tech text-[10.5px] font-semibold text-[#d8efff] truncate">
             TRACKING {trackedUnit.shortCode} · {trackedUnit.name}
           </span>
           <button
             onClick={() => setTrackedUnitId(null)}
-            className="ml-1 rounded-full px-2 py-0.5 bg-white/10 hover:bg-white/20 font-mono-tech text-[9.5px] text-[#ffe082] cursor-pointer"
+            className="shrink-0 ml-1 rounded-full px-2 py-0.5 bg-white/10 hover:bg-white/20 font-mono-tech text-[9.5px] text-[#ffe082] cursor-pointer"
           >
             STOP
           </button>
@@ -1302,9 +1323,9 @@ export function App() {
       {hasGhostCompareBanner && (
         <div
           style={{ top: `${topHud.ghostCompareTopPx}px` }}
-          className="absolute left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1 rounded-2xl border border-[#ff7a7d]/45 bg-[#1d0d12]/92 px-3 py-1.5 backdrop-blur-md shadow-xl transition-all"
+          className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex flex-col items-center gap-1 rounded-2xl border border-[#ff7a7d]/45 bg-[#1d0d12]/92 px-3 py-1.5 backdrop-blur-md shadow-xl transition-all"
         >
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
             <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#ff9ea2] px-1">
               Ghost Outline:
             </span>
@@ -1371,7 +1392,7 @@ export function App() {
       {hasPresentationBanner && (
         <div
           style={{ top: `${topHud.presentationTopPx}px` }}
-          className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl"
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-24px)] truncate rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl"
         >
           <span className="font-mono-tech text-[10px] text-[#d4a857] uppercase tracking-wider mr-2">
             Ch. {activeChapter.number}
@@ -1405,8 +1426,7 @@ export function App() {
         );
         const slide = bookmarks[slideIdx] || bookmarks[0];
         const topPx = topHud.slidePresenterTopPx;
-        const leftPx = !presentationMode && leftOpen ? 328 : 16;
-        const rightPx = (!presentationMode && rightOpen) || (presentationMode && selected !== null) ? 366 : 16;
+        const { leftPx, rightPx } = slidePresenterInsets;
         return (
           <div
             style={{ top: `${topPx}px`, left: `${leftPx}px`, right: `${rightPx}px` }}
