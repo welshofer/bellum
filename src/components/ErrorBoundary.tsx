@@ -1,9 +1,58 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
+import { FOCUSABLE_SELECTOR, resolveFocusTrapWrapTarget } from '../hooks/useFocusTrap';
 
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+}
+
+export const MAX_ERROR_MESSAGE_LEN = 280;
+
+/**
+ * Formats and truncates caught runtime/chunk error messages so giant minified stacks
+ * never blow out recovery dialogs.
+ */
+export function formatBoundaryErrorMessage(
+  error: unknown,
+  fallback: string,
+  maxLen = MAX_ERROR_MESSAGE_LEN
+): string {
+  const raw =
+    error && typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string'
+      ? (error as { message: string }).message.trim()
+      : typeof error === 'string'
+      ? error.trim()
+      : '';
+  const text = raw || fallback;
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
+export interface RetryableLazyHandle<T extends React.ComponentType<any>> {
+  getComponent: () => React.LazyExoticComponent<T>;
+  reset: () => void;
+}
+
+/**
+ * Wraps React.lazy() so transient chunk import rejections can be cleared via reset(),
+ * producing a fresh lazy wrapper that genuinely re-invokes the dynamic import on retry.
+ */
+export function createRetryableLazy<T extends React.ComponentType<any>>(
+  loader: () => Promise<{ default: T }>
+): RetryableLazyHandle<T> {
+  let cached: React.LazyExoticComponent<T> | null = null;
+  return {
+    getComponent() {
+      if (!cached) {
+        cached = React.lazy(loader);
+      }
+      return cached;
+    },
+    reset() {
+      cached = null;
+    },
+  };
 }
 
 /**
@@ -34,7 +83,10 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error?.message || 'Unexpected rendering error in BELLUM Atlas.',
+      errorMessage: formatBoundaryErrorMessage(
+        error,
+        'Unexpected rendering error in BELLUM Atlas.'
+      ),
     };
   }
 
@@ -115,6 +167,7 @@ export class ErrorBoundary extends React.Component<
 export interface ModalErrorBoundaryProps {
   modalName: string;
   onClose: () => void;
+  onRetry?: () => void;
   onErrorToast?: (message: string) => void;
   children: React.ReactNode;
 }
@@ -127,6 +180,9 @@ export class ModalErrorBoundary extends React.Component<
   ModalErrorBoundaryProps,
   ErrorBoundaryState
 > {
+  private panelRef = React.createRef<HTMLDivElement>();
+  private retryBtnRef = React.createRef<HTMLButtonElement>();
+
   constructor(props: ModalErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, errorMessage: '' };
@@ -135,7 +191,7 @@ export class ModalErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error?.message || 'Unable to load modal module.',
+      errorMessage: formatBoundaryErrorMessage(error, 'Unable to load modal module.'),
     };
   }
 
@@ -144,13 +200,44 @@ export class ModalErrorBoundary extends React.Component<
     this.props.onErrorToast?.(`${this.props.modalName} failed to load — atlas session preserved`);
   }
 
+  componentDidUpdate(_prevProps: ModalErrorBoundaryProps, prevState: ErrorBoundaryState): void {
+    if (!prevState.hasError && this.state.hasError) {
+      window.requestAnimationFrame(() => {
+        this.retryBtnRef.current?.focus();
+      });
+    }
+  }
+
   handleRetry = () => {
+    this.props.onRetry?.();
     this.setState({ hasError: false, errorMessage: '' });
   };
 
   handleClose = () => {
     this.setState({ hasError: false, errorMessage: '' });
     this.props.onClose();
+  };
+
+  handleDialogKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.handleClose();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const container = this.panelRef.current;
+      if (!container) return;
+      const focusables = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (focusables.length === 0) return;
+      const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const currentIdx = activeEl ? focusables.indexOf(activeEl) : -1;
+      const nextIdx = resolveFocusTrapWrapTarget(currentIdx, focusables.length, e.shiftKey);
+      if (nextIdx !== null) {
+        e.preventDefault();
+        focusables[nextIdx]?.focus();
+      }
+    }
   };
 
   render() {
@@ -165,9 +252,12 @@ export class ModalErrorBoundary extends React.Component<
         aria-label={`${this.props.modalName} load error`}
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
         onClick={this.handleClose}
+        onKeyDown={this.handleDialogKeyDown}
       >
         <div
-          className="war-panel max-w-sm w-full rounded-2xl p-5 space-y-3 border border-[#c93b3e]/50 shadow-2xl"
+          ref={this.panelRef}
+          tabIndex={-1}
+          className="war-panel max-w-sm w-full rounded-2xl p-5 space-y-3 border border-[#c93b3e]/50 shadow-2xl focus:outline-none"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-start justify-between gap-2">
@@ -193,6 +283,7 @@ export class ModalErrorBoundary extends React.Component<
           </div>
           <div className="flex items-center gap-2 pt-0.5">
             <button
+              ref={this.retryBtnRef}
               onClick={this.handleRetry}
               className="flex-1 py-1.5 px-3 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/50 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
             >
