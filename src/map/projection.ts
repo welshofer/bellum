@@ -143,6 +143,17 @@ export function shouldApplyTargetCamera(
   return typeof targetSeq === 'number' && Number.isFinite(targetSeq) && targetSeq > lastAppliedSeq;
 }
 
+export const D3_TRANSITION_END_EVENTS = 'end interrupt cancel' as const;
+
+/**
+ * Resolves D3 camera transition duration, returning 0 when reducedMotion is active
+ * so callers can bypass async transitions and apply transforms synchronously.
+ */
+export function resolveZoomTransitionDuration(defaultMs: number, reducedMotion: boolean): number {
+  if (reducedMotion) return 0;
+  return Number.isFinite(defaultMs) && defaultMs > 0 ? defaultMs : 0;
+}
+
 /**
  * Returns true when a camera target should snap immediately without an animated
  * transition (first deep-link mount before the view is initialized, or Reduced Motion).
