@@ -1,3 +1,5 @@
+import { formatDayISO } from './time';
+
 export interface TopHudState {
   hasPresentationBanner: boolean;
   hasTrackedUnit: boolean;
@@ -97,4 +99,18 @@ export function resolvePresentationToggle(
     nextPresentationMode,
     nextStoryMode: nextPresentationMode ? storyMode : false,
   };
+}
+
+/**
+ * Formats polite screen-reader status announcements without flooding assistive tech at 15 Hz.
+ * While playback is running, announces only chapter transitions; when paused, includes the exact date.
+ */
+export function formatLiveRegionAnnouncement(input: {
+  chapterNumber: number;
+  chapterTitle: string;
+  day: number;
+  isPlaying: boolean;
+}): string {
+  const base = `Chapter ${input.chapterNumber}: ${input.chapterTitle}.`;
+  return input.isPlaying ? base : `${base} Current date: ${formatDayISO(input.day)}.`;
 }

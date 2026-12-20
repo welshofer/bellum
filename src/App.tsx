@@ -38,6 +38,7 @@ import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
 import {
   computeStoryCardInsets,
   computeTopHudOffsets,
+  formatLiveRegionAnnouncement,
   resolvePresentationToggle,
 } from './utils/hudLayout';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
@@ -892,7 +893,12 @@ export function App() {
     <div className="relative w-screen h-screen overflow-hidden bg-[#0a1017]">
       {/* Visually hidden live region for screen-reader chapter & timeline announcements */}
       <div className="sr-only" role="status" aria-live="polite">
-        Chapter {activeChapter.number}: {activeChapter.title}. Current date: {formatDayISO(currentDay)}.
+        {formatLiveRegionAnnouncement({
+          chapterNumber: activeChapter.number,
+          chapterTitle: activeChapter.title,
+          day: currentDay,
+          isPlaying,
+        })}
       </div>
 
       {/* Core Full-Viewport Interactive Cartographic Canvas */}

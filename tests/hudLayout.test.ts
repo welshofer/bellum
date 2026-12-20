@@ -4,8 +4,10 @@ import {
   TopHudState,
   computeStoryCardInsets,
   computeTopHudOffsets,
+  formatLiveRegionAnnouncement,
   resolvePresentationToggle,
 } from '../src/utils/hudLayout';
+import { parseDateToDay } from '../src/utils/time';
 
 test('computeTopHudOffsets prevents vertical overlap across all 64 top-center HUD combinations', () => {
   const bools = [false, true];
@@ -154,4 +156,39 @@ test('StoryCaptionCard insets clear sidebars/telemetry and Exit Present cleanly 
     nextPresentationMode: true,
     nextStoryMode: false,
   });
+});
+
+test('formatLiveRegionAnnouncement stays invariant across playback ticks within a chapter (USE-1)', () => {
+  const d1 = parseDateToDay('1944-06-06');
+  const d2 = parseDateToDay('1944-06-14');
+  const playing1 = formatLiveRegionAnnouncement({
+    chapterNumber: 10,
+    chapterTitle: 'D-Day & Saipan',
+    day: d1,
+    isPlaying: true,
+  });
+  const playing2 = formatLiveRegionAnnouncement({
+    chapterNumber: 10,
+    chapterTitle: 'D-Day & Saipan',
+    day: d2,
+    isPlaying: true,
+  });
+  assert.equal(playing1, playing2, 'Playback day ticks within same chapter must not mutate live region');
+  assert.equal(playing1, 'Chapter 10: D-Day & Saipan.');
+
+  const nextChapter = formatLiveRegionAnnouncement({
+    chapterNumber: 11,
+    chapterTitle: 'Liberation & Bulge',
+    day: parseDateToDay('1944-09-17'),
+    isPlaying: true,
+  });
+  assert.notEqual(nextChapter, playing1);
+
+  const paused = formatLiveRegionAnnouncement({
+    chapterNumber: 10,
+    chapterTitle: 'D-Day & Saipan',
+    day: d1,
+    isPlaying: false,
+  });
+  assert.equal(paused, 'Chapter 10: D-Day & Saipan. Current date: 1944-06-06.');
 });
