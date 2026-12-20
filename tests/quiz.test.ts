@@ -8,7 +8,7 @@ import {
   selectQuizDeck,
   shouldResetQuizForFilterChange,
 } from '../src/components/QuizModal';
-import { resolveFocusTrapWrapTarget } from '../src/hooks/useFocusTrap';
+import { isElementFocusableInTree, resolveFocusTrapWrapTarget } from '../src/hooks/useFocusTrap';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
 describe('classroom WWII strategy quiz dataset', () => {
@@ -196,5 +196,58 @@ describe('classroom WWII strategy quiz dataset', () => {
     ]) {
       assert.ok(QUIZ_QUESTIONS.some((q) => q.id === id), `Missing curriculum question ${id}`);
     }
+  });
+
+  it('walks ancestor visibility, hidden, inert, and aria-hidden attributes in isElementFocusableInTree (USE-14)', () => {
+    const mkNode = (opts: {
+      parent?: ReturnType<typeof mkNode> | null;
+      attrs?: Record<string, string>;
+      hidden?: boolean;
+      inert?: boolean;
+      display?: string;
+      visibility?: string;
+    } = {}) => {
+      const attrs = opts.attrs ?? {};
+      return {
+        parentElement: opts.parent ?? null,
+        hidden: opts.hidden,
+        inert: opts.inert,
+        style: { display: opts.display ?? 'block', visibility: opts.visibility ?? 'visible' },
+        getAttribute: (name: string) => (name in attrs ? attrs[name] : null),
+        hasAttribute: (name: string) => name in attrs,
+      };
+    };
+
+    const modal = mkNode();
+    const visibleSection = mkNode({ parent: modal });
+    const visibleBtn = mkNode({ parent: visibleSection });
+    // Negative control: visible button inside visible parents is focusable
+    assert.equal(isElementFocusableInTree(visibleBtn, modal), true);
+
+    // Disabled button itself is rejected
+    const disabledBtn = mkNode({ parent: visibleSection, attrs: { disabled: '' } });
+    assert.equal(isElementFocusableInTree(disabledBtn, modal), false);
+
+    // Ancestor display:none, visibility:hidden, hidden, inert, aria-hidden="true" all reject descendants
+    const displayNoneAncestor = mkNode({ parent: modal, display: 'none' });
+    assert.equal(isElementFocusableInTree(mkNode({ parent: displayNoneAncestor }), modal), false);
+
+    const visHiddenAncestor = mkNode({ parent: modal, visibility: 'hidden' });
+    assert.equal(isElementFocusableInTree(mkNode({ parent: visHiddenAncestor }), modal), false);
+
+    const hiddenPropAncestor = mkNode({ parent: modal, hidden: true });
+    assert.equal(isElementFocusableInTree(mkNode({ parent: hiddenPropAncestor }), modal), false);
+
+    const inertAttrAncestor = mkNode({ parent: modal, attrs: { inert: '' } });
+    assert.equal(isElementFocusableInTree(mkNode({ parent: inertAttrAncestor }), modal), false);
+
+    const ariaHiddenAncestor = mkNode({ parent: modal, attrs: { 'aria-hidden': 'true' } });
+    assert.equal(isElementFocusableInTree(mkNode({ parent: ariaHiddenAncestor }), modal), false);
+
+    // Stops walking at container boundary (hidden outside container does not leak into container check)
+    const hiddenOuter = mkNode({ display: 'none' });
+    const innerModal = mkNode({ parent: hiddenOuter });
+    const innerBtn = mkNode({ parent: innerModal });
+    assert.equal(isElementFocusableInTree(innerBtn, innerModal), true);
   });
 });
