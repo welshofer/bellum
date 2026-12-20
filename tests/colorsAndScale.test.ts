@@ -17,6 +17,7 @@ import {
 import { getMapTheme } from '../src/utils/mapThemes';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
+import { getCountryById } from '../src/data/countries';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 
@@ -172,5 +173,22 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.match(entitiesSrc, /getSpotlightAlpha\(/);
     assert.match(overlaysSrc, /const isNavalSel = sel\?\.kind === 'naval'/);
     assert.match(overlaysSrc, /const isAirSel = sel\?\.kind === 'air'/);
+  });
+
+  it('dissolves 2011 South Sudan into Anglo-Egyptian Sudan and scales cleanly down to 1-5 km tactical zooms (FUNC-22)', () => {
+    // South Sudan ('728') matches Anglo-Egyptian Sudan ('729') base fill and aliases cleanly to Egypt/Sudan profile ('818')
+    assert.equal(getCountryBaseFill('728', 'classic'), getCountryBaseFill('729', 'classic'));
+    assert.equal(getCountryById('728')?.id, '818');
+
+    // Tactical scale bar steps down to 1, 2, 5 km at high zoom
+    assert.equal(chooseScaleBar(0.06, 108).km, 5);
+    assert.equal(chooseScaleBar(0.025, 108).km, 2);
+    assert.equal(chooseScaleBar(0.012, 108).km, 1);
+
+    const atlasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(atlasSrc, /SUDAN_BLOC = new Set\(\['729', '728'\]\)/);
+    assert.match(atlasSrc, /ROMANIA_PRE1940_BLOC = new Set\(\['642', '498'\]\)/);
+    assert.match(mapSrc, /if \(!pointerInsideRef\.current && coordReadoutRef\.current\)/);
   });
 });

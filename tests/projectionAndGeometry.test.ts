@@ -134,6 +134,9 @@ describe('global Miller projection & geodesics', () => {
 
     const tacticalScale = chooseScaleBar(0.6, 112);
     assert.equal(tacticalScale.km, 50);
+
+    const beachScale = chooseScaleBar(0.05, 108);
+    assert.equal(beachScale.km, 5);
   });
 
   it('interpolates continuous great-circle arcs across the Pacific date line', () => {
@@ -606,6 +609,7 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(mapSrc, /intDay >= KOREA_SPLIT_DAY && ly\.frontlines && k >= 1\.5/);
     assert.match(mapSrc, /ly\.political && isDayInInclusiveRange\(day, VICHY_START, VICHY_END\) && k >= 1\.8/);
     assert.match(mapSrc, /isPostWarEurope && ly\.political && k >= 2\.2/);
+    assert.match(mapSrc, /placedLabels\.push\(\{\s*x:\s*c\.labelX - c\.width \/ 2/);
   });
 
   it('styles political/contested battles distinctively, enforces battle-clear unit collisions, and clears parachute/springs (ATTR-10)', () => {

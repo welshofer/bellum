@@ -502,6 +502,7 @@ export const GLOBAL_COUNTRY_ALIASES: Record<string, string> = {
   '140': '148', // Central African Republic -> Free French Equatorial Africa
   '266': '148', // Gabon -> Free French Equatorial Africa
   '729': '818', // Anglo-Egyptian Sudan -> Egypt/Suez theater
+  '728': '818', // South Sudan (part of Anglo-Egyptian Sudan 1899-1956) -> Egypt/Suez theater
   '404': '710', // Kenya -> British East Africa
   '242': '554', // Fiji -> South Pacific Allied base
   '548': '554', // New Hebrides / Vanuatu -> South Pacific Allied base

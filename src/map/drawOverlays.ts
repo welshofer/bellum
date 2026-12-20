@@ -7,7 +7,13 @@ import {
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
 import type { BakedGlobalAtlas } from './bakedAtlas';
-import { BOB_END, BOB_START, GhostBenchmarkId, isDayInInclusiveRange } from './constants';
+import {
+  BOB_END,
+  BOB_START,
+  GhostBenchmarkId,
+  isDayInInclusiveRange,
+  resolveWorldEraFlags,
+} from './constants';
 import {
   WorldBBox,
   bboxesIntersect,
@@ -118,6 +124,7 @@ export function drawWorldMilitaryOverlays({
   viewportWidth,
   viewportHeight,
   overlayTileShifts,
+  isPostWarEurope,
   showAxisPeak,
   ghostBenchmark,
   palette = 'classic',
@@ -145,32 +152,40 @@ export function drawWorldMilitaryOverlays({
     ctx.translate(tx + shift * k, ty);
     ctx.scale(k, k);
 
-    // Hovered / Selected Country Gold Highlight (O(1) lookup by profile ID across multi-polygon blocs)
+    // Hovered / Selected Country Gold Highlight (uses authentic 1938 paths pre-V-E Day for Germany & pre-partition Poland!)
     if (ly.political) {
+      const { prePolPartition } = resolveWorldEraFlags(day);
+      const drawCountryHighlight = (countryId: string) => {
+        if (!isPostWarEurope && countryId === '276' && bk.ger1938Path) {
+          ctx.fill(bk.ger1938Path);
+          ctx.stroke(bk.ger1938Path);
+          return;
+        }
+        if (!isPostWarEurope && prePolPartition && countryId === '616' && bk.pol1938Path) {
+          ctx.fill(bk.pol1938Path);
+          ctx.stroke(bk.pol1938Path);
+          return;
+        }
+        const polys = bk.countriesByProfileId.get(countryId);
+        if (!polys) return;
+        for (const c of polys) {
+          ctx.fill(c.path2D);
+          ctx.stroke(c.path2D);
+        }
+      };
+
       const selectedCountryId = sel?.kind === 'country' ? sel.data.id : null;
       if (hoverCountryId && hoverCountryId !== selectedCountryId) {
-        const hovered = bk.countriesByProfileId.get(hoverCountryId);
-        if (hovered) {
-          ctx.fillStyle = 'rgba(245, 215, 145, 0.06)';
-          ctx.strokeStyle = 'rgba(245, 215, 145, 0.85)';
-          ctx.lineWidth = 1.4 / k;
-          for (const c of hovered) {
-            ctx.fill(c.path2D);
-            ctx.stroke(c.path2D);
-          }
-        }
+        ctx.fillStyle = 'rgba(245, 215, 145, 0.06)';
+        ctx.strokeStyle = 'rgba(245, 215, 145, 0.85)';
+        ctx.lineWidth = 1.4 / k;
+        drawCountryHighlight(hoverCountryId);
       }
       if (selectedCountryId) {
-        const selectedPolys = bk.countriesByProfileId.get(selectedCountryId);
-        if (selectedPolys) {
-          ctx.fillStyle = 'rgba(245, 204, 116, 0.13)';
-          ctx.strokeStyle = '#f5cc74';
-          ctx.lineWidth = 2.2 / k;
-          for (const c of selectedPolys) {
-            ctx.fill(c.path2D);
-            ctx.stroke(c.path2D);
-          }
-        }
+        ctx.fillStyle = 'rgba(245, 204, 116, 0.13)';
+        ctx.strokeStyle = '#f5cc74';
+        ctx.lineWidth = 2.2 / k;
+        drawCountryHighlight(selectedCountryId);
       }
     }
 

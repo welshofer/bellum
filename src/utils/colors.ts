@@ -41,6 +41,7 @@ export const COUNTRY_BASE_FILL: Record<string, string> = {
   '196': '#2b5d87', // Cyprus
   '818': '#2b5d87', // Egypt (British Suez Base)
   '729': '#316287', // Anglo-Egyptian Sudan
+  '728': '#316287', // Anglo-Egyptian Sudan (South — unified prior to 2011)
   '404': '#316287', // British Kenya
   '710': '#316287', // South Africa
   '356': '#306587', // British India

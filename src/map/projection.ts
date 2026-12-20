@@ -107,13 +107,13 @@ export function kmPerWorldPxAtLat(lat: number): number {
   return (earthCircumferenceKm * Math.cos(rad)) / WORLD_W;
 }
 
-const NICE_SCALE_KM = [10, 20, 50, 100, 200, 250, 500, 1000, 2000, 4000, 5000];
+const NICE_SCALE_KM = [1, 2, 5, 10, 20, 50, 100, 200, 250, 500, 1000, 2000, 4000, 5000];
 
 export function chooseScaleBar(
   kmPerScreenPx: number,
   maxWidthPx = 112
 ): { km: number; miles: number; widthPx: number } {
-  const safeKmPx = Math.max(0.05, kmPerScreenPx);
+  const safeKmPx = Math.max(0.01, kmPerScreenPx);
   let chosenKm = NICE_SCALE_KM[0];
   for (const step of NICE_SCALE_KM) {
     if (step / safeKmPx <= maxWidthPx) {
