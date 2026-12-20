@@ -44,9 +44,12 @@ import { drawMapAnnotations } from '../map/drawAnnotations';
 import {
   ANNOTATION_COLORS,
   AnnotationColor,
+  MAX_ANNOTATIONS,
   MapAnnotation,
   createAnnotation,
 } from '../utils/annotations';
+
+const MAX_RULER_POINTS = 25;
 import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
 import { clampTooltipPosition, findClippedPostWarZone, pickBestHitTarget } from '../map/hitTest';
 import {
@@ -530,6 +533,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     };
 
     let lastRenderMs = 0;
+    let consecutiveNullCtx = 0;
     const render = (nowMs: number) => {
       if (isDisposed || document.hidden) {
         rafId = 0;
@@ -584,9 +588,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        rafId = requestAnimationFrame(render);
+        consecutiveNullCtx += 1;
+        if (consecutiveNullCtx < 5) {
+          rafId = requestAnimationFrame(render);
+        } else {
+          rafId = 0;
+        }
         return;
       }
+      consecutiveNullCtx = 0;
 
       const isReducedMotion = stateRef.current.reducedMotion;
       // Live Unit Camera Tracking: yield to active flyTo transitions and use dt-normalized spring!
@@ -1911,6 +1921,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       isDisposed = true;
       document.removeEventListener('visibilitychange', handleVisibility);
       cancelAnimationFrame(rafId);
+      const releaseCanvas = (ref: React.MutableRefObject<HTMLCanvasElement | null>) => {
+        if (ref.current) {
+          ref.current.width = 0;
+          ref.current.height = 0;
+          ref.current = null;
+        }
+      };
+      releaseCanvas(oceanCanvasRef);
+      releaseCanvas(worldBaseCanvasRef);
+      releaseCanvas(frontCanvasRef);
+      hitCtxRef.current = null;
+      textWidthCacheRef.current.clear();
     };
   }, [baked, dayRef]);
 
@@ -2098,18 +2120,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const wy = (y - t.y) / t.k;
       const [rawLon, rawLat] = invertGlobal(wx, wy);
       const lonLat = normalizeRulerPoint(rawLon, rawLat);
-      setRulerPoints((prev) => [...prev, lonLat]);
+      setRulerPoints((prev) => (prev.length >= MAX_RULER_POINTS ? prev : [...prev, lonLat]));
       return;
     }
 
     // In Annotate Mode, clicking drops a persisted numbered classroom pin directly on the map
     if (stateRef.current.annotateActive && stateRef.current.onChangeAnnotations) {
+      const existing = stateRef.current.annotations;
+      if (existing.length >= MAX_ANNOTATIONS) return;
       const t = transformRef.current;
       const wx = (x - t.x) / t.k;
       const wy = (y - t.y) / t.k;
       const [rawLon, lat] = invertGlobal(wx, wy);
       const lon = normalizeLon(rawLon);
-      const existing = stateRef.current.annotations;
       const pin = createAnnotation({
         lon,
         lat,
@@ -2346,7 +2369,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             <div className="flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#f5cc74]" />
               <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#f5cc74]">
-                Classroom Map Pins ({annotations.length})
+                Classroom Map Pins ({annotations.length}/{MAX_ANNOTATIONS})
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -2379,6 +2402,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               )}
             </div>
           </div>
+
+          {annotations.length >= MAX_ANNOTATIONS && (
+            <div
+              role="status"
+              className="rounded-md border border-[#f5cc74]/55 bg-[#241b0c]/90 px-2 py-1 font-mono-tech text-[10px] text-[#ffe4a0]"
+            >
+              Pin limit reached ({MAX_ANNOTATIONS} max) — remove a pin to add another.
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <input

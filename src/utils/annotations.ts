@@ -24,8 +24,25 @@ export const ANNOTATION_COLORS: Record<
 };
 
 const STORAGE_KEY = 'map_annotations_v1';
-const MAX_ANNOTATIONS = 30;
+export const MAX_ANNOTATIONS = 30;
 const VALID_COLORS = new Set<string>(['gold', 'crimson', 'cyan', 'emerald']);
+const DANGEROUS_IDS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeAnnotationId(rawId: unknown, seen: Set<string>, nextIndex: number): string {
+  if (typeof rawId === 'string') {
+    const cleaned = rawId.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 48);
+    if (cleaned.length > 0 && !DANGEROUS_IDS.has(cleaned) && !seen.has(cleaned)) {
+      return cleaned;
+    }
+  }
+  let n = nextIndex;
+  let candidate = `pin-${n}`;
+  while (seen.has(candidate)) {
+    n += 1;
+    candidate = `pin-${n}`;
+  }
+  return candidate;
+}
 
 function sanitizeLabel(input: unknown, fallback: string): string {
   if (typeof input !== 'string') return fallback;
@@ -43,11 +60,14 @@ export function sanitizeAnnotations(raw: unknown): MapAnnotation[] {
     const rec = item as Record<string, unknown>;
     if (typeof rec.lon !== 'number' || !Number.isFinite(rec.lon)) continue;
     if (typeof rec.lat !== 'number' || !Number.isFinite(rec.lat)) continue;
-    const id =
-      typeof rec.id === 'string' && rec.id.trim().length > 0 && rec.id.length <= 48
-        ? rec.id.trim()
-        : `pin-${out.length + 1}`;
-    if (seen.has(id)) continue;
+    const explicitId =
+      typeof rec.id === 'string'
+        ? rec.id.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 48)
+        : '';
+    if (explicitId.length > 0 && !DANGEROUS_IDS.has(explicitId) && seen.has(explicitId)) {
+      continue;
+    }
+    const id = sanitizeAnnotationId(rec.id, seen, out.length + 1);
     seen.add(id);
 
     const lon = Number(clamp(rec.lon, -180, 360).toFixed(3));
@@ -110,6 +130,6 @@ export function loadAnnotations(): MapAnnotation[] {
   return sanitizeAnnotations(raw);
 }
 
-export function saveAnnotations(items: MapAnnotation[]): void {
-  writeStorage(STORAGE_KEY, sanitizeAnnotations(items));
+export function saveAnnotations(items: MapAnnotation[]): boolean {
+  return writeStorage(STORAGE_KEY, sanitizeAnnotations(items));
 }

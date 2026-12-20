@@ -31,7 +31,7 @@ import {
   saveBookmarks,
 } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
-import { MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotations';
+import { MAX_ANNOTATIONS, MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotations';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
 import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
@@ -753,10 +753,17 @@ export function App() {
     [activeSlideId, bookmarks]
   );
 
-  const handleChangeAnnotations = useCallback((next: MapAnnotation[]) => {
-    setAnnotations(next);
-    saveAnnotations(next);
-  }, []);
+  const handleChangeAnnotations = useCallback(
+    (next: MapAnnotation[]) => {
+      const capped = next.slice(0, MAX_ANNOTATIONS);
+      setAnnotations(capped);
+      const saved = saveAnnotations(capped);
+      if (!saved) {
+        showToast('Browser storage full or blocked — pins kept for this session only', 'warn', 3400);
+      }
+    },
+    [showToast]
+  );
 
   const handleToggleRuler = useCallback(() => {
     const next = !rulerActive;
