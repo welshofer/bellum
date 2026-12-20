@@ -1,7 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BATTLE_EVENTS } from '../src/data/operations';
-import { buildWarIntensityProfile, intensityToColor } from '../src/utils/timelineHeatmap';
+import {
+  buildWarIntensityProfile,
+  getTimelineDayPct,
+  intensityToColor,
+} from '../src/utils/timelineHeatmap';
 
 describe('war-intensity timeline heatmap profile', () => {
   it('peaks during 1942–1945 global total war and stays low during 1933–1934', () => {
@@ -21,5 +25,14 @@ describe('war-intensity timeline heatmap profile', () => {
   it('maps intensity levels to distinct visual colors', () => {
     assert.notEqual(intensityToColor(0.05), intensityToColor(0.85));
     assert.notEqual(intensityToColor(0.25), intensityToColor(0.55));
+  });
+
+  it('clamps non-finite and oversized bucket counts to [8, 256] and guards getTimelineDayPct(NaN) (SEC-2)', () => {
+    assert.equal(buildWarIntensityProfile(BATTLE_EVENTS, NaN).length, 64);
+    assert.equal(buildWarIntensityProfile(BATTLE_EVENTS, Infinity).length, 64);
+    assert.equal(buildWarIntensityProfile(BATTLE_EVENTS, 1_000_000).length, 256);
+    assert.equal(buildWarIntensityProfile(BATTLE_EVENTS, -10).length, 8);
+    assert.equal(getTimelineDayPct(NaN), 0);
+    assert.equal(getTimelineDayPct(Infinity), 0);
   });
 });

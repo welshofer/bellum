@@ -20,6 +20,12 @@ export const MAX_BOOKMARKS = 60;
 export type BookmarkSaveOutcome = 'saved' | 'limit_reached' | 'storage_error';
 const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+// eslint-disable-next-line no-control-regex
+const CTRL_CHAR_RE = /[\u0000-\u001f\u007f]+/g;
+
+function cleanBookmarkText(raw: string, maxLen: number): string {
+  return raw.replace(CTRL_CHAR_RE, ' ').trim().slice(0, maxLen);
+}
 
 export const STARTER_LECTURE_DECK: LessonBookmark[] = [
   {
@@ -84,10 +90,12 @@ export const STARTER_LECTURE_DECK: LessonBookmark[] = [
   },
 ];
 
-function sanitizeBookmark(raw: unknown, idx: number): LessonBookmark | null {
+function sanitizeBookmark(raw: unknown): LessonBookmark | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.title !== 'string' || !r.title.trim()) return null;
+  if (typeof r.title !== 'string') return null;
+  const cleanTitle = cleanBookmarkText(r.title, 120);
+  if (!cleanTitle) return null;
   if (typeof r.date !== 'string' || !ISO_RE.test(r.date)) return null;
   const parsedDay = parseStrictISODateToDay(r.date);
   if (parsedDay === null) return null;
@@ -98,23 +106,29 @@ function sanitizeBookmark(raw: unknown, idx: number): LessonBookmark | null {
   const lat = r.center[1];
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
 
-  const zoomNum = typeof r.zoom === 'number' ? r.zoom : Number(r.zoom);
+  const zoomNum =
+    typeof r.zoom === 'number'
+      ? r.zoom
+      : typeof r.zoom === 'string' && r.zoom.trim().length > 0
+      ? Number(r.zoom.trim())
+      : NaN;
   const safeZoom = Number.isFinite(zoomNum) ? clamp(zoomNum, 0.5, 12) : 2.2;
   const ghostId =
     typeof r.ghostBenchmark === 'string' && VALID_GHOST_IDS.has(r.ghostBenchmark)
       ? (r.ghostBenchmark as GhostBenchmarkId)
       : 'peak-1942';
 
-  const rawId = typeof r.id === 'string' ? r.id.trim().slice(0, 64) : '';
+  const rawId =
+    typeof r.id === 'string' ? r.id.replace(CTRL_CHAR_RE, '').trim().slice(0, 64) : '';
   const safeId =
     rawId.length > 0 && rawId !== '__proto__' && rawId !== 'constructor' && rawId !== 'prototype'
       ? rawId
-      : `bm-${Date.now()}-${idx}`;
+      : createBookmarkId();
 
   return {
     id: safeId,
-    title: r.title.trim().slice(0, 120),
-    note: typeof r.note === 'string' ? r.note.trim().slice(0, 400) : '',
+    title: cleanTitle,
+    note: typeof r.note === 'string' ? cleanBookmarkText(r.note, 400) : '',
     date: formatDayISO(clamp(parsedDay, MIN_DAY, MAX_DAY)),
     center: [clamp(lon, -180, 360), clamp(lat, -62, 78)],
     zoom: Number(safeZoom.toFixed(2)),
@@ -131,7 +145,7 @@ export function parseBookmarksJson(rawJson: string): LessonBookmark[] | null {
   const out: LessonBookmark[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < parsed.length && out.length < MAX_BOOKMARKS; i++) {
-    const clean = sanitizeBookmark(parsed[i], i);
+    const clean = sanitizeBookmark(parsed[i]);
     if (clean && !seen.has(clean.id)) {
       seen.add(clean.id);
       out.push(clean);
@@ -158,7 +172,7 @@ export function loadBookmarks(): LessonBookmark[] {
   const out: LessonBookmark[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < raw.length && out.length < MAX_BOOKMARKS; i++) {
-    const clean = sanitizeBookmark(raw[i], i);
+    const clean = sanitizeBookmark(raw[i]);
     if (clean && !seen.has(clean.id)) {
       seen.add(clean.id);
       out.push(clean);
@@ -254,7 +268,7 @@ export function updateBookmarkNote(
   id: string,
   note: string
 ): LessonBookmark[] {
-  const cleanNote = note.trim().slice(0, 400);
+  const cleanNote = cleanBookmarkText(note, 400);
   return items.map((item) => (item.id === id ? { ...item, note: cleanNote } : item));
 }
 
@@ -266,9 +280,9 @@ export function updateBookmarkDetails(
   return items.map((item) => {
     if (item.id !== id) return item;
     const nextTitle =
-      patch.title !== undefined ? patch.title.trim().slice(0, 120) || item.title : item.title;
+      patch.title !== undefined ? cleanBookmarkText(patch.title, 120) || item.title : item.title;
     const nextNote =
-      patch.note !== undefined ? patch.note.trim().slice(0, 400) : item.note;
+      patch.note !== undefined ? cleanBookmarkText(patch.note, 400) : item.note;
     return { ...item, title: nextTitle, note: nextNote };
   });
 }

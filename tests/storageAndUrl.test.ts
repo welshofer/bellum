@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readStorage, removeStorage, safeParseJSON, writeStorage } from '../src/utils/storage';
-import { buildAtlasShareUrl, parseAtlasUrlParams } from '../src/utils/urlState';
+import { buildAtlasShareUrl, hasAtlasParams, parseAtlasUrlParams } from '../src/utils/urlState';
 import { executeShareDeepLink } from '../src/components/TopBar';
 import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../src/data/operations';
 import { FORTIFICATIONS } from '../src/data/fortifications';
@@ -263,5 +263,18 @@ describe('URL state parsing & serialization', () => {
     assert.equal(emptyRes, 'unavailable');
     assert.equal(replaceCalled, false);
     assert.equal(clipCalled, false);
+  });
+
+  it('rejects whitespace-only URL coordinates and distinguishes atlas params from utm tracking params (SEC-2)', () => {
+    const ws = parseAtlasUrlParams('?lon=%20%20&lat=%20&z=2.5');
+    assert.equal(ws.viewport, null, 'Whitespace-only lon/lat must not coerce to 0');
+
+    // Tracking params must not suppress QuickStartTour
+    assert.equal(hasAtlasParams('?utm_source=classroom&fbclid=12345'), false);
+    assert.equal(hasAtlasParams(''), false);
+    assert.equal(hasAtlasParams('?'), false);
+    // Negative control: real atlas deep-link params return true
+    assert.equal(hasAtlasParams('?date=1944-06-06'), true);
+    assert.equal(hasAtlasParams('?utm_source=lms&cam=west-uk'), true);
   });
 });

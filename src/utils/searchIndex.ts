@@ -56,32 +56,35 @@ export const FEATURED_SEARCH_IDS: readonly string[] = [
   'country:840',
 ];
 
+function foldDiacriticsLower(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[łŁ]/g, 'l')
+    .toLowerCase();
+}
+
 /**
  * Strips Unicode diacritics, folds Polish ł/Ł, normalizes hyphens and punctuation to spaces,
  * and collapses whitespace so classroom queries match regardless of accents or hyphenation.
  */
 export function normalizeSearchText(raw: string): string {
-  return raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[łŁ]/g, 'l')
-    .toLowerCase()
+  return foldDiacriticsLower(raw)
     .replace(/[-–—·'’`.,:/()[\]"]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function buildNormalizedKeywords(raw: string): string {
-  const base = normalizeSearchText(raw);
+  const folded = foldDiacriticsLower(raw);
+  const base = folded
+    .replace(/[-–—·'’`.,:/()[\]"]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   // Also preserve hyphen-compacted tokens (e.g., "D-Day" -> "dday", "Iwo-Jima" -> "iwojima")
-  // and common "saint" -> "st" abbreviations.
+  // and common "saint" -> "st" abbreviations in a single NFD pass.
   const extras: string[] = [];
-  const hyphenated = raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[łŁ]/g, 'l')
-    .toLowerCase()
-    .match(/[a-z0-9]+(?:[-–—][a-z0-9]+)+/g);
+  const hyphenated = folded.match(/[a-z0-9]+(?:[-–—][a-z0-9]+)+/g);
   if (hyphenated) {
     for (const h of hyphenated) {
       extras.push(h.replace(/[-–—]/g, ''));
