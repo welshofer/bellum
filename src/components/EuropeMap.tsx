@@ -254,6 +254,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     selected,
     size,
     presentationMode,
+    leftPanelVisible,
+    rightPanelVisible,
+    telemetryOpen,
+    telemetryHeight,
     showAxisPeak,
     ghostBenchmark,
     trackedUnitId,
@@ -279,6 +283,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     selected,
     size,
     presentationMode,
+    leftPanelVisible,
+    rightPanelVisible,
+    telemetryOpen,
+    telemetryHeight,
     showAxisPeak,
     ghostBenchmark,
     trackedUnitId,
@@ -304,6 +312,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   useEffect(() => {
     if (!rulerActive) setRulerPoints([]);
   }, [rulerActive]);
+
+  // Immediately clear stale hover highlights and tooltips when Ruler or Annotate mode activates
+  useEffect(() => {
+    if (rulerActive || annotateActive) {
+      if (hoverRafRef.current) {
+        cancelAnimationFrame(hoverRafRef.current);
+        hoverRafRef.current = 0;
+      }
+      hoverCountryIdRef.current = null;
+      if (tooltipRef.current) tooltipRef.current.style.display = 'none';
+      if (canvasRef.current) canvasRef.current.style.cursor = 'crosshair';
+    }
+  }, [rulerActive, annotateActive]);
 
   const baked = useMemo(() => getBakedAtlas(), []);
 
@@ -348,6 +369,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         const srcType = event.sourceEvent?.type;
         if (srcType) {
           stateRef.current.onManualViewportChange?.();
+          if (hoverRafRef.current) {
+            cancelAnimationFrame(hoverRafRef.current);
+            hoverRafRef.current = 0;
+          }
+          hoverCountryIdRef.current = null;
+          if (tooltipRef.current) tooltipRef.current.style.display = 'none';
         }
         if (
           stateRef.current.trackedUnitId &&
@@ -1875,8 +1902,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     if (hoverRafRef.current) cancelAnimationFrame(hoverRafRef.current);
   }, []);
 
-  // ULTRA-FAST WRAPPED Global Country Hit-Testing (< 0.05ms!)
+  // ULTRA-FAST WRAPPED Global Country Hit-Testing (< 0.05ms!), gated on layers.political
   const findCountryAtScreen = (sx: number, sy: number): CountryProfile | null => {
+    if (!stateRef.current.layers.political) return null;
     const hctx = hitCtxRef.current;
     if (!hctx) return null;
     const t = transformRef.current;
@@ -1931,16 +1959,30 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       }
       return;
     }
-    const sz = stateRef.current.size;
-    el.style.display = 'block';
-    const { tx, ty } = clampTooltipPosition(info.x, info.y, sz.width, sz.height);
-    el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    const st = stateRef.current;
+    const sz = st.size;
     if (tooltipBadgeRef.current) {
       tooltipBadgeRef.current.textContent = info.badge || '';
       tooltipBadgeRef.current.style.display = info.badge ? 'block' : 'none';
     }
     if (tooltipTitleRef.current) tooltipTitleRef.current.textContent = info.title;
     if (tooltipSubRef.current) tooltipSubRef.current.textContent = info.subtitle;
+    el.style.display = 'block';
+    const liveW = el.offsetWidth > 0 ? el.offsetWidth : 276;
+    const liveH = el.offsetHeight > 0 ? el.offsetHeight : 104;
+    const desktopHud = sz.width >= 1024;
+    const insets = {
+      top: 60,
+      left: desktopHud && st.leftPanelVisible && !st.presentationMode ? 324 : 12,
+      right: desktopHud && st.rightPanelVisible ? 364 : 12,
+      bottom: st.presentationMode
+        ? 124
+        : st.telemetryOpen
+        ? 126 + Math.max(122, st.telemetryHeight) + 12
+        : 124,
+    };
+    const { tx, ty } = clampTooltipPosition(info.x, info.y, sz.width, sz.height, liveW, liveH, insets);
+    el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
     if (canvasRef.current) {
       canvasRef.current.style.cursor =
         stateRef.current.rulerActive || stateRef.current.annotateActive ? 'crosshair' : 'pointer';
@@ -2165,7 +2207,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       <div
         ref={tooltipRef}
         style={{ display: 'none', top: 0, left: 0 }}
-        className="pointer-events-none absolute z-30 max-w-xs rounded-lg border border-[#d4a857]/40 bg-[#0c131d]/95 px-3 py-2 shadow-2xl backdrop-blur-md will-change-transform"
+        className="pointer-events-none absolute z-40 max-w-xs rounded-lg border border-[#d4a857]/40 bg-[#0c131d]/95 px-3 py-2 shadow-2xl backdrop-blur-md will-change-transform"
       >
         <div
           ref={tooltipBadgeRef}

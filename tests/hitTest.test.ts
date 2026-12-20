@@ -166,4 +166,23 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.doesNotMatch(overlaysSrc, /if \(idx === 0\)/);
   });
+
+  it('respects HUD insets & live dimensions in clampTooltipPosition, clears stale hover, and gates country picking on layers.political (USE-5)', () => {
+    // Cursor near an open 364px right sidebar: tooltip flips left so tx + tipW <= 1280 - 364
+    const res = clampTooltipPosition(860, 740, 1280, 800, 300, 150, {
+      top: 60,
+      left: 324,
+      right: 364,
+      bottom: 124,
+    });
+    assert.ok(res.tx + 300 <= 1280 - 364, `Tooltip right edge ${res.tx + 300} must clear open InspectorPanel (${1280 - 364})`);
+    assert.ok(res.tx >= 324, `Tooltip left edge ${res.tx} must clear open ClassroomSidebar (324)`);
+    assert.ok(res.ty + 150 <= 800 - 124, `Tooltip bottom ${res.ty + 150} must clear TimelineBar (${800 - 124})`);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /if \(!stateRef\.current\.layers\.political\) return null;/);
+    assert.match(mapSrc, /el\.offsetWidth > 0 \? el\.offsetWidth : 276/);
+    assert.match(mapSrc, /ref=\{tooltipRef\}[\s\S]{0,160}z-40/);
+    assert.match(mapSrc, /if \(rulerActive \|\| annotateActive\)/);
+  });
 });
