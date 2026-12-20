@@ -71,6 +71,7 @@ export const DispatchToast: React.FC<DispatchToastProps> = React.memo(({
           </button>
           <button
             onClick={onDismiss}
+            aria-label="Dismiss war dispatch"
             title="Dismiss dispatch"
             className="p-1 text-[#8d9aa9] hover:text-white cursor-pointer"
           >

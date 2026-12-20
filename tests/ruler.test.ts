@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeRouteMetrics, normalizeRulerPoint } from '../src/utils/ruler';
+import fs from 'node:fs';
+import path from 'node:path';
+import { WW2_RANGE_BENCHMARKS, computeRouteMetrics, normalizeRulerPoint } from '../src/utils/ruler';
 import { WORLD_W, projectGlobal } from '../src/map/projection';
 
 describe('WWII geodesic distance & operational range ruler', () => {
@@ -53,5 +55,18 @@ describe('WWII geodesic distance & operational range ruler', () => {
     // Clamps extreme latitudes and non-finite inputs safely
     assert.deepEqual(normalizeRulerPoint(NaN, 95), [0, 78]);
     assert.deepEqual(normalizeRulerPoint(10, -85), [10, -62]);
+  });
+
+  it('provides descriptive shortName labels for every WWII range benchmark including U-Boat VII (USE-9)', () => {
+    const uboat = WW2_RANGE_BENCHMARKS.find((b) => b.id === 'uboat');
+    assert.ok(uboat);
+    assert.equal(uboat.shortName, 'U-Boat VII');
+    for (const bm of WW2_RANGE_BENCHMARKS) {
+      assert.ok(bm.shortName.trim().length >= 3, `shortName too short for ${bm.id}`);
+      assert.notEqual(bm.shortName, 'Type', `Benchmark ${bm.id} must not truncate to generic "Type"`);
+    }
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /\{item\.shortName\}/);
+    assert.doesNotMatch(mapSrc, /item\.name\.split\(' '\)\[0\]/);
   });
 });

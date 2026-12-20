@@ -233,6 +233,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             return (
               <button
                 key={c.id}
+                aria-pressed={active}
                 onClick={() => setCategory(c.id)}
                 className={`whitespace-nowrap px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
                   active

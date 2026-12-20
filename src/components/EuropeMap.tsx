@@ -2277,6 +2277,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 <>
                   <button
                     onClick={() => setRulerPoints((prev) => prev.slice(0, -1))}
+                    aria-label="Undo last ruler waypoint"
                     title="Undo last waypoint"
                     className="p-1 rounded text-[#9aa6b5] hover:text-[#f5cc74] cursor-pointer"
                   >
@@ -2284,6 +2285,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   </button>
                   <button
                     onClick={() => setRulerPoints([])}
+                    aria-label="Clear ruler measurement"
                     title="Clear measurement"
                     className="p-1 rounded text-[#9aa6b5] hover:text-[#ff8587] cursor-pointer"
                   >
@@ -2294,6 +2296,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               {onToggleRuler && (
                 <button
                   onClick={onToggleRuler}
+                  aria-label="Exit Tactical Range Ruler"
                   title="Exit Ruler Mode (M or Esc)"
                   className="p-1 rounded text-[#9aa6b5] hover:text-white cursor-pointer"
                 >
@@ -2347,7 +2350,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                           : 'bg-[#121a26]/80 border-white/8 text-[#7c8999]'
                       }`}
                     >
-                      <span className="truncate">{item.name.split(' ')[0]}</span>
+                      <span className="truncate">{item.shortName}</span>
                       <span>{withinRange ? '✓' : '✕'}</span>
                     </div>
                   ))}
@@ -2377,6 +2380,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 <>
                   <button
                     onClick={() => onChangeAnnotations(annotations.slice(0, -1))}
+                    aria-label="Undo last map pin"
                     title="Undo last pin"
                     className="p-1 rounded text-[#9aa6b5] hover:text-[#f5cc74] cursor-pointer"
                   >
@@ -2384,6 +2388,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   </button>
                   <button
                     onClick={() => onChangeAnnotations([])}
+                    aria-label="Clear all map pins"
                     title="Clear all pins"
                     className="p-1 rounded text-[#9aa6b5] hover:text-[#ff8587] cursor-pointer"
                   >
@@ -2394,6 +2399,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               {onToggleAnnotate && (
                 <button
                   onClick={onToggleAnnotate}
+                  aria-label="Exit Classroom Map Pin Mode"
                   title="Exit Pin Mode (A or Esc)"
                   className="p-1 rounded text-[#9aa6b5] hover:text-white cursor-pointer"
                 >
@@ -2418,6 +2424,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               value={pinDraftLabel}
               onChange={(e) => setPinDraftLabel(e.target.value)}
               maxLength={60}
+              aria-label="Next map pin label"
               placeholder="Next pin label (optional)…"
               className="w-full rounded-lg bg-[#0b121c] border border-white/12 px-2.5 py-1.5 text-[11px] text-[#f4efe4] placeholder-[#748294] focus:outline-none focus:border-[#d4a857]/60"
             />
@@ -2427,6 +2434,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   <button
                     key={c}
                     onClick={() => setPinDraftColor(c)}
+                    aria-label={`Pin color: ${ANNOTATION_COLORS[c].name}`}
+                    aria-pressed={pinDraftColor === c}
                     title={ANNOTATION_COLORS[c].name}
                     style={{ backgroundColor: ANNOTATION_COLORS[c].fill }}
                     className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
@@ -2463,6 +2472,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   {onChangeAnnotations && (
                     <button
                       onClick={() => onChangeAnnotations(annotations.filter((p) => p.id !== pin.id))}
+                      aria-label={`Delete pin ${idx + 1}: ${pin.label}`}
                       title="Delete pin"
                       className="p-0.5 text-[#8a97a8] hover:text-[#ff8587] cursor-pointer shrink-0"
                     >
@@ -2578,6 +2588,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         {onToggleRuler && (
           <button
             onClick={onToggleRuler}
+            aria-label="Toggle Great-Circle Distance and Range Ruler"
             title="Great-Circle Distance & WWII Range Ruler (Shortcut: M)"
             aria-pressed={rulerActive}
             className={`war-panel w-9 h-9 rounded-lg flex items-center justify-center transition cursor-pointer ${

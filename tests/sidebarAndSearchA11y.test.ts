@@ -11,6 +11,7 @@ import {
   stepSearchActiveIndex,
 } from '../src/components/SearchModal';
 import { getInspectorViewKey } from '../src/components/InspectorPanel';
+import { resolveMenuFocusIndex } from '../src/components/TopBar';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { MILITARY_UNITS } from '../src/data/units';
 
@@ -188,5 +189,42 @@ describe('InspectorPanel dossier scroll reset (USE-5)', () => {
       /useEffect\(\(\) => \{\s*if \(bodyScrollRef\.current\) \{\s*bodyScrollRef\.current\.scrollTop = 0;\s*\}\s*\}, \[viewKey\]\);/
     );
     assert.match(inspectorSrc, /<div ref=\{bodyScrollRef\} className="flex-1 overflow-y-auto/);
+  });
+});
+
+describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
+  it('wraps ArrowDown/ArrowUp and jumps Home/End cleanly in resolveMenuFocusIndex', () => {
+    assert.equal(resolveMenuFocusIndex(0, 7, 'ArrowDown'), 1);
+    assert.equal(resolveMenuFocusIndex(6, 7, 'ArrowDown'), 0);
+    assert.equal(resolveMenuFocusIndex(0, 7, 'ArrowUp'), 6);
+    assert.equal(resolveMenuFocusIndex(3, 7, 'Home'), 0);
+    assert.equal(resolveMenuFocusIndex(3, 7, 'End'), 6);
+    // Negative controls: unrelated keys and empty menus return null
+    assert.equal(resolveMenuFocusIndex(2, 7, 'Escape'), null);
+    assert.equal(resolveMenuFocusIndex(0, 0, 'ArrowDown'), null);
+  });
+
+  it('wires menuitemcheckbox ARIA, ArrowLeft/Right propagation guard, and icon-only button labels across HUD', () => {
+    const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+    assert.match(topBarSrc, /role="menuitemcheckbox"/);
+    assert.match(topBarSrc, /aria-checked=\{showAxisPeak\}/);
+    assert.match(topBarSrc, /e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowRight'/);
+    assert.match(topBarSrc, /toolsTriggerRef\.current\?\.focus\(\)/);
+    assert.match(topBarSrc, /aria-label="Global Atlas Search"/);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /aria-label="Toggle Great-Circle Distance and Range Ruler"/);
+    assert.match(mapSrc, /aria-label="Undo last ruler waypoint"/);
+    assert.match(mapSrc, /aria-label="Exit Tactical Range Ruler"/);
+    assert.match(mapSrc, /aria-label="Next map pin label"/);
+
+    const miniSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
+    assert.match(miniSrc, /aria-label="Minimize Tactical Overview Map"/);
+
+    const dispatchSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/DispatchToast.tsx'), 'utf8');
+    assert.match(dispatchSrc, /aria-label="Dismiss war dispatch"/);
+
+    const tourSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuickStartTour.tsx'), 'utf8');
+    assert.match(tourSrc, /aria-current=\{i === step \? 'step' : undefined\}/);
   });
 });
