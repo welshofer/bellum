@@ -122,6 +122,7 @@ export interface FortificationLine {
   style: 'maginot' | 'siegfried' | 'atlantic_wall' | 'field_line';
   startDate: string;
   breachedDate?: string;
+  milestoneLabel?: string;
   endDate: string;
   coordinates: [number, number][];
   description: string;

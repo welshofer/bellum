@@ -7,7 +7,7 @@ export const FORTIFICATIONS: FortificationLine[] = [
     subtitle: 'French Heavy Concrete Super-Fortifications',
     builtBy: 'france',
     style: 'maginot',
-    startDate: '1938-01-01',
+    startDate: '1935-01-01',
     breachedDate: '1940-06-14',
     endDate: '1940-06-25',
     coordinates: [
@@ -31,7 +31,7 @@ export const FORTIFICATIONS: FortificationLine[] = [
     subtitle: 'French-Italian Mountain Fortifications',
     builtBy: 'france',
     style: 'maginot',
-    startDate: '1938-01-01',
+    startDate: '1935-01-01',
     endDate: '1940-06-25',
     coordinates: [
       [6.85, 45.90], // Mont Blanc / Chamonix
@@ -112,8 +112,9 @@ export const FORTIFICATIONS: FortificationLine[] = [
     subtitle: 'Sudetenland Mountain Bunkers (Surrendered at Munich)',
     builtBy: 'allies',
     style: 'field_line',
-    startDate: '1938-01-01',
+    startDate: '1936-01-01',
     breachedDate: '1938-10-01',
+    milestoneLabel: 'Surrendered at Munich',
     endDate: '1938-10-15',
     coordinates: [
       [12.40, 50.15], // Cheb
@@ -153,7 +154,7 @@ export const FORTIFICATIONS: FortificationLine[] = [
     subtitle: 'Pre-1939 Soviet Western Fortified Regions',
     builtBy: 'ussr',
     style: 'field_line',
-    startDate: '1938-01-01',
+    startDate: '1935-01-01',
     breachedDate: '1941-07-10',
     endDate: '1941-09-01',
     coordinates: [
@@ -249,22 +250,43 @@ export const FORTIFICATIONS: FortificationLine[] = [
   },
   {
     id: 'burma-ledo-road',
-    name: 'The Burma Road & Ledo (Stilwell) Road',
-    subtitle: 'Overland Mountain Supply Artery: India/Burma → China',
+    name: 'The Burma Road (Lashio → Kunming)',
+    subtitle: 'Original Mountain Lifeline Carrying Lend-Lease Into China',
     builtBy: 'allies',
     style: 'field_line',
     startDate: '1938-12-01',
     breachedDate: '1942-04-29',
+    milestoneLabel: 'Severed by Japan',
+    endDate: '1942-04-29',
+    coordinates: [
+      [97.75, 22.95], // Lashio (Burma railhead)
+      [98.60, 24.00], // Wanting (China border)
+      [100.22, 25.60], // Dali / Mekong Gorge
+      [102.71, 25.04], // Kunming, China
+    ],
+    description:
+      'Hand-carved across sheer Yunnan mountain gorges by 200,000 Chinese laborers to funnel weapons and fuel from Rangoon into besieged China until Japanese troops severed the road at Lashio on April 29, 1942.',
+    classroomNote:
+      'When Japan cut the Burma Road in April 1942, Allied C-47 cargo planes began flying "The Hump" over the Himalayas while engineers carved a new road from Assam, India.',
+  },
+  {
+    id: 'ledo-stilwell-road',
+    name: 'The Ledo / Stilwell Road (India → China)',
+    subtitle: 'Replacement Jungle-Mountain Supply Highway Opened Jan 1945',
+    builtBy: 'allies',
+    style: 'field_line',
+    startDate: '1943-01-01',
+    breachedDate: '1945-01-28',
+    milestoneLabel: 'Opened to China',
     endDate: '1945-09-02',
     coordinates: [
       [95.70, 27.30], // Ledo, Assam (India)
       [97.40, 25.38], // Myitkyina (Northern Burma)
-      [97.75, 22.95], // Lashio
       [98.60, 24.00], // Wanting (China border)
       [102.71, 25.04], // Kunming, China
     ],
     description:
-      'Hand-carved across sheer mountain gorges to funnel weapons and fuel into besieged China. After Japan cut the original Burma Road in April 1942, Allied engineers built the new Ledo Road from Assam, India while C-47 cargo planes flew "The Hump" over the Himalayas!',
+      'Carved through malaria-ridden Burmese jungles under U.S. General Joseph Stilwell by American (including segregated African-American), Indian, and Chinese engineers; the first truck convoy reached Kunming on January 28, 1945.',
     classroomNote:
       'Keeping China supplied and in the war tied down over 1 million Japanese troops on the Asian mainland.',
   },
@@ -344,7 +366,6 @@ export const FORTIFICATIONS: FortificationLine[] = [
     builtBy: 'australia',
     style: 'field_line',
     startDate: '1942-07-21',
-    breachedDate: '1942-09-17',
     endDate: '1942-11-16',
     coordinates: [
       [148.40, -8.67], // Buna / Gona (Japanese north coast landing)

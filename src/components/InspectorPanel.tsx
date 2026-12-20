@@ -662,7 +662,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 </div>
                 {f.breachedDate && (
                   <div className="flex justify-between">
-                    <span className="text-[#8895a6]">Breached / Bypassed:</span>
+                    <span className="text-[#8895a6]">{f.milestoneLabel || 'Breached / Bypassed'}:</span>
                     <span className="font-mono-tech text-[#ff9393]">{f.breachedDate}</span>
                   </div>
                 )}
@@ -688,7 +688,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                     className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/50 text-[11px] font-semibold text-[#ffe094] hover:bg-[#d4a857]/30 transition cursor-pointer"
                   >
                     <Flame className="w-3.5 h-3.5" />
-                    <span>Jump to Breach</span>
+                    <span>{f.milestoneLabel ? 'Jump to Milestone' : 'Jump to Breach'}</span>
                   </button>
                 )}
               </div>
