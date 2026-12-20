@@ -122,3 +122,19 @@ export function pruneSpringOffsets<T>(
   }
   return false;
 }
+
+/**
+ * Computes a frame-rate-independent exponential spring interpolation factor from a
+ * reference 60Hz alpha (16.667ms/frame). Returns 1.0 (instant snap) in reduced-motion mode.
+ */
+export function computeSpringAlpha(
+  dtMs: number,
+  baseAlpha60Hz: number,
+  reducedMotion: boolean
+): number {
+  if (reducedMotion) return 1;
+  const clampedBase = Math.min(Math.max(baseAlpha60Hz, 0), 1);
+  if (clampedBase === 0 || clampedBase === 1) return clampedBase;
+  const safeDt = Number.isFinite(dtMs) ? Math.min(Math.max(dtMs, 1), 100) : 16.667;
+  return 1 - Math.pow(1 - clampedBase, safeDt / (1000 / 60));
+}

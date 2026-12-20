@@ -57,6 +57,7 @@ import { computeRouteMetrics, normalizeRulerPoint } from '../utils/ruler';
 import {
   buildStaticFrameSignature,
   buildUnitSampleCacheKey,
+  computeSpringAlpha,
   pruneSpringOffsets,
 } from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
@@ -207,6 +208,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const transformRef = useRef<d3Zoom.ZoomTransform>(d3Zoom.zoomIdentity);
   const initializedViewRef = useRef<boolean>(false);
+  const isFlyingRef = useRef<boolean>(false);
   const lastSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const lastAppliedSeqRef = useRef<number>(0);
   const zoomBehaviorRef = useRef<d3Zoom.ZoomBehavior<HTMLCanvasElement, unknown> | null>(null);
@@ -409,14 +411,22 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const tx = size.width / 2 - pt[0] * k;
     const ty = size.height / 2 - pt[1] * k;
     const newTransform = d3Zoom.zoomIdentity.translate(tx, ty).scale(k);
-    if (isInitialTarget) {
+    if (isInitialTarget || stateRef.current.reducedMotion) {
+      isFlyingRef.current = false;
       transformRef.current = newTransform;
       d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, newTransform);
     } else {
+      isFlyingRef.current = true;
       d3Selection
         .select(canvasRef.current)
         .transition()
-        .duration(stateRef.current.reducedMotion ? 160 : 780)
+        .duration(780)
+        .on('start', () => {
+          isFlyingRef.current = true;
+        })
+        .on('end interrupt', () => {
+          isFlyingRef.current = false;
+        })
         .call(zoomBehaviorRef.current.transform, newTransform);
     }
   }, [targetCamera, size]);
@@ -468,11 +478,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       return w;
     };
 
+    let lastRenderMs = 0;
     const render = (nowMs: number) => {
       if (isDisposed || document.hidden) {
         rafId = 0;
+        lastRenderMs = 0;
         return;
       }
+      const frameDtMs = lastRenderMs > 0 ? nowMs - lastRenderMs : 1000 / 60;
+      lastRenderMs = nowMs;
       const canvas = canvasRef.current;
       if (!canvas) {
         rafId = requestAnimationFrame(render);
@@ -523,9 +537,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         return;
       }
 
-      // Live Unit Camera Tracking: gently spring-pan camera onto tracked unit as timeline plays!
+      const isReducedMotion = stateRef.current.reducedMotion;
+      // Live Unit Camera Tracking: yield to active flyTo transitions and use dt-normalized spring!
       const trackedId = stateRef.current.trackedUnitId;
-      if (trackedId) {
+      let trackingMoved = false;
+      if (trackedId && !isFlyingRef.current) {
         const uObj = UNIT_BY_ID.get(trackedId);
         if (uObj) {
           const sampledTrack = sampleUnitAtDay(uObj, day);
@@ -538,9 +554,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             const wrapShift = Math.round((curCenterWx - ux) / WORLD_W) * WORLD_W;
             const desiredTx = sz.width / 2 - (ux + wrapShift) * curK;
             const desiredTy = sz.height / 2 - uy * curK;
-            const nx = curT.x + (desiredTx - curT.x) * 0.14;
-            const ny = curT.y + (desiredTy - curT.y) * 0.14;
+            const trackAlpha = computeSpringAlpha(frameDtMs, 0.14, isReducedMotion);
+            const nx = curT.x + (desiredTx - curT.x) * trackAlpha;
+            const ny = curT.y + (desiredTy - curT.y) * trackAlpha;
             if (Math.hypot(nx - curT.x, ny - curT.y) > 0.15) {
+              trackingMoved = true;
               const nextT = d3Zoom.zoomIdentity.translate(nx, ny).scale(curK);
               transformRef.current = nextT;
               if (zoomBehaviorRef.current) {
@@ -557,11 +575,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const activeTheme = stateRef.current.mapTheme;
       const themeSpec = getMapTheme(activeTheme);
       const powerShading = getPowerShading(activePalette);
-      const isReducedMotion = stateRef.current.reducedMotion;
       const animSec = isReducedMotion ? 0.35 : nowMs * 0.001;
 
-      // Adaptive zero-work idle skip in reduced-motion mode when frame state & springs are settled
-      if (isReducedMotion && !trackedId) {
+      // Adaptive zero-work idle skip in reduced-motion mode when frame state, transitions, & springs are settled
+      if (isReducedMotion && !isFlyingRef.current && !trackingMoved) {
         const staticSig = buildStaticFrameSignature({
           day,
           tx: t.x,
@@ -1535,6 +1552,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         pruneSpringOffsets(springs, activeUnitIds, day - lastSpringDayRef.current);
         lastSpringDayRef.current = day;
 
+        const unitSpringAlpha = computeSpringAlpha(frameDtMs, 0.24, isReducedMotion);
         for (const item of positioned) {
           const targetDx = item.x - item.ox;
           const targetDy = item.y - item.oy;
@@ -1542,9 +1560,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           if (prev) {
             const ddx = targetDx - prev.dx;
             const ddy = targetDy - prev.dy;
-            if (Math.abs(ddx) > 0.25 || Math.abs(ddy) > 0.25) allSpringsSettled = false;
-            const dx = prev.dx + ddx * 0.24;
-            const dy = prev.dy + ddy * 0.24;
+            if (!isReducedMotion && (Math.abs(ddx) > 0.25 || Math.abs(ddy) > 0.25)) allSpringsSettled = false;
+            const dx = prev.dx + ddx * unitSpringAlpha;
+            const dy = prev.dy + ddy * unitSpringAlpha;
             prev.dx = dx;
             prev.dy = dy;
             item.x = item.ox + dx;

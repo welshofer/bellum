@@ -6,6 +6,7 @@ import {
   buildMinimapViewportSignature,
   buildStaticFrameSignature,
   buildUnitSampleCacheKey,
+  computeSpringAlpha,
   pruneSpringOffsets,
 } from '../src/utils/perfUtils';
 import { buildRulerPointsKey, getCachedRulerGeometry } from '../src/map/drawRuler';
@@ -169,5 +170,26 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     const didResetBackJump = pruneSpringOffsets(springs, new Set(['u-back']), -45);
     assert.equal(didResetBackJump, true);
     assert.equal(springs.size, 0);
+  });
+
+  it('normalizes spring damping across 60Hz/120Hz frame rates and snaps instantaneously in reducedMotion (STAB-5)', () => {
+    const a60 = computeSpringAlpha(1000 / 60, 0.14, false);
+    assert.ok(Math.abs(a60 - 0.14) < 1e-6);
+
+    // Two 120Hz steps must converge to the exact same position as one 60Hz step
+    const a120 = computeSpringAlpha(1000 / 120, 0.14, false);
+    let pos120 = 0;
+    pos120 += (100 - pos120) * a120;
+    pos120 += (100 - pos120) * a120;
+    const pos60 = 100 * a60;
+    assert.ok(Math.abs(pos120 - pos60) < 1e-6, `Expected 120Hz convergence ${pos120} == 60Hz ${pos60}`);
+
+    // Reduced-motion snaps instantaneously (alpha = 1)
+    assert.equal(computeSpringAlpha(1000 / 60, 0.14, true), 1);
+    assert.equal(computeSpringAlpha(1000 / 120, 0.24, true), 1);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /if \(trackedId && !isFlyingRef\.current\)/);
+    assert.match(mapSrc, /if \(isInitialTarget \|\| stateRef\.current\.reducedMotion\)/);
   });
 });
