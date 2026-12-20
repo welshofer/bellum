@@ -92,7 +92,6 @@ export function drawSelectedUnitOdyssey({
       }
     }
     ctx.restore();
-    break;
   }
 }
 
@@ -186,7 +185,6 @@ export function drawPacificIslandNodes({
           },
         });
       }
-      break;
     }
   }
 }
@@ -322,7 +320,6 @@ export function drawBattleMarkers({
         sub: `${ev.date} • ${ev.theater}`,
         entity: { kind: 'battle', data: ev },
       });
-      break;
     }
   }
 }

@@ -26,9 +26,11 @@ import {
   adjustTransformOnResize,
   chooseScaleBar,
   clampCameraSnapshotLat,
+  computeTileShifts,
   invertGlobal,
   kmPerWorldPxAtLat,
   normalizeLon,
+  pickClosestVisibleShift,
   projectGlobal,
   shouldApplyTargetCamera,
 } from '../map/projection';
@@ -611,16 +613,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const hasKarafutoJapan = day < KARAFUTO_END;
       const hasViennaTransylvania = day >= VIENNA_AWARD_START && day <= VIENNA_AWARD_END;
 
-      // Compute which horizontal world tiles (e.g. -WORLD_W, 0, +WORLD_W) intersect viewport!
-      const minTile = Math.floor((-t.x - 160) / (WORLD_W * k));
-      const maxTile = Math.floor((sz.width - t.x + 160) / (WORLD_W * k));
-      const tileShifts: number[] = [];
-      for (let ti = minTile; ti <= maxTile; ti++) {
-        tileShifts.push(ti * WORLD_W);
-      }
-      if (tileShifts.length === 0) tileShifts.push(0);
-      // Unwrapped Pacific overlays (>180° up to ~245°) also belong on tile (minTile - 1) so Hawaii/California align on Global view!
-      const overlayTileShifts: number[] = [(minTile - 1) * WORLD_W, ...tileShifts];
+      // Compute horizontal world tiles & symmetric antimeridian overlay shifts (±1 tile)
+      const { tileShifts, overlayTileShifts } = computeTileShifts(t.x, k, sz.width);
 
       // ------------------------------------------------------------------
       // LAYER A1: VIEWPORT OCEAN GRADIENT (Cached ONLY on resize or theme switch!)
@@ -1074,16 +1068,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
             activeBattleAnchors.push({ x: sp[0], y: sp[1], r: item.battle.importance === 3 ? 34 : 28, id: item.battle.id });
-            break;
           }
         }
       }
 
       if (ly.labels) {
-        // Oceans
+        // Oceans (iterate overlayTileShifts so unwrapped Pacific labels such as South Pacific >180° always appear)
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        for (const shift of tileShifts) {
+        for (const shift of overlayTileShifts) {
           for (const item of bk.oceans) {
             if (item.ocean.minZoom && k < item.ocean.minZoom) continue;
             const sp = toScreenShift(item.pt, shift);
@@ -1263,7 +1256,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.fillText(item.site.label, sp[0], sp[1] + yOff);
             }
           }
-          // Multi-Scale Tactical Zoom-In Battleground Landmarks (auto-fade in at high zoom!)
+        }
+        // Multi-Scale Tactical Zoom-In Battleground Landmarks (iterate overlayTileShifts so >180° Hawaii sites always render!)
+        for (const shift of overlayTileShifts) {
           for (const item of bk.tacticalLandmarks) {
             if (day < item.startDay || day > item.endDay) continue;
             if (k < item.lm.minZoom) continue;
@@ -1414,16 +1409,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           unitSampleCacheRef.current = { key: uCacheKey, units: activeUnits };
         }
 
-        // Map each unit to its best visible wrapped screen coordinate
+        // Map each unit to its visible wrapped screen coordinate closest to viewport center
         const positioned: { su: SampledUnitState; x: number; y: number; ox: number; oy: number; shift: number }[] = [];
         for (const su of activeUnits) {
           const wpt = projectGlobal(su.lon, su.lat);
-          for (const shift of overlayTileShifts) {
-            const sp = toScreenShift(wpt, shift);
-            if (onScreen(sp[0], sp[1], 45)) {
-              positioned.push({ su, x: sp[0], y: sp[1], ox: sp[0], oy: sp[1], shift });
-              break; // Render each unit cleanly once in primary visible wrap
-            }
+          const sy = wpt[1] * k + t.y;
+          if (sy < -45 || sy > sz.height + 45) continue;
+          const best = pickClosestVisibleShift(wpt[0], overlayTileShifts, t.x, k, sz.width, 45);
+          if (best) {
+            positioned.push({ su, x: best.sx, y: sy, ox: best.sx, oy: sy, shift: best.shift });
           }
         }
 
