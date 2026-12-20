@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Globe2, Minimize2 } from 'lucide-react';
 import { BakedGlobalAtlas } from '../map/bakedAtlas';
-import { WORLD_H, WORLD_W, computeMinimapRects, invertGlobal } from '../map/projection';
+import {
+  WORLD_H,
+  WORLD_W,
+  buildMinimapStrokeEdges,
+  computeMinimapPollDelayMs,
+  computeMinimapRects,
+  invertGlobal,
+} from '../map/projection';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { buildMinimapViewportSignature } from '../utils/perfUtils';
 
@@ -53,8 +60,9 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
+  const triggerRedrawRef = useRef<(() => void) | null>(null);
 
-  // Bake miniature land silhouette when atlas or map theme changes
+  // Bake miniature land silhouette when atlas or map theme changes (and release VRAM on cleanup)
   useEffect(() => {
     const theme = getMapTheme(mapTheme);
     const c = document.createElement('canvas');
@@ -76,19 +84,27 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
       ctx.restore();
     }
     baseCanvasRef.current = c;
+    return () => {
+      c.width = 0;
+      c.height = 0;
+      if (baseCanvasRef.current === c) {
+        baseCanvasRef.current = null;
+      }
+    };
   }, [baked, mapTheme]);
 
-  // Draw live viewport box at lightweight ~12.5Hz sync, skipping unchanged frames & pausing when hidden
+  // Draw live viewport box with adaptive idle backoff (80ms active -> 250ms idle) & visibility pause
   useEffect(() => {
     if (!expanded || presentationMode) return;
     let timer = 0;
     let lastSig = '';
+    let idleTicks = 0;
     let cancelled = false;
     const theme = getMapTheme(mapTheme);
 
     const scheduleNext = () => {
       if (cancelled || (typeof document !== 'undefined' && document.hidden)) return;
-      timer = window.setTimeout(draw, 80);
+      timer = window.setTimeout(draw, computeMinimapPollDelayMs(idleTicks));
     };
 
     const draw = () => {
@@ -106,24 +122,41 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
             ctx.drawImage(base, 0, 0);
 
             const rects = computeMinimapRects(vp, MINI_W * 2, MINI_H * 2);
+            ctx.fillStyle = theme.minimapFrameFill;
             for (const r of rects) {
-              ctx.fillStyle = theme.minimapFrameFill;
               ctx.fillRect(r.x, r.y, r.w, r.h);
-              ctx.strokeStyle = theme.minimapFrameStroke;
-              ctx.lineWidth = 2.4;
-              ctx.strokeRect(r.x, r.y, r.w, r.h);
             }
+            const edges = buildMinimapStrokeEdges(rects, MINI_W * 2, MINI_H * 2);
+            ctx.strokeStyle = theme.minimapFrameStroke;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            for (let i = 0; i < edges.length; i++) {
+              const e = edges[i];
+              ctx.moveTo(e[0], e[1]);
+              ctx.lineTo(e[2], e[3]);
+            }
+            ctx.stroke();
             lastSig = sig;
+            idleTicks = 0;
           }
+        } else {
+          idleTicks = Math.min(10, idleTicks + 1);
         }
       }
       scheduleNext();
+    };
+
+    triggerRedrawRef.current = () => {
+      window.clearTimeout(timer);
+      idleTicks = 0;
+      draw();
     };
 
     const handleVisibilityChange = () => {
       window.clearTimeout(timer);
       if (typeof document !== 'undefined' && !document.hidden && !cancelled) {
         lastSig = '';
+        idleTicks = 0;
         draw();
       }
     };
@@ -134,6 +167,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     draw();
     return () => {
       cancelled = true;
+      triggerRedrawRef.current = null;
       window.clearTimeout(timer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -155,6 +189,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     );
     const [lon, lat] = invertGlobal(wx, wy);
     onNavigateToLonLat(lon, lat);
+    triggerRedrawRef.current?.();
   };
 
   const endPointerDrag = (canvasEl: HTMLCanvasElement, pointerId: number) => {

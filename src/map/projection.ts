@@ -336,3 +336,47 @@ export function computeMinimapRects(
     { x: 0, y, w: leftW, h },
   ];
 }
+
+export type MinimapStrokeSegment = [x1: number, y1: number, x2: number, y2: number];
+
+/**
+ * Generates inset stroke segments for minimap viewport rectangle(s).
+ * When split across the ±180° Pacific antimeridian (`rects.length === 2`), omits the interior
+ * vertical seam walls at x=miniW (right half) and x=0 (left half) for clean open brackets.
+ */
+export function buildMinimapStrokeEdges(
+  rects: readonly MinimapRect[],
+  miniW: number,
+  miniH: number,
+  inset = 1.2
+): MinimapStrokeSegment[] {
+  const segs: MinimapStrokeSegment[] = [];
+  const isSplit = rects.length === 2;
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    const omitRight = isSplit && i === 0;
+    const omitLeft = isSplit && i === 1;
+    const x0 = omitLeft ? 0 : clamp(r.x, inset, miniW - inset);
+    const x1 = omitRight ? miniW : clamp(r.x + r.w, inset, miniW - inset);
+    const y0 = clamp(r.y, inset, miniH - inset);
+    const y1 = clamp(r.y + r.h, inset, miniH - inset);
+    segs.push([x0, y0, x1, y0]);
+    segs.push([x0, y1, x1, y1]);
+    if (!omitLeft) segs.push([x0, y0, x0, y1]);
+    if (!omitRight) segs.push([x1, y0, x1, y1]);
+  }
+  return segs;
+}
+
+/**
+ * Adaptive polling backoff for TacticalMinimap: active 80ms (~12.5Hz) while viewport moves,
+ * relaxing to 250ms (4Hz) after `threshold` consecutive stationary ticks.
+ */
+export function computeMinimapPollDelayMs(
+  idleTicks: number,
+  activeMs = 80,
+  idleMs = 250,
+  threshold = 5
+): number {
+  return idleTicks >= threshold ? idleMs : activeMs;
+}
