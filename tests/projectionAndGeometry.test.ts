@@ -6,8 +6,10 @@ import {
   WORLD_H,
   WORLD_W,
   adjustTransformOnResize,
+  buildMinimapStrokeEdges,
   chooseScaleBar,
   clampCameraSnapshotLat,
+  computeMinimapPollDelayMs,
   computeMinimapRects,
   computeShortestWrapWorldX,
   computeTileShifts,
@@ -488,5 +490,38 @@ describe('map geometry helpers & morph rules', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.ok((mapSrc.match(/computeShortestWrapWorldX\(/g) || []).length >= 3);
     assert.ok((mapSrc.match(/constrainVerticalPanY\(/g) || []).length >= 5);
+  });
+
+  it('omits antimeridian minimap seam walls, insets outer strokes, backs off idle polling, and frees baseCanvas (PERF-9)', () => {
+    // 1. Split antimeridian viewport produces 6 edges (omits x=352 wall on rect 0 and x=0 wall on rect 1)
+    const wrapped = computeMinimapRects({ wx: WORLD_W * 0.85, wy: 200, ww: WORLD_W * 0.3, wh: 400 }, 352, 216);
+    const splitEdges = buildMinimapStrokeEdges(wrapped, 352, 216, 1.2);
+    assert.equal(splitEdges.length, 6, 'Split antimeridian minimap should emit 6 open-bracket edges (no seam walls)');
+    const verticalSeamWalls = splitEdges.filter(
+      ([x1, y1, x2, y2]) => x1 === x2 && y1 !== y2 && (x1 === 0 || x1 === 352)
+    );
+    assert.equal(verticalSeamWalls.length, 0, 'Interior antimeridian seam walls must be omitted');
+
+    // 2. Negative control: non-split full-globe or regional viewport emits all 4 inset edges cleanly
+    const single = computeMinimapRects({ wx: 0, wy: 0, ww: WORLD_W, wh: WORLD_H }, 352, 216);
+    const singleEdges = buildMinimapStrokeEdges(single, 352, 216, 1.2);
+    assert.equal(singleEdges.length, 4);
+    for (const [x1, y1, x2, y2] of singleEdges) {
+      assert.ok(x1 >= 1.2 && x1 <= 350.8 && x2 >= 1.2 && x2 <= 350.8);
+      assert.ok(y1 >= 1.2 && y1 <= 214.8 && y2 >= 1.2 && y2 <= 214.8);
+    }
+
+    // 3. Adaptive polling backoff: 80ms active -> 250ms after 5 stationary ticks
+    assert.equal(computeMinimapPollDelayMs(0), 80);
+    assert.equal(computeMinimapPollDelayMs(4), 80);
+    assert.equal(computeMinimapPollDelayMs(5), 250);
+    assert.equal(computeMinimapPollDelayMs(10), 250);
+
+    // 4. Source verification: immediate drag redraw + baseCanvas cleanup on unmount
+    const miniSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
+    assert.match(miniSrc, /buildMinimapStrokeEdges\(rects/);
+    assert.match(miniSrc, /computeMinimapPollDelayMs\(idleTicks\)/);
+    assert.match(miniSrc, /triggerRedrawRef\.current\?\.\(\)/);
+    assert.match(miniSrc, /c\.width = 0;\s*c\.height = 0;/);
   });
 });
