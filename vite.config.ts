@@ -2,11 +2,47 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const SECURITY_HEADERS = {
+const BASE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+const PREVIEW_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join('; ');
+
+const DEV_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' ws://127.0.0.1:* ws://localhost:*",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join('; ');
+
+const DEV_SECURITY_HEADERS = {
+  ...BASE_SECURITY_HEADERS,
+  'Content-Security-Policy': DEV_CSP,
+};
+
+const PREVIEW_SECURITY_HEADERS = {
+  ...BASE_SECURITY_HEADERS,
+  'Content-Security-Policy': PREVIEW_CSP,
 };
 
 export default defineConfig({
@@ -43,11 +79,11 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
-    headers: SECURITY_HEADERS,
+    headers: DEV_SECURITY_HEADERS,
   },
   preview: {
     host: '127.0.0.1',
     port: 4173,
-    headers: SECURITY_HEADERS,
+    headers: PREVIEW_SECURITY_HEADERS,
   },
 });
