@@ -606,4 +606,53 @@ describe('historical dataset integrity', () => {
       assert.doesNotMatch(blob, /D-Day|Molotov-Ribbentrop|1940|1944|1945/i, `Anachronism in ${c.name} 1935 dossier: ${blob}`);
     }
   });
+
+  it('validates Air Ops (Tidal Wave/Foggia, V-1/V-2), Naval/Arrow splits, Fortification dates, and Pacific island milestones (FUNC-27)', () => {
+    const tidalWave = AIR_OPERATIONS.find((a) => a.id === 'air-tidal-wave-ploesti')!;
+    const foggia = AIR_OPERATIONS.find((a) => a.id === 'air-15af-ploesti')!;
+    const v1 = AIR_OPERATIONS.find((a) => a.id === 'air-v1-calais')!;
+    const v2 = AIR_OPERATIONS.find((a) => a.id === 'air-v1-v2-rockets')!;
+    assert.ok(tidalWave && foggia && v1 && v2);
+    assert.equal(tidalWave.startDate, '1943-08-01');
+    assert.ok(tidalWave.origin[1] < 35, 'Tidal Wave must launch from Benghazi, Libya');
+    // Negative control: Foggia 15th AF must NOT be active on 1943-08-01 (before Oct 1943 Foggia capture)
+    assert.ok(parseDateToDay('1943-08-01') < parseDateToDay(foggia.startDate));
+    assert.equal(v1.startDate, '1944-06-13');
+    assert.equal(v2.startDate, '1944-09-08');
+
+    const moscow = BATTLE_EVENTS.find((b) => b.id === 'ev-moscow')!;
+    assert.match(moscow.summary, /two days before Pearl Harbor/i);
+
+    const atlSource = NAVAL_ROUTES.find((n) => n.id === 'naval-us-east-to-uk-source')!;
+    assert.equal(atlSource.faction, 'allies');
+
+    const burma42 = FORCE_ARROWS.find((a) => a.id === 'arrow-burma-1942');
+    const imphal44 = FORCE_ARROWS.find((a) => a.id === 'arrow-imphal-1944');
+    assert.ok(burma42 && imphal44);
+    assert.equal(burma42.endDate, '1942-05-20');
+    assert.equal(imphal44.startDate, '1944-03-08');
+
+    const maginot = FORTIFICATIONS.find((f) => f.id === 'maginot-main')!;
+    const burmaRoad = FORTIFICATIONS.find((f) => f.id === 'burma-ledo-road')!;
+    const ledoRoad = FORTIFICATIONS.find((f) => f.id === 'ledo-stilwell-road')!;
+    const kokoda = FORTIFICATIONS.find((f) => f.id === 'kokoda-track-line')!;
+    assert.ok(parseDateToDay('1936-06-01') >= parseDateToDay(maginot.startDate));
+    assert.equal(burmaRoad.endDate, '1942-04-29');
+    assert.equal(burmaRoad.milestoneLabel, 'Severed by Japan');
+    assert.equal(ledoRoad.startDate, '1943-01-01');
+    assert.equal(ledoRoad.milestoneLabel, 'Opened to China');
+    assert.equal(kokoda.breachedDate, undefined, 'Kokoda Track was never breached to Port Moresby');
+
+    const attu = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-attu')!;
+    // Negative control: Attu/Kiska must NOT be fully allied on 1943-06-15 while Kiska remained Japanese-held
+    assert.equal(getIslandStateAtDay(attu, parseDateToDay('1943-06-15')).owner, 'contested');
+    assert.equal(getIslandStateAtDay(attu, parseDateToDay('1943-08-15')).owner, 'allies');
+
+    const saipan = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-saipan')!;
+    assert.equal(getIslandStateAtDay(saipan, parseDateToDay('1944-07-20')).owner, 'contested');
+    assert.equal(getIslandStateAtDay(saipan, parseDateToDay('1944-08-01')).owner, 'allies');
+
+    const tarawa = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-tarawa')!;
+    assert.equal(getIslandStateAtDay(tarawa, parseDateToDay('1943-11-23')).owner, 'allies');
+  });
 });

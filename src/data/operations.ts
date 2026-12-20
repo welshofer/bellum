@@ -140,13 +140,30 @@ const EUROPEAN_AIR_OPERATIONS: AirOperation[] = [
     classroomNote: 'By June 6, 1944, the Allies flew 14,000 air sorties over Normandy while the shattered Luftwaffe could muster barely 300!',
   },
   {
-    id: 'air-15af-ploesti',
-    name: 'USAAF 9th & 15th Air Force — Ploiești Oil Offensive',
+    id: 'air-tidal-wave-ploesti',
+    name: 'Operation Tidal Wave — Low-Level Raid on Ploiești (Benghazi)',
     faction: 'usa',
     type: 'strategic_bombing',
     startDate: '1943-08-01',
+    endDate: '1943-08-02',
+    origin: [20.07, 32.12], // Benghazi, Libya
+    targets: [
+      { name: 'Ploiești Oil Refineries (Romania)', coords: [26.02, 44.94] },
+    ],
+    intensity: 3,
+    aircraft: '177 USAAF 9th Air Force B-24 Liberators (Treetop Level)',
+    commander: 'Maj. Gen. Lewis Brereton / Brig. Gen. Uzal Ent',
+    description: 'Launched 1,200 miles from desert airfields at Benghazi, Libya before Italy’s Foggia bases were captured, 177 B-24 Liberators roared across Ploiești at smokestack height—losing 53 bombers and 660 airmen in one of the deadliest single raids of WWII.',
+    classroomNote: 'Five Medals of Honor—the most for any single air mission in U.S. history—were awarded for Operation Tidal Wave.',
+  },
+  {
+    id: 'air-15af-ploesti',
+    name: 'USAAF 15th Air Force — Foggia Oil & Rail Offensive',
+    faction: 'usa',
+    type: 'strategic_bombing',
+    startDate: '1943-11-01',
     endDate: '1944-08-20',
-    origin: [15.55, 41.46], // Foggia, Italy (following Benghazi Tidal Wave)
+    origin: [15.55, 41.46], // Foggia, Italy (captured Oct 1943)
     targets: [
       { name: 'Ploiești Oil Refineries (Romania)', coords: [26.02, 44.94] },
       { name: 'Vienna (Aircraft Plants)', coords: [16.37, 48.21] },
@@ -154,26 +171,43 @@ const EUROPEAN_AIR_OPERATIONS: AirOperation[] = [
     ],
     intensity: 2,
     aircraft: 'B-24 Liberators, B-17s & Tuskegee "Red Tail" P-51s',
-    commander: 'Gen. Nathan Twining',
-    description: 'Following the dramatic August 1, 1943 low-level Operation Tidal Wave raid, 15th Air Force from southern Italy systematically pulverized Romania’s Ploiești refineries—starving German Panzer divisions and fighters of fuel.',
+    commander: 'Gen. Jimmy Doolittle / Gen. Nathan Twining',
+    description: 'Operating from captured southern Italian airfields at Foggia from November 1943, the 15th Air Force systematically pulverized Romania’s Ploiești refineries and Central European rail hubs—starving German Panzer divisions and fighters of fuel.',
     classroomNote: 'Without oil, tanks become metal statues. Destroying Ploiești and German synthetic oil plants crippled the Wehrmacht’s mobility in 1944–45.',
   },
   {
-    id: 'air-v1-v2-rockets',
-    name: 'German V-1 Cruise Missiles & V-2 Ballistic Rockets',
+    id: 'air-v1-calais',
+    name: 'German V-1 "Buzz Bomb" Cruise Missile Offensive (Pas-de-Calais)',
     faction: 'germany',
     type: 'v1_v2',
     startDate: '1944-06-13',
-    endDate: '1945-03-29',
-    origin: [4.30, 52.08], // Netherlands & Pas-de-Calais launch sites
+    endDate: '1944-09-05',
+    origin: [1.85, 50.85], // Pas-de-Calais ski-site ramps
     targets: [
-      { name: 'London (V-1 & V-2 Strikes)', coords: [-0.13, 51.51] },
+      { name: 'London (V-1 Blitz)', coords: [-0.13, 51.51] },
+    ],
+    intensity: 2,
+    aircraft: 'Fieseler Fi 103 (V-1) Pulsejet Cruise Missile',
+    commander: 'Col. Max Wachtel (Flak-Regiment 155(W))',
+    description: 'Fired from disguised ramps along the Pas-de-Calais coast starting one week after D-Day, thousands of unmanned pulsejet V-1 flying bombs buzzed over southern England until Allied ground troops overran the launch sites in early September 1944.',
+    classroomNote: 'RAF fighters and radar-guided anti-aircraft guns using proximity fuzes shot down more than half of incoming V-1 cruise missiles.',
+  },
+  {
+    id: 'air-v1-v2-rockets',
+    name: 'German V-2 Supersonic Ballistic Rocket Offensive (Netherlands)',
+    faction: 'germany',
+    type: 'v1_v2',
+    startDate: '1944-09-08',
+    endDate: '1945-03-29',
+    origin: [4.30, 52.08], // The Hague / Wassenaar mobile launch batteries
+    targets: [
+      { name: 'London (V-2 Strikes)', coords: [-0.13, 51.51] },
       { name: 'Antwerp Port (V-2 Blitz)', coords: [4.40, 51.22] },
     ],
     intensity: 2,
-    aircraft: 'V-1 "Buzz Bomb" & V-2 Supersonic Ballistic Rocket',
+    aircraft: 'A-4 (V-2) Supersonic Ballistic Rocket',
     commander: 'SS Gen. Hans Kammler / Wernher von Braun (Designer)',
-    description: 'Hitler’s "Vengeance Weapons" fired thousands of unmanned pulsejet cruise missiles (V-1) and the world’s first space-reaching supersonic ballistic rockets (V-2) at London and Antwerp—killing ~9,000 civilians, though too inaccurate to change the war’s outcome.',
+    description: 'Launched from mobile batteries around The Hague beginning September 8, 1944, the world’s first space-reaching supersonic ballistic rockets plunged silently onto London and Antwerp without warning—killing thousands of civilians, though too inaccurate to alter the war’s outcome.',
     classroomNote: 'Built by slave laborers at Mittelbau-Dora, V-2 rocket engineer Wernher von Braun surrendered to the U.S. in 1945 and later designed the Saturn V rocket that sent Apollo 11 to the Moon!',
   },
 ];
@@ -802,7 +836,7 @@ const EUROPEAN_BATTLE_EVENTS: BattleEvent[] = [
     theater: 'Eastern Front',
     casualties: '~1,000,000+ combined casualties',
     commanders: 'Marshal Zhukov vs FM von Bock',
-    summary: 'Exhausted German divisions without winter coats stall 18 miles from the Kremlin in -30°C frost—then fresh Siberian Red Army divisions launch a massive counteroffensive on Dec 5 (the day before Pearl Harbor!).',
+    summary: 'Exhausted German divisions without winter coats stall 18 miles from the Kremlin in -30°C frost—then fresh Siberian Red Army divisions launch a massive counteroffensive on Dec 5 (two days before Pearl Harbor!).',
     whyItMatters: 'Shattered Blitzkrieg forever: Germany could no longer win a short war, and two days later Pearl Harbor brought the United States into WWII!',
   },
   {

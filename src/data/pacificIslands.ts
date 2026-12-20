@@ -50,8 +50,9 @@ export const PACIFIC_ISLAND_NODES: PacificIslandNode[] = [
     phases: [
       { startDate: '1931-09-01', owner: 'allies', note: 'U.S. Territory of Alaska (Aleutian Chain)' },
       { startDate: '1942-06-07', owner: 'japan', note: 'Captured by Japan as Midway diversion — Arctic garrison' },
-      { startDate: '1943-05-11', owner: 'contested', note: 'Battle of Attu — fierce sub-arctic U.S./Canadian liberation!' },
-      { startDate: '1943-05-30', owner: 'allies', note: 'Aleutians cleared; North Pacific air bases established' },
+      { startDate: '1943-05-11', owner: 'contested', note: 'Battle of Attu — fierce sub-arctic U.S. liberation assault!' },
+      { startDate: '1943-05-30', owner: 'contested', note: 'Attu recaptured May 30; Japanese garrison still occupies neighboring Kiska' },
+      { startDate: '1943-08-15', owner: 'allies', note: 'Operation Cottage — U.S./Canadian troops land on evacuated Kiska; Aleutians cleared!' },
     ],
   },
   {
@@ -76,8 +77,8 @@ export const PACIFIC_ISLAND_NODES: PacificIslandNode[] = [
     strategicRole: 'Inner Defense Ring — B-29 Superfortress Launchpad to Tokyo',
     phases: [
       { startDate: '1931-09-01', owner: 'japan', note: 'Japanese South Seas Mandate fortress' },
-      { startDate: '1944-06-15', owner: 'contested', note: 'BATTLE OF SAIPAN & PHILIPPINE SEA — breaches Japan’s inner perimeter!' },
-      { startDate: '1944-07-09', owner: 'allies', note: 'Tinian North Field becomes the busiest B-29 airbase on Earth!' },
+      { startDate: '1944-06-15', owner: 'contested', note: 'BATTLE OF SAIPAN, TINIAN & PHILIPPINE SEA — breaches Japan’s inner perimeter!' },
+      { startDate: '1944-08-01', owner: 'allies', note: 'Saipan (Jul 9) & Tinian (Aug 1) secured — Tinian North Field becomes the busiest B-29 airbase on Earth!' },
     ],
   },
   {
@@ -181,7 +182,7 @@ export const PACIFIC_ISLAND_NODES: PacificIslandNode[] = [
       { startDate: '1931-09-01', owner: 'allies', note: 'British Gilbert & Ellice Islands' },
       { startDate: '1941-12-10', owner: 'japan', note: 'Fortified Japanese coral-atoll bastion' },
       { startDate: '1943-11-20', owner: 'contested', note: '76-hour bloody Marine assault teaches amphibious doctrine for entire Pacific!' },
-      { startDate: '1943-11-24', owner: 'allies', note: 'Captured — Central Pacific island-hopping drive begins' },
+      { startDate: '1943-11-23', owner: 'allies', note: 'Betio secured Nov 23 — Central Pacific island-hopping drive begins' },
     ],
   },
   {
