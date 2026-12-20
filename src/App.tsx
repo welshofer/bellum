@@ -15,7 +15,7 @@ import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/t
 import { buildAtlasShareUrl, hasAtlasParams, parseAtlasUrlParams } from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
 import { ShareLinkOutcome, TopBar, executeShareDeepLink } from './components/TopBar';
-import { ClassroomSidebar } from './components/ClassroomSidebar';
+import { ClassroomSidebar, SidebarTabId, resolveSidebarOobDay } from './components/ClassroomSidebar';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
@@ -260,6 +260,7 @@ export function App() {
     return readStorage<boolean>('reduced_motion', defaultRm, (v): v is boolean => typeof v === 'boolean');
   });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
+  const [sidebarTab, setSidebarTab] = useState<SidebarTabId>('chapters');
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
   const [shareToast, setShareToast] = useState<{
     text: string;
@@ -362,6 +363,7 @@ export function App() {
 
   const hasPresentationBanner = presentationMode && !storyMode;
   const hasGhostCompareBanner = showAxisPeak && !quizOpen && !tourOpen;
+  const hasGhostDeltas = Boolean(ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3);
   const hasSpotlightBanner = factionSpotlight !== 'all' && !quizOpen && !tourOpen;
   const hasSlidePresenterBar =
     presentingDeck && !storyMode && !bookmarksOpen && bookmarks.length > 0;
@@ -371,7 +373,7 @@ export function App() {
         hasPresentationBanner,
         hasTrackedUnit: Boolean(trackedUnitId),
         hasGhostCompare: hasGhostCompareBanner,
-        hasGhostDeltas: Boolean(ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3),
+        hasGhostDeltas,
         hasSpotlight: hasSpotlightBanner,
         hasSlidePresenter: hasSlidePresenterBar,
         hasDispatchToast: Boolean(activeDispatch),
@@ -379,8 +381,8 @@ export function App() {
       }),
     [
       activeDispatch,
-      ghostDelta,
       hasGhostCompareBanner,
+      hasGhostDeltas,
       hasPresentationBanner,
       hasSlidePresenterBar,
       hasSpotlightBanner,
@@ -998,6 +1000,15 @@ export function App() {
     },
     [setDayBoth]
   );
+  const handleStoryPrevChapter = useCallback(() => {
+    const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
+    if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
+  }, [activeChapter.id, handleSelectChapter]);
+  const handleStoryNextChapter = useCallback(() => {
+    const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
+    if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
+  }, [activeChapter.id, handleSelectChapter]);
+  const handleExitStoryMode = useCallback(() => exitStoryMode(true), [exitStoryMode]);
 
   const isTourVisible =
     tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
@@ -1170,7 +1181,7 @@ export function App() {
 
       {/* Left Classroom Chapters, Events, OOB Units, Layers & Legend Sidebar */}
       <ClassroomSidebar
-        currentDay={currentDay}
+        currentDay={resolveSidebarOobDay(currentDay, leftPanelVisible, sidebarTab)}
         activeChapter={activeChapter}
         onSelectChapter={handleSelectChapter}
         onSelectBattle={handleInspectBattle}
@@ -1186,8 +1197,10 @@ export function App() {
         onChangeFactionSpotlight={setFactionSpotlight}
         mapTheme={mapTheme}
         onChangeMapTheme={handleChangeMapTheme}
-        isOpen={!presentationMode && leftOpen}
+        isOpen={leftPanelVisible}
         onClose={handleCloseLeft}
+        activeTab={sidebarTab}
+        onTabChange={setSidebarTab}
       />
 
       {/* Right Classroom Briefing & Entity Dossier Inspector */}
@@ -1352,15 +1365,9 @@ export function App() {
           leftPx={storyCardInsets.leftPx}
           rightPx={storyCardInsets.rightPx}
           bottomPx={storyCardInsets.bottomPx}
-          onPrevChapter={() => {
-            const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
-            if (idx > 0) handleSelectChapter(CLASSROOM_CHAPTERS[idx - 1]);
-          }}
-          onNextChapter={() => {
-            const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === activeChapter.id);
-            if (idx < CLASSROOM_CHAPTERS.length - 1) handleSelectChapter(CLASSROOM_CHAPTERS[idx + 1]);
-          }}
-          onExit={() => exitStoryMode(true)}
+          onPrevChapter={handleStoryPrevChapter}
+          onNextChapter={handleStoryNextChapter}
+          onExit={handleExitStoryMode}
         />
       )}
 

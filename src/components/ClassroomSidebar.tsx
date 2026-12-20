@@ -47,6 +47,18 @@ export function shouldComputeSidebarUnits(isOpen: boolean, tab: SidebarTabId): b
 }
 
 /**
+ * Returns live timeline day only when ClassroomSidebar is open on the OOB (`units`) tab,
+ * otherwise returning a stable sentinel (0) so React.memo skips 15Hz reconciliation on static tabs.
+ */
+export function resolveSidebarOobDay(
+  currentDay: number,
+  isOpen: boolean,
+  tab: SidebarTabId
+): number {
+  return shouldComputeSidebarUnits(isOpen, tab) ? currentDay : 0;
+}
+
+/**
  * Resolves WAI-ARIA roving keyboard navigation for the horizontal sidebar tablist.
  */
 export function resolveSidebarTabForKey(
@@ -180,6 +192,8 @@ interface ClassroomSidebarProps {
   onChangeMapTheme: (next: MapThemeId) => void;
   isOpen: boolean;
   onClose: () => void;
+  activeTab?: SidebarTabId;
+  onTabChange?: (tab: SidebarTabId) => void;
 }
 
 export interface LayerToggleItemSpec {
@@ -248,8 +262,15 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   onChangeMapTheme,
   isOpen,
   onClose,
+  activeTab,
+  onTabChange,
 }) => {
-  const [tab, setTab] = useState<SidebarTabId>('chapters');
+  const [internalTab, setInternalTab] = useState<SidebarTabId>('chapters');
+  const tab = activeTab ?? internalTab;
+  const setTab = (next: SidebarTabId) => {
+    if (onTabChange) onTabChange(next);
+    else setInternalTab(next);
+  };
   const tabRefs = useRef<Partial<Record<SidebarTabId, HTMLButtonElement | null>>>({});
   const [eventQuery, setEventQuery] = useState('');
   const [eventTheater, setEventTheater] = useState('all');
