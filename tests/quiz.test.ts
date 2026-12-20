@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { QUIZ_QUESTIONS, matchesQuizTheater } from '../src/data/quizQuestions';
 import { resolveQuizKeyAction, selectQuizDeck } from '../src/components/QuizModal';
+import { resolveFocusTrapWrapTarget } from '../src/hooks/useFocusTrap';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
 describe('classroom WWII strategy quiz dataset', () => {
@@ -101,5 +102,34 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.match(src, /max-h-\[calc\(100vh-88px\)\]\s+flex\s+flex-col/);
     const scrollContainers = src.match(/overflow-y-auto/g) || [];
     assert.ok(scrollContainers.length >= 2, 'Expected overflow-y-auto on both finished and question bodies');
+  });
+
+  it('wraps modal focus cleanly via resolveFocusTrapWrapTarget, wires focus traps + Quiz suspension, and uses ease-linear (USE-7)', () => {
+    // Wrap boundaries
+    assert.equal(resolveFocusTrapWrapTarget(3, 4, false), 0, 'Tab on last element wraps to first');
+    assert.equal(resolveFocusTrapWrapTarget(0, 4, true), 3, 'Shift+Tab on first element wraps to last');
+    // Outside-container recovery
+    assert.equal(resolveFocusTrapWrapTarget(-1, 4, false), 0);
+    assert.equal(resolveFocusTrapWrapTarget(-1, 4, true), 3);
+    // Negative control: interior elements delegate to native Tab order (null)
+    assert.equal(resolveFocusTrapWrapTarget(1, 4, false), null);
+    assert.equal(resolveFocusTrapWrapTarget(2, 4, true), null);
+    assert.equal(resolveFocusTrapWrapTarget(0, 0, false), null);
+
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
+    assert.match(quizSrc, /duration-1000 ease-linear/);
+    assert.doesNotMatch(quizSrc, /duration-1000 linear\b/);
+    assert.match(quizSrc, /useFocusTrap\(isOpen && !suspended, dialogRef\)/);
+    assert.match(quizSrc, /if \(!isOpen \|\| suspended \|\| !current\) return;/);
+
+    const searchSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SearchModal.tsx'), 'utf8');
+    assert.match(searchSrc, /useFocusTrap\(isOpen, dialogPanelRef, inputRef\)/);
+
+    const bmSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'), 'utf8');
+    assert.match(bmSrc, /useFocusTrap\(isOpen, dialogPanelRef\)/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /useFocusTrap\(helpOpen, helpDialogRef\)/);
+    assert.match(appSrc, /suspended=\{searchOpen \|\| bookmarksOpen \|\| helpOpen\}/);
   });
 });

@@ -9,9 +9,11 @@ import {
 } from '../data/quizQuestions';
 import { readStorage, writeStorage } from '../utils/storage';
 import { playQuizCorrect, playQuizWrong } from '../utils/sound';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface QuizModalProps {
   isOpen: boolean;
+  suspended?: boolean;
   onClose: () => void;
   onFocusQuestion: (date: string, center: [number, number], zoom: number) => void;
 }
@@ -82,9 +84,11 @@ export function resolveQuizKeyAction(
 
 export const QuizModal: React.FC<QuizModalProps> = ({
   isOpen,
+  suspended = false,
   onClose,
   onFocusQuestion,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [difficulty, setDifficulty] = useState<'all' | QuizDifficulty>('all');
   const [theaterFilter, setTheaterFilter] = useState<QuizTheaterBucket>('all');
   const [blitzMode, setBlitzMode] = useState(false);
@@ -106,6 +110,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   const current = deck[idx] || deck[0];
   const lastFocusedKeyRef = useRef<string>('');
 
+  useFocusTrap(isOpen && !suspended, dialogRef);
+
   // Auto-frame the live map once per question change (guarded against parent callback churn)
   useEffect(() => {
     if (!isOpen || finished || !current) {
@@ -126,20 +132,20 @@ export const QuizModal: React.FC<QuizModalProps> = ({
 
   // Pure Timed Blitz tick interval (zero side effects inside state updater for StrictMode safety)
   useEffect(() => {
-    if (!isOpen || !blitzMode || finished || picked !== null || secondsLeft <= 0) return;
+    if (!isOpen || suspended || !blitzMode || finished || picked !== null || secondsLeft <= 0) return;
     const id = window.setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [blitzMode, current?.id, finished, isOpen, picked, secondsLeft > 0]);
+  }, [blitzMode, current?.id, finished, isOpen, picked, secondsLeft > 0, suspended]);
 
   // Dedicated expiration effect so buzzer audio & timeout state fire once cleanly
   useEffect(() => {
-    if (!isOpen || !blitzMode || finished || picked !== null || secondsLeft > 0) return;
+    if (!isOpen || suspended || !blitzMode || finished || picked !== null || secondsLeft > 0) return;
     setPicked(-1);
     setStreak(0);
     playQuizWrong();
-  }, [blitzMode, finished, isOpen, picked, secondsLeft]);
+  }, [blitzMode, finished, isOpen, picked, secondsLeft, suspended]);
 
   const resetQuiz = useCallback(
     (nextDiff?: 'all' | QuizDifficulty, nextTheater?: QuizTheaterBucket) => {
@@ -187,10 +193,11 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     }
   }, [bestPct, deck.length, idx, score]);
 
-  // Keyboard answering (1-4 / A-D) and Enter advancement while quiz modal is open
+  // Keyboard answering (1-4 / A-D) and Enter advancement while quiz modal is active and unobscured
   useEffect(() => {
-    if (!isOpen || !current) return;
+    if (!isOpen || suspended || !current) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       const target = e.target instanceof Element ? e.target : null;
       const tag = target?.tagName?.toUpperCase();
       const isEditableTarget = Boolean(
@@ -219,7 +226,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [current, finished, handleAnswer, handleNext, isOpen, picked, resetQuiz]);
+  }, [current, finished, handleAnswer, handleNext, isOpen, picked, resetQuiz, suspended]);
 
   if (!isOpen || !current) return null;
 
@@ -235,9 +242,11 @@ export const QuizModal: React.FC<QuizModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-label="Classroom WWII Strategy Quiz Challenge"
-      className="war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] flex flex-col rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden"
+      className="war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] flex flex-col rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden focus:outline-none"
     >
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
@@ -376,7 +385,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           {blitzMode && picked === null && (
             <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
               <div
-                className={`h-full transition-all duration-1000 linear ${
+                className={`h-full transition-all duration-1000 ease-linear ${
                   secondsLeft <= 8 ? 'bg-[#ff6b6b]' : 'bg-[#d4a857]'
                 }`}
                 style={{ width: `${(secondsLeft / BLITZ_SECONDS) * 100}%` }}

@@ -25,6 +25,7 @@ import {
   updateBookmarkDetails,
 } from '../utils/bookmarks';
 import { downloadTextFile } from '../utils/exportData';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface BookmarkDeckModalProps {
   isOpen: boolean;
@@ -62,8 +63,11 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<'ok' | 'warn'>('ok');
   const statusTimerRef = useRef<number>(0);
+  const dialogPanelRef = useRef<HTMLDivElement>(null);
   const editTitleInputRef = useRef<HTMLInputElement>(null);
   const importReaderRef = useRef<FileReader | null>(null);
+
+  useFocusTrap(isOpen, dialogPanelRef);
 
   useEffect(() => () => {
     window.clearTimeout(statusTimerRef.current);
@@ -226,7 +230,9 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="war-panel w-full max-w-xl max-h-[84vh] rounded-2xl border border-[#d4a857]/45 flex flex-col overflow-hidden shadow-2xl"
+        ref={dialogPanelRef}
+        tabIndex={-1}
+        className="war-panel w-full max-w-xl max-h-[84vh] rounded-2xl border border-[#d4a857]/45 flex flex-col overflow-hidden shadow-2xl focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#0d1521]/95">
