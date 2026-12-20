@@ -44,6 +44,14 @@ export function indexBakedCountries<T extends IndexableCountryFeature>(
   return { profiledCountries, countriesByProfileId };
 }
 
+/**
+ * Computes zoom-invariant world-space quadratic Bezier lift for strategic air arcs.
+ */
+export function computeAirArcLift(distWorld: number, targetIndex: number): number {
+  const safeDist = Number.isFinite(distWorld) && distWorld > 0 ? distWorld : 0;
+  return (targetIndex % 2 === 0 ? -1 : 1) * Math.min(safeDist * 0.16, 36);
+}
+
 export interface HitTarget {
   kind: 'unit' | 'battle' | 'fortification' | 'air' | 'naval' | 'postwar_zone' | 'island' | 'landmark';
   x: number;
@@ -488,7 +496,7 @@ export function drawWorldMilitaryOverlays({
           const dx = tPt[0] - oPt[0];
           const dy = tPt[1] - oPt[1];
           const dist = Math.hypot(dx, dy) || 1;
-          const curveLift = (idx % 2 === 0 ? -1 : 1) * Math.min(dist * 0.16, 42 / k);
+          const curveLift = computeAirArcLift(dist, idx);
           const cx = mx - (dy / dist) * curveLift;
           const cy = my + (dx / dist) * curveLift;
 
