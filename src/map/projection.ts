@@ -126,26 +126,35 @@ export function chooseScaleBar(
   return { km: chosenKm, miles: Math.round(kmToMiles(chosenKm)), widthPx };
 }
 
-/** Interpolates a shortest-path great-circle arc between two [lon, lat] points, unwrapping longitudes continuously. */
+/** Interpolates a shortest-path great-circle arc between two [lon, lat] points, unwrapping longitudes continuously in O(1) per sample. */
 export function interpolateGreatCircle(
   a: [number, number],
   b: [number, number],
   segments = 32
 ): [number, number][] {
-  const interp = d3Geo.geoInterpolate([normalizeLon(a[0]), a[1]], [normalizeLon(b[0]), b[1]]);
+  const safeALon = Number.isFinite(a[0]) ? a[0] : 0;
+  const safeALat = Number.isFinite(a[1]) ? clamp(a[1], -89.9, 89.9) : 0;
+  const safeBLon = Number.isFinite(b[0]) ? b[0] : 0;
+  const safeBLat = Number.isFinite(b[1]) ? clamp(b[1], -89.9, 89.9) : 0;
+  const safeSegments = Number.isFinite(segments) ? clamp(Math.floor(segments), 1, 256) : 32;
+
+  const baseLon = Math.abs(safeALon) > 720 ? normalizeLon(safeALon) : safeALon;
+  const interp = d3Geo.geoInterpolate([normalizeLon(safeALon), safeALat], [normalizeLon(safeBLon), safeBLat]);
   const pts: [number, number][] = [];
-  let prevLon = a[0];
-  for (let i = 0; i <= segments; i++) {
-    const raw = interp(i / segments);
-    let lon = raw[0];
+  let prevLon = baseLon;
+  for (let i = 0; i <= safeSegments; i++) {
+    const raw = interp(i / safeSegments);
+    const rawLon = Number.isFinite(raw[0]) ? raw[0] : prevLon;
+    const rawLat = Number.isFinite(raw[1]) ? raw[1] : safeALat;
+    let lon: number;
     if (i === 0) {
-      lon = a[0];
+      lon = baseLon;
     } else {
-      while (lon - prevLon > 180) lon -= 360;
-      while (lon - prevLon < -180) lon += 360;
+      const delta = ((((rawLon - prevLon + 180) % 360) + 360) % 360) - 180;
+      lon = prevLon + delta;
     }
     prevLon = lon;
-    pts.push([lon, raw[1]]);
+    pts.push([lon, rawLat]);
   }
   return pts;
 }

@@ -30,9 +30,11 @@ import {
 import {
   ScreenLabelBox,
   applyPatternZoomScale,
+  buildPolylineCumLengths,
   computeBeachCalloutPositions,
   computeStaggeredBeachYOffset,
   pointInRing,
+  samplePolylineAtFraction,
   sampleProjectedKeyframes,
   solveUnitCollisions,
   tryPlaceScreenLabelBox,
@@ -647,5 +649,24 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(mapSrc, /const cy = y - 29 \+ chuteBob;/);
     assert.match(entitiesSrc, /zTier:\s*0 \| 1 \| 2/);
     assert.match(entitiesSrc, /priorityBias:\s*active \? undefined : 0\.16/);
+  });
+
+  it('samples uneven convoy polylines at constant geometric arc length via buildPolylineCumLengths & samplePolylineAtFraction (SEC-4)', () => {
+    // Uneven 3-vertex horizontal leg: [0,0] -> [10,0] -> [100,0] (total length 100)
+    const pts: [number, number][] = [[0, 0], [10, 0], [100, 0]];
+    const cum = buildPolylineCumLengths(pts);
+    assert.deepEqual(cum, [0, 10, 100]);
+
+    // Halfway by geometric arc length is x=50 (NOT vertex midpoint x=10!)
+    const mid = samplePolylineAtFraction(pts, cum, 0.5);
+    assert.ok(Math.abs(mid[0] - 50) < 1e-6, `Expected arc-length midpoint x=50, got ${mid[0]}`);
+    assert.equal(mid[1], 0);
+    assert.deepEqual(samplePolylineAtFraction(pts, cum, 0), [0, 0]);
+    assert.deepEqual(samplePolylineAtFraction(pts, cum, 1), [100, 0]);
+
+    // Non-finite fraction clamps safely without NaN
+    assert.deepEqual(samplePolylineAtFraction(pts, cum, Number.NaN), [0, 0]);
+    const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(ovSrc, /samplePolylineAtFraction\(pts, item\.cumLengths, prog\)/);
   });
 });
