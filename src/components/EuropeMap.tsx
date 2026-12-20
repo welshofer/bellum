@@ -55,7 +55,15 @@ import {
 
 const MAX_RULER_POINTS = 25;
 import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
-import { clampTooltipPosition, findClippedPostWarZone, pickBestHitTarget } from '../map/hitTest';
+import {
+  clampTooltipPosition,
+  consumePointerClick,
+  createPointerTapState,
+  findClippedPostWarZone,
+  pickBestHitTarget,
+  recordPointerDown,
+  recordPointerUp,
+} from '../map/hitTest';
 import {
   drawBattleMarkers,
   drawPacificIslandNodes,
@@ -245,7 +253,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   }>({ key: '', entries: [] });
   const textWidthCacheRef = useRef<Map<string, number>>(new Map());
   const selectedUnitProjRef = useRef<{ id: string; pts: { day: number; worldPt: [number, number] }[] } | null>(null);
-  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerTapRef = useRef(createPointerTapState());
   const hoverRafRef = useRef<number>(0);
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
   const lastSpringDayRef = useRef<number>(currentDay);
@@ -2069,6 +2077,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       coordReadoutRef.current.textContent = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
     }
 
+    if (e.buttons !== 0) {
+      if (hoverRafRef.current) {
+        cancelAnimationFrame(hoverRafRef.current);
+        hoverRafRef.current = 0;
+      }
+      hoverCountryIdRef.current = null;
+      updateTooltipDOM(null);
+      return;
+    }
+
     if (stateRef.current.rulerActive || stateRef.current.annotateActive) {
       hoverCountryIdRef.current = null;
       updateTooltipDOM(null);
@@ -2123,18 +2141,23 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+    recordPointerDown(pointerTapRef.current, {
+      pointerId: e.pointerId,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      button: e.button,
+      pointerType: e.pointerType,
+    });
+  };
+
+  const handlePointerUpOrCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    recordPointerUp(pointerTapRef.current, e.pointerId);
   };
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    // Ignore drag-pan releases (> 5px movement) so panning never accidentally selects/deselects!
-    if (pointerDownPosRef.current) {
-      const moved = Math.hypot(
-        e.clientX - pointerDownPosRef.current.x,
-        e.clientY - pointerDownPosRef.current.y
-      );
-      pointerDownPosRef.current = null;
-      if (moved > 5) return;
+    // Ignore drag-pan releases (> 5px), multi-touch pinch gestures, and non-primary buttons
+    if (!consumePointerClick(pointerTapRef.current, e.clientX, e.clientY, 5)) {
+      return;
     }
 
     const rect = e.currentTarget.getBoundingClientRect();
@@ -2290,6 +2313,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           if (exportCanvasRef) exportCanvasRef.current = el;
         }}
         onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUpOrCancel}
+        onPointerCancel={handlePointerUpOrCancel}
         onMouseMove={handlePointerMove}
         onMouseLeave={() => {
           if (hoverRafRef.current) {

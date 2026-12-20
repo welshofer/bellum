@@ -4,9 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   clampTooltipPosition,
+  consumePointerClick,
+  createPointerTapState,
   findClippedPostWarZone,
   minDistToScreenPolyline,
   pickBestHitTarget,
+  recordPointerDown,
+  recordPointerUp,
 } from '../src/map/hitTest';
 import { HitTarget } from '../src/map/drawOverlays';
 import { sampleQuadraticArc } from '../src/map/geometry';
@@ -210,5 +214,37 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.doesNotMatch(overlaysSrc, /kind: 'postwar_zone'/);
     assert.match(overlaysSrc, /polyline: sampleQuadraticArc\(/);
+  });
+
+  it('rejects multi-touch pinch gestures and non-primary clicks and suppresses drag-pan hover tooltips (STAB-11)', () => {
+    const tap = createPointerTapState();
+
+    // Two-finger pinch gesture: even if final lift is 1px from start, must reject click
+    recordPointerDown(tap, { pointerId: 1, clientX: 200, clientY: 200, button: 0, pointerType: 'touch' });
+    recordPointerDown(tap, { pointerId: 2, clientX: 280, clientY: 200, button: 0, pointerType: 'touch' });
+    recordPointerUp(tap, 2);
+    recordPointerUp(tap, 1);
+    assert.equal(consumePointerClick(tap, 201, 200), false, 'Pinch-zoom release must never trigger a map click');
+
+    // Subsequent clean single-finger tap succeeds
+    recordPointerDown(tap, { pointerId: 3, clientX: 300, clientY: 300, button: 0, pointerType: 'touch' });
+    recordPointerUp(tap, 3);
+    assert.equal(consumePointerClick(tap, 302, 301), true);
+
+    // Non-primary mouse button (right-click button=2) is rejected
+    recordPointerDown(tap, { pointerId: 4, clientX: 400, clientY: 400, button: 2, pointerType: 'mouse' });
+    recordPointerUp(tap, 4);
+    assert.equal(consumePointerClick(tap, 400, 400), false);
+
+    // Single-pointer drag > 5px is rejected
+    recordPointerDown(tap, { pointerId: 5, clientX: 100, clientY: 100, button: 0, pointerType: 'mouse' });
+    recordPointerUp(tap, 5);
+    assert.equal(consumePointerClick(tap, 112, 100), false);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /if \(e\.buttons !== 0\)/);
+    assert.match(mapSrc, /onPointerUp=\{handlePointerUpOrCancel\}/);
+    assert.match(mapSrc, /onPointerCancel=\{handlePointerUpOrCancel\}/);
+    assert.match(mapSrc, /consumePointerClick\(pointerTapRef\.current/);
   });
 });
