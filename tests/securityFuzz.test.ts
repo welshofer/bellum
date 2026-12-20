@@ -105,10 +105,12 @@ describe('comprehensive security & adversarial fuzz test suite', () => {
 
   it('survives 50,000-char search queries, hostile annotation/bookmark payloads, and unknown map themes', () => {
     const hugeQuery = 'normandy '.repeat(6000);
-    const t0 = performance.now();
+    const cpuStart = process.cpuUsage();
     const hits = searchAtlas(hugeQuery);
-    const dt = performance.now() - t0;
+    const cpuDelta = process.cpuUsage(cpuStart);
+    const dt = (cpuDelta.user + cpuDelta.system) / 1000;
     assert.ok(Array.isArray(hits));
+    assert.ok(dt > 0, `Expected measurable CPU work > 0ms, got ${dt}`);
     assert.ok(dt < 100, `Pathological search query took too long: ${dt.toFixed(1)}ms`);
 
     const badPin = createAnnotation({
