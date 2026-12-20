@@ -13,6 +13,26 @@ export interface DrawUnitBadgeParams {
 }
 
 /**
+ * Computes directional heading chevron angle (canvas radians) and radial clearance
+ * outside the NATO counter body, echelon marker (north), and shortCode plate (south).
+ */
+export function computeUnitChevronOffset(
+  headingDeg: number,
+  cw: number,
+  ch: number
+): { rad: number; distR: number } {
+  const rad = (-headingDeg * Math.PI) / 180;
+  const ux = Math.cos(rad);
+  const uy = Math.sin(rad);
+  const hx = cw * 0.5 + 3;
+  const hyTop = ch * 0.5 + 10;
+  const hyBot = ch * 0.5 + 14.5;
+  const tx = Math.abs(ux) > 1e-6 ? hx / Math.abs(ux) : Infinity;
+  const ty = uy > 1e-6 ? hyBot / uy : uy < -1e-6 ? hyTop / -uy : Infinity;
+  return { rad, distR: Math.min(tx, ty) + 2 };
+}
+
+/**
  * Draws a crisp NATO/WWII military unit badge (ground, panzer, airborne, mountain,
  * carrier flat-top, battleship, U-boat, convoy, or bomber/fighter) with heading chevron & code plate.
  */
@@ -33,22 +53,6 @@ export function drawMilitaryUnitBadge({
 
   ctx.save();
   ctx.translate(x, y);
-
-  // Crisp directional heading chevron when unit is actively advancing/sailing
-  if (su.isMoving) {
-    const rad = (-su.headingDeg * Math.PI) / 180;
-    const distR = Math.max(cw, ch) * 0.64;
-    ctx.save();
-    ctx.rotate(rad);
-    ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
-    ctx.beginPath();
-    ctx.moveTo(distR + 5, 0);
-    ctx.lineTo(distR - 1, -3.5);
-    ctx.lineTo(distR - 1, 3.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
 
   // Drop shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -178,5 +182,23 @@ export function drawMilitaryUnitBadge({
   ctx.fillRect(-tw / 2, ch / 2 + 2, tw, 10.5);
   ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
   ctx.fillText(tag, 0, ch / 2 + 3.5);
+
+  // Crisp directional heading chevron drawn AFTER counter & code plate so southward/northward arrows stay unoccluded
+  if (su.isMoving) {
+    const { rad, distR } = computeUnitChevronOffset(su.headingDeg, cw, ch);
+    ctx.save();
+    ctx.rotate(rad);
+    ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
+    ctx.strokeStyle = 'rgba(8, 12, 18, 0.85)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(distR + 5.5, 0);
+    ctx.lineTo(distR - 0.5, -3.6);
+    ctx.lineTo(distR - 0.5, 3.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
 }

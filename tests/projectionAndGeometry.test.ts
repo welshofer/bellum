@@ -38,6 +38,8 @@ import {
   resolveCanonicalTopoId,
 } from '../src/map/constants';
 import { getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
+import { computeAirArcLift } from '../src/map/drawOverlays';
+import { computeUnitChevronOffset } from '../src/map/drawUnitBadge';
 import { parseDateToDay } from '../src/utils/time';
 
 describe('global Miller projection & geodesics', () => {
@@ -349,5 +351,25 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(mapSrc, /'zone-french-austria'/);
     assert.match(mapSrc, /isFourPowerPie \? 9 : 5/);
     assert.match(mapSrc, /applyPatternZoomScale\(patternsRef\.current, k\)/);
+  });
+
+  it('keeps air-war Bezier lift zoom-invariant and clears echelon/code plates on unit heading chevrons (ATTR-6)', () => {
+    assert.equal(computeAirArcLift(100, 0), -16);
+    assert.equal(computeAirArcLift(100, 1), 16);
+    assert.equal(computeAirArcLift(400, 0), -36, 'Long air arcs cap at zoom-invariant 36 world px');
+    assert.equal(computeAirArcLift(400, 1), 36);
+
+    // Moving unit counter (28x18): south shortCode plate spans y=[11, 21.5], north echelon spans y=[-18, -10]
+    const south = computeUnitChevronOffset(-90, 28, 18);
+    assert.ok(south.distR > 22, `Southward chevron base (${south.distR}) must clear shortCode tag (21.5px)`);
+    const north = computeUnitChevronOffset(90, 28, 18);
+    assert.ok(north.distR > 19, `Northward chevron base (${north.distR}) must clear echelon plate (18px)`);
+    const east = computeUnitChevronOffset(0, 28, 18);
+    assert.ok(east.distR >= 18 && east.distR < south.distR);
+
+    const badgeSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawUnitBadge.ts'), 'utf8');
+    const codeTagIdx = badgeSrc.indexOf('ctx.fillText(tag');
+    const chevronIdx = badgeSrc.lastIndexOf('computeUnitChevronOffset(');
+    assert.ok(chevronIdx > codeTagIdx, 'Heading chevron must be drawn AFTER shortCode plate');
   });
 });
