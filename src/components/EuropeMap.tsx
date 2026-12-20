@@ -95,12 +95,16 @@ import {
   resolveBorderEra,
 } from '../map/constants';
 import {
+  ScreenLabelBox,
   WorldBBox,
+  applyPatternZoomScale,
   bboxesIntersect,
   computePointsBBox,
+  computeStaggeredBeachYOffset,
   createHatchPattern,
   sampleProjectedKeyframes,
   traceSmoothClosedSpline,
+  tryPlaceScreenLabelBox,
 } from '../map/geometry';
 import { type BakedGlobalAtlas, getBakedAtlas } from '../map/bakedAtlas';
 
@@ -746,6 +750,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
       }
 
+      // Keep world-space occupation hatch density crisp and zoom-invariant
+      applyPatternZoomScale(patternsRef.current, k);
+
       for (const shift of tileShifts) {
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1195,78 +1202,108 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
-        // Key Global Cities (smartly dodges nearby active Battle badges!)
+        // Key Global Cities (Tier 1 first, then Tier 2, with screen-space AABB collision rejection!)
+        const placedCityLabels: ScreenLabelBox[] = [];
+        const zonePieColors = getPostWarZoneColors(activePalette);
+        const pieQuadrants = [
+          zonePieColors.usa.stroke,
+          zonePieColors.uk.stroke,
+          zonePieColors.france.stroke,
+          zonePieColors.ussr.stroke,
+        ];
         for (const shift of tileShifts) {
-          for (const item of bk.cities) {
-            if (item.city.tier === 2 && k < 1.9) continue;
-            if (k < 0.92 && !GLOBAL_HUBS.has(item.city.name)) continue;
-            const sp = toScreenShift(item.pt, shift);
-            if (!onScreen(sp[0], sp[1], 20)) continue;
+          for (const tierPass of [1, 2] as const) {
+            if (tierPass === 2 && k < 1.9) continue;
+            for (const item of bk.cities) {
+              if (item.city.tier !== tierPass) continue;
+              if (k < 0.92 && !GLOBAL_HUBS.has(item.city.name)) continue;
+              const sp = toScreenShift(item.pt, shift);
+              if (!onScreen(sp[0], sp[1], 20)) continue;
 
-            if (isPostWarEurope && (item.city.name === 'Berlin' || item.city.name === 'Vienna')) {
-              ctx.beginPath();
-              ctx.arc(sp[0], sp[1], 6, 0, Math.PI * 2);
-              ctx.fillStyle = '#0c1118';
-              ctx.fill();
-              const qCols = ['#3579b8', '#2c8899', '#5965b3', '#317a57'];
-              qCols.forEach((qc, qi) => {
+              const isFourPowerPie =
+                isPostWarEurope && (item.city.name === 'Berlin' || item.city.name === 'Vienna');
+              if (isFourPowerPie) {
                 ctx.beginPath();
-                ctx.moveTo(sp[0], sp[1]);
-                ctx.arc(sp[0], sp[1], 5, (qi * Math.PI) / 2, ((qi + 1) * Math.PI) / 2);
-                ctx.closePath();
-                ctx.fillStyle = qc;
+                ctx.arc(sp[0], sp[1], 6, 0, Math.PI * 2);
+                ctx.fillStyle = '#0c1118';
                 ctx.fill();
-              });
-              ctx.strokeStyle = '#f5d285';
-              ctx.lineWidth = 1.2;
-              ctx.beginPath();
-              ctx.arc(sp[0], sp[1], 5.5, 0, Math.PI * 2);
-              ctx.stroke();
-            } else {
-              ctx.beginPath();
-              ctx.arc(sp[0], sp[1], item.city.tier === 1 ? 2.6 : 2.0, 0, Math.PI * 2);
-              ctx.fillStyle = '#f5ecd9';
-              ctx.fill();
-              ctx.strokeStyle = '#0a1017';
-              ctx.lineWidth = 1;
-              ctx.stroke();
-            }
-
-            // Flip city text cleanly below dot when a battle starburst sits right on top of it
-            let nearBattle = false;
-            for (const ba of activeBattleAnchors) {
-              if (Math.abs(sp[0] - ba.x) < 34 && Math.abs(sp[1] - ba.y) < 26) {
-                nearBattle = true;
-                break;
+                pieQuadrants.forEach((qc, qi) => {
+                  ctx.beginPath();
+                  ctx.moveTo(sp[0], sp[1]);
+                  ctx.arc(sp[0], sp[1], 5, (qi * Math.PI) / 2, ((qi + 1) * Math.PI) / 2);
+                  ctx.closePath();
+                  ctx.fillStyle = qc;
+                  ctx.fill();
+                });
+                ctx.strokeStyle = '#f5d285';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(sp[0], sp[1], 5.5, 0, Math.PI * 2);
+                ctx.stroke();
+              } else {
+                ctx.beginPath();
+                ctx.arc(sp[0], sp[1], item.city.tier === 1 ? 2.6 : 2.0, 0, Math.PI * 2);
+                ctx.fillStyle = '#f5ecd9';
+                ctx.fill();
+                ctx.strokeStyle = '#0a1017';
+                ctx.lineWidth = 1;
+                ctx.stroke();
               }
-            }
 
-            ctx.font = item.city.tier === 1 ? '600 10px "Inter", sans-serif' : '500 9px "Inter", sans-serif';
-            const lx = nearBattle ? sp[0] : sp[0] + 5;
-            const lyPos = nearBattle ? sp[1] + 13 : sp[1];
-            ctx.textAlign = nearBattle ? 'center' : 'left';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = 'rgba(8, 12, 18, 0.88)';
-            ctx.fillText(item.city.name, lx + 1, lyPos + 1);
-            ctx.fillStyle = item.city.tier === 1 ? '#f4efe4' : '#d2dae4';
-            ctx.fillText(item.city.name, lx, lyPos);
+              // Flip city text cleanly below dot when a battle starburst sits right on top of it
+              let nearBattle = false;
+              for (const ba of activeBattleAnchors) {
+                if (Math.abs(sp[0] - ba.x) < 34 && Math.abs(sp[1] - ba.y) < 26) {
+                  nearBattle = true;
+                  break;
+                }
+              }
+
+              ctx.font = item.city.tier === 1 ? '600 10px "Inter", sans-serif' : '500 9px "Inter", sans-serif';
+              const tw = measureCached(ctx, item.city.name);
+              const lh = item.city.tier === 1 ? 11 : 10;
+              const lx = nearBattle ? sp[0] : sp[0] + (isFourPowerPie ? 9 : 5);
+              const lyPos = nearBattle ? sp[1] + (isFourPowerPie ? 15 : 13) : sp[1];
+              const labelBox: ScreenLabelBox = {
+                x: nearBattle ? lx - tw * 0.5 : lx,
+                y: lyPos - lh * 0.5,
+                w: tw,
+                h: lh,
+              };
+              if (!tryPlaceScreenLabelBox(labelBox, placedCityLabels, 2) && !isFourPowerPie) {
+                continue;
+              }
+              ctx.textAlign = nearBattle ? 'center' : 'left';
+              ctx.textBaseline = 'middle';
+              ctx.fillStyle = 'rgba(8, 12, 18, 0.88)';
+              ctx.fillText(item.city.name, lx + 1, lyPos + 1);
+              ctx.fillStyle = item.city.tier === 1 ? '#f4efe4' : '#d2dae4';
+              ctx.fillText(item.city.name, lx, lyPos);
+            }
           }
 
-          // Post-War Zone Labels
+          // Post-War Zone Labels (Germany at k >= 2.2, Austria at k >= 3.2)
           if (isPostWarEurope && k >= 2.2) {
             ctx.textAlign = 'center';
-            ctx.font = '700 9.5px "IBM Plex Mono", monospace';
             const shortNames: Record<string, string> = {
               'zone-british-germany': 'BRITISH ZONE',
               'zone-us-germany': 'U.S. ZONE',
               'zone-french-germany': 'FRENCH',
               'zone-soviet-germany': 'SOVIET ZONE',
+              'zone-soviet-austria': 'SOVIET (AT)',
+              'zone-us-austria': 'U.S. (AT)',
+              'zone-british-austria': 'BRITISH (AT)',
+              'zone-french-austria': 'FRENCH (AT)',
             };
             for (const pz of bk.postwarZones) {
+              if (pz.isAustria && k < 3.2) continue;
               const txt = shortNames[pz.zone.id];
               if (!txt) continue;
               const sp = toScreenShift(pz.labelPt, shift);
               if (!onScreen(sp[0], sp[1])) continue;
+              ctx.font = pz.isAustria
+                ? '700 8px "IBM Plex Mono", monospace'
+                : '700 9.5px "IBM Plex Mono", monospace';
               ctx.fillStyle = 'rgba(0,0,0,0.82)';
               ctx.fillText(txt, sp[0] + 1, sp[1] + 1);
               ctx.fillStyle = '#ffffff';
@@ -1310,22 +1347,31 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             }
           }
 
-          // D-Day 5 Beaches Labels
+          // D-Day 5 Beaches Labels (staggered vertically with leader ticks so all 5 stay legible)
           if (day >= DDAY_START && day <= DDAY_END && k >= 4.2) {
             ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
             ctx.font = '700 8.5px "IBM Plex Mono", monospace';
-            for (const b of bk.beaches) {
+            bk.beaches.forEach((b, bIdx) => {
               const sp = toScreenShift(b.pt, shift);
-              if (!onScreen(sp[0], sp[1])) continue;
+              if (!onScreen(sp[0], sp[1])) return;
+              const yOff = computeStaggeredBeachYOffset(bIdx);
+              ctx.strokeStyle = 'rgba(110, 200, 255, 0.65)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(sp[0], sp[1] - 3.5);
+              ctx.lineTo(sp[0], sp[1] + yOff + 6);
+              ctx.stroke();
+
               ctx.fillStyle = '#6ec8ff';
               ctx.beginPath();
               ctx.arc(sp[0], sp[1], 3.5, 0, Math.PI * 2);
               ctx.fill();
-              ctx.fillStyle = 'rgba(10,16,24,0.85)';
-              ctx.fillRect(sp[0] - 20, sp[1] - 18, 40, 12);
+              ctx.fillStyle = 'rgba(10,16,24,0.88)';
+              ctx.fillRect(sp[0] - 20, sp[1] + yOff - 6, 40, 12);
               ctx.fillStyle = '#9be0ff';
-              ctx.fillText(b.beach.name, sp[0], sp[1] - 11);
-            }
+              ctx.fillText(b.beach.name, sp[0], sp[1] + yOff);
+            });
           }
 
           // UK Build-Up Staging Pill Badges
@@ -1352,6 +1398,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
         // Multi-Scale Tactical Zoom-In Battleground Landmarks (iterate overlayTileShifts so >180° Hawaii sites always render!)
+        const placedLandmarkPills: ScreenLabelBox[] = [];
         for (const shift of overlayTileShifts) {
           for (const item of bk.tacticalLandmarks) {
             if (day < item.startDay || day > item.endDay) continue;
@@ -1361,6 +1408,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             if (!onScreen(sp[0], sp[1], 30)) continue;
 
             const isLmSelected = sel?.kind === 'landmark' && sel.data.id === item.lm.id;
+            ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+            const tw = measureCached(ctx, item.lm.name) + 8;
+            const pillBox: ScreenLabelBox = { x: sp[0] + 7, y: sp[1] - 7, w: tw, h: 13 };
+            const showPill = isLmSelected || tryPlaceScreenLabelBox(pillBox, placedLandmarkPills, 2);
+
             ctx.save();
             ctx.globalAlpha = isLmSelected ? 1 : alpha;
             ctx.translate(sp[0], sp[1]);
@@ -1384,19 +1436,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.fill();
             ctx.stroke();
 
-            ctx.font = '700 8.5px "IBM Plex Mono", monospace';
-            const tw = measureCached(ctx, item.lm.name) + 8;
-            ctx.fillStyle = 'rgba(9, 14, 22, 0.88)';
-            ctx.beginPath();
-            ctx.roundRect(7, -7, tw, 13, 3);
-            ctx.fill();
-            ctx.strokeStyle = isLmSelected ? '#ffe082' : 'rgba(245, 208, 118, 0.45)';
-            ctx.lineWidth = isLmSelected ? 1.2 : 0.7;
-            ctx.stroke();
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#fff0c2';
-            ctx.fillText(item.lm.name, 11, -0.2);
+            if (showPill) {
+              ctx.fillStyle = 'rgba(9, 14, 22, 0.88)';
+              ctx.beginPath();
+              ctx.roundRect(7, -7, tw, 13, 3);
+              ctx.fill();
+              ctx.strokeStyle = isLmSelected ? '#ffe082' : 'rgba(245, 208, 118, 0.45)';
+              ctx.lineWidth = isLmSelected ? 1.2 : 0.7;
+              ctx.stroke();
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              ctx.fillStyle = '#fff0c2';
+              ctx.fillText(item.lm.name, 11, -0.2);
+            }
             ctx.restore();
 
             hits.push({

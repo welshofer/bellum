@@ -51,8 +51,8 @@ export function createHatchPattern(
     g.lineTo(spacing * 2, -spacing);
     g.moveTo(0, spacing * 3);
     g.lineTo(spacing * 3, 0);
-    g.moveTo(-spacing * 2, spacing);
-    g.lineTo(spacing, -spacing * 2);
+    g.moveTo(-spacing, spacing);
+    g.lineTo(spacing, -spacing);
   } else {
     g.moveTo(-spacing, -spacing);
     g.lineTo(spacing * 2, spacing * 2);
@@ -63,6 +63,68 @@ export function createHatchPattern(
   }
   g.stroke();
   return g.createPattern(c, 'repeat');
+}
+
+export interface ScreenLabelBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Applies an inverse-zoom transform (1 / clamp(k, 0.75, 24)) to cached world-space CanvasPatterns
+ * so diagonal occupation hatching keeps crisp, constant screen density at every zoom level.
+ */
+export function applyPatternZoomScale(
+  patterns: Record<string, CanvasPattern | null | undefined>,
+  zoomK: number
+): number {
+  const safeK = Number.isFinite(zoomK) ? Math.max(0.75, Math.min(24, zoomK)) : 1;
+  const inv = 1 / safeK;
+  const matrix: DOMMatrix2DInit =
+    typeof DOMMatrix !== 'undefined'
+      ? new DOMMatrix().scale(inv, inv)
+      : { a: inv, b: 0, c: 0, d: inv, e: 0, f: 0 };
+  for (const key in patterns) {
+    const pat = patterns[key];
+    if (pat && typeof pat.setTransform === 'function') {
+      pat.setTransform(matrix);
+    }
+  }
+  return inv;
+}
+
+/**
+ * Greedy screen-space AABB collision check for cartographic labels.
+ * Returns true and records `box` when unobstructed; returns false if overlapping any placed box.
+ */
+export function tryPlaceScreenLabelBox(
+  box: ScreenLabelBox,
+  placed: ScreenLabelBox[],
+  pad = 2
+): boolean {
+  for (let i = 0; i < placed.length; i++) {
+    const p = placed[i];
+    if (
+      box.x - pad < p.x + p.w + pad &&
+      box.x + box.w + pad > p.x - pad &&
+      box.y - pad < p.y + p.h + pad &&
+      box.y + box.h + pad > p.y - pad
+    ) {
+      return false;
+    }
+  }
+  placed.push(box);
+  return true;
+}
+
+/**
+ * Staggers closely-spaced D-Day Normandy beach callouts vertically so all 5 beaches
+ * (Utah, Omaha, Gold, Juno, Sword) remain legible simultaneously at k >= 4.2.
+ */
+export function computeStaggeredBeachYOffset(index: number): number {
+  return index % 2 === 0 ? -15 : -30;
 }
 
 export function makePolyPath2D(pts: [number, number][]): Path2D {

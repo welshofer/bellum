@@ -23,7 +23,14 @@ import {
   projectGlobal,
   shouldApplyTargetCamera,
 } from '../src/map/projection';
-import { pointInRing, sampleProjectedKeyframes } from '../src/map/geometry';
+import {
+  ScreenLabelBox,
+  applyPatternZoomScale,
+  computeStaggeredBeachYOffset,
+  pointInRing,
+  sampleProjectedKeyframes,
+  tryPlaceScreenLabelBox,
+} from '../src/map/geometry';
 import {
   isFrontCanvasBaseOccupation,
   isHandledByMorphTrack,
@@ -310,5 +317,37 @@ describe('map geometry helpers & morph rules', () => {
     assert.notEqual(resolveCountryBaseFill('232', '231', 'classic'), getCountryBaseFill('231', 'classic'));
     // Microstate without explicit COUNTRY_BASE_FILL entry falls back cleanly to aliased profileId
     assert.equal(resolveCountryBaseFill('234', '826', 'classic'), getCountryBaseFill('826', 'classic'));
+  });
+
+  it('scales hatch patterns inversely with zoom, deconflicts overlapping label boxes, and staggers D-Day beaches (ATTR-5)', () => {
+    const applied: DOMMatrix2DInit[] = [];
+    const mockPat = {
+      setTransform(m?: DOMMatrix2DInit) {
+        if (m) applied.push(m);
+      },
+    } as unknown as CanvasPattern;
+    const inv = applyPatternZoomScale({ germany: mockPat, empty: null }, 4);
+    assert.equal(inv, 0.25);
+    assert.equal(applied.length, 1);
+    assert.equal(applied[0].a, 0.25);
+    assert.equal(applied[0].d, 0.25);
+
+    // Greedy screen-space AABB collision rejection
+    const placed: ScreenLabelBox[] = [];
+    assert.equal(tryPlaceScreenLabelBox({ x: 100, y: 100, w: 60, h: 12 }, placed), true);
+    assert.equal(tryPlaceScreenLabelBox({ x: 115, y: 102, w: 50, h: 12 }, placed), false, 'Overlapping city label must yield');
+    assert.equal(tryPlaceScreenLabelBox({ x: 180, y: 100, w: 50, h: 12 }, placed), true, 'Non-overlapping city label should place');
+    assert.equal(placed.length, 2);
+
+    // Adjacent D-Day beaches receive distinct vertical stagger tiers
+    assert.notEqual(computeStaggeredBeachYOffset(0), computeStaggeredBeachYOffset(1));
+    assert.notEqual(computeStaggeredBeachYOffset(1), computeStaggeredBeachYOffset(2));
+
+    // Austria post-war zone labels and Berlin/Vienna 9px pie offset wired in EuropeMap
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /'zone-soviet-austria'/);
+    assert.match(mapSrc, /'zone-french-austria'/);
+    assert.match(mapSrc, /isFourPowerPie \? 9 : 5/);
+    assert.match(mapSrc, /applyPatternZoomScale\(patternsRef\.current, k\)/);
   });
 });
