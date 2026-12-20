@@ -87,6 +87,7 @@ export const KARAFUTO_END = parseDateToDay('1945-08-25');
 export const VIENNA_AWARD_START = parseDateToDay('1940-08-30');
 export const VIENNA_AWARD_END = parseDateToDay('1944-10-25');
 export const PACIFIC_NODES_START = parseDateToDay('1941-11-15');
+export const YUGO_PARTISAN_START = parseDateToDay('1942-11-01');
 
 /** Countries whose active wartime occupation is painted smoothly by a morphing frontline track. */
 export function isHandledByMorphTrack(countryId: string, day: number): boolean {
@@ -113,6 +114,27 @@ export function isHandledByMorphTrack(countryId: string, day: number): boolean {
   }
   if (countryId === '231' && day >= EAST_AFRICA_START && day <= EAST_AFRICA_END) {
     return true;
+  }
+  return false;
+}
+
+/**
+ * Countries whose German occupation is composited onto frontCanvas (when frontlines are enabled)
+ * so advancing clearsOpposing tracks (Italian Front, Yugoslav Partisans) cleanly erase opposing fill.
+ */
+export function isFrontCanvasBaseOccupation(countryId: string, day: number): boolean {
+  if (countryId === '380') {
+    return day >= ITALY_ARM_DAY && day < ITALY_END_DAY;
+  }
+  if (
+    countryId === '688' ||
+    countryId === '191' ||
+    countryId === '070' ||
+    countryId === '705' ||
+    countryId === '499' ||
+    countryId === '807'
+  ) {
+    return day >= YUGO_PARTISAN_START && day <= VE_DAY;
   }
   return false;
 }
