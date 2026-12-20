@@ -24,12 +24,14 @@ import {
   WORLD_CACHE_SCALE,
   WORLD_H,
   WORLD_W,
+  adjustTransformOnResize,
   chooseScaleBar,
   clampCameraSnapshotLat,
   invertGlobal,
   kmPerWorldPxAtLat,
   normalizeLon,
   projectGlobal,
+  shouldApplyTargetCamera,
 } from '../map/projection';
 import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
@@ -170,7 +172,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const frontCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitCtxRef = useRef<CanvasRenderingContext2D | null>(null);
 
-  const [size, setSize] = useState({ width: 1200, height: 760 });
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const [rulerPoints, setRulerPoints] = useState<[number, number][]>([]);
   const [pinDraftLabel, setPinDraftLabel] = useState('');
   const [pinDraftColor, setPinDraftColor] = useState<AnnotationColor>('gold');
@@ -199,6 +201,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const transformRef = useRef<d3Zoom.ZoomTransform>(d3Zoom.zoomIdentity);
   const initializedViewRef = useRef<boolean>(false);
+  const lastSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const lastAppliedSeqRef = useRef<number>(0);
   const zoomBehaviorRef = useRef<d3Zoom.ZoomBehavior<HTMLCanvasElement, unknown> | null>(null);
   const hitTargetsRef = useRef<HitTarget[]>([]);
   const hoverCountryIdRef = useRef<string | null>(null);
@@ -275,16 +279,22 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   const baked = useMemo(() => getBakedAtlas(), []);
 
-  // Measure responsive container
+  // Measure responsive container synchronously on mount and via ResizeObserver
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    const applyRect = (width: number, height: number) => {
+      const w = Math.floor(width);
+      const h = Math.floor(height);
+      if (w > 100 && h > 100) {
+        setSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }
+    };
+    const rect = el.getBoundingClientRect();
+    applyRect(rect.width, rect.height);
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 100 && height > 100) {
-          setSize({ width: Math.floor(width), height: Math.floor(height) });
-        }
+        applyRect(entry.contentRect.width, entry.contentRect.height);
       }
     });
     ro.observe(el);
@@ -320,22 +330,53 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     };
   }, []);
 
-  // Set clean initial Global View once measured (frames Americas → Europe/Africa → Asia/Japan cleanly!)
+  // Set clean initial Global View once measured, and preserve current world center across resizes
   useEffect(() => {
-    if (initializedViewRef.current || !canvasRef.current || !zoomBehaviorRef.current || size.width < 200) return;
-    initializedViewRef.current = true;
-    const initCenter = projectGlobal(22, 22);
-    const k = clamp((size.width / WORLD_W) * 0.84, 0.48, 1.15);
-    const tx = size.width / 2 - initCenter[0] * k;
-    const ty = size.height / 2 - initCenter[1] * k;
-    const initT = d3Zoom.zoomIdentity.translate(tx, ty).scale(k);
-    transformRef.current = initT;
-    d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, initT);
-  }, [size.width, size.height]);
+    if (!canvasRef.current || !zoomBehaviorRef.current || size.width < 200 || size.height < 100) return;
+    if (!initializedViewRef.current) {
+      initializedViewRef.current = true;
+      lastSizeRef.current = size;
+      // If a deep-linked targetCamera is already queued on initial mount, let the targetCamera effect frame it directly
+      if (targetCamera && shouldApplyTargetCamera(targetCamera.seq, lastAppliedSeqRef.current)) {
+        return;
+      }
+      const initCenter = projectGlobal(22, 22);
+      const k = clamp((size.width / WORLD_W) * 0.84, 0.48, 1.15);
+      const tx = size.width / 2 - initCenter[0] * k;
+      const ty = size.height / 2 - initCenter[1] * k;
+      const initT = d3Zoom.zoomIdentity.translate(tx, ty).scale(k);
+      transformRef.current = initT;
+      d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, initT);
+      return;
+    }
 
-  // Smooth animated camera transitions (handles unwrapped >180° Pacific framing seamlessly!)
+    const prev = lastSizeRef.current;
+    lastSizeRef.current = size;
+    if (prev.width >= 100 && prev.height >= 100 && (prev.width !== size.width || prev.height !== size.height)) {
+      const cur = transformRef.current;
+      const adj = adjustTransformOnResize(cur, prev, size);
+      const nextT = d3Zoom.zoomIdentity.translate(adj.x, adj.y).scale(adj.k);
+      transformRef.current = nextT;
+      d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, nextT);
+    }
+  }, [size, targetCamera]);
+
+  // Smooth animated camera transitions (deduplicated by seq so window resizes never replay stale presets)
   useEffect(() => {
-    if (!targetCamera || !canvasRef.current || !zoomBehaviorRef.current) return;
+    if (
+      !targetCamera ||
+      !canvasRef.current ||
+      !zoomBehaviorRef.current ||
+      size.width < 200 ||
+      size.height < 100 ||
+      !shouldApplyTargetCamera(targetCamera.seq, lastAppliedSeqRef.current)
+    ) {
+      return;
+    }
+    const isInitialTarget = lastAppliedSeqRef.current === 0 && !initializedViewRef.current;
+    lastAppliedSeqRef.current = targetCamera.seq;
+    initializedViewRef.current = true;
+    lastSizeRef.current = size;
     const pt = projectGlobal(targetCamera.center[0], targetCamera.center[1]);
     // Scale relative to viewport width so zoom presets look consistent on any monitor!
     const baseFit = size.width / WORLD_W;
@@ -343,12 +384,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const tx = size.width / 2 - pt[0] * k;
     const ty = size.height / 2 - pt[1] * k;
     const newTransform = d3Zoom.zoomIdentity.translate(tx, ty).scale(k);
-    d3Selection
-      .select(canvasRef.current)
-      .transition()
-      .duration(stateRef.current.reducedMotion ? 160 : 780)
-      .call(zoomBehaviorRef.current.transform, newTransform);
-  }, [targetCamera, size.width, size.height]);
+    if (isInitialTarget) {
+      transformRef.current = newTransform;
+      d3Selection.select(canvasRef.current).call(zoomBehaviorRef.current.transform, newTransform);
+    } else {
+      d3Selection
+        .select(canvasRef.current)
+        .transition()
+        .duration(stateRef.current.reducedMotion ? 160 : 780)
+        .call(zoomBehaviorRef.current.transform, newTransform);
+    }
+  }, [targetCamera, size]);
 
   // Cached consistent occupier hatch patterns (rebuilt cleanly whenever palette switches!)
   const patternsRef = useRef<Record<string, CanvasPattern | null>>({});
@@ -411,6 +457,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       const day = dayRef ? dayRef.current : stateRef.current.currentDay;
       const { layers: ly, selected: sel, size: sz } = stateRef.current;
+      if (sz.width < 100 || sz.height < 100) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
       const bk = baked;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetW = Math.floor(sz.width * dpr);

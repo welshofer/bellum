@@ -131,3 +131,38 @@ export function interpolateGreatCircle(
   }
   return pts;
 }
+
+/**
+ * Returns true only when a targetCamera command carries a fresh sequence number
+ * that has not yet been applied, preventing viewport resizes from replaying stale jumps.
+ */
+export function shouldApplyTargetCamera(
+  targetSeq: number | null | undefined,
+  lastAppliedSeq: number
+): boolean {
+  return typeof targetSeq === 'number' && Number.isFinite(targetSeq) && targetSeq > lastAppliedSeq;
+}
+
+/**
+ * Adjusts a pan/zoom transform across a pure viewport resize so the exact world coordinate
+ * currently at the center of the viewport stays centered without snapping back to old presets.
+ */
+export function adjustTransformOnResize(
+  transform: { x: number; y: number; k: number },
+  prevSize: { width: number; height: number },
+  nextSize: { width: number; height: number }
+): { x: number; y: number; k: number } {
+  if (
+    prevSize.width < 100 ||
+    prevSize.height < 100 ||
+    nextSize.width < 100 ||
+    nextSize.height < 100
+  ) {
+    return transform;
+  }
+  return {
+    x: transform.x + (nextSize.width - prevSize.width) / 2,
+    y: transform.y + (nextSize.height - prevSize.height) / 2,
+    k: transform.k,
+  };
+}
