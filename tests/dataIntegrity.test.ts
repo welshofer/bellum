@@ -57,12 +57,32 @@ describe('historical dataset integrity', () => {
       assert.equal(getCountryById(c.id)?.id, c.id, `Lookup failed for ${c.id}`);
 
       let prevStart = -Infinity;
-      for (const ph of c.phases) {
+      let prevEnd = -Infinity;
+      assert.equal(
+        c.phases[0].start,
+        '1931-09-01',
+        `Country ${c.name} (${c.id}) must start at MIN_DATE_STR (1931-09-01), got ${c.phases[0].start}`
+      );
+      assert.equal(
+        c.phases[c.phases.length - 1].end,
+        '1946-12-31',
+        `Country ${c.name} (${c.id}) must end at MAX_DATE_STR (1946-12-31), got ${c.phases[c.phases.length - 1].end}`
+      );
+      for (let i = 0; i < c.phases.length; i++) {
+        const ph = c.phases[i];
         const s = assertValidDate(ph.start, `Country ${c.name} phase start`);
         const e = assertValidDate(ph.end, `Country ${c.name} phase end`);
         assert.ok(s <= e, `Country ${c.name}: phase start ${ph.start} > end ${ph.end}`);
         assert.ok(s >= prevStart, `Country ${c.name}: unsorted phase starting ${ph.start}`);
+        if (i > 0) {
+          assert.equal(
+            s,
+            prevEnd + 1,
+            `Country ${c.name} (${c.id}): non-contiguous phase gap/overlap between ${c.phases[i - 1].end} and ${ph.start}`
+          );
+        }
         prevStart = s;
+        prevEnd = e;
         assert.ok(ph.officialName.trim().length > 0, `Country ${c.name}: empty officialName`);
         assert.ok(ph.summary.trim().length > 0, `Country ${c.name}: empty summary`);
       }
@@ -73,6 +93,25 @@ describe('historical dataset integrity', () => {
         assert.ok(ph && ph.statusLabel.length > 0, `Missing phase at day ${probeDay} for ${c.name}`);
       }
     }
+
+    // Historical accuracy check on 1931-1936 pre-war phases (FUNC-11)
+    const italy = getCountryById('380')!;
+    assert.notEqual(
+      getCountryPhaseAtDay(italy, parseDateToDay('1934-07-25')).alignment,
+      'axis',
+      'Italy should not be classified as Rome-Berlin Axis before November 1936'
+    );
+    assert.equal(
+      getCountryPhaseAtDay(italy, parseDateToDay('1936-11-15')).alignment,
+      'axis',
+      'Italy should be classified as Axis after proclaiming the Rome-Berlin Axis'
+    );
+    const uk = getCountryById('826')!;
+    assert.doesNotMatch(
+      getCountryPhaseAtDay(uk, parseDateToDay('1931-09-01')).leader,
+      /Chamberlain/i,
+      'UK 1931 phase must not list 1938 PM Neville Chamberlain'
+    );
   });
 
   it('validates all military units, waypoints, and spline sampling', () => {
