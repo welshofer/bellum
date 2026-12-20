@@ -11,6 +11,11 @@ import {
 } from '../src/data/operations';
 import { MILITARY_UNITS } from '../src/data/units';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
+import { POSTWAR_ZONES } from '../src/data/frontlines';
+import {
+  getPostWarZoneHistoryNote,
+  resolveIslandCta,
+} from '../src/components/InspectorPanel';
 import {
   computeBattleReplayPlan,
   computeUnitItineraryState,
@@ -167,5 +172,33 @@ describe('historical entity cross-link relations', () => {
     // Antimeridian segment from 170°E to 170°W with target at 180°
     const datelineDist = minDistanceToPolylineKm([180, 20], [[170, 20], [-170, 20]]);
     assert.ok(datelineDist < 50, `Expected antimeridian mid-segment distance < 50km, got ${datelineDist}`);
+  });
+
+  it('distinguishes Austrian vs German post-war zone dossiers and fixes Ulithi Atoll CTA fallback (FUNC-12)', () => {
+    const austriaZones = POSTWAR_ZONES.filter((z) => z.country === 'austria');
+    const germanyZones = POSTWAR_ZONES.filter((z) => z.country === 'germany');
+    assert.equal(austriaZones.length, 4);
+    assert.equal(germanyZones.length, 4);
+
+    for (const az of austriaZones) {
+      const note = getPostWarZoneHistoryNote(az);
+      assert.match(note, /1955 Austrian State Treaty/i);
+      assert.doesNotMatch(note, /West Germany|East Germany/i);
+    }
+    for (const gz of germanyZones) {
+      const note = getPostWarZoneHistoryNote(gz);
+      assert.match(note, /West Germany/i);
+      assert.match(note, /East Germany/i);
+    }
+
+    const ulithi = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-ulithi')!;
+    const ulithiCta = resolveIslandCta(ulithi);
+    assert.equal(ulithiCta.date, '1944-09-23', 'Unopposed Ulithi Atoll CTA must jump to its 1944 Allied capture, not 1931');
+    assert.doesNotMatch(ulithiCta.label, /Battle for/i);
+
+    const iwo = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-iwo-jima')!;
+    const iwoCta = resolveIslandCta(iwo);
+    assert.match(iwoCta.label, /Battle for Iwo Jima/i);
+    assert.ok(iwoCta.date >= '1945-02-01');
   });
 });

@@ -189,6 +189,7 @@ export interface BattleEvent {
 export interface PostWarZone {
   id: string;
   name: string;
+  country: 'germany' | 'austria';
   power: 'usa' | 'uk' | 'france' | 'ussr' | 'poland_admin';
   labelCoords: [number, number];
   coordinates: [number, number][];

@@ -22,6 +22,8 @@ import {
 import {
   BattleEvent,
   ClassroomChapter,
+  PacificIslandNode,
+  PostWarZone,
   SelectedEntity,
 } from '../types/ww2';
 import { getCountryPhaseAtDay } from '../data/countries';
@@ -55,6 +57,31 @@ import {
   getStatusMeterColors,
 } from '../utils/colors';
 import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayShort, parseDateToDay } from '../utils/time';
+
+export function getPostWarZoneHistoryNote(zone: PostWarZone): string {
+  const isAustria = zone.country === 'austria' || zone.id.includes('austria');
+  if (isAustria) {
+    return 'Unlike Germany, Austria retained a single unified democratic government under four-power supervision (with Vienna split into four sectors) until the May 1955 Austrian State Treaty restored full sovereignty and permanent neutrality.';
+  }
+  return 'In 1949, the American, British, and French zones merged into democratic West Germany, while the Soviet zone became Communist East Germany—cementing the Cold War division until 1989.';
+}
+
+export function resolveIslandCta(island: PacificIslandNode): { date: string; label: string } {
+  const contested = island.phases.find((p) => p.owner === 'contested');
+  if (contested) {
+    return { date: contested.startDate, label: `Zoom to Battle for ${island.name}` };
+  }
+  if (island.phases.length > 1) {
+    return {
+      date: island.phases[1].startDate,
+      label: `Zoom to Turning Point (${island.name})`,
+    };
+  }
+  return {
+    date: island.phases[0]?.startDate || '1941-12-07',
+    label: `Zoom to ${island.name}`,
+  };
+}
 
 const PARSED_BATTLES = BATTLE_EVENTS.map((b) => ({
   battle: b,
@@ -774,21 +801,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {selected?.kind === 'postwar_zone' && (() => {
           const z = selected.data;
           const zCol = getPostWarZoneColors(palette)[z.power];
+          const isAustria = z.country === 'austria' || z.id.includes('austria');
+          const historyNote = getPostWarZoneHistoryNote(z);
           return (
             <div className="space-y-3.5">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: zCol.stroke }} />
                   <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
-                    POST-WAR OCCUPATION (1945–1946)
+                    {isAustria ? 'FOUR-POWER AUSTRIA (1945–1955)' : 'POST-WAR GERMANY (1945–1949)'}
                   </span>
                 </div>
                 <h2 className="font-display text-lg font-bold text-[#f7f2e7]">{z.name}</h2>
               </div>
               <p className="font-editorial text-[14.5px] leading-relaxed text-[#e5e0d4]">{z.description}</p>
               <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3 text-xs text-[#f2ebd9]">
-                In 1949, the American, British, and French zones merged into democratic West Germany, while the Soviet zone became Communist East Germany—cementing the Cold War division until 1989.
+                {historyNote}
               </div>
+              <button
+                onClick={() => onJumpToDate('1945-07-17', z.labelCoords, isAustria ? 4.4 : 3.6)}
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Focus Occupation Zone (Potsdam Era)</span>
+              </button>
             </div>
           );
         })()}
@@ -857,12 +893,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 </div>
               </div>
 
-              <button
-                onClick={() => onJumpToDate(isl.phases.find((p) => p.owner === 'contested')?.startDate || isl.phases[0].startDate, [isl.lon, isl.lat], 4.2)}
-                className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
-              >
-                Zoom to Battle for {isl.name}
-              </button>
+              {(() => {
+                const cta = resolveIslandCta(isl);
+                return (
+                  <button
+                    onClick={() => onJumpToDate(cta.date, [isl.lon, isl.lat], 4.2)}
+                    className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
+                  >
+                    {cta.label}
+                  </button>
+                );
+              })()}
 
               {renderRelatedSection('Related Pacific Battles')}
             </div>
