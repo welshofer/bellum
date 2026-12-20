@@ -22,6 +22,7 @@ import {
 import {
   BattleEvent,
   ClassroomChapter,
+  CountryPhase,
   PacificIslandNode,
   PostWarZone,
   SelectedEntity,
@@ -43,6 +44,7 @@ import {
   getRelatedBattlesForIsland,
   getRelatedBattlesForLandmark,
   getRelatedBattlesForNavalRoute,
+  getRelatedBattlesForPostWarZone,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
 } from '../utils/relations';
@@ -64,6 +66,61 @@ export function getPostWarZoneHistoryNote(zone: PostWarZone): string {
     return 'Unlike Germany, Austria retained a single unified democratic government under four-power supervision (with Vienna split into four sectors) until the May 1955 Austrian State Treaty restored full sovereignty and permanent neutrality.';
   }
   return 'In 1949, the American, British, and French zones merged into democratic West Germany, while the Soviet zone became Communist East Germany—cementing the Cold War division until 1989.';
+}
+
+export interface PhaseBarSegment {
+  leftPct: number;
+  widthPct: number;
+}
+
+/**
+ * Computes contiguous, strictly non-overlapping [0..100%] Country Fate Bar segments
+ * with a guaranteed minimum clickable visual width redistributed proportionally from longer phases.
+ */
+export function computePhaseBarLayout(
+  phases: readonly CountryPhase[],
+  minWidthPct = 1.8
+): PhaseBarSegment[] {
+  const n = phases.length;
+  if (n === 0) return [];
+  if (n === 1) return [{ leftPct: 0, widthPct: 100 }];
+
+  const raw = phases.map((ph) => {
+    const sDay = clamp(parseDateToDay(ph.start), MIN_DAY, MAX_DAY);
+    const eDay = clamp(parseDateToDay(ph.end), MIN_DAY, MAX_DAY);
+    return Math.max(0, ((Math.max(eDay, sDay) - sDay) / TOTAL_DAYS) * 100);
+  });
+  const rawTotal = raw.reduce((acc, v) => acc + v, 0);
+  const widths = rawTotal > 0 ? raw.map((v) => (v / rawTotal) * 100) : raw.map(() => 100 / n);
+  const effectiveMin = Math.min(minWidthPct, 100 / n);
+
+  for (let iter = 0; iter < n; iter++) {
+    let deficit = 0;
+    let slack = 0;
+    for (let i = 0; i < n; i++) {
+      if (widths[i] < effectiveMin - 1e-9) {
+        deficit += effectiveMin - widths[i];
+        widths[i] = effectiveMin;
+      } else if (widths[i] > effectiveMin + 1e-9) {
+        slack += widths[i] - effectiveMin;
+      }
+    }
+    if (deficit <= 1e-9 || slack <= 1e-9) break;
+    for (let i = 0; i < n; i++) {
+      if (widths[i] > effectiveMin + 1e-9) {
+        const share = (widths[i] - effectiveMin) / slack;
+        widths[i] = Math.max(effectiveMin, widths[i] - deficit * share);
+      }
+    }
+  }
+
+  let cursor = 0;
+  return widths.map((w, i) => {
+    const leftPct = cursor;
+    const widthPct = i === n - 1 ? Math.max(0, 100 - leftPct) : w;
+    cursor += widthPct;
+    return { leftPct, widthPct };
+  });
 }
 
 export function resolveIslandCta(island: PacificIslandNode): { date: string; label: string } {
@@ -197,6 +254,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
     if (selected.kind === 'fortification') return getRelatedBattlesForFortification(selected.data);
     if (selected.kind === 'air') return getRelatedBattlesForAirOp(selected.data);
     if (selected.kind === 'naval') return getRelatedBattlesForNavalRoute(selected.data);
+    if (selected.kind === 'postwar_zone') return getRelatedBattlesForPostWarZone(selected.data);
     return [];
   }, [selected]);
 
@@ -331,43 +389,45 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   <span className="text-[#d4a857]">Click segment</span>
                 </div>
                 <div className="relative h-4 w-full rounded-md overflow-hidden bg-[#0a1018] border border-white/12 mb-2.5 flex">
-                  {c.phases.map((ph, idx) => {
-                    const sDay = clamp(parseDateToDay(ph.start), MIN_DAY, MAX_DAY);
-                    const eDay = clamp(parseDateToDay(ph.end), MIN_DAY, MAX_DAY);
-                    const widthPct = Math.max(2, ((eDay - sDay) / TOTAL_DAYS) * 100);
-                    const leftPct = ((sDay - MIN_DAY) / TOTAL_DAYS) * 100;
-                    const isCur = currentDay >= sDay && currentDay <= eDay;
-                    const segColor = ph.occupier === 'germany'
-                      ? powerShading.germany.stroke
-                      : ph.occupier === 'japan'
-                      ? powerShading.japan.stroke
-                      : ph.occupier === 'ussr'
-                      ? powerShading.ussr.stroke
-                      : ph.occupier === 'vichy'
-                      ? powerShading.vichy.stroke
-                      : ph.occupier === 'italy'
-                      ? powerShading.italy.stroke
-                      : ph.occupier === 'western_allies'
-                      ? powerShading.western_allies.stroke
-                      : palette === 'colorblind'
-                      ? getCountryBaseFill(c.id, palette)
-                      : getAlignmentFill(ph.alignment, palette);
-                    return (
-                      <button
-                        key={idx}
-                        onClick={() => onJumpToDate(ph.start, c.labelCoords, 2.3)}
-                        title={`${ph.start.slice(0, 7)} → ${ph.end.slice(0, 7)}: ${ph.statusLabel}`}
-                        style={{
-                          left: `${leftPct}%`,
-                          width: `${widthPct}%`,
-                          backgroundColor: segColor,
-                        }}
-                        className={`absolute top-0 bottom-0 border-r border-black/45 transition-opacity cursor-pointer ${
-                          isCur ? 'opacity-100 ring-1 ring-inset ring-[#ffe082]' : 'opacity-75 hover:opacity-100'
-                        }`}
-                      />
-                    );
-                  })}
+                  {(() => {
+                    const barLayout = computePhaseBarLayout(c.phases);
+                    return c.phases.map((ph, idx) => {
+                      const sDay = clamp(parseDateToDay(ph.start), MIN_DAY, MAX_DAY);
+                      const eDay = clamp(parseDateToDay(ph.end), MIN_DAY, MAX_DAY);
+                      const { leftPct, widthPct } = barLayout[idx] ?? { leftPct: 0, widthPct: 100 };
+                      const isCur = currentDay >= sDay && currentDay <= eDay;
+                      const segColor = ph.occupier === 'germany'
+                        ? powerShading.germany.stroke
+                        : ph.occupier === 'japan'
+                        ? powerShading.japan.stroke
+                        : ph.occupier === 'ussr'
+                        ? powerShading.ussr.stroke
+                        : ph.occupier === 'vichy'
+                        ? powerShading.vichy.stroke
+                        : ph.occupier === 'italy'
+                        ? powerShading.italy.stroke
+                        : ph.occupier === 'western_allies'
+                        ? powerShading.western_allies.stroke
+                        : palette === 'colorblind'
+                        ? getCountryBaseFill(c.id, palette)
+                        : getAlignmentFill(ph.alignment, palette);
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => onJumpToDate(ph.start, c.labelCoords, 2.3)}
+                          title={`${ph.start.slice(0, 7)} → ${ph.end.slice(0, 7)}: ${ph.statusLabel}`}
+                          style={{
+                            left: `${leftPct}%`,
+                            width: `${widthPct}%`,
+                            backgroundColor: segColor,
+                          }}
+                          className={`absolute top-0 bottom-0 border-r border-black/45 transition-opacity cursor-pointer ${
+                            isCur ? 'opacity-100 ring-1 ring-inset ring-[#ffe082]' : 'opacity-75 hover:opacity-100'
+                          }`}
+                        />
+                      );
+                    });
+                  })()}
                   <div
                     style={{ left: `${((clamp(currentDay, MIN_DAY, MAX_DAY) - MIN_DAY) / TOTAL_DAYS) * 100}%` }}
                     className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#ffe082] shadow-[0_0_6px_#ffe082] z-10"
@@ -833,6 +893,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 <Crosshair className="w-3.5 h-3.5" />
                 <span>Focus Occupation Zone (Potsdam Era)</span>
               </button>
+              {renderRelatedSection('Post-War Milestones & Conferences')}
             </div>
           );
         })()}
@@ -844,10 +905,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
           const normLon = normalizeLon(isl.lon);
           const ownerBadge =
             st.owner === 'japan'
-              ? { label: 'IMPERIAL JAPAN', color: '#ff9d66', bg: 'rgba(212, 82, 34, 0.22)' }
+              ? { label: 'IMPERIAL JAPAN', color: powerShading.japan.stroke, bg: powerShading.japan.fill }
               : st.owner === 'contested'
               ? { label: 'ACTIVE BATTLE / CONTESTED', color: '#ffe082', bg: 'rgba(255, 196, 61, 0.22)' }
-              : { label: 'ALLIED CONTROL', color: '#7ec4ff', bg: 'rgba(46, 128, 210, 0.22)' };
+              : { label: 'ALLIED CONTROL', color: powerShading.western_allies.stroke, bg: powerShading.western_allies.fill };
+          let activePhaseIdx = 0;
+          for (let i = 0; i < isl.phases.length; i++) {
+            if (currentDay >= parseDateToDay(isl.phases[i].startDate)) activePhaseIdx = i;
+          }
           return (
             <div className="space-y-3.5">
               <div>
@@ -880,15 +945,31 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 <div className="space-y-1.5">
                   {isl.phases.map((ph, idx) => {
                     const dotColor =
-                      ph.owner === 'japan' ? '#f0863a' : ph.owner === 'contested' ? '#ffcf48' : '#4da8ff';
+                      ph.owner === 'japan'
+                        ? powerShading.japan.stroke
+                        : ph.owner === 'contested'
+                        ? '#ffcf48'
+                        : powerShading.western_allies.stroke;
+                    const isCurPhase = idx === activePhaseIdx;
                     return (
                       <button
                         key={idx}
                         onClick={() => onJumpToDate(ph.startDate, [isl.lon, isl.lat], 3.4)}
-                        className="w-full text-left rounded-lg p-2 bg-[#111925]/85 border border-white/8 hover:border-[#d4a857]/45 transition cursor-pointer"
+                        className={`w-full text-left rounded-lg p-2 border transition cursor-pointer ${
+                          isCurPhase
+                            ? 'bg-[#d4a857]/18 border-[#d4a857]/60'
+                            : 'bg-[#111925]/85 border-white/8 hover:border-[#d4a857]/45'
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono-tech text-[10px] text-[#d4a857]">{ph.startDate}</span>
+                          <span className="font-mono-tech text-[10px] text-[#d4a857] flex items-center gap-1.5">
+                            <span>{ph.startDate}</span>
+                            {isCurPhase && (
+                              <span className="px-1 py-px rounded bg-[#f5cc74]/25 text-[#ffe6a3] text-[8.5px] font-bold">
+                                ACTIVE
+                              </span>
+                            )}
+                          </span>
                           <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] uppercase text-[#b8c4d4]">
                             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} />
                             {ph.owner}
@@ -922,19 +1003,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {selected?.kind === 'landmark' && (() => {
           const lm = selected.data;
           const normLon = normalizeLon(lm.lon);
+          const isMemorial = lm.kind === 'memorial';
           return (
             <div className="space-y-3.5">
               <div>
-                <div className="flex items-center gap-1.5 text-[10px] font-mono-tech uppercase text-[#7ee4ff] mb-1">
+                <div
+                  className={`flex items-center gap-1.5 text-[10px] font-mono-tech uppercase mb-1 ${
+                    isMemorial ? 'text-[#d8c4a0]' : 'text-[#7ee4ff]'
+                  }`}
+                >
                   <MapPin className="w-3.5 h-3.5" />
-                  <span>TACTICAL BATTLEFIELD SITE · {lm.kind.toUpperCase()}</span>
+                  <span>
+                    {isMemorial
+                      ? 'HOLOCAUST MEMORIAL & LIBERATION SITE'
+                      : `TACTICAL BATTLEFIELD SITE · ${lm.kind.toUpperCase()}`}
+                  </span>
                 </div>
                 <h2 className="font-display text-lg font-bold text-[#f7f2e7] leading-snug">{lm.name}</h2>
               </div>
 
               <div className="rounded-lg bg-[#141e2c] border border-white/10 p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between gap-2">
-                  <span className="text-[#8895a6]">Active Battle Window:</span>
+                  <span className="text-[#8895a6]">
+                    {isMemorial ? 'Liberation & Remembrance Window:' : 'Active Battle Window:'}
+                  </span>
                   <span className="font-mono-tech text-[#e5dfd2]">{lm.startDate} → {lm.endDate}</span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -950,10 +1042,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               <div className="rounded-lg border border-[#d4a857]/35 bg-[#d4a857]/10 p-3">
                 <div className="flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-wider text-[#f0c771] mb-1">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Tactical Zoom Landmark</span>
+                  <span>{isMemorial ? 'Historical Remembrance' : 'Tactical Zoom Landmark'}</span>
                 </div>
                 <p className="text-xs leading-relaxed text-[#f2ebd9]">
-                  High-resolution ground-level objective revealed at tactical map zoom ({lm.minZoom.toFixed(1)}×+). Use this site to illustrate how local terrain—bridges, ridges, harbors, and road junctions—decided entire campaigns.
+                  {isMemorial
+                    ? 'Site of Nazi Germany’s largest extermination and concentration camp complex, where more than 1.1 million people—overwhelmingly European Jews—were murdered during the Holocaust before Soviet forces liberated the camp on January 27, 1945.'
+                    : `High-resolution ground-level objective revealed at tactical map zoom (${lm.minZoom.toFixed(1)}×+). Use this site to illustrate how local terrain—bridges, ridges, harbors, and road junctions—decided entire campaigns.`}
                 </p>
               </div>
 
@@ -961,7 +1055,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 onClick={() => onJumpToDate(lm.startDate, [lm.lon, lm.lat], Math.max(5.5, lm.minZoom + 0.6))}
                 className="w-full py-2 rounded-lg bg-[#d4a857]/20 border border-[#d4a857]/45 text-xs font-semibold text-[#f7d892] hover:bg-[#d4a857]/30 transition cursor-pointer"
               >
-                Tactical Zoom to {lm.name}
+                {isMemorial ? `Focus Map on ${lm.name}` : `Tactical Zoom to ${lm.name}`}
               </button>
 
               {renderRelatedSection('Connected Campaigns')}
@@ -1191,7 +1285,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 {activeNow.units.slice(0, 5).map((su) => (
                   <button
                     key={su.unit.id}
-                    onClick={() => onSelect({ kind: 'unit', data: su.unit })}
+                    onClick={() => {
+                      onSelect({ kind: 'unit', data: su.unit });
+                      onJumpToDate('', [su.lon, su.lat], 3.1);
+                    }}
                     className="w-full text-left flex items-center justify-between gap-2 rounded-lg bg-[#121b27] hover:bg-[#192638] border border-white/8 px-2.5 py-1.5 transition cursor-pointer"
                   >
                     <div className="min-w-0">
@@ -1207,7 +1304,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 {activeNow.air.slice(0, 2).map((a) => (
                   <button
                     key={a.id}
-                    onClick={() => onSelect({ kind: 'air', data: a })}
+                    onClick={() => {
+                      onSelect({ kind: 'air', data: a });
+                      onJumpToDate('', a.targets[0]?.coords ?? a.origin, 3.0);
+                    }}
                     className="w-full text-left flex items-center justify-between gap-2 rounded-lg bg-[#121b27] hover:bg-[#192638] border border-[#6cd2ff]/20 px-2.5 py-1.5 transition cursor-pointer"
                   >
                     <div className="min-w-0">
