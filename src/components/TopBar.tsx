@@ -143,6 +143,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
     right: false,
   });
   const presetNavRef = useRef<HTMLElement>(null);
+  const presetBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const toolsMenuRef = useRef<HTMLDivElement>(null);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
   const menuItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -261,6 +262,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
     presetNavRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
   }, []);
 
+  useEffect(() => {
+    const btn = presetBtnRefs.current[activeCameraId];
+    if (btn && typeof btn.scrollIntoView === 'function') {
+      btn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }, [activeCameraId]);
+
   const handleShare = () => {
     void Promise.resolve(onCopyShareLink()).then((outcome) => {
       if (!isMountedRef.current) return;
@@ -367,6 +375,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             return (
               <button
                 key={cam.id}
+                ref={(el) => {
+                  presetBtnRefs.current[cam.id] = el;
+                }}
                 onClick={() => onSelectCamera(cam)}
                 aria-pressed={isActive}
                 title={`${cam.name} (Shortcut: ${hotkey})`}
@@ -660,6 +671,32 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               >
                 <Camera className="w-3.5 h-3.5 text-[#6be0a6]" /> Export Slide PNG
               </button>
+              <button
+                ref={(el) => {
+                  menuItemRefs.current[7] = el;
+                }}
+                role="menuitem"
+                onClick={() => {
+                  handleShare();
+                  closeToolsMenu();
+                }}
+                className="sm:hidden w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
+              >
+                <Link2 className="w-3.5 h-3.5 text-[#7ec4ff]" /> Share Lesson Link
+              </button>
+              <button
+                ref={(el) => {
+                  menuItemRefs.current[8] = el;
+                }}
+                role="menuitem"
+                onClick={() => {
+                  onOpenHelp();
+                  closeToolsMenu(false);
+                }}
+                className="sm:hidden w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
+              >
+                <HelpCircle className="w-3.5 h-3.5 text-[#f5cc74]" /> Shortcuts &amp; Guide
+              </button>
             </div>
           )}
         </div>
@@ -668,7 +705,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           onClick={handleShare}
           aria-label="Copy shareable lesson link"
           title="Copy shareable lesson link to this exact date & theater!"
-          className={`p-1.5 rounded-lg border transition cursor-pointer ${
+          className={`hidden sm:flex p-1.5 rounded-lg border transition cursor-pointer ${
             copied
               ? 'border-[#44cf95]/60 bg-[#44cf95]/20 text-[#86f2c2]'
               : 'border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40'
@@ -696,7 +733,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           onClick={onOpenHelp}
           aria-label="Open Teacher Guide and Keyboard Shortcuts"
           title="Teacher Guide & Keyboard Shortcuts (Shortcut: ?)"
-          className="p-1.5 rounded-lg border border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40 transition cursor-pointer"
+          className="hidden sm:flex p-1.5 rounded-lg border border-white/10 text-[#9aa6b5] hover:text-[#f5cc74] hover:border-[#d4a857]/40 transition cursor-pointer"
         >
           <HelpCircle className="w-4 h-4" />
         </button>
