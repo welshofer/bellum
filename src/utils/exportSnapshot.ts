@@ -65,6 +65,33 @@ export function buildSnapshotCartoucheMeta(opts: {
   };
 }
 
+export function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function releaseCanvasBuffer(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 /**
  * Composites the live BELLUM canvas with a gilded cartographic title cartouche,
  * exact historical date stamp, chapter caption, and palette-synced faction legend,
@@ -88,11 +115,15 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
   out.width = w;
   out.height = h;
   const ctx = out.getContext('2d');
-  if (!ctx) return Promise.resolve(false);
+  if (!ctx) {
+    releaseCanvasBuffer(out);
+    return Promise.resolve(false);
+  }
 
   try {
     ctx.drawImage(sourceCanvas, 0, 0);
   } catch {
+    releaseCanvasBuffer(out);
     return Promise.resolve(false);
   }
 
@@ -139,8 +170,7 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
 
   ctx.save();
   ctx.fillStyle = 'rgba(10, 16, 24, 0.88)';
-  ctx.beginPath();
-  ctx.roundRect(pad, pad, boxW, boxH, Math.round(12 * scale));
+  traceRoundedRect(ctx, pad, pad, boxW, boxH, Math.round(12 * scale));
   ctx.fill();
   ctx.strokeStyle = 'rgba(212, 168, 87, 0.58)';
   ctx.lineWidth = Math.max(1.2, 1.4 * scale);
@@ -188,8 +218,7 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
   const legW = Math.min(w - pad * 2, Math.ceil(measuredLegW));
   const legY = h - pad - legH;
   ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
-  ctx.beginPath();
-  ctx.roundRect(pad, legY, legW, legH, Math.round(8 * scale));
+  traceRoundedRect(ctx, pad, legY, legW, legH, Math.round(8 * scale));
   ctx.fill();
   ctx.strokeStyle = 'rgba(212, 168, 87, 0.35)';
   ctx.lineWidth = Math.max(1, scale);
@@ -222,19 +251,36 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
   return new Promise<boolean>((resolve) => {
     try {
       out.toBlob((blob) => {
-        if (!blob) {
+        let url: string | null = null;
+        try {
+          if (!blob) {
+            resolve(false);
+            return;
+          }
+          url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.click();
+          const revokeUrl = url;
+          url = null;
+          window.setTimeout(() => URL.revokeObjectURL(revokeUrl), 5_000);
+          resolve(true);
+        } catch {
+          if (url) {
+            try {
+              URL.revokeObjectURL(url);
+            } catch {
+              // Ignore revocation errors
+            }
+          }
           resolve(false);
-          return;
+        } finally {
+          releaseCanvasBuffer(out);
         }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 5_000);
-        resolve(true);
       }, 'image/png');
     } catch {
+      releaseCanvasBuffer(out);
       resolve(false);
     }
   });

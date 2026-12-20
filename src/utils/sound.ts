@@ -20,9 +20,11 @@ function getAudioContext(): AudioContext | null {
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!audioCtx || audioCtx.state === 'closed') {
+    resumePromise = null;
     try {
       audioCtx = new Ctor();
     } catch {
+      audioCtx = null;
       return null;
     }
   }
@@ -104,11 +106,19 @@ function scheduleTone(
   if (state === 'suspended' || state === 'interrupted') {
     const requestedAt = Date.now();
     if (!resumePromise) {
-      const pending = ctx.resume();
+      let pending: Promise<void>;
+      try {
+        pending = Promise.resolve(ctx.resume());
+      } catch {
+        return;
+      }
       resumePromise = pending;
       void pending.then(
         () => {
           if (resumePromise === pending) resumePromise = null;
+          if (!isSoundEnabled() && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+            void ctx.suspend().catch(() => {});
+          }
         },
         () => {
           if (resumePromise === pending) resumePromise = null;
