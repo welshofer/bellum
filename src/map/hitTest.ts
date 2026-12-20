@@ -15,8 +15,41 @@ const KIND_PRIORITY_BIAS: Record<HitTarget['kind'], number> = {
 };
 
 /**
+ * Minimum Euclidean screen distance (px) from point (px, py) to a screen-space polyline.
+ */
+export function minDistToScreenPolyline(
+  px: number,
+  py: number,
+  pts: readonly [number, number][],
+  closed = false
+): number {
+  if (pts.length === 0) return Infinity;
+  if (pts.length === 1) return Math.hypot(px - pts[0][0], py - pts[0][1]);
+  let bestSq = Infinity;
+  const segCount = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < segCount; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const abx = b[0] - a[0];
+    const aby = b[1] - a[1];
+    const lenSq = abx * abx + aby * aby;
+    let t = 0;
+    if (lenSq > 1e-9) {
+      t = ((px - a[0]) * abx + (py - a[1]) * aby) / lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+    }
+    const dx = px - (a[0] + abx * t);
+    const dy = py - (a[1] + aby * t);
+    const dSq = dx * dx + dy * dy;
+    if (dSq < bestSq) bestSq = dSq;
+  }
+  return Math.sqrt(bestSq);
+}
+
+/**
  * Selects the best interactive map target under screen point (x, y) using
- * normalized radial proximity + entity specificity priority.
+ * normalized radial/segment/polygon proximity + entity specificity priority.
  * Avoids raw draw-order shadowing when units, battles, landmarks, and routes overlap.
  */
 export function pickBestHitTarget(
@@ -29,13 +62,33 @@ export function pickBestHitTarget(
 
   for (let i = 0; i < targets.length; i++) {
     const h = targets[i];
-    const dx = x - h.x;
-    const dy = y - h.y;
-    const distSq = dx * dx + dy * dy;
-    const rSq = h.r * h.r;
-    if (distSq > rSq) continue;
+    let normDist = Infinity;
 
-    const normDist = Math.sqrt(distSq) / Math.max(1, h.r);
+    if (h.polygon && h.polygon.length >= 3) {
+      if (pointInRing([x, y], h.polygon)) {
+        normDist = 0.55;
+      } else {
+        const edgeDist = minDistToScreenPolyline(x, y, h.polygon, true);
+        if (edgeDist <= h.r) {
+          normDist = edgeDist / Math.max(1, h.r);
+        }
+      }
+    } else if (h.polyline && h.polyline.length >= 2) {
+      const segDist = minDistToScreenPolyline(x, y, h.polyline, false);
+      if (segDist <= h.r) {
+        normDist = segDist / Math.max(1, h.r);
+      }
+    } else {
+      const dx = x - h.x;
+      const dy = y - h.y;
+      const distSq = dx * dx + dy * dy;
+      const rSq = h.r * h.r;
+      if (distSq <= rSq) {
+        normDist = Math.sqrt(distSq) / Math.max(1, h.r);
+      }
+    }
+
+    if (!Number.isFinite(normDist)) continue;
     const score = normDist + (KIND_PRIORITY_BIAS[h.kind] ?? 0.5);
     if (score < bestScore) {
       bestScore = score;
