@@ -171,3 +171,13 @@ test('snapPlaybackDay and stepPlaybackFrame recover safely from NaN and non-fini
   const nanDt = stepPlaybackFrame(MIN_DAY + 100, Number.NaN, 16, false, MIN_DAY, MAX_DAY);
   assert.equal(nanDt.nextDay, MIN_DAY + 100);
 });
+
+test('useTimelinePlayback clears dispatch timers on pause, hover/focus, and manual dismiss without leaving orphan timeouts (USE-17)', () => {
+  const playbackSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/hooks/useTimelinePlayback.ts'),
+    'utf8'
+  );
+  assert.match(playbackSrc, /if \(!isPlaying \|\| dispatchPaused \|\| !hasActiveDispatch\)/);
+  assert.match(playbackSrc, /if \(!dispatchPausedRef\.current\)/);
+  assert.match(playbackSrc, /if \(hasActiveDispatch && !dispatchTimerRef\.current\)/);
+});

@@ -1,12 +1,31 @@
 import React from 'react';
 import { Flame, Radio, X } from 'lucide-react';
 import { BattleEvent } from '../types/ww2';
+import { CartographicPalette, getBattleVictorColors } from '../utils/colors';
+
+/**
+ * Resolves a palette-synchronized accent color for a Live War Dispatch toast
+ * (Classic vs Okabe-Ito Colorblind-Safe), keeping atomic & political dispatches distinct.
+ */
+export function resolveDispatchAccentColor(
+  battle: Pick<BattleEvent, 'type' | 'victor'>,
+  palette: CartographicPalette = 'classic'
+): string {
+  if (battle.type === 'atomic') return '#fff099';
+  if (battle.victor === 'political') return '#f0c771';
+  const colors = getBattleVictorColors(palette);
+  if (battle.victor === 'axis') return colors.axisFill;
+  if (battle.victor === 'ussr') return colors.ussrFill;
+  return colors.alliesFill;
+}
 
 interface DispatchToastProps {
   battle: BattleEvent | null;
   onInspect: (battle: BattleEvent) => void;
   onDismiss: () => void;
   topPx: number;
+  palette?: CartographicPalette;
+  onPauseChange?: (paused: boolean) => void;
 }
 
 export const DispatchToast: React.FC<DispatchToastProps> = React.memo(({
@@ -14,24 +33,26 @@ export const DispatchToast: React.FC<DispatchToastProps> = React.memo(({
   onInspect,
   onDismiss,
   topPx,
+  palette = 'classic',
+  onPauseChange,
 }) => {
   if (!battle) return null;
 
   const isAtomic = battle.type === 'atomic';
-  const accentColor = isAtomic
-    ? '#fff099'
-    : battle.victor === 'axis'
-    ? '#ff7a7d'
-    : battle.victor === 'ussr'
-    ? '#5ee8a7'
-    : battle.victor === 'political'
-    ? '#f0c771'
-    : '#7ec4ff';
+  const accentColor = resolveDispatchAccentColor(battle, palette);
 
   return (
     <div
       role="status"
       aria-live="polite"
+      onMouseEnter={() => onPauseChange?.(true)}
+      onMouseLeave={() => onPauseChange?.(false)}
+      onFocus={() => onPauseChange?.(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          onPauseChange?.(false);
+        }
+      }}
       className="war-panel absolute left-1/2 -translate-x-1/2 z-30 w-[390px] max-w-[calc(100vw-24px)] rounded-xl px-3.5 py-2.5 border shadow-2xl transition-all"
       style={{ top: `${topPx}px`, borderColor: `${accentColor}66` }}
     >

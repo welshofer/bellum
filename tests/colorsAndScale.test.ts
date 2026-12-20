@@ -18,6 +18,7 @@ import { getMapTheme } from '../src/utils/mapThemes';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { getCountryById } from '../src/data/countries';
+import { resolveDispatchAccentColor } from '../src/components/DispatchToast';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 
@@ -190,5 +191,34 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.match(atlasSrc, /SUDAN_BLOC = new Set\(\['729', '728'\]\)/);
     assert.match(atlasSrc, /ROMANIA_PRE1940_BLOC = new Set\(\['642', '498'\]\)/);
     assert.match(mapSrc, /if \(!pointerInsideRef\.current && coordReadoutRef\.current\)/);
+  });
+
+  it('syncs DispatchToast accent colors to Okabe-Ito colorblind palette while keeping atomic & political highlights distinct (USE-17)', () => {
+    const classicAxis = resolveDispatchAccentColor({ type: 'battle', victor: 'axis' }, 'classic');
+    const cbAxis = resolveDispatchAccentColor({ type: 'battle', victor: 'axis' }, 'colorblind');
+    const classicUssr = resolveDispatchAccentColor({ type: 'battle', victor: 'ussr' }, 'classic');
+    const cbUssr = resolveDispatchAccentColor({ type: 'battle', victor: 'ussr' }, 'colorblind');
+    const cbAllies = resolveDispatchAccentColor({ type: 'battle', victor: 'allies' }, 'colorblind');
+
+    assert.notEqual(classicAxis, cbAxis);
+    assert.notEqual(classicUssr, cbUssr);
+    assert.notEqual(cbAxis, cbUssr);
+    assert.notEqual(cbAxis, cbAllies);
+    assert.notEqual(cbUssr, cbAllies);
+
+    // Negative controls: atomic and political retain distinct highlight tones across both palettes
+    assert.equal(resolveDispatchAccentColor({ type: 'atomic', victor: 'allies' }, 'classic'), '#fff099');
+    assert.equal(resolveDispatchAccentColor({ type: 'atomic', victor: 'allies' }, 'colorblind'), '#fff099');
+    assert.equal(resolveDispatchAccentColor({ type: 'political', victor: 'political' }, 'classic'), '#f0c771');
+    assert.equal(resolveDispatchAccentColor({ type: 'political', victor: 'political' }, 'colorblind'), '#f0c771');
+
+    const toastSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/DispatchToast.tsx'), 'utf8');
+    assert.match(toastSrc, /onMouseEnter=\{\(\) => onPauseChange\?\.\(true\)\}/);
+    assert.match(toastSrc, /onMouseLeave=\{\(\) => onPauseChange\?\.\(false\)\}/);
+    assert.match(toastSrc, /onFocus=\{\(\) => onPauseChange\?\.\(true\)\}/);
+    assert.match(toastSrc, /onBlur=/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /<DispatchToast[\s\S]*?palette=\{palette\}[\s\S]*?onPauseChange=\{handleDispatchPauseChange\}/);
   });
 });

@@ -263,6 +263,7 @@ export function App() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
   const [sidebarTab, setSidebarTab] = useState<SidebarTabId>('chapters');
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
+  const [dispatchPaused, setDispatchPaused] = useState<boolean>(false);
   const [shareToast, setShareToast] = useState<{
     text: string;
     tone: 'ok' | 'warn' | 'error';
@@ -532,6 +533,7 @@ export function App() {
     loopChapter,
     activeChapter,
     hasActiveDispatch: Boolean(activeDispatch),
+    dispatchPaused,
     setCurrentDay,
     setIsPlaying,
     setActiveDispatch,
@@ -624,6 +626,7 @@ export function App() {
     (b: BattleEvent) => {
       setIsPlaying(false);
       setActiveDispatch(null);
+      setDispatchPaused(false);
       setDayBoth(parseDateToDay(b.date));
       flyTo([b.lon, b.lat], 3.3, 'custom');
       setSelected({ kind: 'battle', data: b });
@@ -640,6 +643,7 @@ export function App() {
       setLayers((prev) => ensureLayerForEntity(prev, { kind: 'battle', data: b }));
       setTrackedUnitId(null);
       setActiveDispatch(null);
+      setDispatchPaused(false);
       setDayBoth(plan.startDay);
       flyTo(plan.center, plan.zoom, 'custom');
       setSpeedDaysPerSec(plan.speedDaysPerSec);
@@ -995,7 +999,13 @@ export function App() {
     if (presentationMode) setSelected(null);
     else setRightOpen(false);
   }, [presentationMode]);
-  const handleDismissDispatch = useCallback(() => setActiveDispatch(null), []);
+  const handleDismissDispatch = useCallback(() => {
+    setActiveDispatch(null);
+    setDispatchPaused(false);
+  }, []);
+  const handleDispatchPauseChange = useCallback((paused: boolean) => {
+    setDispatchPaused(paused);
+  }, []);
   const handleStopTracking = useCallback(() => setTrackedUnitId(null), []);
   const handleResetGlobalView = useCallback(() => {
     if (CAMERA_VIEWS[0]) handleSelectCamera(CAMERA_VIEWS[0]);
@@ -1353,6 +1363,8 @@ export function App() {
         onInspect={handleInspectBattle}
         onDismiss={handleDismissDispatch}
         topPx={topHud.dispatchTopPx}
+        palette={palette}
+        onPauseChange={handleDispatchPauseChange}
       />
 
       {/* Presentation Mode Floating Chapter Banner (hidden when full Story Mode lower-third is shown) */}
