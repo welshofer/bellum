@@ -373,3 +373,39 @@ test('computeBottomDockOffsets dynamically lifts TelemetryBar and map controls a
   const tmSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'), 'utf8');
   assert.match(tmSrc, /bottom:\s*`\$\{bottomPx\}px`/);
 });
+
+test('paused Story Mode does not hijack jumps, handleSelectChapter prevents double flyTo, and Quiz exits Story Mode (FUNC-17)', () => {
+  // Paused Story Mode must NOT hijack Search/Bookmark/Quiz cross-chapter jumps
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: true,
+      storyMode: true,
+      isPlaying: false,
+      trackedUnitId: null,
+      prevChapterId: 'ch-04',
+      nextChapterId: 'ch-10',
+    }),
+    false
+  );
+  // Negative control: actively playing Story Mode still advances chapter cameras
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: false,
+      storyMode: true,
+      isPlaying: true,
+      trackedUnitId: null,
+      prevChapterId: 'ch-04',
+      nextChapterId: 'ch-05',
+    }),
+    true
+  );
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  const chStart = appSrc.indexOf('const handleSelectChapter =');
+  assert.ok(chStart > 0);
+  assert.match(appSrc.slice(chStart, chStart + 360), /lastChapterIdRef\.current = ch\.id;/);
+
+  const quizStart = appSrc.indexOf('const handleToggleQuiz =');
+  assert.ok(quizStart > 0);
+  assert.match(appSrc.slice(quizStart, quizStart + 360), /if \(storyMode\) exitStoryMode\(false\);/);
+});

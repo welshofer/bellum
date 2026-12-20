@@ -182,5 +182,5 @@ export function shouldAutoFollowChapter(input: {
 }): boolean {
   if (input.nextChapterId === input.prevChapterId) return false;
   if (input.trackedUnitId) return false;
-  return input.storyMode || (input.autoFollow && input.isPlaying);
+  return (input.storyMode || input.autoFollow) && input.isPlaying;
 }
