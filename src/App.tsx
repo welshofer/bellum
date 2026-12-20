@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, ChevronLeft, ChevronRight, Keyboard, Navigation, X } from 'lucide-react';
 import {
   BattleEvent,
@@ -21,7 +21,7 @@ import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { DispatchToast } from './components/DispatchToast';
 import { StoryCaptionCard } from './components/StoryCaptionCard';
-import { ModalErrorBoundary } from './components/ErrorBoundary';
+import { ModalErrorBoundary, createRetryableLazy } from './components/ErrorBoundary';
 import {
   BookmarkSaveOutcome,
   LessonBookmark,
@@ -58,16 +58,16 @@ import { useFocusTrap } from './hooks/useFocusTrap';
 import type { SearchEntry } from './utils/searchIndex';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from './map/constants';
 
-const LazySearchModal = lazy(() =>
+const searchModalLoader = createRetryableLazy(() =>
   import('./components/SearchModal').then((m) => ({ default: m.SearchModal }))
 );
-const LazyBookmarkDeckModal = lazy(() =>
+const bookmarkModalLoader = createRetryableLazy(() =>
   import('./components/BookmarkDeckModal').then((m) => ({ default: m.BookmarkDeckModal }))
 );
-const LazyQuizModal = lazy(() =>
+const quizModalLoader = createRetryableLazy(() =>
   import('./components/QuizModal').then((m) => ({ default: m.QuizModal }))
 );
-const LazyQuickStartTour = lazy(() =>
+const tourModalLoader = createRetryableLazy(() =>
   import('./components/QuickStartTour').then((m) => ({ default: m.QuickStartTour }))
 );
 
@@ -191,6 +191,32 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [bookmarksOpen, setBookmarksOpen] = useState<boolean>(false);
   const [quizOpen, setQuizOpen] = useState<boolean>(false);
+  const [modalRetryNonce, setModalRetryNonce] = useState({
+    search: 0,
+    bookmarks: 0,
+    quiz: 0,
+    tour: 0,
+  });
+  const handleRetrySearchModal = useCallback(() => {
+    searchModalLoader.reset();
+    setModalRetryNonce((n) => ({ ...n, search: n.search + 1 }));
+  }, []);
+  const handleRetryBookmarkModal = useCallback(() => {
+    bookmarkModalLoader.reset();
+    setModalRetryNonce((n) => ({ ...n, bookmarks: n.bookmarks + 1 }));
+  }, []);
+  const handleRetryQuizModal = useCallback(() => {
+    quizModalLoader.reset();
+    setModalRetryNonce((n) => ({ ...n, quiz: n.quiz + 1 }));
+  }, []);
+  const handleRetryTourModal = useCallback(() => {
+    tourModalLoader.reset();
+    setModalRetryNonce((n) => ({ ...n, tour: n.tour + 1 }));
+  }, []);
+  const LazySearchModal = searchModalLoader.getComponent();
+  const LazyBookmarkDeckModal = bookmarkModalLoader.getComponent();
+  const LazyQuizModal = quizModalLoader.getComponent();
+  const LazyQuickStartTour = tourModalLoader.getComponent();
   const [showPerfHud, setShowPerfHud] = useState<boolean>(false);
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
     const hasDeepLink =
@@ -1435,10 +1461,12 @@ export function App() {
         <ModalErrorBoundary
           modalName="Atlas Search"
           onClose={() => setSearchOpen(false)}
+          onRetry={handleRetrySearchModal}
           onErrorToast={(msg) => showToast(msg, 'error', 3600)}
         >
           <Suspense fallback={null}>
             <LazySearchModal
+              key={modalRetryNonce.search}
               isOpen={searchOpen}
               onClose={() => setSearchOpen(false)}
               onSelectEntry={handleSelectSearchEntry}
@@ -1456,10 +1484,12 @@ export function App() {
         <ModalErrorBoundary
           modalName="Quick-Start Tour"
           onClose={handleDismissTour}
+          onRetry={handleRetryTourModal}
           onErrorToast={(msg) => showToast(msg, 'error', 3600)}
         >
           <Suspense fallback={null}>
             <LazyQuickStartTour
+              key={modalRetryNonce.tour}
               isOpen={true}
               onDismiss={handleDismissTour}
               onTryDDay={() => {
@@ -1493,10 +1523,12 @@ export function App() {
         <ModalErrorBoundary
           modalName="Strategy Quiz"
           onClose={() => setQuizOpen(false)}
+          onRetry={handleRetryQuizModal}
           onErrorToast={(msg) => showToast(msg, 'error', 3600)}
         >
           <Suspense fallback={null}>
             <LazyQuizModal
+              key={modalRetryNonce.quiz}
               isOpen={quizOpen}
               suspended={searchOpen || bookmarksOpen || helpOpen}
               onClose={() => setQuizOpen(false)}
@@ -1511,10 +1543,12 @@ export function App() {
         <ModalErrorBoundary
           modalName="Lesson Slide Deck"
           onClose={() => setBookmarksOpen(false)}
+          onRetry={handleRetryBookmarkModal}
           onErrorToast={(msg) => showToast(msg, 'error', 3600)}
         >
           <Suspense fallback={null}>
             <LazyBookmarkDeckModal
+              key={modalRetryNonce.bookmarks}
               isOpen={bookmarksOpen}
               onClose={() => setBookmarksOpen(false)}
               bookmarks={bookmarks}

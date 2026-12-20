@@ -11,7 +11,13 @@ import {
   resolvePresentationToggle,
   shouldAutoFollowChapter,
 } from '../src/utils/hudLayout';
-import { ModalErrorBoundary, resolveSafeResetUrl } from '../src/components/ErrorBoundary';
+import {
+  MAX_ERROR_MESSAGE_LEN,
+  ModalErrorBoundary,
+  createRetryableLazy,
+  formatBoundaryErrorMessage,
+  resolveSafeResetUrl,
+} from '../src/components/ErrorBoundary';
 import { parseDateToDay } from '../src/utils/time';
 
 test('computeTopHudOffsets prevents vertical overlap across all 64 top-center HUD combinations', () => {
@@ -408,4 +414,37 @@ test('paused Story Mode does not hijack jumps, handleSelectChapter prevents doub
   const quizStart = appSrc.indexOf('const handleToggleQuiz =');
   assert.ok(quizStart > 0);
   assert.match(appSrc.slice(quizStart, quizStart + 360), /if \(storyMode\) exitStoryMode\(false\);/);
+});
+
+test('createRetryableLazy recreates lazy wrappers on reset and ModalErrorBoundary truncates & traps focus (REL-6)', () => {
+  const loader = createRetryableLazy(() => Promise.resolve({ default: () => null }));
+  const first = loader.getComponent();
+  // Negative control: repeated getComponent() without reset returns identical reference (no remounts)
+  assert.equal(loader.getComponent(), first);
+  loader.reset();
+  const retried = loader.getComponent();
+  assert.notEqual(retried, first, 'reset() must mint a fresh React.lazy wrapper so dynamic import retries');
+
+  // Long error messages truncate cleanly to <= 280 chars while short messages stay verbatim
+  const giant = 'ChunkLoadError: ' + 'x'.repeat(900);
+  const formatted = formatBoundaryErrorMessage(new Error(giant), 'fallback');
+  assert.ok(formatted.length <= MAX_ERROR_MESSAGE_LEN);
+  assert.ok(formatted.endsWith('…'));
+  assert.equal(formatBoundaryErrorMessage(new Error('Network timeout'), 'fallback'), 'Network timeout');
+  assert.equal(formatBoundaryErrorMessage(null, 'Fallback msg'), 'Fallback msg');
+
+  const derived = ModalErrorBoundary.getDerivedStateFromError(new Error(giant));
+  assert.ok(derived.errorMessage.length <= MAX_ERROR_MESSAGE_LEN);
+
+  const ebSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ErrorBoundary.tsx'), 'utf8');
+  assert.match(ebSrc, /this\.props\.onRetry\?\.\(\)/);
+  assert.match(ebSrc, /e\.key === 'Escape'/);
+  assert.match(ebSrc, /resolveFocusTrapWrapTarget\(/);
+  assert.match(ebSrc, /this\.retryBtnRef\.current\?\.focus\(\)/);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /onRetry=\{handleRetrySearchModal\}/);
+  assert.match(appSrc, /onRetry=\{handleRetryBookmarkModal\}/);
+  assert.match(appSrc, /onRetry=\{handleRetryQuizModal\}/);
+  assert.match(appSrc, /onRetry=\{handleRetryTourModal\}/);
 });
