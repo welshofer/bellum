@@ -118,4 +118,19 @@ describe('Track Camera unit targeting & StrictMode safety (STAB-3)', () => {
     assert.ok(dblBlock, 'Expected handleDoubleClick in EuropeMap.tsx');
     assert.match(dblBlock[0], /onStopTracking\?\.\(\)/);
   });
+
+  it('keeps all React functional state updaters in App.tsx free of side effects for StrictMode safety (STAB-3)', () => {
+    const { src } = loadResolveUnitTrackToggleFromApp();
+    // Match block-bodied functional updaters: setFoo((prev) => { ... })
+    const blockUpdaters = src.matchAll(/set[A-Z]\w*\(\s*\([^)]*\)\s*=>\s*\{([\s\S]*?)\}\s*\)/g);
+    const forbidden = /\b(writeStorage|saveBookmarks|saveAnnotations|setSoundEngineEnabled|playClick|playChapterChime|flyTo|setDayBoth|set[A-Z]\w*)\s*\(/;
+    for (const m of blockUpdaters) {
+      const body = m[1];
+      assert.doesNotMatch(
+        body,
+        forbidden,
+        `Impure side effect found inside functional setState updater:\n${m[0]}`
+      );
+    }
+  });
 });

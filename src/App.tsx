@@ -237,20 +237,16 @@ export function App() {
   const lastChapterIdRef = useRef<string>('');
 
   const handleTogglePalette = useCallback(() => {
-    setPalette((prev) => {
-      const next: CartographicPalette = prev === 'classic' ? 'colorblind' : 'classic';
-      writeStorage('palette', next);
-      return next;
-    });
-  }, []);
+    const next: CartographicPalette = palette === 'classic' ? 'colorblind' : 'classic';
+    setPalette(next);
+    writeStorage('palette', next);
+  }, [palette]);
 
   const handleToggleReducedMotion = useCallback(() => {
-    setReducedMotion((prev) => {
-      const next = !prev;
-      writeStorage('reduced_motion', next);
-      return next;
-    });
-  }, []);
+    const next = !reducedMotion;
+    setReducedMotion(next);
+    writeStorage('reduced_motion', next);
+  }, [reducedMotion]);
 
   const handleChangeMapTheme = useCallback((next: MapThemeId) => {
     setMapTheme(next);
@@ -258,13 +254,11 @@ export function App() {
   }, []);
 
   const handleToggleSound = useCallback(() => {
-    setSoundEnabled((prev) => {
-      const next = !prev;
-      setSoundEngineEnabled(next);
-      if (next) playClick();
-      return next;
-    });
-  }, []);
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setSoundEngineEnabled(next);
+    if (next) playClick();
+  }, [soundEnabled]);
 
   const handleDismissTour = useCallback(() => {
     setTourOpen(false);
@@ -742,14 +736,17 @@ export function App() {
     [flyTo, setDayBoth]
   );
 
-  const handleDeleteBookmark = useCallback((id: string) => {
-    setBookmarks((prev) => {
-      const next = prev.filter((b) => b.id !== id);
+  const handleDeleteBookmark = useCallback(
+    (id: string) => {
+      const next = bookmarks.filter((b) => b.id !== id);
+      setBookmarks(next);
       saveBookmarks(next);
-      return next;
-    });
-    setActiveSlideId((prev) => (prev === id ? null : prev));
-  }, []);
+      if (activeSlideId === id) {
+        setActiveSlideId(null);
+      }
+    },
+    [activeSlideId, bookmarks]
+  );
 
   const handleChangeAnnotations = useCallback((next: MapAnnotation[]) => {
     setAnnotations(next);
@@ -757,20 +754,16 @@ export function App() {
   }, []);
 
   const handleToggleRuler = useCallback(() => {
-    setRulerActive((v) => {
-      const next = !v;
-      if (next) setAnnotateActive(false);
-      return next;
-    });
-  }, []);
+    const next = !rulerActive;
+    setRulerActive(next);
+    if (next) setAnnotateActive(false);
+  }, [rulerActive]);
 
   const handleToggleAnnotate = useCallback(() => {
-    setAnnotateActive((v) => {
-      const next = !v;
-      if (next) setRulerActive(false);
-      return next;
-    });
-  }, []);
+    const next = !annotateActive;
+    setAnnotateActive(next);
+    if (next) setRulerActive(false);
+  }, [annotateActive]);
 
   const handleReplaceBookmarks = useCallback(
     (items: LessonBookmark[]): BookmarkSaveOutcome => {
@@ -827,16 +820,30 @@ export function App() {
   }, [activeChapter, autoFollow, exitStoryMode, flyTo, setDayBoth, storyMode]);
 
   const handleTogglePlay = useCallback(() => {
-    setIsPlaying((prev) => {
-      if (!prev) {
-        const restartDay = resolvePlayStartDay(dayRef.current, loopChapter, activeChapter);
-        if (restartDay !== null) {
-          setDayBoth(restartDay);
-        }
+    if (!isPlaying) {
+      const restartDay = resolvePlayStartDay(dayRef.current, loopChapter, activeChapter);
+      if (restartDay !== null) {
+        setDayBoth(restartDay);
       }
-      return !prev;
-    });
-  }, [activeChapter, loopChapter, setDayBoth]);
+    }
+    setIsPlaying(!isPlaying);
+  }, [activeChapter, isPlaying, loopChapter, setDayBoth]);
+
+  const handleToggleLeft = useCallback(() => {
+    const next = !leftOpen;
+    setLeftOpen(next);
+    if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setRightOpen(false);
+    }
+  }, [leftOpen]);
+
+  const handleToggleRight = useCallback(() => {
+    const next = !rightOpen;
+    setRightOpen(next);
+    if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setLeftOpen(false);
+    }
+  }, [rightOpen]);
 
   const isTourVisible =
     tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
@@ -983,25 +990,9 @@ export function App() {
         presentationMode={presentationMode}
         onTogglePresentation={handleTogglePresentation}
         leftOpen={leftOpen}
-        onToggleLeft={() => {
-          setLeftOpen((v) => {
-            const next = !v;
-            if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
-              setRightOpen(false);
-            }
-            return next;
-          });
-        }}
+        onToggleLeft={handleToggleLeft}
         rightOpen={rightOpen}
-        onToggleRight={() => {
-          setRightOpen((v) => {
-            const next = !v;
-            if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
-              setLeftOpen(false);
-            }
-            return next;
-          });
-        }}
+        onToggleRight={handleToggleRight}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenBookmarks={() => setBookmarksOpen(true)}
         bookmarkCount={bookmarks.length}
