@@ -40,6 +40,59 @@ export interface SearchEntry {
 
 const SKIP_SUBREPUBLICS = new Set(['804', '112', '498', '191', '070', '705', '499', '807']);
 
+/** Curated default entries displayed when opening Global Search with an empty query. */
+export const FEATURED_SEARCH_IDS: readonly string[] = [
+  'battle:ev-pearl-harbor',
+  'battle:ev-dday',
+  'battle:ev-stalingrad',
+  'battle:ev-midway',
+  'unit:us-enterprise-cv6',
+  'unit:us-1-inf-big-red-one',
+  'fort:maginot-main',
+  'ch:ch-04-blitzkrieg-britain',
+  'ch:ch-10-imphal-saipan-dday',
+  'country:276',
+  'country:392',
+  'country:840',
+];
+
+/**
+ * Strips Unicode diacritics, folds Polish ł/Ł, normalizes hyphens and punctuation to spaces,
+ * and collapses whitespace so classroom queries match regardless of accents or hyphenation.
+ */
+export function normalizeSearchText(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[łŁ]/g, 'l')
+    .toLowerCase()
+    .replace(/[-–—·'’`.,:/()[\]"]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildNormalizedKeywords(raw: string): string {
+  const base = normalizeSearchText(raw);
+  // Also preserve hyphen-compacted tokens (e.g., "D-Day" -> "dday", "Iwo-Jima" -> "iwojima")
+  // and common "saint" -> "st" abbreviations.
+  const extras: string[] = [];
+  const hyphenated = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[łŁ]/g, 'l')
+    .toLowerCase()
+    .match(/[a-z0-9]+(?:[-–—][a-z0-9]+)+/g);
+  if (hyphenated) {
+    for (const h of hyphenated) {
+      extras.push(h.replace(/[-–—]/g, ''));
+    }
+  }
+  if (/\bsaint\b/.test(base)) {
+    extras.push(base.replace(/\bsaint\b/g, 'st'));
+  }
+  return extras.length > 0 ? `${base} ${extras.join(' ')}` : base;
+}
+
 function buildSearchEntries(): SearchEntry[] {
   const entries: SearchEntry[] = [];
 
@@ -55,8 +108,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: ch.camera.center,
       zoom: ch.camera.zoom,
       chapter: ch,
-      titleLower: ch.title.toLowerCase(),
-      keywords: `${ch.title} ${ch.eraTag} ${ch.summary} ${ch.dateRange} chapter ${ch.number}`.toLowerCase(),
+      titleLower: normalizeSearchText(ch.title),
+      keywords: buildNormalizedKeywords(`${ch.title} ${ch.eraTag} ${ch.summary} ${ch.dateRange} chapter ${ch.number}`),
     });
   }
 
@@ -72,8 +125,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: [b.lon, b.lat],
       zoom: 3.4,
       entity: { kind: 'battle', data: b },
-      titleLower: b.name.toLowerCase(),
-      keywords: `${b.name} ${b.shortName} ${b.theater} ${b.commanders} ${b.date} ${b.summary}`.toLowerCase(),
+      titleLower: normalizeSearchText(b.name),
+      keywords: buildNormalizedKeywords(`${b.name} ${b.shortName} ${b.theater} ${b.commanders} ${b.date} ${b.summary}`),
     });
   }
 
@@ -90,8 +143,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: wp0 ? [wp0.lon, wp0.lat] : undefined,
       zoom: 2.8,
       entity: { kind: 'unit', data: u },
-      titleLower: u.name.toLowerCase(),
-      keywords: `${u.name} ${u.shortCode} ${u.commander} ${u.branch} ${u.faction} ${u.theater} ${u.description}`.toLowerCase(),
+      titleLower: normalizeSearchText(u.name),
+      keywords: buildNormalizedKeywords(`${u.name} ${u.shortCode} ${u.commander} ${u.branch} ${u.faction} ${u.theater} ${u.description}`),
     });
   }
 
@@ -108,8 +161,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: c.labelCoords,
       zoom: 2.3,
       entity: { kind: 'country', data: c },
-      titleLower: c.name.toLowerCase(),
-      keywords: `${c.name} ${c.iso3} ${names} ${leaders}`.toLowerCase(),
+      titleLower: normalizeSearchText(c.name),
+      keywords: buildNormalizedKeywords(`${c.name} ${c.iso3} ${names} ${leaders}`),
     });
   }
 
@@ -126,8 +179,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: mid,
       zoom: 3.6,
       entity: { kind: 'fortification', data: f },
-      titleLower: f.name.toLowerCase(),
-      keywords: `${f.name} ${f.subtitle} ${f.description}`.toLowerCase(),
+      titleLower: normalizeSearchText(f.name),
+      keywords: buildNormalizedKeywords(`${f.name} ${f.subtitle} ${f.description}`),
     });
   }
 
@@ -144,8 +197,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: tgt,
       zoom: 2.8,
       entity: { kind: 'air', data: a },
-      titleLower: a.name.toLowerCase(),
-      keywords: `${a.name} ${a.aircraft} ${a.commander} ${a.targets.map((t) => t.name).join(' ')} ${a.description}`.toLowerCase(),
+      titleLower: normalizeSearchText(a.name),
+      keywords: buildNormalizedKeywords(`${a.name} ${a.aircraft} ${a.commander} ${a.targets.map((t) => t.name).join(' ')} ${a.description}`),
     });
   }
 
@@ -162,8 +215,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: mid,
       zoom: 1.9,
       entity: { kind: 'naval', data: n },
-      titleLower: n.name.toLowerCase(),
-      keywords: `${n.name} ${n.type} ${n.description}`.toLowerCase(),
+      titleLower: normalizeSearchText(n.name),
+      keywords: buildNormalizedKeywords(`${n.name} ${n.type} ${n.description}`),
     });
   }
 
@@ -180,8 +233,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: [isl.lon, isl.lat],
       zoom: 3.4,
       entity: { kind: 'island', data: isl },
-      titleLower: isl.name.toLowerCase(),
-      keywords: `${isl.name} ${isl.strategicRole} ${isl.phases.map((p) => p.note).join(' ')}`.toLowerCase(),
+      titleLower: normalizeSearchText(isl.name),
+      keywords: buildNormalizedKeywords(`${isl.name} ${isl.strategicRole} ${isl.phases.map((p) => p.note).join(' ')}`),
     });
   }
 
@@ -197,8 +250,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: [lm.lon, lm.lat],
       zoom: Math.max(5.2, lm.minZoom + 0.5),
       entity: { kind: 'landmark', data: lm },
-      titleLower: lm.name.toLowerCase(),
-      keywords: `${lm.name} ${lm.subtitle} ${lm.kind}`.toLowerCase(),
+      titleLower: normalizeSearchText(lm.name),
+      keywords: buildNormalizedKeywords(`${lm.name} ${lm.subtitle} ${lm.kind}`),
     });
   }
 
@@ -214,8 +267,8 @@ function buildSearchEntries(): SearchEntry[] {
       coords: pz.labelCoords,
       zoom: 4.5,
       entity: { kind: 'postwar_zone', data: pz },
-      titleLower: pz.name.toLowerCase(),
-      keywords: `${pz.name} ${pz.power} ${pz.description} postwar cold war`.toLowerCase(),
+      titleLower: normalizeSearchText(pz.name),
+      keywords: buildNormalizedKeywords(`${pz.name} ${pz.power} ${pz.description} postwar cold war`),
     });
   }
 
@@ -255,31 +308,22 @@ export function searchAtlas(
   limit = 24
 ): SearchEntry[] {
   const index = getSearchIndex();
-  const q = query.slice(0, 160).trim().toLowerCase();
+  const q = normalizeSearchText(query.slice(0, 160));
 
   const filtered = category === 'all' ? index : index.filter((e) => e.category === category);
   if (!q) {
     // Curated high-interest defaults when opening search with empty query
-    const featuredIds = [
-      'battle:battle-pearl-harbor',
-      'battle:battle-dday',
-      'battle:battle-stalingrad',
-      'battle:battle-midway',
-      'unit:us-enterprise-cv6',
-      'unit:us-1-inf-big-red-one',
-      'fort:maginot-main',
-      'ch:ch-04-blitzkrieg-britain',
-      'ch:ch-10-imphal-saipan-dday',
-      'country:276',
-      'country:392',
-      'country:840',
-    ];
     const featured: SearchEntry[] = [];
-    for (const id of featuredIds) {
+    for (const id of FEATURED_SEARCH_IDS) {
       const hit = filtered.find((e) => e.id === id);
       if (hit) featured.push(hit);
     }
-    if (featured.length >= 6) return featured.slice(0, limit);
+    if (category === 'all' && featured.length >= 6) return featured.slice(0, limit);
+    if (featured.length > 0) {
+      const featuredSet = new Set(featured.map((e) => e.id));
+      const rest = filtered.filter((e) => !featuredSet.has(e.id));
+      return [...featured, ...rest].slice(0, limit);
+    }
     return filtered.slice(0, limit);
   }
 
