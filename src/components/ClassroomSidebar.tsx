@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { BattleEvent, ClassroomChapter, LayerVisibility, MilitaryUnit, UnitBranch } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
-import { WWII_GLOSSARY } from '../data/primarySources';
+import { GlossaryEntry, WWII_GLOSSARY } from '../data/primarySources';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import {
   CartographicPalette,
@@ -180,6 +180,32 @@ export function matchesTheaterFilter(theater: string, filterId: string): boolean
     return normalized.includes('global') || normalized.includes('post-war') || normalized.includes('pre-war') || normalized.includes('americas') || normalized.includes('atlantic');
   }
   return true;
+}
+
+export const GLOSSARY_CATEGORY_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'doctrine', label: 'Doctrine' },
+  { id: 'diplomacy', label: 'Diplomacy' },
+  { id: 'intelligence', label: 'Intel' },
+  { id: 'homefront', label: 'Homefront' },
+  { id: 'postwar', label: 'Post-War' },
+] as const;
+
+export function filterGlossaryEntries(
+  entries: readonly GlossaryEntry[],
+  query: string,
+  category: string
+): GlossaryEntry[] {
+  const q = normalizeSearchText(query);
+  return entries.filter((entry) => {
+    if (category !== 'all' && entry.category !== category) return false;
+    if (!q) return true;
+    return (
+      normalizeSearchText(entry.term).includes(q) ||
+      normalizeSearchText(entry.definition).includes(q) ||
+      normalizeSearchText(entry.category).includes(q)
+    );
+  });
 }
 
 export interface SidebarUnitEntry {
@@ -365,6 +391,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const [unitBranch, setUnitBranch] = useState<string>('all');
   const [onlyActiveUnits, setOnlyActiveUnits] = useState(false);
   const [matchSpotlight, setMatchSpotlight] = useState(false);
+  const [glossaryQuery, setGlossaryQuery] = useState('');
+  const [glossaryCategory, setGlossaryCategory] = useState<string>('all');
   const [exportNotice, setExportNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const exportNoticeTimerRef = useRef<number>(0);
   const factionColors = useMemo(() => getFactionColors(palette), [palette]);
@@ -407,6 +435,11 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
         onlyMajor: onlyMajorEvents,
       }),
     [eventQuery, eventTheater, onlyMajorEvents]
+  );
+
+  const filteredGlossary = useMemo(
+    () => filterGlossaryEntries(WWII_GLOSSARY, glossaryQuery, glossaryCategory),
+    [glossaryCategory, glossaryQuery]
   );
 
   if (!isOpen) return null;
@@ -1218,27 +1251,83 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-white/10">
-            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857] mb-2">
-              WWII Key Terms Glossary
+          <div className="pt-2 border-t border-white/10 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
+                WWII Key Terms Glossary
+              </span>
+              <span className="font-mono-tech text-[9px] text-[#8d9aa9]">
+                {filteredGlossary.length}/{WWII_GLOSSARY.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg bg-[#0a111a] border border-white/10 px-2 py-1">
+              <Search className="w-3 h-3 text-[#8d9aa9] shrink-0" />
+              <input
+                type="text"
+                value={glossaryQuery}
+                onChange={(e) => setGlossaryQuery(e.target.value)}
+                aria-label="Filter WWII glossary terms"
+                placeholder="Search terms (e.g. Ultra, Manhattan)…"
+                className="flex-1 bg-transparent text-[10.5px] text-[#f4efe4] placeholder-[#748294] focus:outline-none"
+              />
+              {glossaryQuery && (
+                <button
+                  onClick={() => setGlossaryQuery('')}
+                  aria-label="Clear glossary search"
+                  className="text-[#8d9aa9] hover:text-white cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {GLOSSARY_CATEGORY_FILTERS.map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => setGlossaryCategory(cat.id)}
+                  aria-pressed={glossaryCategory === cat.id}
+                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] transition cursor-pointer ${
+                    glossaryCategory === cat.id
+                      ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'
+                      : 'bg-[#131d2b] text-[#96a4b5] border border-white/8 hover:text-white'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
             </div>
             <div className="space-y-1.5">
-              {WWII_GLOSSARY.map((entry) => (
-                <details
-                  key={entry.term}
-                  className="group rounded-lg bg-[#101824]/85 border border-white/8 px-2.5 py-1.5"
-                >
-                  <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11.5px] font-semibold text-[#f1eadc] select-none">
-                    <span>{entry.term}</span>
-                    <span className="font-mono-tech text-[8.5px] uppercase text-[#8fa1b5] group-open:text-[#f0c771]">
-                      {entry.category}
-                    </span>
-                  </summary>
-                  <p className="mt-1.5 pt-1.5 border-t border-white/6 text-[11px] leading-relaxed text-[#cfd6e0]">
-                    {entry.definition}
-                  </p>
-                </details>
-              ))}
+              {filteredGlossary.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-white/12 bg-[#0d1521]/60 p-3 text-center space-y-1.5">
+                  <div className="text-[10.5px] text-[#c7d0dc]">No glossary terms match your filter.</div>
+                  <button
+                    onClick={() => {
+                      setGlossaryQuery('');
+                      setGlossaryCategory('all');
+                    }}
+                    className="px-2 py-0.5 rounded bg-[#d4a857]/20 border border-[#d4a857]/45 font-mono-tech text-[9.5px] text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
+                  >
+                    Reset Glossary Filters
+                  </button>
+                </div>
+              ) : (
+                filteredGlossary.map((entry) => (
+                  <details
+                    key={entry.term}
+                    className="group rounded-lg bg-[#101824]/85 border border-white/8 px-2.5 py-1.5"
+                  >
+                    <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11.5px] font-semibold text-[#f1eadc] select-none">
+                      <span>{entry.term}</span>
+                      <span className="font-mono-tech text-[8.5px] uppercase text-[#8fa1b5] group-open:text-[#f0c771]">
+                        {entry.category}
+                      </span>
+                    </summary>
+                    <p className="mt-1.5 pt-1.5 border-t border-white/6 text-[11px] leading-relaxed text-[#cfd6e0]">
+                      {entry.definition}
+                    </p>
+                  </details>
+                ))
+              )}
             </div>
           </div>
         </div>

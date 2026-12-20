@@ -98,4 +98,16 @@ describe('global atlas search index', () => {
     const poland = searchAtlas('Poland', 'country').find((e) => e.id === 'country:616');
     assert.equal(poland?.kindLabel, 'NATION');
   });
+
+  it('indexes all WWII Glossary entries cleanly as GLOSSARY results with chapter links (ATTR-13)', () => {
+    const manhattan = searchAtlas('Manhattan Project');
+    assert.ok(manhattan.some((e) => e.kindLabel === 'GLOSSARY' && e.title === 'Manhattan Project'));
+    const charter = searchAtlas('Atlantic Charter', 'chapter');
+    assert.ok(charter.some((e) => e.kindLabel === 'GLOSSARY' && e.title === 'Atlantic Charter' && Boolean(e.chapter)));
+    const mulberry = searchAtlas('Mulberry Harbors');
+    assert.ok(mulberry.some((e) => e.kindLabel === 'GLOSSARY'));
+    // Negative control: FEATURED_SEARCH_IDS remain unchanged and resolvable
+    const allIds = new Set(getSearchIndex().map((e) => e.id));
+    for (const fid of FEATURED_SEARCH_IDS) assert.ok(allIds.has(fid));
+  });
 });
