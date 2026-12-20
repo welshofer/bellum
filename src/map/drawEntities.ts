@@ -4,7 +4,9 @@ import {
   CartographicPalette,
   getBattleVictorColors,
   getFactionColors,
+  getIslandNodeColors,
 } from '../utils/colors';
+import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { HitTarget } from './drawOverlays';
 import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
@@ -187,6 +189,8 @@ export function drawSelectedUnitOdyssey({
   }
 }
 
+export const PACIFIC_ISLAND_HIT_MIN_ZOOM = 0.72;
+
 export interface DrawIslandsParams {
   ctx: CanvasRenderingContext2D;
   baked: BakedGlobalAtlas;
@@ -194,6 +198,8 @@ export interface DrawIslandsParams {
   day: number;
   animSec: number;
   k: number;
+  palette?: CartographicPalette;
+  factionSpotlight?: FactionSpotlight;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -201,7 +207,8 @@ export interface DrawIslandsParams {
 }
 
 /**
- * Draws Pacific island-by-island control nodes with contested battle pulses & click targets.
+ * Draws Pacific island-by-island control nodes with colorblind palette sync,
+ * faction spotlight attenuation, contested battle pulses, and Pacific-zoom click targets.
  */
 export function drawPacificIslandNodes({
   ctx,
@@ -210,23 +217,43 @@ export function drawPacificIslandNodes({
   day,
   animSec,
   k,
+  palette = 'classic',
+  factionSpotlight = 'all',
   overlayTileShifts,
   toScreenShift,
   onScreen,
   hits,
 }: DrawIslandsParams): void {
+  const islandCols = getIslandNodeColors(palette);
   for (const item of baked.pacificIslands) {
     const ist = getIslandStateAtDay(item.node, day);
+    const isIslandSel = selected?.kind === 'island' && selected.data.id === item.node.id;
+    const isContested = ist.owner === 'contested';
+    const fillCol =
+      ist.owner === 'japan'
+        ? islandCols.japan
+        : isContested
+        ? islandCols.contested
+        : islandCols.allies;
+    const nodeSpotAlpha = isIslandSel
+      ? 1
+      : isContested
+      ? Math.max(
+          getSpotlightAlpha('japan', factionSpotlight, { theater: 'pacific', lon: item.node.lon, day }),
+          getSpotlightAlpha('usa', factionSpotlight, { theater: 'pacific', lon: item.node.lon, day })
+        )
+      : getSpotlightAlpha(ist.owner === 'japan' ? 'japan' : 'usa', factionSpotlight, {
+          theater: 'pacific',
+          lon: item.node.lon,
+          day,
+        });
+
     for (const shift of overlayTileShifts) {
       const sp = toScreenShift(item.pt, shift);
       if (!onScreen(sp[0], sp[1], 24)) continue;
 
-      const isContested = ist.owner === 'contested';
-      const fillCol =
-        ist.owner === 'japan' ? '#f0863a' : ist.owner === 'contested' ? '#ffcf48' : '#4da8ff';
-
-      const isIslandSel = selected?.kind === 'island' && selected.data.id === item.node.id;
       ctx.save();
+      ctx.globalAlpha = nodeSpotAlpha;
       ctx.translate(sp[0], sp[1]);
       if (isIslandSel) {
         ctx.beginPath();
@@ -239,7 +266,7 @@ export function drawPacificIslandNodes({
         const pulse = (animSec * 1.9) % 1;
         ctx.beginPath();
         ctx.arc(0, 0, 6 + pulse * 12, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(255, 110, 64, ${(1 - pulse) * 0.92})`;
+        ctx.strokeStyle = `rgba(${islandCols.contestedPulseRgb}, ${(1 - pulse) * 0.92})`;
         ctx.lineWidth = 2.0;
         ctx.stroke();
       }
@@ -257,7 +284,7 @@ export function drawPacificIslandNodes({
       ctx.fill();
       ctx.restore();
 
-      if (k >= 1.0) {
+      if (k >= PACIFIC_ISLAND_HIT_MIN_ZOOM) {
         hits.push({
           kind: 'island',
           x: sp[0],

@@ -419,6 +419,36 @@ export function getBattleVictorColors(palette: CartographicPalette = 'classic'):
   };
 }
 
+export interface IslandNodePalette {
+  japan: string;
+  contested: string;
+  allies: string;
+  contestedPulseRgb: string;
+}
+
+/**
+ * Palette-synchronized colors for Pacific island-hopping control nodes
+ * (Classic vs Okabe-Ito Colorblind-Safe).
+ */
+export function getIslandNodeColors(
+  palette: CartographicPalette = 'classic'
+): IslandNodePalette {
+  if (palette === 'colorblind') {
+    return {
+      japan: '#ffd24d',
+      contested: '#f0a6ce',
+      allies: '#5ec0f5',
+      contestedPulseRgb: '240, 166, 206',
+    };
+  }
+  return {
+    japan: '#f0863a',
+    contested: '#ffcf48',
+    allies: '#4da8ff',
+    contestedPulseRgb: '255, 110, 64',
+  };
+}
+
 export function getGhostOutlineColor(
   controller: 'germany' | 'japan' | 'ussr' | 'western_allies' | 'italy' | 'vichy',
   palette: CartographicPalette = 'classic'

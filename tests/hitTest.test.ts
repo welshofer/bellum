@@ -13,6 +13,7 @@ import {
   recordPointerUp,
 } from '../src/map/hitTest';
 import { HitTarget } from '../src/map/drawOverlays';
+import { PACIFIC_ISLAND_HIT_MIN_ZOOM } from '../src/map/drawEntities';
 import { sampleQuadraticArc } from '../src/map/geometry';
 import { VE_DAY } from '../src/map/constants';
 import { parseDateToDay } from '../src/utils/time';
@@ -268,5 +269,11 @@ describe('priority spatial hit testing & tooltip clamping', () => {
       'battle',
       'Active battle must retain highest click priority over co-located unit'
     );
+  });
+
+  it('registers Pacific island click targets at standard Pacific Theater zoom k >= 0.72 (ATTR-11)', () => {
+    assert.equal(PACIFIC_ISLAND_HIT_MIN_ZOOM, 0.72);
+    assert.ok(0.8 >= PACIFIC_ISLAND_HIT_MIN_ZOOM, 'Standard Pacific Theater zoom (k=0.8) must allow clicking atolls');
+    assert.ok(0.5 < PACIFIC_ISLAND_HIT_MIN_ZOOM, 'Negative control: global zoomed-out view (k=0.5) suppresses crowded island hits');
   });
 });

@@ -261,16 +261,19 @@ export function drawWorldMilitaryOverlays({
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { route, pts, path2D, midPt } = item;
-        const spotAlpha = getSpotlightAlpha(route.faction, factionSpotlight, {
-          theater:
-            route.type === 'convoy_pacific'
-              ? 'pacific'
-              : route.type === 'convoy_atlantic' || route.type === 'convoy_arctic' || route.type === 'uboat_zone'
-              ? 'atlantic'
-              : undefined,
-          lon: route.coordinates[0]?.[0],
-          day,
-        });
+        const isNavalSel = sel?.kind === 'naval' && sel.data.id === route.id;
+        const spotAlpha = isNavalSel
+          ? 1
+          : getSpotlightAlpha(route.faction, factionSpotlight, {
+              theater:
+                route.type === 'convoy_pacific'
+                  ? 'pacific'
+                  : route.type === 'convoy_atlantic' || route.type === 'convoy_arctic' || route.type === 'uboat_zone'
+                  ? 'atlantic'
+                  : undefined,
+              lon: route.coordinates[0]?.[0],
+              day,
+            });
         ctx.save();
         ctx.globalAlpha = spotAlpha;
         if (route.type === 'uboat_zone') {
@@ -281,16 +284,18 @@ export function drawWorldMilitaryOverlays({
             ctx.fillStyle = blackPitPattern;
             ctx.fill(path2D);
           }
-          ctx.strokeStyle = 'rgba(245, 92, 92, 0.72)';
-          ctx.lineWidth = 1.6 / k;
-          ctx.setLineDash([6 / k, 4 / k]);
+          ctx.strokeStyle = isNavalSel ? '#ffe082' : 'rgba(245, 92, 92, 0.72)';
+          ctx.lineWidth = (isNavalSel ? 2.8 : 1.6) / k;
+          ctx.setLineDash(isNavalSel ? [] : [6 / k, 4 / k]);
           ctx.stroke(path2D);
         } else {
           const isRaider = route.type === 'raider_track';
           const isTroopship = route.type === 'troopship';
           const isAmphib = route.type === 'amphibious';
           const isPacific = route.type === 'convoy_pacific';
-          ctx.strokeStyle = isRaider
+          ctx.strokeStyle = isNavalSel
+            ? '#ffe082'
+            : isRaider
             ? 'rgba(255, 118, 72, 0.88)'
             : isTroopship
             ? 'rgba(100, 215, 255, 0.80)'
@@ -299,7 +304,8 @@ export function drawWorldMilitaryOverlays({
             : isPacific
             ? 'rgba(98, 202, 255, 0.70)'
             : 'rgba(110, 185, 235, 0.56)';
-          ctx.lineWidth = (isAmphib ? 2.4 : isTroopship || isPacific ? 2.0 : 1.6) / k;
+          const baseWidth = isAmphib ? 2.4 : isTroopship || isPacific ? 2.0 : 1.6;
+          ctx.lineWidth = (isNavalSel ? baseWidth + 1.4 : baseWidth) / k;
           ctx.setLineDash([7 / k, 5 / k]);
           ctx.lineDashOffset = -(animSec * 22) / k;
           ctx.stroke(path2D);
@@ -485,16 +491,21 @@ export function drawWorldMilitaryOverlays({
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { op, originPt: oPt, targets } = item;
-        const airSpotAlpha = getSpotlightAlpha(op.faction, factionSpotlight, {
-          lon: op.origin[0],
-          day,
-        });
+        const isAirSel = sel?.kind === 'air' && sel.data.id === op.id;
+        const airSpotAlpha = isAirSel
+          ? 1
+          : getSpotlightAlpha(op.faction, factionSpotlight, {
+              lon: op.origin[0],
+              day,
+            });
         const isVWeapon = op.type === 'v1_v2';
         const isAtomic = op.type === 'atomic';
         const isAirlift = op.type === 'airlift';
         const isAxis = op.faction === 'germany' || op.faction === 'japan';
         const isRAF = op.faction === 'uk';
-        const strokeCol = isAtomic
+        const strokeCol = isAirSel
+          ? '#ffe082'
+          : isAtomic
           ? '#fff099'
           : isVWeapon
           ? '#ff5ee2'
@@ -522,8 +533,8 @@ export function drawWorldMilitaryOverlays({
           ctx.moveTo(oPt[0], oPt[1]);
           ctx.quadraticCurveTo(cx, cy, tPt[0], tPt[1]);
           ctx.strokeStyle = strokeCol;
-          ctx.globalAlpha = (isAtomic ? 0.8 : 0.52) * airSpotAlpha;
-          ctx.lineWidth = (isAtomic ? 2.3 : isVWeapon ? 1.8 : 1.45) / k;
+          ctx.globalAlpha = (isAirSel ? 0.96 : isAtomic ? 0.8 : 0.52) * airSpotAlpha;
+          ctx.lineWidth = ((isAtomic ? 2.3 : isVWeapon ? 1.8 : 1.45) + (isAirSel ? 1.1 : 0)) / k;
           ctx.setLineDash([4 / k, 4 / k]);
           ctx.lineDashOffset = -(animSec * (isVWeapon ? 42 : 20)) / k;
           ctx.stroke();
