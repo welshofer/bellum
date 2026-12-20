@@ -1045,8 +1045,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               : day < KOREA_SPLIT_DAY
               ? bk.bordersWartimePath
               : bk.bordersPostWarPath;
-          ctx.strokeStyle = 'rgba(232, 224, 206, 0.30)';
-          ctx.lineWidth = 0.65 / k;
+          ctx.strokeStyle = themeSpec.borderStroke;
+          ctx.lineWidth = themeSpec.borderLineWidth / k;
           ctx.stroke(activeBordersPath);
         }
 
@@ -2342,6 +2342,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         telemetryOpen={telemetryOpen}
         telemetryHeight={telemetryHeight}
         presentationMode={presentationMode}
+        mapTheme={mapTheme}
       />
 
       {/* Dynamic Cartographic Scale Bar, Compass Rose & Cursor Lat/Lon Readout */}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  getAlignmentFill,
   getBattleVictorColors,
   getCountryBaseFill,
   getFactionColors,
@@ -10,7 +11,9 @@ import {
   getPostWarZoneColors,
   getPowerShading,
   getStatusMeterColors,
+  getTelemetryPaletteColors,
 } from '../src/utils/colors';
+import { getMapTheme } from '../src/utils/mapThemes';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
@@ -106,5 +109,45 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
 
     assert.notEqual(getGhostOutlineColor('germany', 'classic'), getGhostOutlineColor('germany', 'colorblind'));
     assert.notEqual(getGhostOutlineColor('ussr', 'classic'), getGhostOutlineColor('ussr', 'colorblind'));
+  });
+
+  it('wires colorblind parity into TelemetryBar/InspectorPanel/Sidebar and theme tokens into TacticalMinimap and borders (USE-3)', () => {
+    assert.notEqual(getAlignmentFill('axis', 'classic'), getAlignmentFill('axis', 'colorblind'));
+    assert.notEqual(getAlignmentFill('soviet', 'classic'), getAlignmentFill('soviet', 'colorblind'));
+    assert.notEqual(getAlignmentFill('axis', 'colorblind'), getAlignmentFill('soviet', 'colorblind'));
+
+    const classicTm = getTelemetryPaletteColors('classic');
+    const cbTm = getTelemetryPaletteColors('colorblind');
+    assert.notEqual(classicTm.atlanticBuilt, cbTm.atlanticBuilt);
+    assert.notEqual(classicTm.atlanticSunk, cbTm.atlanticSunk);
+    assert.equal(cbTm.atlanticSunkDash, '3 2', 'Colorblind Atlantic Sunk curve should include redundant dashed line encoding');
+    assert.equal(classicTm.atlanticSunkDash, undefined);
+
+    const obs = getMapTheme('obsidian');
+    const parch = getMapTheme('parchment');
+    const proj = getMapTheme('projector');
+    assert.ok(proj.borderLineWidth > obs.borderLineWidth, 'Projector theme should use thicker high-contrast political borders');
+    assert.notEqual(obs.borderStroke, proj.borderStroke);
+    assert.notEqual(obs.minimapOcean, parch.minimapOcean);
+    assert.notEqual(obs.minimapOcean, proj.minimapOcean);
+
+    const telemetrySrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'), 'utf8');
+    const inspectorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'), 'utf8');
+    const sidebarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'), 'utf8');
+    const minimapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+    assert.match(telemetrySrc, /getTelemetryPaletteColors\(palette\)/);
+    assert.match(telemetrySrc, /strokeDasharray=\{secondaryDash\}/);
+    assert.match(appSrc, /<TelemetryBar[\s\S]*palette=\{palette\}/);
+    assert.match(inspectorSrc, /getAlignmentFill\(/);
+    assert.match(inspectorSrc, /getFactionColors\(palette\)/);
+    assert.match(inspectorSrc, /getPostWarZoneColors\(palette\)/);
+    assert.doesNotMatch(inspectorSrc, /\bALIGNMENT_FILL\[/);
+    assert.match(sidebarSrc, /getPowerShading\(palette\)\.vichy/);
+    assert.match(minimapSrc, /getMapTheme\(mapTheme\)/);
+    assert.match(mapSrc, /themeSpec\.borderStroke/);
+    assert.match(mapSrc, /<TacticalMinimap[\s\S]*mapTheme=\{mapTheme\}/);
   });
 });

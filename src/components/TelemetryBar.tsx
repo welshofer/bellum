@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Anchor, BarChart3, Eye, EyeOff, Factory, Plane, X } from 'lucide-react';
 import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../data/telemetry';
+import { CartographicPalette, getTelemetryPaletteColors } from '../utils/colors';
 import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayLong, formatDayShort, parseDateToDay } from '../utils/time';
 
 interface TelemetryBarProps {
@@ -11,6 +12,7 @@ interface TelemetryBarProps {
   leftSidebarOpen: boolean;
   rightSidebarOpen: boolean;
   onHeightChange?: (heightPx: number) => void;
+  palette?: CartographicPalette;
 }
 
 const CHART_W = 160;
@@ -82,6 +84,7 @@ interface InteractiveSparklineProps {
   primaryColor: string;
   secondaryPath?: { line: string; area: string };
   secondaryColor?: string;
+  secondaryDash?: string;
   currentDay: number;
   playheadX: number;
   onScrubDay?: (day: number) => void;
@@ -93,6 +96,7 @@ const InteractiveSparkline: React.FC<InteractiveSparklineProps> = ({
   primaryColor,
   secondaryPath,
   secondaryColor,
+  secondaryDash,
   currentDay,
   playheadX,
   onScrubDay,
@@ -172,7 +176,13 @@ const InteractiveSparkline: React.FC<InteractiveSparklineProps> = ({
       {secondaryPath && secondaryColor && (
         <>
           <path d={secondaryPath.area} fill={secondaryColor} fillOpacity="0.16" />
-          <path d={secondaryPath.line} fill="none" stroke={secondaryColor} strokeWidth="1.5" />
+          <path
+            d={secondaryPath.line}
+            fill="none"
+            stroke={secondaryColor}
+            strokeWidth="1.5"
+            strokeDasharray={secondaryDash}
+          />
         </>
       )}
       <path d={primaryPath.line} fill="none" stroke={primaryColor} strokeWidth="1.6" />
@@ -197,6 +207,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   leftSidebarOpen,
   rightSidebarOpen,
   onHeightChange,
+  palette = 'classic',
 }) => {
   const [showCasualties, setShowCasualties] = useState(true);
   const [isCompact, setIsCompact] = useState<boolean>(() =>
@@ -235,6 +246,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
 
   const tm = sampleTelemetryAtDay(currentDay);
   const atlanticWinning = tm.alliedBuiltK >= tm.atlanticSunkK;
+  const pal = getTelemetryPaletteColors(palette);
 
   const bothSidebars = !isCompact && leftSidebarOpen && rightSidebarOpen;
 
@@ -303,27 +315,27 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1">
-              <Anchor className="w-3 h-3 text-[#7ac8ff]" /> PACIFIC CARRIERS
+              <Anchor className="w-3 h-3" style={{ color: pal.usnCarriersText }} /> PACIFIC CARRIERS
             </span>
             <span>
-              <strong className="text-[#7ac8ff]">{tm.usnCarriers}</strong>
+              <strong style={{ color: pal.usnCarriersText }}>{tm.usnCarriers}</strong>
               <span className="text-[#697788]"> vs </span>
-              <strong className="text-[#ff9c59]">{tm.ijnCarriers}</strong>
+              <strong style={{ color: pal.ijnCarriersText }}>{tm.ijnCarriers}</strong>
             </span>
           </div>
           <InteractiveSparkline
             primaryPath={SPARKLINES.usnCarriers}
-            primaryColor="#3d9cf0"
+            primaryColor={pal.usnCarriers}
             secondaryPath={SPARKLINES.ijnCarriers}
-            secondaryColor="#e87932"
+            secondaryColor={pal.ijnCarriers}
             currentDay={currentDay}
             playheadX={playheadX}
             onScrubDay={onChangeDay}
             ariaLabel="Pacific Fleet Carriers 1931 to 1946 trend chart"
           />
           <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span className="text-[#7ac8ff]">USN / Allied</span>
-            <span className="text-[#ff9c59]">Imp. Japan</span>
+            <span style={{ color: pal.usnCarriersText }}>USN / Allied</span>
+            <span style={{ color: pal.ijnCarriersText }}>Imp. Japan</span>
           </div>
         </div>
 
@@ -331,25 +343,26 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1">
-              <Factory className="w-3 h-3 text-[#6fe8b6]" /> ATLANTIC SHIPPING
+              <Factory className="w-3 h-3" style={{ color: pal.atlanticBuiltText }} /> ATLANTIC SHIPPING
             </span>
-            <span className={atlanticWinning ? 'text-[#6fe8b6]' : 'text-[#ff7878]'}>
+            <span style={{ color: atlanticWinning ? pal.atlanticBuiltText : pal.atlanticSunkText }}>
               {tm.alliedBuiltK}k / -{tm.atlanticSunkK}k
             </span>
           </div>
           <InteractiveSparkline
             primaryPath={SPARKLINES.alliedBuilt}
-            primaryColor="#44cf95"
+            primaryColor={pal.atlanticBuilt}
             secondaryPath={SPARKLINES.atlanticSunk}
-            secondaryColor="#e64b4e"
+            secondaryColor={pal.atlanticSunk}
+            secondaryDash={pal.atlanticSunkDash}
             currentDay={currentDay}
             playheadX={playheadX}
             onScrubDay={onChangeDay}
             ariaLabel="Battle of the Atlantic shipping built vs sunk trend chart"
           />
           <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span className="text-[#6fe8b6]">Built (Liberty)</span>
-            <span className="text-[#ff7878]">U-Boat Sunk</span>
+            <span style={{ color: pal.atlanticBuiltText }}>Built (Liberty)</span>
+            <span style={{ color: pal.atlanticSunkText }}>U-Boat Sunk{pal.atlanticSunkDash ? ' (dashed)' : ''}</span>
           </div>
         </div>
 
@@ -360,24 +373,25 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
               <Plane className="w-3 h-3 text-[#f0c771]" /> AIRCRAFT / YR
             </span>
             <span>
-              <strong className="text-[#7ec4ff]">{tm.alliedAircraftK}k</strong>
+              <strong style={{ color: pal.alliedAirText }}>{tm.alliedAircraftK}k</strong>
               <span className="text-[#697788]"> vs </span>
-              <strong className="text-[#f2787a]">{tm.axisAircraftK}k</strong>
+              <strong style={{ color: pal.axisAirText }}>{tm.axisAircraftK}k</strong>
             </span>
           </div>
           <InteractiveSparkline
             primaryPath={SPARKLINES.alliedAir}
-            primaryColor="#4fa8f5"
+            primaryColor={pal.alliedAir}
             secondaryPath={SPARKLINES.axisAir}
-            secondaryColor="#cf3e44"
+            secondaryColor={pal.axisAir}
+            secondaryDash={pal.axisAirDash}
             currentDay={currentDay}
             playheadX={playheadX}
             onScrubDay={onChangeDay}
             ariaLabel="Annual aircraft production Allies vs Axis trend chart"
           />
           <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span className="text-[#7ec4ff]">Allies + USSR</span>
-            <span className="text-[#f2787a]">Axis Powers</span>
+            <span style={{ color: pal.alliedAirText }}>Allies + USSR</span>
+            <span style={{ color: pal.axisAirText }}>Axis Powers</span>
           </div>
         </div>
 
@@ -390,7 +404,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             </div>
             <InteractiveSparkline
               primaryPath={SPARKLINES.casualties}
-              primaryColor="#e06b52"
+              primaryColor={pal.casualties}
               currentDay={currentDay}
               playheadX={playheadX}
               onScrubDay={onChangeDay}

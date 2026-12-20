@@ -934,10 +934,18 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   <span className="text-[#ddd7ca]">{row.label}</span>
                 </div>
               ))}
-              <div className="flex items-center gap-2.5">
-                <span className="w-4 h-3 rounded-sm border border-dashed border-[#d8a4e0] bg-[#82488a]/60 shrink-0" />
-                <span className="text-[#ddd7ca]">Vichy Regime Control (1940–42)</span>
-              </div>
+              {(() => {
+                const vichyStyle = getPowerShading(palette).vichy;
+                return (
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="w-4 h-3 rounded-sm border border-dashed shrink-0"
+                      style={{ borderColor: vichyStyle.stroke, backgroundColor: vichyStyle.fill }}
+                    />
+                    <span className="text-[#ddd7ca]">Vichy Regime Control (1940–42)</span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
