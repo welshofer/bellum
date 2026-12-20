@@ -1,5 +1,5 @@
 import { SampledUnitState } from '../data/units';
-import { FACTION_COLORS } from '../utils/colors';
+import { CartographicPalette, getFactionColors } from '../utils/colors';
 
 export interface DrawUnitBadgeParams {
   ctx: CanvasRenderingContext2D;
@@ -8,6 +8,7 @@ export interface DrawUnitBadgeParams {
   y: number;
   isSelected: boolean;
   isDeception: boolean;
+  palette?: CartographicPalette;
   measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
 }
 
@@ -22,9 +23,11 @@ export function drawMilitaryUnitBadge({
   y,
   isSelected,
   isDeception,
+  palette = 'classic',
   measureCached,
 }: DrawUnitBadgeParams): void {
-  const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
+  const factionColors = getFactionColors(palette);
+  const fCol = factionColors[su.unit.faction] || factionColors.allies;
   const cw = isSelected ? 32 : 28;
   const ch = isSelected ? 21 : 18;
 

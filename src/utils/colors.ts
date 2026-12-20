@@ -348,3 +348,72 @@ export const POSTWAR_ZONE_COLORS = {
   ussr: { fill: POWER_SHADING.ussr.fill, stroke: POWER_SHADING.ussr.stroke, hatch: POWER_SHADING.ussr.hatch, label: 'Soviet Occupation Zone' },
   poland_admin: { fill: 'rgba(78, 96, 135, 0.55)', stroke: '#9db4e6', hatch: 'rgba(130, 155, 210, 0.42)', label: 'Polish Administration (East of Oder-Neisse)' },
 };
+
+const COLORBLIND_FACTION_COLORS: typeof FACTION_COLORS = {
+  ...FACTION_COLORS,
+  germany: { bg: '#8a3908', border: '#ff9652', text: '#fff5ee', arrow: '#e66100', name: 'Nazi Germany (Wehrmacht)' },
+  japan: { bg: '#7d5708', border: '#f5cb5c', text: '#fffbeb', arrow: '#e69f00', name: 'Empire of Japan (IJA / IJN)' },
+  italy: { bg: '#6e3a59', border: '#f0a6ce', text: '#fff2fa', arrow: '#cc79a7', name: 'Kingdom of Italy' },
+  ussr: { bg: '#0c5c58', border: '#56ebd8', text: '#edfffe', arrow: '#009e8a', name: 'Soviet Union (Red Army)' },
+};
+
+const COLORBLIND_POSTWAR_ZONE_COLORS: typeof POSTWAR_ZONE_COLORS = {
+  ...POSTWAR_ZONE_COLORS,
+  ussr: {
+    fill: COLORBLIND_POWER_SHADING.ussr.fill,
+    stroke: COLORBLIND_POWER_SHADING.ussr.stroke,
+    hatch: COLORBLIND_POWER_SHADING.ussr.hatch,
+    label: 'Soviet Occupation Zone',
+  },
+};
+
+export function getFactionColors(palette: CartographicPalette = 'classic'): typeof FACTION_COLORS {
+  return palette === 'colorblind' ? COLORBLIND_FACTION_COLORS : FACTION_COLORS;
+}
+
+export function getPostWarZoneColors(
+  palette: CartographicPalette = 'classic'
+): typeof POSTWAR_ZONE_COLORS {
+  return palette === 'colorblind' ? COLORBLIND_POSTWAR_ZONE_COLORS : POSTWAR_ZONE_COLORS;
+}
+
+export function getBattleVictorColors(palette: CartographicPalette = 'classic'): {
+  axisFill: string;
+  axisAura: string;
+  ussrFill: string;
+  ussrAura: string;
+  alliesFill: string;
+  alliesAura: string;
+} {
+  if (palette === 'colorblind') {
+    return {
+      axisFill: '#e66100',
+      axisAura: 'rgba(230, 97, 0, 0.44)',
+      ussrFill: '#00a896',
+      ussrAura: 'rgba(0, 168, 150, 0.40)',
+      alliesFill: '#4ea8f5',
+      alliesAura: 'rgba(78, 168, 245, 0.38)',
+    };
+  }
+  return {
+    axisFill: '#e64548',
+    axisAura: 'rgba(235, 72, 72, 0.42)',
+    ussrFill: '#3ec987',
+    ussrAura: 'rgba(68, 215, 142, 0.38)',
+    alliesFill: '#4ea8f5',
+    alliesAura: 'rgba(85, 175, 255, 0.38)',
+  };
+}
+
+export function getGhostOutlineColor(
+  controller: 'germany' | 'japan' | 'ussr' | 'western_allies' | 'italy' | 'vichy',
+  palette: CartographicPalette = 'classic'
+): string {
+  const ps = getPowerShading(palette);
+  if (controller === 'japan') return ps.japan.stroke;
+  if (controller === 'western_allies') return ps.western_allies.stroke;
+  if (controller === 'ussr') return ps.ussr.stroke;
+  if (controller === 'italy') return ps.italy.stroke;
+  if (controller === 'vichy') return ps.vichy.stroke;
+  return ps.germany.stroke;
+}
