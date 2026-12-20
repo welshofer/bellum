@@ -89,4 +89,18 @@ describe('time utilities', () => {
     // Negative control: raw parseDateToDay overflows Feb 31 into Mar 2
     assert.equal(formatDayISO(parseDateToDay('1944-02-31')), '1944-03-02');
   });
+
+  it('floors negative fractional playback days consistently and falls back cleanly on NaN (FUNC-2)', () => {
+    const dDay = parseDateToDay('1944-06-06');
+    assert.ok(dDay < 0, 'WWII Unix epoch day indices are negative');
+    // 65% and 99% through June 6 must remain June 6 (not round up to June 7)
+    assert.equal(formatDayISO(dDay + 0.65), '1944-06-06');
+    assert.equal(formatDayLong(dDay + 0.99), 'June 6, 1944');
+    assert.equal(formatDayShort(dDay + 0.51), 'Jun 6, 1944');
+    assert.equal(formatDayISO(dDay + 0.01), '1944-06-06');
+    // Non-finite inputs must fall back safely instead of emitting NaN strings
+    assert.equal(formatDayISO(Number.NaN), MIN_DATE_STR);
+    assert.equal(formatDayLong(Number.POSITIVE_INFINITY), 'September 1, 1931');
+    assert.equal(getWarPhase(Number.NaN).label, 'MANCHURIA & RISE OF AXIS');
+  });
 });
