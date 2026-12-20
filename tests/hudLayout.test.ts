@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   TopHudState,
   computeStoryCardInsets,
@@ -8,6 +10,7 @@ import {
   resolvePresentationToggle,
   shouldAutoFollowChapter,
 } from '../src/utils/hudLayout';
+import { ModalErrorBoundary, resolveSafeResetUrl } from '../src/components/ErrorBoundary';
 import { parseDateToDay } from '../src/utils/time';
 
 test('computeTopHudOffsets prevents vertical overlap across all 64 top-center HUD combinations', () => {
@@ -243,4 +246,41 @@ test('shouldAutoFollowChapter ignores paused jumps and active unit tracking (FUN
     }),
     true
   );
+});
+
+test('resolveSafeResetUrl guards opaque/file origins and ModalErrorBoundary isolates all 4 lazy modals (STAB-8)', () => {
+  assert.equal(
+    resolveSafeResetUrl({ origin: 'https://bellum.edu', pathname: '/atlas/', protocol: 'https:' }),
+    'https://bellum.edu/atlas/'
+  );
+  assert.equal(
+    resolveSafeResetUrl({ origin: 'http://127.0.0.1:5173', pathname: '', protocol: 'http:' }),
+    'http://127.0.0.1:5173/'
+  );
+  // Negative controls: opaque sandboxed iframe origin and local file:// must return null
+  assert.equal(
+    resolveSafeResetUrl({ origin: 'null', pathname: '/index.html', protocol: 'file:' }),
+    null
+  );
+  assert.equal(
+    resolveSafeResetUrl({ origin: 'null', pathname: '/embed', protocol: 'https:' }),
+    null
+  );
+  assert.equal(
+    resolveSafeResetUrl({ origin: '', pathname: '/index.html', protocol: 'file:' }),
+    null
+  );
+
+  // ModalErrorBoundary error state derivation & toast callback
+  const derived = ModalErrorBoundary.getDerivedStateFromError(new Error('ChunkLoadError'));
+  assert.equal(derived.hasError, true);
+  assert.equal(derived.errorMessage, 'ChunkLoadError');
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  for (const modal of ['LazySearchModal', 'LazyQuickStartTour', 'LazyQuizModal', 'LazyBookmarkDeckModal']) {
+    const idx = appSrc.indexOf(`<${modal}`);
+    assert.ok(idx > 0, `Expected ${modal} in App.tsx`);
+    const preceding = appSrc.slice(Math.max(0, idx - 320), idx);
+    assert.match(preceding, /<ModalErrorBoundary/, `${modal} must be wrapped in ModalErrorBoundary`);
+  }
 });
