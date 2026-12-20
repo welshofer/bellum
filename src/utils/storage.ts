@@ -35,14 +35,24 @@ export function safeParseJSON<T>(
   }
 }
 
+function getStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function readStorage<T>(
   key: string,
   fallback: T,
   validate?: (value: unknown) => value is T
 ): T {
-  if (typeof window === 'undefined' || !window.localStorage) return fallback;
+  const storage = getStorage();
+  if (!storage) return fallback;
   try {
-    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${key}`);
+    const raw = storage.getItem(`${STORAGE_PREFIX}${key}`);
     return safeParseJSON(raw, fallback, validate);
   } catch {
     return fallback;
@@ -50,9 +60,14 @@ export function readStorage<T>(
 }
 
 export function writeStorage<T>(key: string, value: T): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return false;
+  const storage = getStorage();
+  if (!storage) return false;
   try {
-    window.localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(value));
+    const serialized = JSON.stringify(value);
+    if (typeof serialized !== 'string' || serialized.length > MAX_JSON_BYTES) {
+      return false;
+    }
+    storage.setItem(`${STORAGE_PREFIX}${key}`, serialized);
     return true;
   } catch {
     return false;
@@ -60,9 +75,10 @@ export function writeStorage<T>(key: string, value: T): boolean {
 }
 
 export function removeStorage(key: string): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  const storage = getStorage();
+  if (!storage) return;
   try {
-    window.localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
+    storage.removeItem(`${STORAGE_PREFIX}${key}`);
   } catch {
     // Ignore restricted storage environments
   }
