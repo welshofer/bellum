@@ -30,18 +30,57 @@ export function resolveFocusTrapWrapTarget(
   return currentIndex >= count - 1 ? 0 : null;
 }
 
+export interface FocusableElementLike {
+  parentElement: FocusableElementLike | null;
+  hidden?: boolean;
+  inert?: boolean;
+  getAttribute(name: string): string | null;
+  hasAttribute(name: string): boolean;
+  style?: { display?: string; visibility?: string };
+}
+
+/**
+ * Checks whether an element is genuinely focusable inside `container`,
+ * walking ancestors up to `container` and rejecting elements inside
+ * `display: none`, `visibility: hidden`, `[hidden]`, `[inert]`, or `[aria-hidden="true"]` subtrees.
+ */
+export function isElementFocusableInTree(
+  el: FocusableElementLike | null | undefined,
+  container: FocusableElementLike | null | undefined,
+  getComputedStyleFn?: (
+    node: FocusableElementLike
+  ) => { display?: string; visibility?: string } | null
+): boolean {
+  if (!el) return false;
+  if (el.hasAttribute('disabled')) return false;
+  const resolveStyle =
+    getComputedStyleFn ??
+    (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+      ? (node: FocusableElementLike) =>
+          typeof Element !== 'undefined' && node instanceof Element
+            ? window.getComputedStyle(node)
+            : (node.style ?? null)
+      : (node: FocusableElementLike) => node.style ?? null);
+
+  let cur: FocusableElementLike | null = el;
+  let depth = 0;
+  while (cur && depth < 128) {
+    if (cur.getAttribute('aria-hidden') === 'true') return false;
+    if (cur.hidden === true || cur.hasAttribute('hidden')) return false;
+    if (cur.inert === true || cur.hasAttribute('inert')) return false;
+    const style = resolveStyle(cur);
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+    if (cur === container) break;
+    cur = cur.parentElement;
+    depth += 1;
+  }
+  return true;
+}
+
 function getVisibleFocusableElements(container: HTMLElement): HTMLElement[] {
   const nodes = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-  return nodes.filter((el) => {
-    if (el.getAttribute('aria-hidden') === 'true') return false;
-    if (el.hasAttribute('disabled')) return false;
-    // Allow sr-only inputs (e.g. file upload input styled with sr-only) while skipping display:none
-    const style = typeof window !== 'undefined' && window.getComputedStyle
-      ? window.getComputedStyle(el)
-      : null;
-    if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
-    return true;
-  });
+  // Allow sr-only inputs (e.g. file upload input styled with sr-only) while skipping hidden/inert subtrees
+  return nodes.filter((el) => isElementFocusableInTree(el, container));
 }
 
 /**

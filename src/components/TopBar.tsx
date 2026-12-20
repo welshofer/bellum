@@ -25,6 +25,7 @@ import {
 import { CameraView } from '../types/ww2';
 import { CAMERA_VIEWS } from '../data/operations';
 import { useDismissablePopover } from '../hooks/useDismissablePopover';
+import { isElementFocusableInTree } from '../hooks/useFocusTrap';
 
 export type ShareLinkOutcome = 'copied' | 'address_bar_only' | 'unavailable';
 
@@ -145,10 +146,19 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const toolsMenuRef = useRef<HTMLDivElement>(null);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
   const menuItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const menuInitialFocusRef = useRef<'first' | 'last'>('first');
   const toolsMenuRefs = useMemo(() => [toolsMenuRef], []);
-  const closeToolsMenu = useCallback(() => {
+  const getVisibleMenuItems = useCallback(
+    () =>
+      menuItemRefs.current.filter(
+        (el): el is HTMLButtonElement => Boolean(el) && isElementFocusableInTree(el, toolsMenuRef.current)
+      ),
+    []
+  );
+  const closeToolsMenu = useCallback((returnFocusToTrigger = true) => {
     const returnFocus = Boolean(
-      typeof document !== 'undefined' &&
+      returnFocusToTrigger &&
+        typeof document !== 'undefined' &&
         toolsMenuRef.current &&
         toolsMenuRef.current.contains(document.activeElement)
     );
@@ -164,27 +174,49 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   useEffect(() => {
     if (!toolsMenuOpen) return;
     const rafId = window.requestAnimationFrame(() => {
-      menuItemRefs.current[0]?.focus();
+      const items = getVisibleMenuItems();
+      if (items.length === 0) return;
+      const target = menuInitialFocusRef.current === 'last' ? items[items.length - 1] : items[0];
+      menuInitialFocusRef.current = 'first';
+      target?.focus();
     });
     return () => window.cancelAnimationFrame(rafId);
+  }, [getVisibleMenuItems, toolsMenuOpen]);
+
+  useEffect(() => {
+    if (!toolsMenuOpen || typeof window === 'undefined') return;
+    const onResize = () => {
+      if (window.innerWidth >= 1536) {
+        setToolsMenuOpen(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, [toolsMenuOpen]);
 
-  const handleToolsMenuKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    const items = menuItemRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
-    if (items.length === 0) return;
-    const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
-    const nextIdx = resolveMenuFocusIndex(activeIdx < 0 ? 0 : activeIdx, items.length, e.key);
-    if (nextIdx !== null) {
-      e.preventDefault();
-      e.stopPropagation();
-      items[nextIdx]?.focus();
-    }
-  }, []);
+  const handleToolsMenuKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === 'Tab') {
+        setToolsMenuOpen(false);
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const items = getVisibleMenuItems();
+      if (items.length === 0) return;
+      const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      const nextIdx = resolveMenuFocusIndex(activeIdx < 0 ? 0 : activeIdx, items.length, e.key);
+      if (nextIdx !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        items[nextIdx]?.focus();
+      }
+    },
+    [getVisibleMenuItems]
+  );
 
   useEffect(() => () => {
     window.clearTimeout(copyTimerRef.current);
@@ -476,10 +508,14 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <div ref={toolsMenuRef} className="relative 2xl:hidden">
           <button
             ref={toolsTriggerRef}
-            onClick={() => setToolsMenuOpen((v) => !v)}
+            onClick={() => {
+              menuInitialFocusRef.current = 'first';
+              setToolsMenuOpen((v) => !v);
+            }}
             onKeyDown={(e) => {
               if (!toolsMenuOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault();
+                menuInitialFocusRef.current = e.key === 'ArrowUp' ? 'last' : 'first';
                 setToolsMenuOpen(true);
               }
             }}
@@ -570,7 +606,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 aria-checked={quizOpen}
                 onClick={() => {
                   onToggleQuiz();
-                  closeToolsMenu();
+                  closeToolsMenu(false);
                 }}
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >

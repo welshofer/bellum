@@ -329,4 +329,14 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     const tourSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuickStartTour.tsx'), 'utf8');
     assert.match(tourSrc, /aria-current=\{i === step \? 'step' : undefined\}/);
   });
+
+  it('fixes TopBar overflow menu Tab close, ArrowUp last-item focus, modal focus handoff, and 2xl resize auto-close (USE-14)', () => {
+    const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+    assert.match(topBarSrc, /menuInitialFocusRef\.current = e\.key === 'ArrowUp' \? 'last' : 'first'/);
+    assert.match(topBarSrc, /if \(e\.key === 'Tab'\)\s*\{\s*setToolsMenuOpen\(false\);\s*return;\s*\}/);
+    assert.match(topBarSrc, /closeToolsMenu = useCallback\(\(returnFocusToTrigger = true\)/);
+    assert.match(topBarSrc, /onToggleQuiz\(\);\s*closeToolsMenu\(false\);/);
+    assert.match(topBarSrc, /if \(window\.innerWidth >= 1536\)\s*\{\s*setToolsMenuOpen\(false\);/);
+    assert.match(topBarSrc, /isElementFocusableInTree\(el, toolsMenuRef\.current\)/);
+  });
 });
