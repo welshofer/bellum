@@ -9,6 +9,7 @@ import {
   computeStoryCardInsets,
   computeTopHudOffsets,
   formatLiveRegionAnnouncement,
+  reconcileSidebarsForWidth,
   resolvePresentationToggle,
   shouldAutoFollowChapter,
 } from '../src/utils/hudLayout';
@@ -495,4 +496,33 @@ test('clamps StoryCaptionCard & Slide Presenter insets on compact viewports and 
   assert.match(appSrc, /computeSlidePresenterInsets\(/);
   const clampCount = (appSrc.match(/max-w-\[calc\(100vw-24px\)\]/g) || []).length;
   assert.ok(clampCount >= 5, `Expected >=5 top-center HUD banners clamped with max-w-[calc(100vw-24px)], found ${clampCount}`);
+});
+
+test('reconciles overlapping sidebars on resize, forwards dynamic bottomClearancePx, and polishes QuickStartTour (USE-21)', () => {
+  // Below 1024px when both sidebars are open, left closes while inspector retains priority
+  assert.deepEqual(reconcileSidebarsForWidth(true, true, 768), { leftOpen: false, rightOpen: true });
+  assert.deepEqual(reconcileSidebarsForWidth(true, true, 390), { leftOpen: false, rightOpen: true });
+  // Only one open below 1024px stays open untouched
+  assert.deepEqual(reconcileSidebarsForWidth(true, false, 768), { leftOpen: true, rightOpen: false });
+  assert.deepEqual(reconcileSidebarsForWidth(false, true, 768), { leftOpen: false, rightOpen: true });
+  // Negative control: desktop widths >= 1024px keep both sidebars open simultaneously
+  assert.deepEqual(reconcileSidebarsForWidth(true, true, 1024), { leftOpen: true, rightOpen: true });
+  assert.deepEqual(reconcileSidebarsForWidth(true, true, 1440), { leftOpen: true, rightOpen: true });
+
+  const sidebarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'), 'utf8');
+  const inspectorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'), 'utf8');
+  assert.match(sidebarSrc, /style=\{\{\s*bottom:\s*`\$\{bottomClearancePx\}px`\s*\}\}/);
+  assert.match(inspectorSrc, /style=\{\{\s*bottom:\s*`\$\{bottomClearancePx\}px`\s*\}\}/);
+  assert.doesNotMatch(sidebarSrc, /bottom-32/);
+  assert.doesNotMatch(inspectorSrc, /bottom-32/);
+
+  const tourSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuickStartTour.tsx'), 'utf8');
+  assert.match(tourSrc, /min-w-\[24px\] min-h-\[24px\]/);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /reconcileSidebarsForWidth\(/);
+  assert.ok((appSrc.match(/bottomClearancePx=\{bottomDock\.dockClearancePx\}/g) || []).length >= 3);
+  assert.match(appSrc, /flyTo\(\[-0\.75, 49\.6\], 6\.4, 'custom'\)/);
+  assert.match(appSrc, /onTryCompareStats=\{\(\) => \{\s*handleDismissTour\(\);\s*setIsPlaying\(false\);/);
+  assert.match(appSrc, /const hasTrackedUnitBanner = Boolean\(trackedUnitId\) && !isTourVisible;/);
 });

@@ -165,6 +165,22 @@ export function computeSlidePresenterInsets(
 }
 
 /**
+ * Reconciles left & right sidebar open state when a viewport shrinks below 1024px,
+ * closing the left sidebar if both are open so the inspector retains priority
+ * without colliding over the narrow map viewport.
+ */
+export function reconcileSidebarsForWidth(
+  leftOpen: boolean,
+  rightOpen: boolean,
+  widthPx: number
+): { leftOpen: boolean; rightOpen: boolean } {
+  if (Number.isFinite(widthPx) && widthPx < 1024 && leftOpen && rightOpen) {
+    return { leftOpen: false, rightOpen: true };
+  }
+  return { leftOpen, rightOpen };
+}
+
+/**
  * Toggling Presentation Mode off while Story Mode is active cleanly exits Story Mode
  * so the documentary lower-third never collides with reopened sidebars or TelemetryBar.
  */

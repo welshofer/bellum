@@ -43,6 +43,7 @@ import {
   computeTopHudOffsets,
   ensureLayerForEntity,
   formatLiveRegionAnnouncement,
+  reconcileSidebarsForWidth,
   resolvePresentationToggle,
   shouldAutoFollowChapter,
 } from './utils/hudLayout';
@@ -178,9 +179,19 @@ export function App() {
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 1024 : false
   );
+  const rightOpenRef = useRef<boolean>(rightOpen);
+  rightOpenRef.current = rightOpen;
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onResize = () => setIsCompactViewport(window.innerWidth < 1024);
+    const onResize = () => {
+      const w = window.innerWidth;
+      setIsCompactViewport(w < 1024);
+      if (w < 1024) {
+        setLeftOpen((prevLeft) =>
+          reconcileSidebarsForWidth(prevLeft, rightOpenRef.current, w).leftOpen
+        );
+      }
+    };
     onResize();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -374,17 +385,20 @@ export function App() {
     [currentDay, ghostBenchmark, showAxisPeak]
   );
 
+  const isTourVisible =
+    tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
   const hasPresentationBanner = presentationMode && !storyMode;
+  const hasTrackedUnitBanner = Boolean(trackedUnitId) && !isTourVisible;
   const hasGhostCompareBanner = showAxisPeak && !quizOpen && !tourOpen;
   const hasGhostDeltas = Boolean(ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3);
   const hasSpotlightBanner = factionSpotlight !== 'all' && !quizOpen && !tourOpen;
   const hasSlidePresenterBar =
-    presentingDeck && !storyMode && !bookmarksOpen && bookmarks.length > 0;
+    presentingDeck && !storyMode && !bookmarksOpen && !isTourVisible && bookmarks.length > 0;
   const topHud = useMemo(
     () =>
       computeTopHudOffsets({
         hasPresentationBanner,
-        hasTrackedUnit: Boolean(trackedUnitId),
+        hasTrackedUnit: hasTrackedUnitBanner,
         hasGhostCompare: hasGhostCompareBanner,
         hasGhostDeltas,
         hasSpotlight: hasSpotlightBanner,
@@ -399,8 +413,8 @@ export function App() {
       hasPresentationBanner,
       hasSlidePresenterBar,
       hasSpotlightBanner,
+      hasTrackedUnitBanner,
       shareToast,
-      trackedUnitId,
     ]
   );
 
@@ -1049,8 +1063,6 @@ export function App() {
   }, [activeChapter.id, handleSelectChapter]);
   const handleExitStoryMode = useCallback(() => exitStoryMode(true), [exitStoryMode]);
 
-  const isTourVisible =
-    tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
   const hasSelection = selected !== null;
 
   // Classroom Keyboard Shortcuts (extracted hook)
@@ -1246,6 +1258,7 @@ export function App() {
         onClose={handleCloseLeft}
         activeTab={sidebarTab}
         onTabChange={setSidebarTab}
+        bottomClearancePx={bottomDock.dockClearancePx}
       />
 
       {/* Right Classroom Briefing & Entity Dossier Inspector */}
@@ -1262,6 +1275,7 @@ export function App() {
         onToggleTrackUnit={handleToggleTrackUnit}
         onPlayUnitOdyssey={handlePlayUnitOdyssey}
         onReplayBattle={handleReplayBattle}
+        bottomClearancePx={bottomDock.dockClearancePx}
       />
 
       {/* Share / Export / Action Feedback Toast */}
@@ -1301,7 +1315,7 @@ export function App() {
       )}
 
       {/* Live Unit Camera Tracking Pill */}
-      {trackedUnit && (
+      {trackedUnit && !isTourVisible && (
         <div
           style={{ top: `${topHud.trackedUnitTopPx}px` }}
           className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl transition-all"
@@ -1549,7 +1563,7 @@ export function App() {
               onTryDDay={() => {
                 setIsPlaying(false);
                 setDayBoth(parseDateToDay('1944-06-06'));
-                flyTo([-0.75, 49.6], 6.4, 'west-uk');
+                flyTo([-0.75, 49.6], 6.4, 'custom');
               }}
               onTrySearch={() => {
                 handleDismissTour();
@@ -1557,6 +1571,7 @@ export function App() {
               }}
               onTryCompareStats={() => {
                 handleDismissTour();
+                setIsPlaying(false);
                 setDayBoth(parseDateToDay('1945-04-15'));
                 setShowAxisPeak(true);
                 setGhostBenchmark('peak-1942');

@@ -306,6 +306,7 @@ interface ClassroomSidebarProps {
   onClose: () => void;
   activeTab?: SidebarTabId;
   onTabChange?: (tab: SidebarTabId) => void;
+  bottomClearancePx?: number;
 }
 
 export interface LayerToggleItemSpec {
@@ -376,6 +377,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   onClose,
   activeTab,
   onTabChange,
+  bottomClearancePx = 128,
 }) => {
   const [internalTab, setInternalTab] = useState<SidebarTabId>('chapters');
   const tab = activeTab ?? internalTab;
@@ -456,7 +458,10 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   };
 
   return (
-    <aside className="war-panel absolute top-16 left-3 bottom-32 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden">
+    <aside
+      style={{ bottom: `${bottomClearancePx}px` }}
+      className="war-panel absolute top-16 left-3 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden"
+    >
       {/* Tab Bar */}
       <div className="flex items-center justify-between gap-1 border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-1.5 py-2">
         <div

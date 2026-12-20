@@ -71,4 +71,15 @@ describe('TacticalMinimap pointer coordinate clamping (FUNC-4)', () => {
     assert.match(minimapSrc, /setPointerCapture/);
     assert.match(minimapSrc, /touch-none/);
   });
+
+  it('guards ResizeObserver, prevents stroke distortion via non-scaling-stroke, and bounds TelemetryBar height (USE-21)', () => {
+    const telemetrySrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'),
+      'utf8'
+    );
+    assert.match(telemetrySrc, /typeof ResizeObserver !== 'undefined'/);
+    const nonScalingCount = (telemetrySrc.match(/vectorEffect="non-scaling-stroke"/g) || []).length;
+    assert.ok(nonScalingCount >= 3, `Expected >=3 non-scaling-stroke SVG elements, found ${nonScalingCount}`);
+    assert.match(telemetrySrc, /max-h-\[45vh\] overflow-y-auto/);
+  });
 });

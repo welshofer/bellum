@@ -183,10 +183,17 @@ const InteractiveSparkline: React.FC<InteractiveSparklineProps> = ({
             stroke={secondaryColor}
             strokeWidth="1.5"
             strokeDasharray={secondaryDash}
+            vectorEffect="non-scaling-stroke"
           />
         </>
       )}
-      <path d={primaryPath.line} fill="none" stroke={primaryColor} strokeWidth="1.6" />
+      <path
+        d={primaryPath.line}
+        fill="none"
+        stroke={primaryColor}
+        strokeWidth="1.6"
+        vectorEffect="non-scaling-stroke"
+      />
       <line
         x1={playheadX}
         y1={0}
@@ -194,6 +201,7 @@ const InteractiveSparkline: React.FC<InteractiveSparklineProps> = ({
         y2={CHART_H}
         stroke="#ffe082"
         strokeWidth="1.4"
+        vectorEffect="non-scaling-stroke"
       />
       <circle cx={playheadX} cy={3} r="2.1" fill="#ffe082" />
     </svg>
@@ -234,9 +242,16 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
     if (!el || !onHeightChange) return;
     const report = () => onHeightChange(Math.ceil(el.getBoundingClientRect().height));
     report();
-    const ro = new ResizeObserver(report);
-    ro.observe(el);
-    return () => ro.disconnect();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(report);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', report);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', report);
+    };
   }, [isOpen, onHeightChange, showCasualties, leftSidebarOpen, rightSidebarOpen]);
 
   const playheadX = useMemo(
@@ -260,7 +275,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         right: !isCompact && rightSidebarOpen ? '366px' : '12px',
         bottom: `${bottomPx}px`,
       }}
-      className="war-panel absolute z-20 rounded-xl px-3.5 py-2.5 transition-all"
+      className="war-panel absolute z-20 max-h-[45vh] overflow-y-auto rounded-xl px-3.5 py-2.5 transition-all"
     >
       <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0 overflow-hidden">
