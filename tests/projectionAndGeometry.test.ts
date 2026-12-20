@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  WORLD_H,
   WORLD_W,
   adjustTransformOnResize,
   chooseScaleBar,
   clampCameraSnapshotLat,
+  computeMinimapRects,
   computeTileShifts,
+  constrainVerticalPanY,
   haversineKm,
   interpolateGreatCircle,
   invertGlobal,
@@ -243,5 +246,34 @@ describe('map geometry helpers & morph rules', () => {
     // Source check: duplicate main-ctx bk.italyPath fill in Layer A3 is gone
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.doesNotMatch(mapSrc, /if \(bk\.italyPath && day >= ITALY_ARM_DAY && day <= ITALY_END_DAY\)/);
+  });
+
+  it('constrains vertical pan within polar bounds and clips minimap boxes without Pacific seam (STAB-4)', () => {
+    // Zoomed-in vertical pan cannot drag world off top or bottom of viewport
+    assert.ok(constrainVerticalPanY(50_000, 2, 900) <= 140);
+    assert.ok(constrainVerticalPanY(-50_000, 2, 900) >= 900 - WORLD_H * 2 - 140);
+    // Zoomed-out global view keeps map vertically centered within padding
+    assert.ok(constrainVerticalPanY(10_000, 0.5, 900) <= 900 - WORLD_H * 0.5 + 140);
+    assert.ok(constrainVerticalPanY(-10_000, 0.5, 900) >= -140);
+
+    // Minimap on default Global View (ww > WORLD_W) emits exactly 1 seamless full-width box (zero Pacific seam)
+    const globalRects = computeMinimapRects(
+      { wx: -180, wy: -100, ww: WORLD_W * 1.19, wh: WORLD_H * 0.85 },
+      352,
+      216
+    );
+    assert.equal(globalRects.length, 1);
+    assert.equal(globalRects[0].x, 0);
+    assert.equal(globalRects[0].w, 352);
+    // Negative wy clips top edge cleanly to 0 while keeping true clipped bottom (not shifting box downward)
+    assert.equal(globalRects[0].y, 0);
+    const expectedBottom = ((-100 + WORLD_H * 0.85) / WORLD_H) * 216;
+    assert.ok(Math.abs(globalRects[0].h - expectedBottom) < 1e-4);
+
+    // Wrapping zoomed box near antimeridian splits cleanly into right and left clipped halves
+    const wrapped = computeMinimapRects({ wx: WORLD_W * 0.85, wy: 200, ww: WORLD_W * 0.3, wh: 400 }, 352, 216);
+    assert.equal(wrapped.length, 2);
+    assert.ok(Math.abs(wrapped[0].x + wrapped[0].w - 352) < 1e-4);
+    assert.equal(wrapped[1].x, 0);
   });
 });
