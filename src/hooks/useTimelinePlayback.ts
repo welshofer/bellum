@@ -15,10 +15,10 @@ export const MAJOR_DISPATCH_EVENTS = BATTLE_EVENTS.filter((b) => b.importance ==
 export function resolvePlayStartDay(
   currentDay: number,
   loopChapter: boolean,
-  activeChapter: Pick<ClassroomChapter, 'jumpDate' | 'endDate'>
+  activeChapter: Pick<ClassroomChapter, 'startDate' | 'endDate'>
 ): number | null {
   if (loopChapter) {
-    const chStart = parseDateToDay(activeChapter.jumpDate);
+    const chStart = parseDateToDay(activeChapter.startDate);
     const chEnd = parseDateToDay(activeChapter.endDate);
     if (currentDay >= chEnd - 1 || currentDay < chStart) {
       return clamp(chStart, MIN_DAY, MAX_DAY);
@@ -113,6 +113,14 @@ export function useTimelinePlayback({
   const lastDispatchCheckDayRef = useRef<number>(currentDay);
   const dispatchTimerRef = useRef<number>(0);
   const wasPlayingRef = useRef<boolean>(isPlaying);
+  const loopBoundsRef = useRef<{ start: number; end: number }>({
+    start: parseDateToDay(activeChapter.startDate),
+    end: parseDateToDay(activeChapter.endDate),
+  });
+  loopBoundsRef.current = {
+    start: parseDateToDay(activeChapter.startDate),
+    end: parseDateToDay(activeChapter.endDate),
+  };
 
   // Flush fractional dayRef into both dayRef and React currentDay on playing -> paused transition
   useEffect(() => {
@@ -153,18 +161,17 @@ export function useTimelinePlayback({
     dispatchTimerRef.current = 0;
   }, []);
 
-  // Smooth 60fps Playback Loop: updates dayRef every frame (zero lag on Canvas!)
+  // Smooth 60fps Playback Loop: updates dayRef every frame (zero lag on Canvas, zero chapter-boundary rAF restarts!)
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
     let lastTs = performance.now();
     let lastUiSync = 0;
-    const chStart = parseDateToDay(activeChapter.jumpDate);
-    const chEnd = parseDateToDay(activeChapter.endDate);
 
     const tick = (now: number) => {
       const dt = (now - lastTs) / 1000;
       lastTs = now;
+      const { start: chStart, end: chEnd } = loopBoundsRef.current;
       const step = stepPlaybackFrame(
         dayRef.current,
         dt,
@@ -189,14 +196,5 @@ export function useTimelinePlayback({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [
-    activeChapter.endDate,
-    activeChapter.jumpDate,
-    dayRef,
-    isPlaying,
-    loopChapter,
-    setCurrentDay,
-    setIsPlaying,
-    speedDaysPerSec,
-  ]);
+  }, [dayRef, isPlaying, loopChapter, setCurrentDay, setIsPlaying, speedDaysPerSec]);
 }

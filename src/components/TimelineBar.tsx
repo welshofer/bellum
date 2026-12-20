@@ -82,7 +82,7 @@ const WAR_HEATMAP = buildWarIntensityProfile(BATTLE_EVENTS, 64);
 
 const CHAPTER_NOTCHES_PCT = CLASSROOM_CHAPTERS.slice(1).map((ch) => ({
   id: ch.id,
-  pct: ((parseDateToDay(ch.jumpDate) - MIN_DAY) / TOTAL_DAYS) * 100,
+  pct: ((parseDateToDay(ch.startDate) - MIN_DAY) / TOTAL_DAYS) * 100,
 }));
 
 const ERA_SEGMENTS_PCT = [
@@ -128,10 +128,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
   const progressPct = ((currentDay - MIN_DAY) / TOTAL_DAYS) * 100;
 
   const chapterWindowPct = useMemo(() => {
-    const s = ((parseDateToDay(activeChapter.jumpDate) - MIN_DAY) / TOTAL_DAYS) * 100;
+    const s = ((parseDateToDay(activeChapter.startDate) - MIN_DAY) / TOTAL_DAYS) * 100;
     const e = ((parseDateToDay(activeChapter.endDate) - MIN_DAY) / TOTAL_DAYS) * 100;
     return { left: clamp(s, 0, 100), width: clamp(e - s, 0.5, 100 - s) };
-  }, [activeChapter.endDate, activeChapter.jumpDate]);
+  }, [activeChapter.endDate, activeChapter.startDate]);
 
   const majorPins = useMemo(() => {
     const raw = BATTLE_EVENTS.filter((e) => e.importance === 3)

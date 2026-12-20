@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASSROOM_CHAPTERS } from '../src/data/operations';
+import { resolveChapterForDay } from '../src/data/globalOperations';
 import {
   MAJOR_DISPATCH_EVENTS,
   findCrossedDispatchEvent,
@@ -12,16 +13,34 @@ import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
 test('resolvePlayStartDay wraps at MAX_DAY and respects chapter loop bounds', () => {
   const ch4 = CLASSROOM_CHAPTERS[3];
-  const ch4Start = parseDateToDay(ch4.jumpDate);
+  const ch4Start = parseDateToDay(ch4.startDate);
   const ch4End = parseDateToDay(ch4.endDate);
 
   assert.equal(resolvePlayStartDay(MAX_DAY, false, ch4), MIN_DAY);
   assert.equal(resolvePlayStartDay(MAX_DAY - 0.5, false, ch4), MIN_DAY);
   assert.equal(resolvePlayStartDay(parseDateToDay('1944-06-06'), false, ch4), null);
 
-  // When chapter loop is active and playhead sits at end of chapter, wrap to chapter start
+  // When chapter loop is active and playhead sits at end of chapter, wrap to chapter startDate (not jumpDate)
   assert.equal(resolvePlayStartDay(ch4End, true, ch4), ch4Start);
   assert.equal(resolvePlayStartDay(ch4Start + 10, true, ch4), null);
+});
+
+test('all 14 chapters partition [MIN_DAY, MAX_DAY] contiguously without overlap so Ch 6 & Ch 7 loop cleanly (FUNC-6)', () => {
+  assert.equal(parseDateToDay(CLASSROOM_CHAPTERS[0].startDate), MIN_DAY);
+  assert.equal(parseDateToDay(CLASSROOM_CHAPTERS[CLASSROOM_CHAPTERS.length - 1].endDate), MAX_DAY);
+  for (let i = 0; i < CLASSROOM_CHAPTERS.length; i++) {
+    const ch = CLASSROOM_CHAPTERS[i];
+    const s = parseDateToDay(ch.startDate);
+    const e = parseDateToDay(ch.endDate);
+    assert.ok(s < e, `Chapter ${ch.id} must have startDate < endDate`);
+    // Every day inside [startDate, endDate] must resolve back to the SAME chapter (no loop escape)
+    assert.equal(resolveChapterForDay(s, CLASSROOM_CHAPTERS).id, ch.id);
+    assert.equal(resolveChapterForDay(e, CLASSROOM_CHAPTERS).id, ch.id);
+    if (i > 0) {
+      const prevEnd = parseDateToDay(CLASSROOM_CHAPTERS[i - 1].endDate);
+      assert.equal(s, prevEnd + 1, `Chapter ${ch.id} must start exactly 1 day after ${CLASSROOM_CHAPTERS[i - 1].id}`);
+    }
+  }
 });
 
 test('stepPlaybackFrame clamps large dt spikes, loops chapters, and halts at MAX_DAY', () => {
