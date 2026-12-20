@@ -7,7 +7,53 @@ import {
 } from '../utils/colors';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { HitTarget } from './drawOverlays';
+import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
 import { isWorldWrapSeam } from './projection';
+
+export interface OdysseyLabelCandidate {
+  x: number;
+  y: number;
+  width: number;
+  isEndpoint: boolean;
+  isCurrent: boolean;
+}
+
+/**
+ * Selects non-overlapping YYYY-MM milestone date pills along a selected unit's odyssey path,
+ * giving highest priority to the currently reached milestone and route endpoints.
+ */
+export function selectVisibleOdysseyLabels(
+  candidates: readonly OdysseyLabelCandidate[],
+  pad = 2
+): boolean[] {
+  const visible = new Array<boolean>(candidates.length).fill(false);
+  const placed: ScreenLabelBox[] = [];
+  const order: number[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    if (candidates[i].isCurrent) order.push(i);
+  }
+  for (let i = 0; i < candidates.length; i++) {
+    if (!candidates[i].isCurrent && candidates[i].isEndpoint) order.push(i);
+  }
+  for (let i = 0; i < candidates.length; i++) {
+    if (!candidates[i].isCurrent && !candidates[i].isEndpoint) order.push(i);
+  }
+
+  for (let k = 0; k < order.length; k++) {
+    const idx = order[k];
+    const c = candidates[idx];
+    const box: ScreenLabelBox = {
+      x: c.x - c.width * 0.5,
+      y: c.y - 18,
+      w: c.width,
+      h: 12,
+    };
+    if (tryPlaceScreenLabelBox(box, placed, pad)) {
+      visible[idx] = true;
+    }
+  }
+  return visible;
+}
 
 export interface DrawOdysseyParams {
   ctx: CanvasRenderingContext2D;
@@ -76,11 +122,45 @@ export function drawSelectedUnitOdyssey({
 
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
+    let currentIdx = -1;
+    for (let i = 0; i < cachedWps.length; i++) {
+      if (cachedWps[i].day <= day) currentIdx = i;
+    }
+
+    ctx.font = '700 8px "IBM Plex Mono", monospace';
+    const labelCandidates: OdysseyLabelCandidate[] = [];
+    const pinDrawData: {
+      sp: [number, number];
+      isReached: boolean;
+      yrMo: string;
+      tw: number;
+      candIdx: number;
+    }[] = [];
+
     for (let i = 0; i < cachedWps.length; i++) {
       const wp = cachedWps[i];
       const sp = toScreenShift(wp.worldPt, shift);
       if (!onScreen(sp[0], sp[1], 24)) continue;
       const isReached = wp.day <= day;
+      const yrMo = unit.waypoints[i]?.date.slice(0, 7) || '';
+      const tw = yrMo ? measureCached(ctx, yrMo) + 6 : 0;
+      let candIdx = -1;
+      if (yrMo) {
+        candIdx = labelCandidates.length;
+        labelCandidates.push({
+          x: sp[0],
+          y: sp[1],
+          width: tw,
+          isEndpoint: i === 0 || i === cachedWps.length - 1,
+          isCurrent: i === currentIdx,
+        });
+      }
+      pinDrawData.push({ sp, isReached, yrMo, tw, candIdx });
+    }
+
+    const visibleLabels = selectVisibleOdysseyLabels(labelCandidates, 2);
+    for (let i = 0; i < pinDrawData.length; i++) {
+      const { sp, isReached, yrMo, tw, candIdx } = pinDrawData[i];
       ctx.beginPath();
       ctx.arc(sp[0], sp[1], isReached ? 4.2 : 3.2, 0, Math.PI * 2);
       ctx.fillStyle = isReached ? '#ffe082' : '#0f1722';
@@ -89,10 +169,7 @@ export function drawSelectedUnitOdyssey({
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      const yrMo = unit.waypoints[i]?.date.slice(0, 7) || '';
-      if (yrMo) {
-        ctx.font = '700 8px "IBM Plex Mono", monospace';
-        const tw = measureCached(ctx, yrMo) + 6;
+      if (yrMo && candIdx >= 0 && visibleLabels[candIdx]) {
         ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
         ctx.beginPath();
         ctx.roundRect(sp[0] - tw / 2, sp[1] - 18, tw, 12, 3);

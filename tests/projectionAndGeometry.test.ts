@@ -53,6 +53,7 @@ import {
 } from '../src/map/constants';
 import { getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
 import { computeAirArcLift } from '../src/map/drawOverlays';
+import { selectVisibleOdysseyLabels } from '../src/map/drawEntities';
 import { computeUnitChevronOffset } from '../src/map/drawUnitBadge';
 import { computeProjectedHeadingDeg } from '../src/data/units';
 import { parseDateToDay } from '../src/utils/time';
@@ -576,5 +577,33 @@ describe('map geometry helpers & morph rules', () => {
       Math.abs(northHeading - screenSlopeDeg) < 0.2,
       `Expected 60°N heading (${northHeading.toFixed(2)}°) to match Miller screen slope (${screenSlopeDeg.toFixed(2)}°)`
     );
+  });
+
+  it('unifies multi-layer label deconfliction and prioritizes odyssey endpoint/current date pills (ATTR-9)', () => {
+    // 1. Overlapping odyssey pills suppress crowded middle waypoints while keeping current + endpoints
+    const crowded = selectVisibleOdysseyLabels([
+      { x: 100, y: 100, width: 42, isEndpoint: true, isCurrent: false },
+      { x: 106, y: 100, width: 42, isEndpoint: false, isCurrent: false },
+      { x: 112, y: 100, width: 42, isEndpoint: false, isCurrent: true },
+      { x: 220, y: 100, width: 42, isEndpoint: true, isCurrent: false },
+    ]);
+    assert.equal(crowded[2], true, 'Current milestone pill must win over overlapping neighbors');
+    assert.equal(crowded[3], true, 'Unobstructed end milestone must stay visible');
+    assert.equal(crowded[1], false, 'Crowded intermediate pill overlapping current milestone must yield');
+    // Negative control: well-spaced waypoints all remain visible
+    const spaced = selectVisibleOdysseyLabels([
+      { x: 100, y: 100, width: 42, isEndpoint: true, isCurrent: false },
+      { x: 180, y: 100, width: 42, isEndpoint: false, isCurrent: true },
+      { x: 260, y: 100, width: 42, isEndpoint: true, isCurrent: false },
+    ]);
+    assert.deepEqual(spaced, [true, true, true]);
+
+    // 2. Source verification: hoisted tierPass, unified placedLabels, and layer gating on 38th Parallel / Vichy
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /for \(const tierPass of \[1, 2\] as const\) \{\s*if \(tierPass === 2 && k < 1\.9\) continue;\s*for \(const shift of tileShifts\)/);
+    assert.doesNotMatch(mapSrc, /placedLandmarkPills/);
+    assert.match(mapSrc, /intDay >= KOREA_SPLIT_DAY && ly\.frontlines && k >= 1\.5/);
+    assert.match(mapSrc, /ly\.political && isDayInInclusiveRange\(day, VICHY_START, VICHY_END\) && k >= 1\.8/);
+    assert.match(mapSrc, /isPostWarEurope && ly\.political && k >= 2\.2/);
   });
 });

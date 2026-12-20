@@ -1368,8 +1368,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
         }
 
-        // Key Global Cities (Tier 1 first, then Tier 2, with screen-space AABB collision rejection!)
-        const placedCityLabels: ScreenLabelBox[] = [];
+        // Unified Screen-Space Label Deconfliction (Tier-1 cities -> Tier-2 cities -> Zones -> Regional -> UK Sites -> Landmarks)
+        const placedLabels: ScreenLabelBox[] = [];
         const zonePieColors = getPostWarZoneColors(activePalette);
         const pieQuadrants = [
           zonePieColors.usa.stroke,
@@ -1377,9 +1377,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           zonePieColors.france.stroke,
           zonePieColors.ussr.stroke,
         ];
-        for (const shift of tileShifts) {
-          for (const tierPass of [1, 2] as const) {
-            if (tierPass === 2 && k < 1.9) continue;
+        for (const tierPass of [1, 2] as const) {
+          if (tierPass === 2 && k < 1.9) continue;
+          for (const shift of tileShifts) {
             for (const item of bk.cities) {
               if (item.city.tier !== tierPass) continue;
               if (k < 0.92 && !GLOBAL_HUBS.has(item.city.name)) continue;
@@ -1436,8 +1436,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 w: tw,
                 h: lh,
               };
-              if (!tryPlaceScreenLabelBox(labelBox, placedCityLabels, 2) && !isFourPowerPie) {
+              const placed = tryPlaceScreenLabelBox(labelBox, placedLabels, 2);
+              if (!placed && !isFourPowerPie) {
                 continue;
+              }
+              if (!placed && isFourPowerPie) {
+                placedLabels.push(labelBox);
               }
               ctx.textAlign = nearBattle ? 'center' : 'left';
               ctx.textBaseline = 'middle';
@@ -1447,10 +1451,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.fillText(item.city.name, lx, lyPos);
             }
           }
+        }
 
-          // Post-War Zone Labels (Germany at k >= 2.2, Austria at k >= 3.2)
-          if (isPostWarEurope && k >= 2.2) {
+        for (const shift of tileShifts) {
+          // Post-War Zone Labels (Germany at k >= 2.2, Austria at k >= 3.2; gated on ly.political & deconflicted)
+          if (isPostWarEurope && ly.political && k >= 2.2) {
             ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
             const shortNames: Record<string, string> = {
               'zone-british-germany': 'BRITISH ZONE',
               'zone-us-germany': 'U.S. ZONE',
@@ -1470,6 +1477,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.font = pz.isAustria
                 ? '700 8px "IBM Plex Mono", monospace'
                 : '700 9.5px "IBM Plex Mono", monospace';
+              const tw = measureCached(ctx, txt);
+              const lh = pz.isAustria ? 9 : 11;
+              const zoneBox: ScreenLabelBox = { x: sp[0] - tw * 0.5, y: sp[1] - lh * 0.5, w: tw, h: lh };
+              if (!tryPlaceScreenLabelBox(zoneBox, placedLabels, 2)) continue;
               ctx.fillStyle = 'rgba(0,0,0,0.82)';
               ctx.fillText(txt, sp[0] + 1, sp[1] + 1);
               ctx.fillStyle = '#ffffff';
@@ -1477,25 +1488,33 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             }
           }
 
-          // Korea 38th Parallel Label (Aug 1945+)
-          if (intDay >= KOREA_SPLIT_DAY && k >= 1.5) {
+          // Korea 38th Parallel Label (Aug 1945+, gated on ly.frontlines & deconflicted)
+          if (intDay >= KOREA_SPLIT_DAY && ly.frontlines && k >= 1.5) {
             const kp = toScreenShift(bk.korea38LabelPt, shift);
             if (onScreen(kp[0], kp[1])) {
-              ctx.textAlign = 'left';
               ctx.font = '700 8.5px "IBM Plex Mono", monospace';
-              ctx.fillStyle = '#ff8c8c';
-              ctx.fillText('38TH PARALLEL', kp[0] + 4, kp[1]);
+              const tw = measureCached(ctx, '38TH PARALLEL');
+              if (tryPlaceScreenLabelBox({ x: kp[0] + 4, y: kp[1] - 5, w: tw, h: 10 }, placedLabels, 2)) {
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#ff8c8c';
+                ctx.fillText('38TH PARALLEL', kp[0] + 4, kp[1]);
+              }
             }
           }
 
-          // Vichy France Label
-          if (isDayInInclusiveRange(day, VICHY_START, VICHY_END) && k >= 1.8) {
+          // Vichy France Label (gated on ly.political & deconflicted)
+          if (ly.political && isDayInInclusiveRange(day, VICHY_START, VICHY_END) && k >= 1.8) {
             const vp = toScreenShift(bk.vichyLabelPt, shift);
             if (onScreen(vp[0], vp[1])) {
-              ctx.textAlign = 'center';
               ctx.font = '700 9.5px "Cinzel", serif';
-              ctx.fillStyle = '#edd2f0';
-              ctx.fillText('VICHY FRANCE', vp[0], vp[1]);
+              const tw = measureCached(ctx, 'VICHY FRANCE');
+              if (tryPlaceScreenLabelBox({ x: vp[0] - tw * 0.5, y: vp[1] - 5.5, w: tw, h: 11 }, placedLabels, 2)) {
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#edd2f0';
+                ctx.fillText('VICHY FRANCE', vp[0], vp[1]);
+              }
             }
           }
 
@@ -1556,17 +1575,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             }
           }
 
-          // UK Build-Up Staging Pill Badges
+          // UK Build-Up Staging Pill Badges (deconflicted via shared placedLabels)
           if (ly.ukBuildup && k >= 3.8) {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.font = '600 8px "IBM Plex Mono", monospace';
             for (const item of bk.ukSites) {
-              if (day < item.startDay || day > item.endDay) continue;
+              if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
               const sp = toScreenShift(item.pt, shift);
               if (!onScreen(sp[0], sp[1])) continue;
               const yOff = item.site.id === 'uk-solent-mulberry' ? -20 : 20;
               const tw = measureCached(ctx, item.site.label) + 8;
+              const ukBox: ScreenLabelBox = { x: sp[0] - tw / 2, y: sp[1] + yOff - 6, w: tw, h: 12 };
+              if (!tryPlaceScreenLabelBox(ukBox, placedLabels, 2)) continue;
               ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
               ctx.beginPath();
               ctx.roundRect(sp[0] - tw / 2, sp[1] + yOff - 6, tw, 12, 3);
@@ -1579,11 +1600,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             }
           }
         }
-        // Multi-Scale Tactical Zoom-In Battleground Landmarks (iterate overlayTileShifts so >180° Hawaii sites always render!)
-        const placedLandmarkPills: ScreenLabelBox[] = [];
+        // Multi-Scale Tactical Zoom-In Battleground Landmarks (shared placedLabels across wrapped tiles!)
         for (const shift of overlayTileShifts) {
           for (const item of bk.tacticalLandmarks) {
-            if (day < item.startDay || day > item.endDay) continue;
+            if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
             if (k < item.lm.minZoom) continue;
             const alpha = clamp((k - item.lm.minZoom) / 0.8 + 0.35, 0.35, 1);
             const sp = toScreenShift(item.pt, shift);
@@ -1593,7 +1613,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             ctx.font = '700 8.5px "IBM Plex Mono", monospace';
             const tw = measureCached(ctx, item.lm.name) + 8;
             const pillBox: ScreenLabelBox = { x: sp[0] + 7, y: sp[1] - 7, w: tw, h: 13 };
-            const showPill = isLmSelected || tryPlaceScreenLabelBox(pillBox, placedLandmarkPills, 2);
+            const placed = tryPlaceScreenLabelBox(pillBox, placedLabels, 2);
+            const showPill = isLmSelected || placed;
+            if (isLmSelected && !placed) {
+              placedLabels.push(pillBox);
+            }
 
             ctx.save();
             ctx.globalAlpha = isLmSelected ? 1 : alpha;
