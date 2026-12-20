@@ -1587,7 +1587,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         // Subtle tapered tactical motion wakes behind moving units + leader lines for displaced counters
         for (const item of positioned) {
           const { su, shift } = item;
-          const spotAlpha = getSpotlightAlpha(su.unit.faction, activeSpotlight);
+          const spotAlpha = getSpotlightAlpha(su.unit.faction, activeSpotlight, {
+            theater: su.unit.theater,
+            lon: su.lon,
+            day,
+          });
           if (su.isMoving && su.trail.length >= 2) {
             const fCol = activeFactionColors[su.unit.faction] || activeFactionColors.allies;
             ctx.save();
@@ -1634,7 +1638,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           const { su, x, y, shift } = item;
           const isSelected = sel?.kind === 'unit' && sel.data.id === su.unit.id;
           const isDeception = su.status === 'deception';
-          const spotAlpha = isSelected ? 1 : getSpotlightAlpha(su.unit.faction, activeSpotlight);
+          const spotAlpha = isSelected
+            ? 1
+            : getSpotlightAlpha(su.unit.faction, activeSpotlight, {
+                theater: su.unit.theater,
+                lon: su.lon,
+                day,
+              });
 
           ctx.save();
           ctx.globalAlpha = su.opacity * spotAlpha;

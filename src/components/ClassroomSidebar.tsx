@@ -20,6 +20,7 @@ import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import {
   CartographicPalette,
   FACTION_COLORS,
+  getBattleVictorColors,
   getCountryBaseFill,
   getPowerShading,
 } from '../utils/colors';
@@ -92,7 +93,7 @@ const CHRONO_BATTLES = [...BATTLE_EVENTS]
   .map((b) => ({ b, day: parseDateToDay(b.date) }))
   .sort((a, b) => a.day - b.day);
 
-const EVENT_THEATER_FILTERS = [
+export const EVENT_THEATER_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'europe', label: 'Europe' },
   { id: 'east', label: 'East Front' },
@@ -100,17 +101,63 @@ const EVENT_THEATER_FILTERS = [
   { id: 'asia', label: 'China/Asia' },
   { id: 'africa', label: 'Africa/Med' },
   { id: 'atlantic', label: 'Atlantic' },
-];
+] as const;
 
-function matchesTheaterFilter(theater: string, filterId: string): boolean {
+const CANONICAL_THEATER_FILTERS: Record<string, readonly string[]> = {
+  'air war': ['europe'],
+  americas: ['pacific'],
+  atlantic: ['atlantic'],
+  balkans: ['europe'],
+  'burma / india': ['asia'],
+  china: ['asia'],
+  'china / manchuria': ['asia'],
+  'east africa': ['africa'],
+  'eastern front': ['east'],
+  europe: ['europe'],
+  germany: ['europe'],
+  'india / burma': ['asia'],
+  japan: ['pacific'],
+  manchuria: ['asia'],
+  mediterranean: ['africa'],
+  'mongolia / manchuria': ['asia'],
+  normandy: ['europe'],
+  north: ['europe'],
+  'north africa': ['africa'],
+  pacific: ['pacific'],
+  poland: ['europe', 'east'],
+  'post-war': ['europe'],
+  'post-war asia': ['asia'],
+  'pre-war': ['europe'],
+  'se asia': ['asia'],
+  'se asia / pacific': ['asia', 'pacific'],
+  spain: ['europe'],
+  uk: ['europe'],
+  'western front': ['europe'],
+};
+
+export function matchesTheaterFilter(theater: string, filterId: string): boolean {
   if (filterId === 'all') return true;
-  const t = theater.toLowerCase();
-  if (filterId === 'europe') return t.includes('west') || t.includes('europe') || t.includes('france') || t.includes('britain') || t.includes('germany') || t.includes('normandy') || t.includes('poland') || t.includes('nordic') || t.includes('balkan');
-  if (filterId === 'east') return t.includes('east') || t.includes('soviet') || t.includes('russia') || t.includes('stalingrad') || t.includes('poland') || t.includes('finland');
-  if (filterId === 'pacific') return t.includes('pacific') || t.includes('japan') || t.includes('philippines') || t.includes('midway') || t.includes('guadalcanal');
-  if (filterId === 'asia') return t.includes('china') || t.includes('asia') || t.includes('burma') || t.includes('india') || t.includes('manchuria') || t.includes('malaya');
-  if (filterId === 'africa') return t.includes('africa') || t.includes('med') || t.includes('italy') || t.includes('egypt') || t.includes('sicily') || t.includes('ethiopia');
-  if (filterId === 'atlantic') return t.includes('atlantic');
+  const normalized = theater.trim().toLowerCase();
+  const mapped = CANONICAL_THEATER_FILTERS[normalized];
+  if (mapped) return mapped.includes(filterId);
+
+  // Safe fallback for any future theater labels without substring collisions (e.g. East Africa ≠ East Front)
+  if (filterId === 'africa') {
+    return normalized.includes('africa') || normalized.includes('med') || normalized.includes('italy') || normalized.includes('egypt') || normalized.includes('sicily') || normalized.includes('ethiopia');
+  }
+  if (filterId === 'east') {
+    return (normalized.includes('eastern') || normalized.includes('soviet') || normalized.includes('russia') || normalized.includes('stalingrad') || normalized.includes('poland') || normalized.includes('finland')) && !normalized.includes('africa') && !normalized.includes('asia');
+  }
+  if (filterId === 'europe') {
+    return normalized.includes('west') || normalized.includes('europe') || normalized.includes('france') || normalized.includes('britain') || normalized.includes('uk') || normalized.includes('germany') || normalized.includes('normandy') || normalized.includes('poland') || normalized.includes('nordic') || normalized.includes('balkan') || normalized.includes('spain') || normalized.includes('air war');
+  }
+  if (filterId === 'pacific') {
+    return normalized.includes('pacific') || normalized.includes('japan') || normalized.includes('philippines') || normalized.includes('midway') || normalized.includes('guadalcanal');
+  }
+  if (filterId === 'asia') {
+    return normalized.includes('china') || normalized.includes('asia') || normalized.includes('burma') || normalized.includes('india') || normalized.includes('manchuria') || normalized.includes('malaya');
+  }
+  if (filterId === 'atlantic') return normalized.includes('atlantic');
   return true;
 }
 
@@ -516,16 +563,17 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               </div>
             ) : (
               filteredEvents.map(({ b }) => {
+                const victorPalette = getBattleVictorColors(palette);
                 const dotCol =
                   b.type === 'atomic'
                     ? '#fff099'
                     : b.victor === 'axis'
-                    ? '#e64548'
+                    ? victorPalette.axisFill
                     : b.victor === 'ussr'
-                    ? '#3ec987'
+                    ? victorPalette.ussrFill
                     : b.victor === 'political'
                     ? '#d4a857'
-                    : '#4ea8f5';
+                    : victorPalette.alliesFill;
                 return (
                   <button
                     key={b.id}
