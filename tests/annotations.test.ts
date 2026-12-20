@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createAnnotation, sanitizeAnnotations } from '../src/utils/annotations';
 import { parseBookmarksJson } from '../src/utils/bookmarks';
 import { parseDirectDateQuery } from '../src/utils/searchIndex';
@@ -62,5 +64,17 @@ describe('classroom custom map annotations & pins', () => {
       ),
       []
     );
+  });
+
+  it('uses loaded IBM Plex Mono in drawAnnotations and invalidates Canvas font caches on document.fonts load (ATTR-7)', () => {
+    const annDrawSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawAnnotations.ts'), 'utf8');
+    assert.doesNotMatch(annDrawSrc, /JetBrains Mono/i);
+    assert.match(annDrawSrc, /"IBM Plex Mono"/);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /document\.fonts\.ready\.then\(flushFontCaches\)/);
+    assert.match(mapSrc, /addEventListener\?\.\('loadingdone', flushFontCaches\)/);
+    assert.match(mapSrc, /textWidthCacheRef\.current\.clear\(\)/);
+    assert.match(mapSrc, /lastStaticSigRef\.current = ''/);
   });
 });

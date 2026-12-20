@@ -24,8 +24,8 @@ export function drawMapAnnotations({
 }: DrawAnnotationsParams): void {
   if (annotations.length === 0) return;
 
-  const labelFont = '600 10.5px "JetBrains Mono", monospace';
-  const numFont = '700 9.5px "JetBrains Mono", monospace';
+  const labelFont = '600 10.5px "IBM Plex Mono", monospace';
+  const numFont = '700 9.5px "IBM Plex Mono", monospace';
 
   for (let i = 0; i < annotations.length; i++) {
     const pin = annotations[i];
