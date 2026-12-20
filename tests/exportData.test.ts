@@ -144,4 +144,36 @@ describe('CSV and Markdown war-diary timeline exporter', () => {
       (globalThis as Record<string, unknown>).window = origWin;
     }
   });
+
+  it('revokes Blob URL immediately in finally when link.click() throws inside downloadTextFile (REL-8)', () => {
+    const origUrl = globalThis.URL;
+    const origDoc = (globalThis as Record<string, unknown>).document;
+    const origWin = (globalThis as Record<string, unknown>).window;
+    const origCreate = origUrl.createObjectURL;
+    const origRevoke = origUrl.revokeObjectURL;
+    const revoked: string[] = [];
+    try {
+      (globalThis as Record<string, unknown>).document = {
+        createElement: () => ({
+          href: '',
+          download: '',
+          click: () => {
+            throw new Error('Simulated click failure');
+          },
+        }),
+      };
+      (globalThis as Record<string, unknown>).window = { setTimeout: () => 1 };
+      origUrl.createObjectURL = () => 'blob:rel8-export-data';
+      origUrl.revokeObjectURL = (u: string) => {
+        revoked.push(u);
+      };
+      assert.throws(() => downloadTextFile('a,b', 'fail.csv', 'text/csv'), /Simulated click failure/);
+      assert.deepEqual(revoked, ['blob:rel8-export-data']);
+    } finally {
+      origUrl.createObjectURL = origCreate;
+      origUrl.revokeObjectURL = origRevoke;
+      (globalThis as Record<string, unknown>).document = origDoc;
+      (globalThis as Record<string, unknown>).window = origWin;
+    }
+  });
 });

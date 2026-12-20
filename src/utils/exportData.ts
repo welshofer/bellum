@@ -117,7 +117,16 @@ export function downloadTextFile(
   const link = document.createElement('a');
   link.href = url;
   link.download = sanitizeDownloadFilename(filename);
-  link.click();
   const delay = Math.max(250, revokeDelayMs);
-  window.setTimeout(() => URL.revokeObjectURL(url), delay);
+  let clickedOk = false;
+  try {
+    link.click();
+    clickedOk = true;
+  } finally {
+    if (clickedOk) {
+      window.setTimeout(() => URL.revokeObjectURL(url), delay);
+    } else {
+      URL.revokeObjectURL(url);
+    }
+  }
 }
