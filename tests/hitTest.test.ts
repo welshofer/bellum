@@ -9,6 +9,7 @@ import {
   pickBestHitTarget,
 } from '../src/map/hitTest';
 import { HitTarget } from '../src/map/drawOverlays';
+import { sampleQuadraticArc } from '../src/map/geometry';
 import { VE_DAY } from '../src/map/constants';
 import { parseDateToDay } from '../src/utils/time';
 
@@ -184,5 +185,30 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.match(mapSrc, /el\.offsetWidth > 0 \? el\.offsetWidth : 276/);
     assert.match(mapSrc, /ref=\{tooltipRef\}[\s\S]{0,160}z-40/);
     assert.match(mapSrc, /if \(rulerActive \|\| annotateActive\)/);
+  });
+
+  it('removes unclipped post-war zone circles and hit-tests quadratic Bezier air-operation arcs (FUNC-20)', () => {
+    const arc = sampleQuadraticArc([0, 0], [100, -60], [200, 0], 10);
+    assert.equal(arc.length, 11);
+    assert.deepEqual(arc[0], [0, 0]);
+    assert.deepEqual(arc[5], [100, -30]);
+    assert.deepEqual(arc[10], [200, 0]);
+
+    const airArc: HitTarget = {
+      ...makeTarget('air', 200, 0, 12),
+      polyline: arc,
+    };
+    const coLocatedBattle = makeTarget('battle', 200, 0, 16);
+
+    // Clicking/hovering the flight arc midpoint hits the AirOperation cleanly instead of being shadowed
+    assert.equal(pickBestHitTarget([airArc, coLocatedBattle], 100, -30)?.kind, 'air');
+    // Hovering directly on the target city still prefers the higher-priority BattleEvent
+    assert.equal(pickBestHitTarget([airArc, coLocatedBattle], 200, 0)?.kind, 'battle');
+    // Negative control: hovering off the curve returns null
+    assert.equal(pickBestHitTarget([airArc, coLocatedBattle], 100, 30), null);
+
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.doesNotMatch(overlaysSrc, /kind: 'postwar_zone'/);
+    assert.match(overlaysSrc, /polyline: sampleQuadraticArc\(/);
   });
 });
