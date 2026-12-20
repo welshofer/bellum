@@ -448,7 +448,8 @@ export const GLOBAL_COUNTRIES: CountryProfile[] = [
     phases: [
       { start: '1931-09-01', end: '1940-06-21', alignment: 'allied', occupier: null, officialName: 'French Mandate of Syria & Lebanon', statusLabel: 'French Levant Mandate', leader: 'French High Commission', summary: 'Strategic Levantine corridor linking the Mediterranean to Iraq’s oil fields and Suez.', keyFact: 'When France fell in 1940, Syria’s French garrison declared loyalty to Vichy.' },
       { start: '1940-06-22', end: '1941-07-13', alignment: 'neutral_pro_axis', occupier: 'vichy', officialName: 'Vichy French Levant', statusLabel: 'Vichy-Controlled (Axis Staging Airfields)', leader: 'Gen. Henri Dentz', summary: 'Allowed German Luftwaffe aircraft to refuel en route to pro-Axis rebels in Iraq—triggering Operation Exporter!', keyFact: 'In June–July 1941, Australian, British, Indian, and Free French troops fought a fierce 5-week campaign to capture Damascus and Beirut.' },
-      { start: '1941-07-14', end: '1946-12-31', alignment: 'allied', occupier: 'western_allies', officialName: 'Free French Levant -> Independent Syria & Lebanon', statusLabel: 'Allied / Free French Liberated (Indep. 1943–46)', leader: 'Free France -> Shukri al-Quwatli', summary: 'Secured Britain’s Middle Eastern flank and led directly to full Syrian and Lebanese independence by 1946.', keyFact: 'French evacuation in April 1946 ended European mandate rule in the Levant.' },
+      { start: '1941-07-14', end: '1946-04-16', alignment: 'allied', occupier: 'western_allies', officialName: 'Free French Levant (Syria & Lebanon)', statusLabel: 'Allied / Free French Liberated Mandate', leader: 'Free France / Shukri al-Quwatli', summary: 'Secured Britain’s Middle Eastern flank and paved the way for Syrian and Lebanese self-rule under Allied wartime administration.', keyFact: 'Operation Exporter secured the Levant and denied Nazi Germany air bases in the Middle East.' },
+      { start: '1946-04-17', end: '1946-12-31', alignment: 'neutral', occupier: null, officialName: 'Syrian Republic & Republic of Lebanon', statusLabel: 'Independent Republics (French Evacuation)', leader: 'Pres. Shukri al-Quwatli / Bechara El Khoury', summary: 'With the final departure of French troops on April 17, 1946 (Evacuation Day), Syria and Lebanon achieve full post-war sovereignty.', keyFact: 'April 17 is still celebrated annually in Syria as Evacuation Day marking the end of mandate rule.' },
     ],
   },
   {
@@ -472,6 +473,16 @@ export const GLOBAL_COUNTRIES: CountryProfile[] = [
       { start: '1940-08-26', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Free France (Brazzaville & Chad)', statusLabel: 'First Sovereign Territory of Free France!', leader: 'Félix Éboué & Gen. Philippe Leclerc', summary: 'Brazzaville became the capital of Free France, while Gen. Leclerc’s famous Sahara column marched 1,500 miles north from Chad across the desert to join Montgomery in Tripoli!', keyFact: 'Without African territories rallying in 1940, de Gaulle’s Free France would have had no sovereign land or army base.' },
     ],
   },
+  {
+    id: '540',
+    iso3: 'NCL',
+    name: 'New Caledonia',
+    labelCoords: [165.6, -21.2],
+    phases: [
+      { start: '1931-09-01', end: '1940-09-18', alignment: 'allied', occupier: null, officialName: 'French New Caledonia', statusLabel: 'French South Pacific Colony', leader: 'French Colonial Administration', summary: 'Nickel-rich French South Pacific island positioned directly across the vital shipping lane between the United States and Australia.', keyFact: 'New Caledonia held some of the world’s largest nickel deposits—essential for armor plate.' },
+      { start: '1940-09-19', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Free French New Caledonia (COMSOPAC HQ)', statusLabel: 'Free French & U.S. South Pacific Fleet Base', leader: 'Free France / Adm. William Halsey (Nouméa HQ)', summary: 'Rallied decisively to General de Gaulle’s Free France in September 1940—never occupied by Germany or Japan—and served as Admiral Halsey’s main South Pacific Command headquarters during the Guadalcanal and Solomons campaigns!', keyFact: 'More than 1 million U.S. and Allied personnel staged through Free French New Caledonia during the Pacific War.' },
+    ],
+  },
 ];
 
 // Global colonial / regional aliases mapped to parent profiles so every major WWII landmass is richly inspectable!
@@ -492,7 +503,6 @@ export const GLOBAL_COUNTRY_ALIASES: Record<string, string> = {
   '266': '148', // Gabon -> Free French Equatorial Africa
   '729': '818', // Anglo-Egyptian Sudan -> Egypt/Suez theater
   '404': '710', // Kenya -> British East Africa
-  '540': '250', // New Caledonia -> Free French Pacific base
   '242': '554', // Fiji -> South Pacific Allied base
   '548': '554', // New Hebrides / Vanuatu -> South Pacific Allied base
   '860': '643', // Uzbek SSR -> USSR

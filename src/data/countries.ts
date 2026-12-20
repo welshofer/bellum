@@ -1537,7 +1537,7 @@ const EUROPEAN_COUNTRIES: CountryProfile[] = [
     labelCoords: [3.0, 35.0],
     phases: [
       { start: '1938-01-01', end: '1940-06-21', alignment: 'allied', occupier: null, officialName: 'French Algeria', statusLabel: 'French Territory (Allied)', leader: 'French Third Republic', summary: 'Integral French territory across the Mediterranean.', keyFact: 'Major French Mediterranean naval base at Mers-el-Kébir.' },
-      { start: '1940-06-22', end: '1942-11-07', alignment: 'contested', occupier: null, officialName: 'French Algeria (Vichy Control)', statusLabel: 'Vichy French Control', leader: 'Vichy Administration', summary: 'Loyal to Vichy France; British Royal Navy strikes the French fleet at Mers-el-Kébir (July 1940) to ensure Hitler cannot seize it.', keyFact: 'Algiers and Oran were primary U.S./British landing targets in November 1942.' },
+      { start: '1940-06-22', end: '1942-11-07', alignment: 'contested', occupier: 'vichy', officialName: 'French Algeria (Vichy Control)', statusLabel: 'Vichy French Control', leader: 'Vichy Administration', summary: 'Loyal to Vichy France; British Royal Navy strikes the French fleet at Mers-el-Kébir (July 1940) to ensure Hitler cannot seize it.', keyFact: 'Algiers and Oran were primary U.S./British landing targets in November 1942.' },
       { start: '1942-11-08', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'French Algeria (Allied HQ -> Free France)', statusLabel: 'Operation Torch Landing -> Allied Med HQ', leader: 'Gen. Eisenhower (AFHQ) / Charles de Gaulle', summary: 'First major U.S. offensive in the European-North African theater (Operation Torch, Nov 8, 1942)! Becomes launchpad for the invasions of Sicily, Italy, and Southern France.', keyFact: 'Operation Torch marked the U.S. Army’s first major combat landing against Axis-aligned forces in the West.' },
     ],
   },
@@ -1548,7 +1548,7 @@ const EUROPEAN_COUNTRIES: CountryProfile[] = [
     labelCoords: [-6.5, 33.5],
     phases: [
       { start: '1938-01-01', end: '1940-06-21', alignment: 'allied', occupier: null, officialName: 'French Protectorate of Morocco', statusLabel: 'French Protectorate', leader: 'French Third Republic', summary: 'French North African protectorate guarding the Atlantic entrance to Gibraltar.', keyFact: 'Casablanca became a legendary wartime diplomatic city.' },
-      { start: '1940-06-22', end: '1942-11-07', alignment: 'contested', occupier: null, officialName: 'Morocco (Vichy Control)', statusLabel: 'Vichy French Control', leader: 'Vichy Administration', summary: 'Administered by Vichy until General Patton’s Western Task Force sails directly from Virginia to land at Casablanca.', keyFact: 'Patton’s troops crossed the entire Atlantic Ocean directly into combat on November 8, 1942.' },
+      { start: '1940-06-22', end: '1942-11-07', alignment: 'contested', occupier: 'vichy', officialName: 'Morocco (Vichy Control)', statusLabel: 'Vichy French Control', leader: 'Vichy Administration', summary: 'Administered by Vichy until General Patton’s Western Task Force sails directly from Virginia to land at Casablanca.', keyFact: 'Patton’s troops crossed the entire Atlantic Ocean directly into combat on November 8, 1942.' },
       { start: '1942-11-08', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Morocco (Allied Base)', statusLabel: 'Operation Torch -> Casablanca Conference', leader: 'Allied Forces / Free France', summary: 'At the January 1943 Casablanca Conference here, Roosevelt and Churchill announce the policy of "Unconditional Surrender" and authorize the Combined Bomber Offensive.', keyFact: 'The Combined Bomber Offensive against Germany was formally birthed at Casablanca.' },
     ],
   },
@@ -1559,7 +1559,7 @@ const EUROPEAN_COUNTRIES: CountryProfile[] = [
     labelCoords: [9.5, 35.0],
     phases: [
       { start: '1938-01-01', end: '1940-06-21', alignment: 'allied', occupier: null, officialName: 'French Protectorate of Tunisia', statusLabel: 'French Territory', leader: 'French Third Republic', summary: 'Strategic Mediterranean choke point opposite Sicily.', keyFact: 'Just 90 miles across the sea from Sicily.' },
-      { start: '1940-06-22', end: '1942-11-08', alignment: 'contested', occupier: null, officialName: 'Tunisia (Vichy Control)', statusLabel: 'Vichy French Control', leader: 'Vichy Administration', summary: 'Controlled by Vichy until German forces rush in right after Operation Torch.', keyFact: 'Became the final Axis bridgehead in Africa.' },
+      { start: '1940-06-22', end: '1942-11-08', alignment: 'contested', occupier: 'vichy', officialName: 'Tunisia (Vichy Control)', statusLabel: 'Vichy French Control', leader: 'Vichy Administration', summary: 'Controlled by Vichy until German forces rush in right after Operation Torch.', keyFact: 'Became the final Axis bridgehead in Africa.' },
       { start: '1942-11-09', end: '1943-05-12', alignment: 'axis', occupier: 'germany', officialName: 'Tunisia Campaign (Axis Bridgehead)', statusLabel: 'German-Italian Bridgehead (Kasserine -> Surrender)', leader: 'Field Marshal Rommel / von Arnim', summary: 'Scene of America’s painful combat debut against Rommel at Kasserine Pass (Feb 1943), followed by total Allied victory—capturing 250,000+ Axis soldiers on May 13, 1943!', keyFact: 'More Axis soldiers surrendered in Tunisia ("Tunisgrad") than at Stalingrad.' },
       { start: '1943-05-13', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Tunisia (Allied Launchpad)', statusLabel: 'Allied Staging Base for Sicily & Italy', leader: 'Allied Forces / Free France', summary: 'Serves as the prime air and naval springboard for Operation Husky (Sicily) and the Italian campaign.', keyFact: 'Opened the entire Mediterranean Sea to Allied shipping for the first time since 1940.' },
     ],
@@ -1873,8 +1873,6 @@ const ALIAS_TO_ID: Record<string, string> = {
   '492': '250', // Monaco -> France
   '674': '380', // San Marino -> Italy
   '336': '380', // Vatican -> Italy
-  '760': '250', // Syria -> France (Mandate)
-  '422': '250', // Lebanon -> France
   '368': '826', // Iraq -> British sphere
   '400': '826', // Transjordan -> British sphere
   '275': '826', // Palestine -> British Mandate
