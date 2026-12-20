@@ -8,7 +8,11 @@ import { computeGlobalWarSnapshot, computeStrategicDelta } from '../src/utils/th
 import { searchAtlas } from '../src/utils/searchIndex';
 import { buildWarIntensityProfile } from '../src/utils/timelineHeatmap';
 import { pickBestHitTarget } from '../src/map/hitTest';
-import { buildStaticFrameSignature } from '../src/utils/perfUtils';
+import {
+  buildAnnotationsSignature,
+  buildPatternZoomKey,
+  buildStaticFrameSignature,
+} from '../src/utils/perfUtils';
 import { HitTarget, indexBakedCountries } from '../src/map/drawOverlays';
 import {
   bboxesIntersect,
@@ -286,5 +290,36 @@ describe('hot-path engine performance benchmarks', () => {
     assert.match(mapSrc, /isVerticalBandVisible\(winterSnowBand\.snowTopY, winterSnowBand\.snowBotY/);
     assert.match(overlaysSrc, /isPointInBBox\(bk\.radarPt, tileViewBox/);
     assert.match(overlaysSrc, /isPointInBBox\(item\.pt, tileViewBox, rad \+ 4\)/);
+  });
+
+  it('caches pattern zoom transforms, memoizes signatures, caches projected units, and avoids hot .map() allocations (PERF-6)', () => {
+    // Pattern zoom key stays stable across unchanged zoom and updates on palette or k changes
+    const pk1 = buildPatternZoomKey('classic', 2.5);
+    const pk2 = buildPatternZoomKey('classic', 2.5);
+    assert.equal(pk1, pk2);
+    assert.notEqual(pk1, buildPatternZoomKey('colorblind', 2.5));
+    assert.notEqual(pk1, buildPatternZoomKey('classic', 3.0));
+    // Clamps below 0.75 consistently with applyPatternZoomScale
+    assert.equal(buildPatternZoomKey('classic', 0.45), buildPatternZoomKey('classic', 0.75));
+    assert.equal(buildPatternZoomKey('classic', Number.NaN), buildPatternZoomKey('classic', 1));
+
+    // Annotation signature builds deterministically without .map()
+    assert.equal(buildAnnotationsSignature([]), '');
+    const sig = buildAnnotationsSignature([
+      { id: 'p1', lon: 2.3, lat: 48.8, color: 'gold', label: 'Paris' },
+      { id: 'p2', lon: 13.4, lat: 52.5, color: 'crimson', label: 'Berlin' },
+    ]);
+    assert.equal(sig, 'p1:2.3:48.8:gold:Paris;p2:13.4:52.5:crimson:Berlin');
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const rulerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawRuler.ts'), 'utf8');
+    const entitiesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+    assert.match(mapSrc, /if \(patternZoomKeyRef\.current !== nextPatternZoomKey\)/);
+    assert.match(mapSrc, /const annotationsSignature = useMemo/);
+    assert.match(mapSrc, /const rulerSignature = useMemo/);
+    assert.match(mapSrc, /activeUnitIdsRef\.current/);
+    assert.match(mapSrc, /worldTrail:/);
+    assert.doesNotMatch(rulerSrc, /worldArcs\[i\]\.map\(/);
+    assert.doesNotMatch(entitiesSrc, /cachedWps\.map\(/);
   });
 });

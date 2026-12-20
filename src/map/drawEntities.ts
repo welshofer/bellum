@@ -40,40 +40,49 @@ export function drawSelectedUnitOdyssey({
   const fCol = factionColors[unit.faction] || factionColors.allies;
 
   for (const shift of overlayTileShifts) {
-    const screenPts = cachedWps.map((w) => ({
-      wp: w,
-      sp: toScreenShift(w.worldPt, shift),
-    }));
-    if (!screenPts.some((p) => onScreen(p.sp[0], p.sp[1], 80))) continue;
+    let anyVisible = false;
+    for (let i = 0; i < cachedWps.length; i++) {
+      const sp = toScreenShift(cachedWps[i].worldPt, shift);
+      if (onScreen(sp[0], sp[1], 80)) {
+        anyVisible = true;
+        break;
+      }
+    }
+    if (!anyVisible) continue;
 
     ctx.save();
-    for (let i = 0; i < screenPts.length - 1; i++) {
-      const a = screenPts[i];
-      const b = screenPts[i + 1];
-      if (isWorldWrapSeam(a.wp.worldPt[0], b.wp.worldPt[0])) continue;
-      const isPast = b.wp.day <= day;
-      ctx.beginPath();
-      ctx.moveTo(a.sp[0], a.sp[1]);
-      ctx.lineTo(b.sp[0], b.sp[1]);
-      ctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
-      ctx.lineWidth = isPast ? 5.2 : 3.4;
-      ctx.setLineDash(isPast ? [] : [6, 5]);
-      ctx.stroke();
+    let prevSp = toScreenShift(cachedWps[0].worldPt, shift);
+    for (let i = 0; i < cachedWps.length - 1; i++) {
+      const a = cachedWps[i];
+      const b = cachedWps[i + 1];
+      const nextSp = toScreenShift(b.worldPt, shift);
+      if (!isWorldWrapSeam(a.worldPt[0], b.worldPt[0])) {
+        const isPast = b.day <= day;
+        ctx.beginPath();
+        ctx.moveTo(prevSp[0], prevSp[1]);
+        ctx.lineTo(nextSp[0], nextSp[1]);
+        ctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
+        ctx.lineWidth = isPast ? 5.2 : 3.4;
+        ctx.setLineDash(isPast ? [] : [6, 5]);
+        ctx.stroke();
 
-      ctx.strokeStyle = isPast ? '#ffe082' : fCol.border;
-      ctx.globalAlpha = isPast ? 0.92 : 0.65;
-      ctx.lineWidth = isPast ? 2.6 : 1.7;
-      ctx.stroke();
+        ctx.strokeStyle = isPast ? '#ffe082' : fCol.border;
+        ctx.globalAlpha = isPast ? 0.92 : 0.65;
+        ctx.lineWidth = isPast ? 2.6 : 1.7;
+        ctx.stroke();
+      }
+      prevSp = nextSp;
     }
 
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    for (let i = 0; i < screenPts.length; i++) {
-      const p = screenPts[i];
-      if (!onScreen(p.sp[0], p.sp[1], 24)) continue;
-      const isReached = p.wp.day <= day;
+    for (let i = 0; i < cachedWps.length; i++) {
+      const wp = cachedWps[i];
+      const sp = toScreenShift(wp.worldPt, shift);
+      if (!onScreen(sp[0], sp[1], 24)) continue;
+      const isReached = wp.day <= day;
       ctx.beginPath();
-      ctx.arc(p.sp[0], p.sp[1], isReached ? 4.2 : 3.2, 0, Math.PI * 2);
+      ctx.arc(sp[0], sp[1], isReached ? 4.2 : 3.2, 0, Math.PI * 2);
       ctx.fillStyle = isReached ? '#ffe082' : '#0f1722';
       ctx.fill();
       ctx.strokeStyle = isReached ? '#0b1017' : fCol.border;
@@ -86,7 +95,7 @@ export function drawSelectedUnitOdyssey({
         const tw = measureCached(ctx, yrMo) + 6;
         ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
         ctx.beginPath();
-        ctx.roundRect(p.sp[0] - tw / 2, p.sp[1] - 18, tw, 12, 3);
+        ctx.roundRect(sp[0] - tw / 2, sp[1] - 18, tw, 12, 3);
         ctx.fill();
         ctx.strokeStyle = isReached ? 'rgba(255, 224, 130, 0.6)' : 'rgba(140, 185, 235, 0.4)';
         ctx.lineWidth = 0.7;
@@ -94,7 +103,7 @@ export function drawSelectedUnitOdyssey({
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = isReached ? '#fff2bd' : '#c6d6e8';
-        ctx.fillText(yrMo, p.sp[0], p.sp[1] - 12);
+        ctx.fillText(yrMo, sp[0], sp[1] - 12);
       }
     }
     ctx.restore();

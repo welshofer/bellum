@@ -72,13 +72,23 @@ export function drawRulerOverlay({
   ctx.save();
   for (const shift of overlayTileShifts) {
     for (let i = 0; i < worldArcs.length; i++) {
-      const screenArc = worldArcs[i].map((wpt) => toScreenShift(wpt, shift));
-      if (!screenArc.some((p) => onScreen(p[0], p[1], 80))) continue;
+      const worldArc = worldArcs[i];
+      if (worldArc.length < 2) continue;
+      let anyVisible = false;
+      for (let j = 0; j < worldArc.length; j++) {
+        const sp = toScreenShift(worldArc[j], shift);
+        if (onScreen(sp[0], sp[1], 80)) {
+          anyVisible = true;
+          break;
+        }
+      }
+      if (!anyVisible) continue;
 
       ctx.beginPath();
-      for (let j = 0; j < screenArc.length; j++) {
-        if (j === 0) ctx.moveTo(screenArc[j][0], screenArc[j][1]);
-        else ctx.lineTo(screenArc[j][0], screenArc[j][1]);
+      for (let j = 0; j < worldArc.length; j++) {
+        const sp = toScreenShift(worldArc[j], shift);
+        if (j === 0) ctx.moveTo(sp[0], sp[1]);
+        else ctx.lineTo(sp[0], sp[1]);
       }
       ctx.strokeStyle = 'rgba(8, 12, 18, 0.78)';
       ctx.lineWidth = 5;
@@ -91,7 +101,7 @@ export function drawRulerOverlay({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const mid = screenArc[Math.floor(screenArc.length / 2)];
+      const mid = toScreenShift(worldArc[Math.floor(worldArc.length / 2)], shift);
       const segLabel = segLabels[i];
       ctx.font = '700 9.5px "IBM Plex Mono", monospace';
       const tw = measureCached(ctx, segLabel) + 12;
