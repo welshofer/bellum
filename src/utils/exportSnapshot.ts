@@ -90,7 +90,11 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
   const ctx = out.getContext('2d');
   if (!ctx) return Promise.resolve(false);
 
-  ctx.drawImage(sourceCanvas, 0, 0);
+  try {
+    ctx.drawImage(sourceCanvas, 0, 0);
+  } catch {
+    return Promise.resolve(false);
+  }
 
   const scale = Math.max(1, w / 1400);
   const pad = Math.round(22 * scale);

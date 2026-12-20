@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getPowerShading } from '../src/utils/colors';
 import {
   buildSnapshotCartoucheMeta,
@@ -48,6 +50,7 @@ function runMockExport(opts: {
   height: number;
   chapterTitle: string;
   nullBlob?: boolean;
+  throwDrawImage?: boolean;
 }) {
   const origDocument = (globalThis as Record<string, unknown>).document;
   const origWindow = (globalThis as Record<string, unknown>).window;
@@ -67,7 +70,9 @@ function runMockExport(opts: {
     lineWidth: 1,
     textAlign: 'left',
     textBaseline: 'top',
-    drawImage: () => {},
+    drawImage: () => {
+      if (opts.throwDrawImage) throw new Error('SecurityError: tainted canvas');
+    },
     strokeRect: () => {},
     save: () => {},
     restore: () => {},
@@ -179,4 +184,22 @@ test('exportAnnotatedMapPng sizes cartouche dynamically with clip/maxWidth and r
   });
   assert.equal(failed.ok, false);
   assert.equal(failed.downloadClicked, false);
+
+  // SecurityError/InvalidStateError inside drawImage resolves false cleanly (REL-2)
+  const tainted = await runMockExport({
+    width: 1280,
+    height: 720,
+    chapterTitle: longTitle,
+    throwDrawImage: true,
+  });
+  assert.equal(tainted.ok, false);
+  assert.equal(tainted.downloadClicked, false);
+
+  // TopBar awaits boolean result before flashing green check; App uses error tone + role=alert + live captureChapter
+  const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(topBarSrc, /Promise\.resolve\(onExportPng\(\)\)\.then\(\(ok\)/);
+  assert.match(topBarSrc, /if \(ok !== true\)/);
+  assert.match(appSrc, /resolveChapterForDay\(Math\.floor\(captureDay\), CLASSROOM_CHAPTERS\)/);
+  assert.match(appSrc, /role=\{shareToast\.tone === 'error' \? 'alert' : 'status'\}/);
 });
