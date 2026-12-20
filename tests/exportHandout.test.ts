@@ -205,5 +205,14 @@ describe('printable classroom lesson handout generator', () => {
     assert.ok(byChapter.get('ch-13-atomic-manchuria-vj')?.has('ev-trinity-test-1945'));
     assert.ok(byChapter.get('ch-13-atomic-manchuria-vj')?.has('ev-potsdam'));
     assert.ok(byChapter.get('ch-14-postwar-global')?.has('ev-nuremberg'));
+
+    // Zero duplicate battles across chapters and no North Africa battles in Ch 7 Pacific handout (FUNC-6)
+    let totalAcrossChapters = 0;
+    for (const ids of byChapter.values()) totalAcrossChapters += ids.size;
+    assert.equal(totalAcrossChapters, BATTLE_EVENTS.length, 'Each battle should appear in exactly one chapter');
+    assert.equal(byChapter.get('ch-07-midway-guadalcanal')?.has('ev-el-alamein'), false);
+    assert.equal(byChapter.get('ch-07-midway-guadalcanal')?.has('ev-torch'), false);
+    assert.ok(byChapter.get('ch-08-alamein-stalingrad-torch')?.has('ev-el-alamein'));
+    assert.ok(byChapter.get('ch-08-alamein-stalingrad-torch')?.has('ev-torch'));
   });
 });
