@@ -33,10 +33,18 @@ import {
   tryPlaceScreenLabelBox,
 } from '../src/map/geometry';
 import {
+  NORWAY_END,
+  NORWAY_START,
+  POLAND_END,
+  VE_DAY,
+  VIENNA_AWARD_END,
+  VIENNA_AWARD_START,
+  isDayInInclusiveRange,
   isFrontCanvasBaseOccupation,
   isHandledByMorphTrack,
   resolveBorderEra,
   resolveCanonicalTopoId,
+  resolveWorldEraFlags,
   shouldSkipCountryBaseOccupation,
 } from '../src/map/constants';
 import { getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
@@ -424,5 +432,39 @@ describe('map geometry helpers & morph rules', () => {
 
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /shouldSkipCountryBaseOccupation\(c\.profile\.id, occDay, ly\.frontlines, isPostWarEurope\)/);
+  });
+
+  it('uses integer playback days for era flags and inclusive track/overlay handoffs (FUNC-14)', () => {
+    // Fractional May 8 afternoon (VE_DAY + 0.5 / + 0.99) must remain wartime Europe (not post-war!)
+    assert.equal(resolveWorldEraFlags(VE_DAY).isPostWarEurope, false);
+    assert.equal(resolveWorldEraFlags(VE_DAY + 0.5).isPostWarEurope, false);
+    assert.equal(resolveWorldEraFlags(VE_DAY + 0.99).isPostWarEurope, false);
+    // Negative control: May 9 (VE_DAY + 1) flips cleanly to post-war Europe
+    assert.equal(resolveWorldEraFlags(VE_DAY + 1).isPostWarEurope, true);
+    assert.equal(resolveWorldEraFlags(VE_DAY + 1.25).isPostWarEurope, true);
+
+    // Vienna Award and Poland Partition snap cleanly on integer boundaries
+    assert.equal(resolveWorldEraFlags(VIENNA_AWARD_END + 0.75).hasViennaTransylvania, true);
+    assert.equal(resolveWorldEraFlags(VIENNA_AWARD_END + 1).hasViennaTransylvania, false);
+    assert.equal(resolveWorldEraFlags(VIENNA_AWARD_START - 0.1).hasViennaTransylvania, false);
+    assert.equal(resolveWorldEraFlags(POLAND_END - 0.1).prePolPartition, true);
+    assert.equal(resolveWorldEraFlags(POLAND_END + 0.2).prePolPartition, false);
+
+    // Inclusive range stays true throughout the full final integer day (no 1-day blank morph flash)
+    assert.equal(isDayInInclusiveRange(NORWAY_START, NORWAY_START, NORWAY_END), true);
+    assert.equal(isDayInInclusiveRange(NORWAY_END + 0.65, NORWAY_START, NORWAY_END), true);
+    assert.equal(isDayInInclusiveRange(NORWAY_END + 0.999, NORWAY_START, NORWAY_END), true);
+    // Negative controls: before startDay, next day after endDay, and NaN return false
+    assert.equal(isDayInInclusiveRange(NORWAY_START - 0.01, NORWAY_START, NORWAY_END), false);
+    assert.equal(isDayInInclusiveRange(NORWAY_END + 1, NORWAY_START, NORWAY_END), false);
+    assert.equal(isDayInInclusiveRange(Number.NaN, NORWAY_START, NORWAY_END), false);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /resolveWorldEraFlags\(day\)/);
+    assert.match(mapSrc, /if \(!isDayInInclusiveRange\(day, item\.startDay, item\.endDay\)\) continue;/);
+    assert.match(mapSrc, /sampleProjectedKeyframes\(\s*item\.keyframes,\s*Math\.min\(day, item\.endDay\)/);
+
+    const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.doesNotMatch(ovSrc, /if \(day < item\.startDay \|\| day > item\.endDay/);
   });
 });

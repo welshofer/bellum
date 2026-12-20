@@ -7,7 +7,7 @@ import {
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
 import type { BakedGlobalAtlas } from './bakedAtlas';
-import { BOB_END, BOB_START, GhostBenchmarkId } from './constants';
+import { BOB_END, BOB_START, GhostBenchmarkId, isDayInInclusiveRange } from './constants';
 import { WorldBBox, bboxesIntersect, traceSmoothClosedSpline } from './geometry';
 
 export interface IndexableCountryFeature {
@@ -122,6 +122,7 @@ export function drawWorldMilitaryOverlays({
   hits,
 }: DrawWorldOverlaysParams): void {
   const factionColors = getFactionColors(palette);
+  const intDay = Math.floor(day);
   const padWorld = 32 / Math.max(0.45, k) + 18;
   const viewMinY = -ty / k - padWorld;
   const viewMaxY = (viewportHeight - ty) / k + padWorld;
@@ -188,10 +189,10 @@ export function drawWorldMilitaryOverlays({
     // Fortifications
     if (ly.fortifications) {
       for (const item of bk.fortifications) {
-        if (day < item.startDay || day > item.endDay) continue;
+        if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { fort, pts, linePath, midPt } = item;
-        const breached = day >= item.breachedDay;
+        const breached = intDay >= item.breachedDay;
         const isSel = sel?.kind === 'fortification' && sel.data.id === fort.id;
 
         ctx.save();
@@ -269,7 +270,7 @@ export function drawWorldMilitaryOverlays({
     // Global Naval Routes (Atlantic, Pacific, US Sources, Arctic, Persian Corridor, Kido Butai, Bismarck)
     if (ly.navalWar) {
       for (const item of bk.navalRoutes) {
-        if (day < item.startDay || day > item.endDay) continue;
+        if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { route, pts, path2D, midPt } = item;
         const spotAlpha = getSpotlightAlpha(route.faction, factionSpotlight, {
@@ -373,7 +374,7 @@ export function drawWorldMilitaryOverlays({
     }
 
     // Battle of Britain Chain Home Radar Waves
-    if (ly.airWar && day >= BOB_START && day <= BOB_END) {
+    if (ly.airWar && isDayInInclusiveRange(day, BOB_START, BOB_END)) {
       ctx.save();
       for (let w = 0; w < 3; w++) {
         const phase = (animSec * 0.65 + w / 3) % 1;
@@ -391,7 +392,7 @@ export function drawWorldMilitaryOverlays({
     if (ly.ukBuildup) {
       const pulse = 0.65 + 0.35 * Math.sin(animSec * 2.8);
       for (const item of bk.ukSites) {
-        if (day < item.startDay || day > item.endDay) continue;
+        if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         const rad = (item.site.kind === 'airfield_cluster' ? 13 : 10) / k;
         ctx.save();
         ctx.beginPath();
@@ -417,7 +418,7 @@ export function drawWorldMilitaryOverlays({
     // Operational Force Arrows (including Pacific Island-Hopping Chains)
     if (ly.arrows) {
       for (const item of bk.forceArrows) {
-        if (day < item.startDay || day > item.endDay || item.pts.length < 2) continue;
+        if (!isDayInInclusiveRange(day, item.startDay, item.endDay) || item.pts.length < 2) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { arrow, pts } = item;
         const progress = clamp((day - item.startDay) / Math.max(1, (item.endDay - item.startDay) * 0.75), 0.12, 1);
@@ -488,7 +489,7 @@ export function drawWorldMilitaryOverlays({
     // Global Strategic Air War, The Hump Airlift, B-29s, V-Rockets & Atomic Missions
     if (ly.airWar) {
       for (const item of bk.airOps) {
-        if (day < item.startDay || day > item.endDay) continue;
+        if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { op, originPt: oPt, targets } = item;
         const airSpotAlpha = getSpotlightAlpha(op.faction, factionSpotlight, {
@@ -622,7 +623,7 @@ export function drawWorldMilitaryOverlays({
     if (ly.frontlines) {
       const pulse = 0.7 + 0.3 * Math.sin(animSec * 4.0);
       for (const item of bk.pockets) {
-        if (day < item.startDay || day > item.endDay) continue;
+        if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         const rad = Math.max(8 / k, item.pocket.radiusDeg * 5.2);
         ctx.save();
         ctx.beginPath();

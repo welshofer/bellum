@@ -82,22 +82,18 @@ import {
   IRON_CURTAIN_DAY,
   ITALY_ARM_DAY,
   ITALY_END_DAY,
-  KARAFUTO_END,
   KOREA_SPLIT_DAY,
   MUNICH_DAY,
   PACIFIC_NODES_START,
-  POLAND_END,
   PRAGUE_DAY,
-  ROM_BESS_DAY,
   VE_DAY,
   VICHY_END,
   VICHY_NAFRICA_END,
   VICHY_START,
-  VIENNA_AWARD_END,
-  VIENNA_AWARD_START,
-  WINTER_WAR_END,
   YUGO_PARTISAN_START,
+  isDayInInclusiveRange,
   resolveBorderEra,
+  resolveWorldEraFlags,
   shouldSkipCountryBaseOccupation,
 } from '../map/constants';
 import {
@@ -730,12 +726,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           scaleBarTextRef.current.textContent = `${sb.km.toLocaleString()} km · ${sb.miles.toLocaleString()} mi`;
         }
       }
-      const isPostWarEurope = day > VE_DAY;
-      const prePolPartition = day < POLAND_END;
-      const preBessarabia = day < ROM_BESS_DAY;
-      const preWinterWarEnd = day < WINTER_WAR_END;
-      const hasKarafutoJapan = day < KARAFUTO_END;
-      const hasViennaTransylvania = day >= VIENNA_AWARD_START && day <= VIENNA_AWARD_END;
+      const {
+        intDay,
+        isPostWarEurope,
+        prePolPartition,
+        preBessarabia,
+        preWinterWarEnd,
+        hasKarafutoJapan,
+        hasViennaTransylvania,
+      } = resolveWorldEraFlags(day);
 
       // Compute horizontal world tiles & symmetric antimeridian overlay shifts (±1 tile)
       const { tileShifts, overlayTileShifts } = computeTileShifts(t.x, k, sz.width);
@@ -777,7 +776,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       // Resolve active country occupation draw list ONCE per integer day (outside tileShifts!)
       if (ly.political && ly.occupationShading) {
-        const occDay = Math.floor(day);
+        const occDay = intDay;
         const occKey = `${occDay}|${ly.frontlines ? 1 : 0}|${isPostWarEurope ? 1 : 0}`;
         if (countryOccCacheRef.current.key !== occKey) {
           const entries: typeof countryOccCacheRef.current.entries = [];
@@ -840,7 +839,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
         // 1. Live Crisp Country-Level Occupation & Coalition Shading (pre-resolved per day!)
         if (ly.political && ly.occupationShading) {
-          if (day >= MUNICH_DAY && day < PRAGUE_DAY) {
+          if (intDay >= MUNICH_DAY && intDay < PRAGUE_DAY) {
             ctx.fillStyle = powerShading.germany.fill;
             ctx.fill(bk.sudetenPath);
             if (patternsRef.current.germany) {
@@ -876,10 +875,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           const land: typeof sampledFrontsCacheRef.current.land = [];
           const ocean: typeof sampledFrontsCacheRef.current.ocean = [];
           for (const item of bk.frontlineTracks) {
-            if (day < item.startDay || day > item.endDay) continue;
+            if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
             const pts = sampleProjectedKeyframes(
               item.keyframes,
-              day,
+              Math.min(day, item.endDay),
               item.track.oceanPerimeter ? 0.4 : 0.38
             );
             if (pts.length < 3) continue;
@@ -905,9 +904,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
             let drewLandFront = false;
             const paintItalyBaseOnFront =
-              ly.political && ly.occupationShading && Boolean(bk.italyPath) && day >= ITALY_ARM_DAY && day < ITALY_END_DAY;
+              ly.political && ly.occupationShading && Boolean(bk.italyPath) && intDay >= ITALY_ARM_DAY && intDay < ITALY_END_DAY;
             const paintYugoBaseOnFront =
-              ly.political && ly.occupationShading && Boolean(bk.yugoslaviaClipPath) && day >= YUGO_PARTISAN_START && day <= VE_DAY;
+              ly.political && ly.occupationShading && Boolean(bk.yugoslaviaClipPath) && intDay >= YUGO_PARTISAN_START && intDay <= VE_DAY;
             const padWorld = 24 / Math.max(0.45, k) + 16;
             const viewMinY = -t.y / k - padWorld;
             const viewMaxY = (sz.height - t.y) / k + padWorld;
@@ -1132,7 +1131,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.stroke(activeBordersPath);
         }
 
-        if (day >= IRON_CURTAIN_DAY && ly.frontlines) {
+        if (intDay >= IRON_CURTAIN_DAY && ly.frontlines) {
           ctx.save();
           ctx.strokeStyle = 'rgba(255, 85, 85, 0.92)';
           ctx.lineWidth = 2.8 / k;
@@ -1141,7 +1140,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.restore();
         }
 
-        if (day >= KOREA_SPLIT_DAY && ly.frontlines) {
+        if (intDay >= KOREA_SPLIT_DAY && ly.frontlines) {
           ctx.save();
           ctx.strokeStyle = 'rgba(255, 95, 95, 0.95)';
           ctx.lineWidth = 2.4 / k;
@@ -1383,7 +1382,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
 
           // Korea 38th Parallel Label (Aug 1945+)
-          if (day >= KOREA_SPLIT_DAY && k >= 1.5) {
+          if (intDay >= KOREA_SPLIT_DAY && k >= 1.5) {
             const kp = toScreenShift(bk.korea38LabelPt, shift);
             if (onScreen(kp[0], kp[1])) {
               ctx.textAlign = 'left';
@@ -1394,7 +1393,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
 
           // Vichy France Label
-          if (day >= VICHY_START && day <= VICHY_END && k >= 1.8) {
+          if (isDayInInclusiveRange(day, VICHY_START, VICHY_END) && k >= 1.8) {
             const vp = toScreenShift(bk.vichyLabelPt, shift);
             if (onScreen(vp[0], vp[1])) {
               ctx.textAlign = 'center';
@@ -1405,7 +1404,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
 
           // Mid-Atlantic Black Pit Label
-          if (ly.navalWar && day >= BLACK_PIT_START && day <= BLACK_PIT_END) {
+          if (ly.navalWar && isDayInInclusiveRange(day, BLACK_PIT_START, BLACK_PIT_END)) {
             const bp = toScreenShift(bk.blackPitLabelPt, shift);
             if (onScreen(bp[0], bp[1])) {
               ctx.textAlign = 'center';
@@ -1419,7 +1418,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           }
 
           // D-Day 5 Beaches Labels (staggered vertically with leader ticks so all 5 stay legible)
-          if (day >= DDAY_START && day <= DDAY_END && k >= 4.2) {
+          if (isDayInInclusiveRange(day, DDAY_START, DDAY_END) && k >= 4.2) {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.font = '700 8.5px "IBM Plex Mono", monospace';
@@ -1584,7 +1583,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
       }
       // ------------------------------------------------------------------
-      if (ly.frontlines && day >= PACIFIC_NODES_START) {
+      if (ly.frontlines && intDay >= PACIFIC_NODES_START) {
         drawPacificIslandNodes({
           ctx,
           baked: bk,
@@ -1991,7 +1990,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const hctx = ensureHitCtx();
     if (!hctx) return null;
     const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
-    if (!stateRef.current.layers.political || activeDay <= VE_DAY) return null;
+    const activeIntDay = Math.floor(activeDay);
+    if (!stateRef.current.layers.political || activeIntDay <= VE_DAY) return null;
     const t = transformRef.current;
     const rawWx = (sx - t.x) / t.k;
     const wx = ((rawWx % WORLD_W) + WORLD_W) % WORLD_W;
@@ -2000,7 +2000,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const inAustria = Boolean(baked.austriaPath && hctx.isPointInPath(baked.austriaPath, wx, wy));
     if (!inGermany && !inAustria) return null;
     return findClippedPostWarZone(invertGlobal(wx, wy), {
-      day: activeDay,
+      day: activeIntDay,
       veDay: VE_DAY,
       politicalEnabled: stateRef.current.layers.political,
       inGermany,
