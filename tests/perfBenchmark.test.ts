@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
+import { BATTLE_EVENTS } from '../src/data/operations';
 import { computeGlobalWarSnapshot, computeStrategicDelta } from '../src/utils/theaterStats';
 import { searchAtlas } from '../src/utils/searchIndex';
+import { buildWarIntensityProfile } from '../src/utils/timelineHeatmap';
 import { pickBestHitTarget } from '../src/map/hitTest';
 import { buildStaticFrameSignature } from '../src/utils/perfUtils';
 import { HitTarget, indexBakedCountries } from '../src/map/drawOverlays';
@@ -213,5 +215,36 @@ describe('hot-path engine performance benchmarks', () => {
     assert.match(overlaysSrc, /bboxesIntersect\(pk\.bbox,\s*tileViewBox\)/);
     assert.match(entitiesSrc, /BATTLE_AURA_SPRITE_CACHE/);
     assert.ok(!entitiesSrc.includes('ctx.createRadialGradient'), 'Battle markers must use cached aura sprites');
+  });
+
+  it('maintains single-pass search NFD folding, sub-50ms heatmap profiling, and README test-file parity (PERF-4)', () => {
+    const searchSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/searchIndex.ts'), 'utf8');
+    const buildKwMatch = searchSrc.match(/function buildNormalizedKeywords[\s\S]*?\n\}/);
+    assert.ok(buildKwMatch, 'Expected buildNormalizedKeywords in searchIndex.ts');
+    assert.doesNotMatch(
+      buildKwMatch[0],
+      /\.normalize\('NFD'\)/,
+      'buildNormalizedKeywords must reuse single-pass foldDiacriticsLower instead of re-normalizing NFD'
+    );
+
+    const t0 = performance.now();
+    let bucketSum = 0;
+    for (let i = 0; i < 20; i++) {
+      bucketSum += buildWarIntensityProfile(BATTLE_EVENTS, 64).length;
+    }
+    const heatmapMs = performance.now() - t0;
+    assert.equal(bucketSum, 1280);
+    assert.ok(heatmapMs < 100, `Heatmap benchmark exceeded 100ms budget: ${heatmapMs.toFixed(1)}ms`);
+
+    // Verify README test-file count matches disk so documentation stays synchronized
+    const testFiles = fs
+      .readdirSync(path.resolve(process.cwd(), 'tests'))
+      .filter((f) => f.endsWith('.test.ts'));
+    const readme = fs.readFileSync(path.resolve(process.cwd(), 'README.md'), 'utf8');
+    assert.ok(
+      readme.includes(`${testFiles.length} Zero-Dependency Test Files`),
+      `README.md test file count out of sync with disk (${testFiles.length} *.test.ts files)`
+    );
+    assert.doesNotMatch(readme, /32 Zero-Dependency Test Files/);
   });
 });

@@ -24,9 +24,9 @@ Engineered for teachers, students, and history enthusiasts to scrub day-by-day o
 ## Highlights & Capabilities
 
 ### High-Performance Cartographic Engine (`1931–1946`)
-- **Seamless 60 FPS Global Canvas Pipeline**: World-space cached Natural Earth 50m vector base atlas (`4096×2520`), viewport-cached ocean bathymetry & 3-tier continental shelf halos, per-day/camera cached Catmull-Rom spline frontlines (52-vertex arc-length resampled with minimum-energy alignment), per-day unit sampling cache, zero-work idle frame skipping in reduced-motion mode, priority spatial hit-testing (`pickBestHitTarget`), viewport-clamped tooltips, smooth double-click zoom, RAF auto-pause on hidden tabs, and unbroken ±180° Pacific Date Line wrapping.
-- **Modular Rendering & Hooks Architecture**: Cleanly decomposed rendering passes (`src/map/drawWorldBase.ts`, `drawOverlays.ts`, `drawEntities.ts`, `drawUnitBadge.ts`, `drawRuler.ts`, `drawAnnotations.ts`, `hitTest.ts`, `bakedAtlas.ts`, `projection.ts`) and dedicated React hooks (`src/hooks/useTimelinePlayback.ts`, `useAtlasHotkeys.ts`), with lazy-loaded async chunks for modals and exporters.
-- **3 Cartographic Map Surface Themes + Colorblind-Safe Mode**: Switch seamlessly between **War Room Obsidian**, **Archival Parchment**, and **High-Contrast Projector** themes, plus an **Okabe-Ito Colorblind-Safe** occupation palette and **Reduced Motion** toggle in the Layers panel.
+- **Seamless 60 FPS Global Canvas Pipeline**: World-space cached Natural Earth 50m vector base atlas (`4096×2520`), viewport-cached ocean bathymetry & 3-tier continental shelf halos, per-day/camera cached Catmull-Rom spline frontlines (52-vertex arc-length resampled with minimum-energy alignment and world-bbox culling), cached battle aura sprites, per-day unit sampling cache, zoom-invariant hatch patterns and label deconfliction, zero-work idle frame skipping in reduced-motion mode, priority spatial hit-testing (`pickBestHitTarget` across markers, polylines, and polygons), inset-clamped tooltips, smooth double-click zoom, RAF auto-pause on hidden tabs, and unbroken ±180° Pacific Date Line wrapping.
+- **Modular Rendering, Hooks & Resilient Modal Architecture**: Cleanly decomposed rendering passes (`src/map/drawWorldBase.ts`, `drawOverlays.ts`, `drawEntities.ts`, `drawUnitBadge.ts`, `drawRuler.ts`, `drawAnnotations.ts`, `hitTest.ts`, `bakedAtlas.ts`, `projection.ts`), dedicated accessibility/interaction hooks (`src/hooks/useTimelinePlayback.ts`, `useAtlasHotkeys.ts`, `useFocusTrap.ts`, `useDismissablePopover.ts`), `ModalErrorBoundary` chunk isolation, dynamic `ResizeObserver` bottom-dock clearance, and lazy-loaded async chunks for modals and exporters.
+- **3 Cartographic Map Surface Themes + End-to-End Colorblind Parity**: Switch seamlessly between **War Room Obsidian**, **Archival Parchment**, and **High-Contrast Projector** themes, plus full **Okabe-Ito Colorblind-Safe** parity across Canvas badges, battles, ghost outlines, post-war zones, TelemetryBar, InspectorPanel, and Sidebar, alongside a CSS + Canvas **Reduced Motion** toggle.
 - **Authentic Historical Borders & Seasonal Atmosphere**: Dissolved post-WWII borders (`British India`, `USSR`, `Yugoslavia`, `Czechoslovakia`, unified pre-1945 `Korea`), 1938 European borders, Japanese `Karafuto` & Kurils, Northern Transylvania, 22 Pacific island-by-island control nodes, 31 zoom-in tactical battlefield landmarks, 16 strategic fortifications & logistics arteries (including Maginot, Siegfried, Atlantic Wall, Gustav, Gothic, Panther–Wotan, Red Ball Express, Persian Corridor, Burma/Ledo Road, Kokoda Track, and Singapore), shaded relief, and dynamic Northern Hemisphere winter snow (Nov–Mar).
 
 ### Military Intelligence, Dossiers & Visual Analysis
@@ -80,8 +80,8 @@ Engineered for teachers, students, and history enthusiasts to scrub day-by-day o
 - **React 19** + **TypeScript 5.8** (`strict`, `noUnusedLocals`, `noUnusedParameters`) + **Vite 6** + **Tailwind CSS 4**
 - **D3 Geo / Zoom / Transition** (`d3-geo`, `d3-zoom`, `d3-selection`, `d3-transition`, `d3-interpolate`)
 - **TopoJSON / Natural Earth 50m** (`topojson-client`, `world-atlas`) + 1938 historical borders (`borders1938.json`)
-- **Hardened Input & Export Security**: Zero `dangerouslySetInnerHTML`/`innerHTML`/`eval` sinks, depth & size-guarded prototype-safe JSON storage, `http:`/`https:` URL serialization allowlist, strict HTML escaping in handouts, and CWE-1236 CSV formula neutralization.
-- **32 Zero-Dependency Test Files (121 Tests)**: Node 22 native test runner + `esbuild` validating historical dataset integrity, projections, search, cross-links, quiz bank, primary sources, annotations, handouts, CSV/MD exports, hotkeys, timeline playback, HUD layout, pointer/ARIA accessibility, PWA manifest, adversarial security fuzzing, and hot-path engine performance benchmarks.
+- **Hardened Input, Export & Header Security**: Zero `dangerouslySetInnerHTML`/`innerHTML`/`eval` sinks, `Content-Security-Policy` headers (strict `script-src 'self'` in production preview), depth & size-guarded prototype-safe JSON storage, C0/DEL control-character stripping, `http:`/`https:` URL serialization allowlist, strict HTML escaping in handouts, UTF-8 BOM + CWE-1236 CSV formula neutralization, and separated `any`/`maskable` SVG + 192/512 PNG PWA icons.
+- **34 Zero-Dependency Test Files (201 Tests)**: Node 22 native test runner + `esbuild` validating historical dataset integrity, projections, search, cross-links, quiz bank, primary sources, annotations, bookmarks, sound engine, handouts, CSV/MD/PNG exports, hotkeys, focus traps, timeline playback, HUD layout, pointer/ARIA accessibility, PWA manifest/CSP, adversarial security fuzzing, and hot-path engine performance benchmarks.
 
 ## Getting Started
 
@@ -95,7 +95,7 @@ Open `http://127.0.0.1:5173/` in your browser.
 ### Verification & Production Build
 
 ```bash
-npm test            # Run all 32 unit, accessibility, security fuzz & benchmark test files
+npm test            # Run all 34 unit, accessibility, security fuzz & benchmark test files
 npm run typecheck   # Strict TypeScript validation
 npm run build       # Typecheck + optimized multi-chunk production build
 npm run preview     # Preview production bundle locally
