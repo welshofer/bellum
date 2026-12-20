@@ -4,7 +4,7 @@ import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
 import type { BakedGlobalAtlas } from './bakedAtlas';
 import { BOB_END, BOB_START, GhostBenchmarkId } from './constants';
-import { traceSmoothClosedSpline } from './geometry';
+import { WorldBBox, bboxesIntersect, traceSmoothClosedSpline } from './geometry';
 
 export interface IndexableCountryFeature {
   profile: { id: string } | null | undefined;
@@ -62,6 +62,8 @@ export interface DrawWorldOverlaysParams {
   tx: number;
   ty: number;
   k: number;
+  viewportWidth: number;
+  viewportHeight: number;
   overlayTileShifts: number[];
   isPostWarEurope: boolean;
   showAxisPeak: boolean;
@@ -91,6 +93,8 @@ export function drawWorldMilitaryOverlays({
   tx,
   ty,
   k,
+  viewportWidth,
+  viewportHeight,
   overlayTileShifts,
   isPostWarEurope,
   showAxisPeak,
@@ -101,7 +105,17 @@ export function drawWorldMilitaryOverlays({
   onScreen,
   hits,
 }: DrawWorldOverlaysParams): void {
+  const padWorld = 32 / Math.max(0.45, k) + 18;
+  const viewMinY = -ty / k - padWorld;
+  const viewMaxY = (viewportHeight - ty) / k + padWorld;
+
   for (const shift of overlayTileShifts) {
+    const tileViewBox: WorldBBox = [
+      -tx / k - shift - padWorld,
+      viewMinY,
+      (viewportWidth - tx) / k - shift + padWorld,
+      viewMaxY,
+    ];
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.translate(tx + shift * k, ty);
@@ -158,6 +172,7 @@ export function drawWorldMilitaryOverlays({
     if (ly.fortifications) {
       for (const item of bk.fortifications) {
         if (day < item.startDay || day > item.endDay) continue;
+        if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { fort, pts, linePath, midPt } = item;
         const breached = day >= item.breachedDay;
         const isSel = sel?.kind === 'fortification' && sel.data.id === fort.id;
@@ -238,6 +253,7 @@ export function drawWorldMilitaryOverlays({
     if (ly.navalWar) {
       for (const item of bk.navalRoutes) {
         if (day < item.startDay || day > item.endDay) continue;
+        if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { route, pts, path2D, midPt } = item;
         const spotAlpha = getSpotlightAlpha(route.faction, factionSpotlight);
         ctx.save();
@@ -355,6 +371,7 @@ export function drawWorldMilitaryOverlays({
     if (ly.arrows) {
       for (const item of bk.forceArrows) {
         if (day < item.startDay || day > item.endDay || item.pts.length < 2) continue;
+        if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { arrow, pts } = item;
         const progress = clamp((day - item.startDay) / Math.max(1, (item.endDay - item.startDay) * 0.75), 0.12, 1);
 
@@ -421,6 +438,7 @@ export function drawWorldMilitaryOverlays({
     if (ly.airWar) {
       for (const item of bk.airOps) {
         if (day < item.startDay || day > item.endDay) continue;
+        if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
         const { op, originPt: oPt, targets } = item;
         const airSpotAlpha = getSpotlightAlpha(op.faction, factionSpotlight);
         const isVWeapon = op.type === 'v1_v2';
@@ -533,6 +551,7 @@ export function drawWorldMilitaryOverlays({
       const outlines = bk.ghostOutlinesByBenchmark[ghostBenchmark] || bk.axisPeakOutlines;
       ctx.save();
       for (const pk of outlines) {
+        if (!bboxesIntersect(pk.bbox, tileViewBox)) continue;
         traceSmoothClosedSpline(ctx, pk.pts, 0.42);
         ctx.strokeStyle = 'rgba(8, 12, 18, 0.65)';
         ctx.lineWidth = 4.0 / k;

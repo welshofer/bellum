@@ -201,6 +201,30 @@ export interface DrawBattlesParams {
   hits: HitTarget[];
 }
 
+const BATTLE_AURA_SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
+
+function getBattleAuraSprite(colorStop0: string, auraR: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const key = `${colorStop0}|${auraR}`;
+  const cached = BATTLE_AURA_SPRITE_CACHE.get(key);
+  if (cached) return cached;
+  const size = auraR * 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(auraR, auraR, 2, auraR, auraR, auraR);
+  grad.addColorStop(0, colorStop0);
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(auraR, auraR, auraR, 0, Math.PI * 2);
+  g.fill();
+  BATTLE_AURA_SPRITE_CACHE.set(key, canvas);
+  return canvas;
+}
+
 /**
  * Draws global battle & turning-point starbursts, political diamonds, atomic glows, and labels.
  */
@@ -235,22 +259,17 @@ export function drawBattleMarkers({
 
       if (active) {
         const auraR = ev.importance === 3 ? 20 : 14;
-        const auraGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, auraR);
-        auraGrad.addColorStop(
-          0,
-          isAtomic
-            ? 'rgba(255, 245, 160, 0.55)'
-            : ev.victor === 'axis'
-            ? 'rgba(235, 72, 72, 0.42)'
-            : ev.victor === 'ussr'
-            ? 'rgba(68, 215, 142, 0.38)'
-            : 'rgba(85, 175, 255, 0.38)'
-        );
-        auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = auraGrad;
-        ctx.beginPath();
-        ctx.arc(0, 0, auraR, 0, Math.PI * 2);
-        ctx.fill();
+        const auraColor = isAtomic
+          ? 'rgba(255, 245, 160, 0.55)'
+          : ev.victor === 'axis'
+          ? 'rgba(235, 72, 72, 0.42)'
+          : ev.victor === 'ussr'
+          ? 'rgba(68, 215, 142, 0.38)'
+          : 'rgba(85, 175, 255, 0.38)';
+        const auraSprite = getBattleAuraSprite(auraColor, auraR);
+        if (auraSprite) {
+          ctx.drawImage(auraSprite, -auraR, -auraR);
+        }
 
         const p = (animSec * 1.4) % 1;
         ctx.beginPath();

@@ -222,6 +222,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     land: { item: BakedGlobalAtlas['frontlineTracks'][number]; pts: [number, number][]; bbox: WorldBBox }[];
     ocean: { item: BakedGlobalAtlas['frontlineTracks'][number]; pts: [number, number][]; bbox: WorldBBox }[];
   }>({ dayKey: '', land: [], ocean: [] });
+  const countryOccCacheRef = useRef<{
+    key: string;
+    entries: {
+      path2D: Path2D;
+      styleKey: 'germany' | 'japan' | 'ussr' | 'western_allies' | 'italy' | 'vichy' | 'axis_ally';
+      patternKey: string | null;
+    }[];
+  }>({ key: '', entries: [] });
   const textWidthCacheRef = useRef<Map<string, number>>(new Map());
   const selectedUnitProjRef = useRef<{ id: string; pts: { day: number; worldPt: [number, number] }[] } | null>(null);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -669,6 +677,52 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(oceanCanvasRef.current, 0, 0);
 
+      // Resolve active country occupation draw list ONCE per integer day (outside tileShifts!)
+      if (ly.political && ly.occupationShading) {
+        const occDay = Math.floor(day);
+        const occKey = `${occDay}|${ly.frontlines ? 1 : 0}|${isPostWarEurope ? 1 : 0}`;
+        if (countryOccCacheRef.current.key !== occKey) {
+          const entries: typeof countryOccCacheRef.current.entries = [];
+          for (const c of bk.profiledCountries) {
+            if (isHandledByMorphTrack(c.profile.id, occDay)) continue;
+            if (ly.frontlines && isFrontCanvasBaseOccupation(c.profile.id, occDay)) continue;
+            if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
+
+            const phase = getCountryPhaseAtDay(c.profile, occDay);
+            if (
+              (c.profile.id === '012' || c.profile.id === '504' || c.profile.id === '788') &&
+              occDay >= VICHY_START &&
+              occDay <= VICHY_NAFRICA_END
+            ) {
+              entries.push({ path2D: c.path2D, styleKey: 'vichy', patternKey: null });
+              continue;
+            }
+
+            if (phase.occupier && phase.occupier !== 'allied_zones') {
+              const pKey = phase.occupier === 'axis_minor' ? 'axis_minor' : phase.occupier;
+              const styleKey: 'germany' | 'japan' | 'ussr' | 'western_allies' | 'italy' | 'vichy' | 'axis_ally' =
+                phase.occupier === 'germany'
+                  ? 'germany'
+                  : phase.occupier === 'japan'
+                  ? 'japan'
+                  : phase.occupier === 'ussr'
+                  ? 'ussr'
+                  : phase.occupier === 'western_allies'
+                  ? 'western_allies'
+                  : phase.occupier === 'italy'
+                  ? 'italy'
+                  : phase.occupier === 'vichy'
+                  ? 'vichy'
+                  : 'axis_ally';
+              entries.push({ path2D: c.path2D, styleKey, patternKey: pKey });
+            } else if (phase.alignment === 'axis_cobelligerent') {
+              entries.push({ path2D: c.path2D, styleKey: 'axis_ally', patternKey: null });
+            }
+          }
+          countryOccCacheRef.current = { key: occKey, entries };
+        }
+      }
+
       for (const shift of tileShifts) {
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -683,7 +737,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         // GPU-accelerated world-space political base blit
         ctx.drawImage(worldBaseCanvasRef.current, 0, 0, WORLD_W, WORLD_H);
 
-        // 1. Live Crisp Country-Level Occupation & Coalition Shading (~12 active countries, 0.3ms!)
+        // 1. Live Crisp Country-Level Occupation & Coalition Shading (pre-resolved per day!)
         if (ly.political && ly.occupationShading) {
           if (day >= MUNICH_DAY && day < PRAGUE_DAY) {
             ctx.fillStyle = powerShading.germany.fill;
@@ -694,51 +748,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             }
           }
 
-          for (const c of bk.profiledCountries) {
-            if (isHandledByMorphTrack(c.profile.id, day)) continue;
-            if (ly.frontlines && isFrontCanvasBaseOccupation(c.profile.id, day)) continue;
-            if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
-
-            const phase = getCountryPhaseAtDay(c.profile, day);
-
-            // Vichy North Africa (1940-Nov 1942)
-            if (
-              (c.profile.id === '012' || c.profile.id === '504' || c.profile.id === '788') &&
-              day >= VICHY_START &&
-              day <= VICHY_NAFRICA_END
-            ) {
-              ctx.fillStyle = powerShading.vichy.fill;
-              ctx.fill(c.path2D);
-              continue;
-            }
-
-            if (phase.occupier && phase.occupier !== 'allied_zones') {
-              const pKey = phase.occupier === 'axis_minor' ? 'axis_minor' : phase.occupier;
-              const style =
-                phase.occupier === 'germany'
-                  ? powerShading.germany
-                  : phase.occupier === 'japan'
-                  ? powerShading.japan
-                  : phase.occupier === 'ussr'
-                  ? powerShading.ussr
-                  : phase.occupier === 'western_allies'
-                  ? powerShading.western_allies
-                  : phase.occupier === 'italy'
-                  ? powerShading.italy
-                  : phase.occupier === 'vichy'
-                  ? powerShading.vichy
-                  : powerShading.axis_ally;
-
-              ctx.fillStyle = style.fill;
-              ctx.fill(c.path2D);
-              const pat = patternsRef.current[pKey];
+          const occEntries = countryOccCacheRef.current.entries;
+          for (let oi = 0; oi < occEntries.length; oi++) {
+            const entry = occEntries[oi];
+            ctx.fillStyle = powerShading[entry.styleKey].fill;
+            ctx.fill(entry.path2D);
+            if (entry.patternKey) {
+              const pat = patternsRef.current[entry.patternKey];
               if (pat) {
                 ctx.fillStyle = pat;
-                ctx.fill(c.path2D);
+                ctx.fill(entry.path2D);
               }
-            } else if (phase.alignment === 'axis_cobelligerent') {
-              ctx.fillStyle = powerShading.axis_ally.fill;
-              ctx.fill(c.path2D);
             }
           }
         }
@@ -1085,6 +1105,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         tx: t.x,
         ty: t.y,
         k,
+        viewportWidth: sz.width,
+        viewportHeight: sz.height,
         overlayTileShifts,
         isPostWarEurope,
         showAxisPeak: stateRef.current.showAxisPeak,

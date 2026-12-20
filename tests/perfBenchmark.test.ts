@@ -202,4 +202,16 @@ describe('hot-path engine performance benchmarks', () => {
     assert.match(mapSrc, /fctx\.clip\(bk\.landPath\)/);
     assert.ok(!mapSrc.includes('combinedLand.addPath'), 'Must not clone 50m landPath per camera frame');
   });
+
+  it('hoists per-day country phase resolution, culls military overlays by bbox, and caches battle aura sprites (PERF-2)', () => {
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    const entitiesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+
+    assert.match(mapSrc, /countryOccCacheRef/);
+    assert.match(overlaysSrc, /bboxesIntersect\(item\.bbox,\s*tileViewBox\)/);
+    assert.match(overlaysSrc, /bboxesIntersect\(pk\.bbox,\s*tileViewBox\)/);
+    assert.match(entitiesSrc, /BATTLE_AURA_SPRITE_CACHE/);
+    assert.ok(!entitiesSrc.includes('ctx.createRadialGradient'), 'Battle markers must use cached aura sprites');
+  });
 });
