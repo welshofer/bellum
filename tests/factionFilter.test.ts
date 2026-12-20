@@ -87,4 +87,43 @@ describe('faction spotlight focus filter & sidebar event theater filters', () =>
     assert.equal(matchesTheaterFilter('Americas', 'pacific'), true);
     assert.equal(matchesTheaterFilter('Post-War Asia', 'asia'), true);
   });
+
+  it('prefers live lon over static theater in Asia spotlight, includes Lapland War Finland & Canada, and exposes Global/Europe Eastern Front filters (USE-13)', () => {
+    // Live lon overrides static theater when a unit crosses theaters
+    assert.equal(
+      matchesFactionSpotlight('usa', 'china', { theater: 'europe', lon: 145.7 }),
+      true,
+      'Live Pacific longitude must take precedence over static European theater'
+    );
+    assert.equal(
+      matchesFactionSpotlight('usa', 'china', { theater: 'pacific', lon: -74.0 }),
+      false,
+      'Live Atlantic staging longitude must dim under China/Asia spotlight'
+    );
+
+    // Canada included in Asia-Pacific Allied spotlight (Hong Kong / Kiska)
+    assert.equal(matchesFactionSpotlight('canada', 'china', { lon: 114.1 }), true);
+    assert.equal(matchesFactionSpotlight('canada', 'china', { lon: -1.2 }), false);
+
+    // Finland Lapland War (> 1944-09-18) matches western_allies, negative control: 1942-06-01 stays axis_europe
+    assert.equal(
+      matchesFactionSpotlight('finland', 'western_allies', { day: parseDateToDay('1944-10-01') }),
+      true
+    );
+    assert.equal(
+      matchesFactionSpotlight('finland', 'western_allies', { day: parseDateToDay('1942-06-01') }),
+      false
+    );
+    assert.equal(
+      matchesFactionSpotlight('finland', 'axis_europe', { day: parseDateToDay('1942-06-01') }),
+      true
+    );
+
+    // Global chip & Eastern Front included under Europe
+    assert.ok(EVENT_THEATER_FILTERS.some((f) => f.id === 'global'));
+    assert.equal(matchesTheaterFilter('Eastern Front', 'europe'), true);
+    assert.equal(matchesTheaterFilter('Eastern Front', 'east'), true);
+    assert.equal(matchesTheaterFilter('Americas', 'global'), true);
+    assert.equal(matchesTheaterFilter('Post-War', 'global'), true);
+  });
 });

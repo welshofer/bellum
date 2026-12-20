@@ -1162,11 +1162,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   </div>
                 </div>
                 <div className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6">
-                  <div className="font-mono-tech text-xs font-bold text-[#ff8e90]">
-                    {snapshot.occupiedCount}
+                  <div
+                    className={`font-mono-tech text-xs font-bold ${
+                      snapshot.axisOccupiedCount > 0 ? 'text-[#ff8e90]' : 'text-[#8cc8ff]'
+                    }`}
+                  >
+                    {snapshot.axisOccupiedCount > 0 ? snapshot.axisOccupiedCount : snapshot.occupiedCount}
                   </div>
                   <div className="font-mono-tech text-[8.5px] text-[#8d9aa9] uppercase">
-                    Occupied
+                    {snapshot.axisOccupiedCount > 0
+                      ? 'Axis Occ.'
+                      : snapshot.occupiedCount > 0
+                      ? 'Post-War Zones'
+                      : 'Axis Occ.'}
                   </div>
                 </div>
                 <div className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6">

@@ -111,4 +111,18 @@ describe('global theater balance & territory control estimator', () => {
     assert.equal(fallbackDelta.benchmarkId, 'peak-1942');
     assert.equal(fallbackDelta.benchmarkShortLabel, 'Peak ’42');
   });
+
+  it('distinguishes axisOccupiedCount from post-war Allied occupation zones and avoids neutral-counting contested defenses (USE-13)', () => {
+    const peak42 = computeGlobalWarSnapshot(parseDateToDay('1942-11-18'));
+    const jan46 = computeGlobalWarSnapshot(parseDateToDay('1946-01-15'));
+
+    assert.ok(peak42.axisOccupiedCount >= 10, `Expected >=10 Axis-occupied territories at Peak 42, got ${peak42.axisOccupiedCount}`);
+    assert.equal(jan46.axisOccupiedCount, 0, 'Post-war 1946 must report 0 Axis-occupied nations');
+    assert.ok(jan46.occupiedCount >= 2, 'Post-war 1946 still tracks Allied/Soviet occupation zones separately in occupiedCount');
+    assert.equal(jan46.totalNations, jan46.allied + jan46.axis + jan46.soviet + jan46.neutral);
+
+    // Malaya/Burma fighting Japan in early 1942 (alignment 'contested', occupier null) stay counted in active Allied/total balance
+    const jan42 = computeGlobalWarSnapshot(parseDateToDay('1942-01-10'));
+    assert.equal(jan42.totalNations, jan42.allied + jan42.axis + jan42.soviet + jan42.neutral);
+  });
 });
