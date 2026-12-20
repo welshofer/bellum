@@ -486,4 +486,29 @@ describe('historical dataset integrity', () => {
     const ausSea = sampleUnitAtDay(aus9, parseDateToDay('1943-02-09'))!;
     assert.ok(ausSea.lat < 10 && ausSea.lon > 65 && ausSea.lon < 95, `9th AUS should cross Indian Ocean, got [${ausSea.lon}, ${ausSea.lat}]`);
   });
+
+  it('captures crisp WWII telemetry boundary inflections for Atlantic peace, Midway, Philippine Sea, Leyte Gulf, V-E Day, and surrender (FUNC-23)', () => {
+    // Pre-war Atlantic shipping suffers zero U-boat sinkings through 1939-08-31
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1939-01-15')).atlanticSunkK, 0);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1939-08-31')).atlanticSunkK, 0);
+    // Negative control: active wartime sinkings start on 1939-09-01
+    assert.ok(sampleTelemetryAtDay(parseDateToDay('1939-09-01')).atlanticSunkK > 100);
+
+    // Sharp IJN carrier cliffs across Midway, Philippine Sea, and Leyte Gulf
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1942-06-03')).ijnCarriers, 9);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1942-06-07')).ijnCarriers, 6);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1944-06-18')).ijnCarriers, 9);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1944-06-21')).ijnCarriers, 6);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1944-10-23')).ijnCarriers, 6);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1944-10-26')).ijnCarriers, 2);
+
+    // Post-V-E Day U-boat sinkings drop immediately to 0 while remaining positive on 1945-05-08
+    assert.ok(sampleTelemetryAtDay(parseDateToDay('1945-05-08')).atlanticSunkK > 0);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1945-05-09')).atlanticSunkK, 0);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1945-07-01')).atlanticSunkK, 0);
+
+    // Axis aircraft output ceases on Hirohito's Aug 15, 1945 surrender broadcast (positive earlier)
+    assert.ok(sampleTelemetryAtDay(parseDateToDay('1945-05-09')).axisAircraftK > 0);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1945-08-15')).axisAircraftK, 0);
+  });
 });
