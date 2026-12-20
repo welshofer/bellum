@@ -87,6 +87,32 @@ export function buildUnitSampleCacheKey(
   return `${day.toFixed(2)}|${mask}`;
 }
 
+/**
+ * Quantizes palette and clamped zoom scale so occupation hatch CanvasPattern
+ * setTransform() calls run only when palette or effective zoom changes.
+ */
+export function buildPatternZoomKey(palette: CartographicPalette, zoomK: number): string {
+  const safeK = Number.isFinite(zoomK) ? Math.max(0.75, Math.min(24, zoomK)) : 1;
+  return `${palette}|${safeK.toFixed(4)}`;
+}
+
+/**
+ * Serializes custom map annotations into a deterministic signature string
+ * without intermediate array allocations.
+ */
+export function buildAnnotationsSignature(
+  annotations: readonly { id: string; lon: number; lat: number; color: string; label: string }[]
+): string {
+  if (annotations.length === 0) return '';
+  let out = '';
+  for (let i = 0; i < annotations.length; i++) {
+    const a = annotations[i];
+    if (i > 0) out += ';';
+    out += `${a.id}:${a.lon}:${a.lat}:${a.color}:${a.label}`;
+  }
+  return out;
+}
+
 export interface MinimapViewportBox {
   wx: number;
   wy: number;

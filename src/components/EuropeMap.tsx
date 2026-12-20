@@ -71,6 +71,8 @@ import {
 } from '../map/drawEntities';
 import { computeRouteMetrics, normalizeRulerPoint } from '../utils/ruler';
 import {
+  buildAnnotationsSignature,
+  buildPatternZoomKey,
   buildStaticFrameSignature,
   buildUnitSampleCacheKey,
   computeSpringAlpha,
@@ -257,10 +259,21 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const pointerTapRef = useRef(createPointerTapState());
   const hoverRafRef = useRef<number>(0);
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
+  const activeUnitIdsRef = useRef<Set<string>>(new Set());
+  const patternZoomKeyRef = useRef<string>('');
   const lastSpringDayRef = useRef<number>(currentDay);
-  const unitSampleCacheRef = useRef<{ key: string; units: SampledUnitState[] }>({ key: '', units: [] });
+  const unitSampleCacheRef = useRef<{
+    key: string;
+    units: { su: SampledUnitState; worldPt: [number, number]; worldTrail: [number, number][] }[];
+  }>({ key: '', units: [] });
   const lastStaticSigRef = useRef<string>('');
   const springsSettledRef = useRef<boolean>(false);
+
+  const annotationsSignature = useMemo(() => buildAnnotationsSignature(annotations), [annotations]);
+  const rulerSignature = useMemo(
+    () => (rulerActive ? buildRulerPointsKey(rulerPoints) : ''),
+    [rulerActive, rulerPoints]
+  );
 
   const stateRef = useRef({
     currentDay,
@@ -278,8 +291,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    rulerSignature,
     annotateActive,
     annotations,
+    annotationsSignature,
     pinDraftLabel,
     pinDraftColor,
     onChangeAnnotations,
@@ -307,8 +322,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    rulerSignature,
     annotateActive,
     annotations,
+    annotationsSignature,
     pinDraftLabel,
     pinDraftColor,
     onChangeAnnotations,
@@ -536,6 +553,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     };
     worldBaseCacheKeyRef.current = '';
     frontCacheKeyRef.current = '';
+    patternZoomKeyRef.current = '';
     ensureHitCtx();
   }, [ensureHitCtx, palette]);
 
@@ -683,15 +701,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           presentationMode: stateRef.current.presentationMode,
           rulerActive: stateRef.current.rulerActive,
           rulerPointCount: stateRef.current.rulerPoints.length,
-          rulerSignature: stateRef.current.rulerActive
-            ? buildRulerPointsKey(stateRef.current.rulerPoints)
-            : '',
+          rulerSignature: stateRef.current.rulerSignature,
           factionSpotlight: stateRef.current.factionSpotlight,
           mapTheme: activeTheme,
           annotationCount: stateRef.current.annotations.length,
-          annotationsSignature: stateRef.current.annotations
-            .map((a) => `${a.id}:${a.lon}:${a.lat}:${a.color}:${a.label}`)
-            .join(';'),
+          annotationsSignature: stateRef.current.annotationsSignature,
           winterPillTopPx: stateRef.current.winterPillTopPx,
         });
         if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
@@ -833,8 +847,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
       }
 
-      // Keep world-space occupation hatch density crisp and zoom-invariant
-      applyPatternZoomScale(patternsRef.current, k);
+      // Keep world-space occupation hatch density crisp and zoom-invariant (only update when palette/k changes!)
+      const nextPatternZoomKey = buildPatternZoomKey(activePalette, k);
+      if (patternZoomKeyRef.current !== nextPatternZoomKey) {
+        patternZoomKeyRef.current = nextPatternZoomKey;
+        applyPatternZoomScale(patternsRef.current, k);
+      }
 
       for (const shift of tileShifts) {
         ctx.save();
@@ -1670,7 +1688,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       let allSpringsSettled = true;
       if (ly.units) {
         const uCacheKey = buildUnitSampleCacheKey(day, ly);
-        let activeUnits: SampledUnitState[];
+        let activeUnits: { su: SampledUnitState; worldPt: [number, number]; worldTrail: [number, number][] }[];
         if (unitSampleCacheRef.current.key === uCacheKey) {
           activeUnits = unitSampleCacheRef.current.units;
         } else {
@@ -1686,20 +1704,35 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               continue;
             }
             const sampled = sampleUnitAtDay(u, day);
-            if (sampled) activeUnits.push(sampled);
+            if (sampled) {
+              const worldPt = projectGlobal(sampled.lon, sampled.lat);
+              const worldTrail =
+                sampled.isMoving && sampled.trail.length >= 2
+                  ? sampled.trail.map(([lo, la]) => projectGlobal(lo, la))
+                  : [];
+              activeUnits.push({ su: sampled, worldPt, worldTrail });
+            }
           }
           unitSampleCacheRef.current = { key: uCacheKey, units: activeUnits };
         }
 
         // Map each unit to its visible wrapped screen coordinate closest to viewport center
-        const positioned: { su: SampledUnitState; x: number; y: number; ox: number; oy: number; shift: number }[] = [];
-        for (const su of activeUnits) {
-          const wpt = projectGlobal(su.lon, su.lat);
-          const sy = wpt[1] * k + t.y;
+        const positioned: {
+          su: SampledUnitState;
+          worldTrail: [number, number][];
+          x: number;
+          y: number;
+          ox: number;
+          oy: number;
+          shift: number;
+        }[] = [];
+        for (let ui = 0; ui < activeUnits.length; ui++) {
+          const { su, worldPt, worldTrail } = activeUnits[ui];
+          const sy = worldPt[1] * k + t.y;
           if (sy < -45 || sy > sz.height + 45) continue;
-          const best = pickClosestVisibleShift(wpt[0], overlayTileShifts, t.x, k, sz.width, 45);
+          const best = pickClosestVisibleShift(worldPt[0], overlayTileShifts, t.x, k, sz.width, 45);
           if (best) {
-            positioned.push({ su, x: best.sx, y: sy, ox: best.sx, oy: sy, shift: best.shift });
+            positioned.push({ su, worldTrail, x: best.sx, y: sy, ox: best.sx, oy: sy, shift: best.shift });
           }
         }
 
@@ -1747,9 +1780,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
         // Exponential spring damping so displaced counters glide smoothly with zero jitter!
         const springs = springOffsetsRef.current;
-        const activeUnitIds = new Set<string>();
-        for (const item of positioned) {
-          activeUnitIds.add(item.su.unit.id);
+        const activeUnitIds = activeUnitIdsRef.current;
+        activeUnitIds.clear();
+        for (let pi = 0; pi < positioned.length; pi++) {
+          activeUnitIds.add(positioned[pi].su.unit.id);
         }
         pruneSpringOffsets(springs, activeUnitIds, day - lastSpringDayRef.current);
         lastSpringDayRef.current = day;
@@ -1784,17 +1818,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             lon: su.lon,
             day,
           });
-          if (su.isMoving && su.trail.length >= 2) {
+          if (su.isMoving && item.worldTrail.length >= 2) {
+            const worldTrail = item.worldTrail;
             const fCol = activeFactionColors[su.unit.faction] || activeFactionColors.allies;
             ctx.save();
             ctx.lineCap = 'round';
-            let prevWorld = projectGlobal(su.trail[0][0], su.trail[0][1]);
+            let prevWorld = worldTrail[0];
             let p0 = toScreenShift(prevWorld, shift);
-            for (let ti = 0; ti < su.trail.length - 1; ti++) {
-              const nextWorld = projectGlobal(su.trail[ti + 1][0], su.trail[ti + 1][1]);
+            for (let ti = 0; ti < worldTrail.length - 1; ti++) {
+              const nextWorld = worldTrail[ti + 1];
               const p1 = toScreenShift(nextWorld, shift);
               if (!isWorldWrapSeam(prevWorld[0], nextWorld[0])) {
-                const frac = (ti + 1) / (su.trail.length - 1);
+                const frac = (ti + 1) / (worldTrail.length - 1);
                 ctx.beginPath();
                 ctx.moveTo(p0[0], p0[1]);
                 ctx.lineTo(p1[0], p1[1]);
@@ -2020,6 +2055,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         frontHasContent: frontHasContentRef,
         lastStaticSig: lastStaticSigRef,
       });
+      patternZoomKeyRef.current = '';
       hitCtxRef.current = null;
       textWidthCacheRef.current.clear();
     };
