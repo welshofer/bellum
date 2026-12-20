@@ -587,6 +587,8 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     waypoints: [
       { date: '1943-07-01', lon: 10.2, lat: 35.6, status: 'staging', note: 'Airfields in Tunisia' },
       { date: '1943-07-09', lon: 14.25, lat: 37.08, status: 'airborne_drop', dropOrigin: [10.2, 35.6], note: 'Night combat jump into Sicily (Operation Husky)!' },
+      { date: '1943-11-18', lon: -5.8, lat: 36.0, status: 'moving', note: 'Sea transit past Gibraltar out of the Mediterranean' },
+      { date: '1943-12-01', lon: -11.2, lat: 46.5, status: 'moving', note: 'North Atlantic troop convoy bound for Northern Ireland & England' },
       { date: '1943-12-15', lon: -1.13, lat: 52.63, status: 'staging', note: 'Redeployed to Leicester, England for D-Day!' },
       { date: '1944-06-06', lon: -1.32, lat: 49.41, status: 'airborne_drop', dropOrigin: [-0.7, 52.1], note: 'D-DAY JUMP! Captures Sainte-Mère-Église & Merderet bridges!' },
       { date: '1944-08-01', lon: -1.13, lat: 52.63, status: 'staging', note: 'Refitting in England for Market Garden' },
@@ -874,6 +876,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     waypoints: [
       { date: '1941-05-18', lon: 18.6, lat: 54.6, status: 'moving', note: 'Departs Gdynia for Operation Rheinübung' },
       { date: '1941-05-21', lon: 5.1, lat: 60.4, status: 'staging', note: 'Spotted by RAF reconnaissance near Bergen, Norway' },
+      { date: '1941-05-23', lon: -14.5, lat: 67.2, status: 'moving', note: 'Steams north of Iceland through Norwegian Sea fog toward Denmark Strait' },
       { date: '1941-05-24', lon: -27.8, lat: 63.3, status: 'attacking', note: 'BATTLE OF DENMARK STRAIT! Sinks HMS Hood in 8 minutes!' },
       { date: '1941-05-26', lon: -19.5, lat: 50.0, status: 'retreating', note: 'Rudder jammed by HMS Ark Royal Swordfish biplane torpedo!' },
       { date: '1941-05-27', lon: -16.2, lat: 48.17, status: 'surrendered', note: 'SUNK by HMS King George V, Rodney & Dorsetshire!' },
@@ -1204,6 +1207,8 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     waypoints: [
       { date: '1941-03-01', lon: 23.29, lat: 24.18, status: 'attacking', note: 'Captures Kufra Oasis in Sahara — swears Oath to liberate Strasbourg!' },
       { date: '1943-01-26', lon: 13.19, lat: 32.89, status: 'moving', note: 'Completes 1,500-mile Sahara march to link up with 8th Army in Tripoli' },
+      { date: '1943-09-15', lon: -6.9, lat: 33.9, status: 'staging', note: 'Re-equipped with American M4 Sherman tanks in Temara, Morocco' },
+      { date: '1944-04-20', lon: -0.8, lat: 53.7, status: 'staging', note: 'Sails past Gibraltar & North Atlantic to Yorkshire, England for Overlord' },
       { date: '1944-08-01', lon: -1.17, lat: 49.41, status: 'staging', note: 'Lands on Utah Beach, Normandy with American Sherman tanks' },
       { date: '1944-08-25', lon: 2.35, lat: 48.86, status: 'attacking', note: 'LIBERATION OF PARIS! German garrison surrenders to Gen. Leclerc!' },
       { date: '1944-11-23', lon: 7.75, lat: 48.58, status: 'attacking', note: 'Liberates Strasbourg — Oath of Kufra fulfilled!' },
@@ -1271,6 +1276,8 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     classroomNote: 'Skeptics joked "it is more likely for a snake to smoke a pipe than for Brazil to go to war"—so Brazilian soldiers proudly sewed a pipe-smoking cobra patch ("A Cobra Vai Fumar!") onto their uniforms!',
     waypoints: [
       { date: '1944-07-02', lon: -43.17, lat: -22.91, status: 'staging', note: 'Sails from Rio de Janeiro across U-boat-hunted South Atlantic!' },
+      { date: '1944-07-08', lon: -24.5, lat: 11.5, status: 'moving', note: 'USS General Mann convoy crosses Central Atlantic under destroyer escort' },
+      { date: '1944-07-12', lon: -5.6, lat: 36.0, status: 'moving', note: 'Passes Strait of Gibraltar into the Mediterranean' },
       { date: '1944-07-16', lon: 14.26, lat: 40.85, status: 'staging', note: 'Arrives in Naples, Italy — joins U.S. Fifth Army' },
       { date: '1945-02-21', lon: 10.95, lat: 44.22, status: 'attacking', note: 'BATTLE OF MONTE CASTELLO! Breaches frozen Apennine Gothic Line!' },
       { date: '1945-04-29', lon: 10.22, lat: 44.75, status: 'attacking', note: 'Encircles & captures entire German 148th Division (14,700 POWs) near Parma!' },
@@ -1519,9 +1526,14 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
         }
       }
 
-      const status =
-        w0.status === 'airborne_drop' && day - d0 <= 12
-          ? 'airborne_drop'
+      const postDropStatus: UnitStatus = isMoving ? 'moving' : 'attacking';
+      const status: UnitStatus =
+        w0.status === 'airborne_drop'
+          ? day - d0 <= 12
+            ? 'airborne_drop'
+            : t > 0.85
+            ? w1.status
+            : postDropStatus
           : t > 0.85
           ? w1.status
           : w0.status;
@@ -1543,12 +1555,14 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
   }
 
   const last = wps[wps.length - 1];
+  const lastStatus: UnitStatus =
+    last.status === 'airborne_drop' && day - last.day > 12 ? 'attacking' : last.status;
   return {
     unit,
     lon: last.lon,
     lat: last.lat,
-    status: last.status,
-    dropOrigin: last.dropOrigin,
+    status: lastStatus,
+    dropOrigin: lastStatus === 'airborne_drop' ? last.dropOrigin : undefined,
     note: last.note,
     headingDeg: 0,
     opacity,
