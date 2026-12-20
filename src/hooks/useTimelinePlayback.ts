@@ -42,6 +42,7 @@ export interface PlaybackStepResult {
  * when playback transitions from playing to paused, keeping canvas & React UI in sync.
  */
 export function snapPlaybackDay(day: number): number {
+  if (!Number.isFinite(day)) return MIN_DAY;
   return clamp(Math.floor(day), MIN_DAY, MAX_DAY);
 }
 
@@ -83,16 +84,19 @@ export function stepPlaybackFrame(
   chStart: number,
   chEnd: number
 ): PlaybackStepResult {
-  const safeDt = Math.min(Math.max(0, dtSec), 0.1);
+  const safeCurrent = Number.isFinite(currentDay) ? currentDay : MIN_DAY;
+  const safeDt = Number.isFinite(dtSec) ? Math.min(Math.max(0, dtSec), 0.1) : 0;
   const safeSpeed = Number.isFinite(speedDaysPerSec) && speedDaysPerSec > 0 ? speedDaysPerSec : 0;
-  const next = currentDay + safeDt * safeSpeed;
-  if (loopChapter && next >= chEnd) {
-    return { nextDay: clamp(chStart, MIN_DAY, MAX_DAY), wrapped: true, reachedEnd: false };
+  const safeStart = Number.isFinite(chStart) ? chStart : MIN_DAY;
+  const safeEnd = Number.isFinite(chEnd) ? chEnd : MAX_DAY;
+  const next = safeCurrent + safeDt * safeSpeed;
+  if (loopChapter && next >= safeEnd) {
+    return { nextDay: clamp(safeStart, MIN_DAY, MAX_DAY), wrapped: true, reachedEnd: false };
   }
   if (next >= MAX_DAY) {
     return { nextDay: MAX_DAY, wrapped: false, reachedEnd: true };
   }
-  return { nextDay: next, wrapped: false, reachedEnd: false };
+  return { nextDay: clamp(next, MIN_DAY, MAX_DAY), wrapped: false, reachedEnd: false };
 }
 
 /**

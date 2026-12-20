@@ -32,7 +32,7 @@ import {
   reconcileDeckReplacement,
 } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
-import { MAX_ANNOTATIONS, MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotations';
+import { MapAnnotation, loadAnnotations, sanitizeAnnotations, saveAnnotations } from './utils/annotations';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
 import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
@@ -815,7 +815,7 @@ export function App() {
 
   const handleChangeAnnotations = useCallback(
     (next: MapAnnotation[]) => {
-      const capped = next.slice(0, MAX_ANNOTATIONS);
+      const capped = sanitizeAnnotations(next);
       setAnnotations(capped);
       const saved = saveAnnotations(capped);
       if (!saved) {

@@ -101,6 +101,8 @@ export function sanitizeAnnotations(raw: unknown): MapAnnotation[] {
   return out;
 }
 
+let annotationIdSeq = 0;
+
 export function createAnnotation(input: {
   lon: number;
   lat: number;
@@ -114,8 +116,9 @@ export function createAnnotation(input: {
   const safeDay = parsedDay !== null ? clamp(parsedDay, MIN_DAY, MAX_DAY) : MIN_DAY;
   const safeLon = Number.isFinite(input.lon) ? clamp(input.lon, -180, 360) : 0;
   const safeLat = Number.isFinite(input.lat) ? clamp(input.lat, -62, 78) : 0;
+  annotationIdSeq = (annotationIdSeq + 1) % 1_000_000;
   return {
-    id: `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `pin-${Date.now().toString(36)}-${annotationIdSeq.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     lon: Number(safeLon.toFixed(3)),
     lat: Number(safeLat.toFixed(3)),
     label: sanitizeLabel(input.label, `Pin #${num}`),

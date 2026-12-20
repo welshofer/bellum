@@ -160,3 +160,14 @@ test('reconcileLoopBoundsForDay rebinds external chapter jumps and guided modes 
   const playIdx = appSrc.indexOf('const handleTogglePlay =');
   assert.doesNotMatch(appSrc.slice(playIdx, playIdx + 400), /setLoopChapter\(false\)/);
 });
+
+test('snapPlaybackDay and stepPlaybackFrame recover safely from NaN and non-finite inputs (STAB-12)', () => {
+  assert.equal(snapPlaybackDay(Number.NaN), MIN_DAY);
+  assert.equal(snapPlaybackDay(Number.POSITIVE_INFINITY), MIN_DAY);
+  assert.equal(snapPlaybackDay(Number.NEGATIVE_INFINITY), MIN_DAY);
+
+  const nanStep = stepPlaybackFrame(Number.NaN, 0.05, 16, false, MIN_DAY, MAX_DAY);
+  assert.ok(Number.isFinite(nanStep.nextDay) && nanStep.nextDay >= MIN_DAY && nanStep.nextDay <= MAX_DAY);
+  const nanDt = stepPlaybackFrame(MIN_DAY + 100, Number.NaN, 16, false, MIN_DAY, MAX_DAY);
+  assert.equal(nanDt.nextDay, MIN_DAY + 100);
+});
