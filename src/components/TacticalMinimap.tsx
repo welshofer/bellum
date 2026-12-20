@@ -12,6 +12,7 @@ interface TacticalMinimapProps {
   leftSidebarOpen: boolean;
   telemetryOpen: boolean;
   telemetryHeight?: number;
+  bottomClearancePx?: number;
   presentationMode: boolean;
   mapTheme?: MapThemeId;
 }
@@ -44,6 +45,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   leftSidebarOpen,
   telemetryOpen,
   telemetryHeight = 0,
+  bottomClearancePx = 128,
   presentationMode,
   mapTheme = 'obsidian',
 }) => {
@@ -167,7 +169,9 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     }
   };
 
-  const bottomPx = telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128;
+  const bottomPx = telemetryOpen
+    ? bottomClearancePx + Math.max(122, telemetryHeight) + 12
+    : bottomClearancePx;
   const leftStyle = leftSidebarOpen ? '326px' : '12px';
 
   return (

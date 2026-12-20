@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   TopHudState,
+  computeBottomDockOffsets,
   computeStoryCardInsets,
   computeTopHudOffsets,
   formatLiveRegionAnnouncement,
@@ -332,4 +333,43 @@ test('shareToastTopPx clears top banners, sidebar/TopBar responsive controls avo
 
   const playbackSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/hooks/useTimelinePlayback.ts'), 'utf8');
   assert.match(playbackSrc, /if \(hasActiveDispatch && !dispatchTimerRef\.current\)/);
+});
+
+test('computeBottomDockOffsets dynamically lifts TelemetryBar and map controls above wrapped tablet TimelineBars (REL-5)', () => {
+  // Desktop single-row TimelineBar (104px tall) preserves compact 126px clearance
+  const desktop = computeBottomDockOffsets({
+    timelineHeight: 104,
+    telemetryOpen: true,
+    telemetryHeight: 150,
+    presentationMode: false,
+  });
+  assert.equal(desktop.dockClearancePx, 126);
+  assert.equal(desktop.mapControlBottomPx, 126 + 150 + 12);
+
+  // Tablet 768x1024 wrapped TimelineBar (160px tall) lifts TelemetryBar to 180px (12px bottom + 160px height + 8px gap)
+  const tablet = computeBottomDockOffsets({
+    timelineHeight: 160,
+    telemetryOpen: true,
+    telemetryHeight: 148,
+    presentationMode: false,
+  });
+  assert.equal(tablet.dockClearancePx, 180);
+  assert.ok(tablet.dockClearancePx >= 160 + 12 + 8, 'TelemetryBar must clear wrapped TimelineBar cleanly');
+  assert.equal(tablet.mapControlBottomPx, 180 + 148 + 12);
+
+  const storyTablet = computeStoryCardInsets({
+    leftPanelVisible: false,
+    rightPanelVisible: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    timelineHeight: 160,
+  });
+  assert.equal(storyTablet.bottomPx, 180);
+
+  // Verify TimelineBar measures height via ResizeObserver and wires to TelemetryBar via App.tsx
+  const tlSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'), 'utf8');
+  assert.match(tlSrc, /new ResizeObserver\(report\)/);
+  assert.match(tlSrc, /ref=\{dockRef\}/);
+  const tmSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'), 'utf8');
+  assert.match(tmSrc, /bottom:\s*`\$\{bottomPx\}px`/);
 });

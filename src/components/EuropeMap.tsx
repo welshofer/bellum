@@ -36,6 +36,7 @@ import {
   pickClosestVisibleShift,
   projectGlobal,
   shouldApplyTargetCamera,
+  shouldSnapTargetCamera,
 } from '../map/projection';
 import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
@@ -125,6 +126,7 @@ interface EuropeMapProps {
   ghostBenchmark?: GhostBenchmarkId;
   telemetryOpen?: boolean;
   telemetryHeight?: number;
+  bottomClearancePx?: number;
   trackedUnitId?: string | null;
   onStopTracking?: () => void;
   rulerActive?: boolean;
@@ -162,6 +164,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   ghostBenchmark = 'peak-1942',
   telemetryOpen = false,
   telemetryHeight = 0,
+  bottomClearancePx = 128,
   trackedUnitId = null,
   onStopTracking,
   rulerActive = false,
@@ -415,12 +418,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   useEffect(() => {
     if (!canvasRef.current || !zoomBehaviorRef.current || size.width < 200 || size.height < 100) return;
     if (!initializedViewRef.current) {
-      initializedViewRef.current = true;
-      lastSizeRef.current = size;
-      // If a deep-linked targetCamera is already queued on initial mount, let the targetCamera effect frame it directly
+      // If a deep-linked targetCamera is already queued on initial mount, defer initialization
+      // without setting initializedViewRef so the targetCamera effect snaps immediately on frame 1
       if (targetCamera && shouldApplyTargetCamera(targetCamera.seq, lastAppliedSeqRef.current)) {
         return;
       }
+      initializedViewRef.current = true;
+      lastSizeRef.current = size;
       const initCenter = projectGlobal(22, 22);
       const k = clamp((size.width / WORLD_W) * 0.84, 0.48, 1.15);
       const tx = size.width / 2 - initCenter[0] * k;
@@ -454,7 +458,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     ) {
       return;
     }
-    const isInitialTarget = lastAppliedSeqRef.current === 0 && !initializedViewRef.current;
+    const isInitialTarget = shouldSnapTargetCamera(
+      lastAppliedSeqRef.current,
+      initializedViewRef.current,
+      false
+    );
     lastAppliedSeqRef.current = targetCamera.seq;
     initializedViewRef.current = true;
     lastSizeRef.current = size;
@@ -2508,6 +2516,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         leftSidebarOpen={leftPanelVisible && !presentationMode}
         telemetryOpen={telemetryOpen}
         telemetryHeight={telemetryHeight}
+        bottomClearancePx={bottomClearancePx}
         presentationMode={presentationMode}
         mapTheme={mapTheme}
       />
@@ -2515,7 +2524,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       {/* Dynamic Cartographic Scale Bar, Compass Rose & Cursor Lat/Lon Readout */}
       <div
         style={{
-          bottom: `${presentationMode ? 128 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
+          bottom: `${presentationMode ? bottomClearancePx : telemetryOpen ? bottomClearancePx + Math.max(122, telemetryHeight) + 12 : bottomClearancePx}px`,
         }}
         className={`hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200 ${
           rightPanelVisible ? 'right-[412px]' : 'right-16'
@@ -2559,7 +2568,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       <div
         style={{
-          bottom: `${presentationMode ? 128 : telemetryOpen ? 126 + Math.max(122, telemetryHeight) + 12 : 128}px`,
+          bottom: `${presentationMode ? bottomClearancePx : telemetryOpen ? bottomClearancePx + Math.max(122, telemetryHeight) + 12 : bottomClearancePx}px`,
         }}
         className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
           rightPanelVisible ? 'right-[364px]' : 'right-4'

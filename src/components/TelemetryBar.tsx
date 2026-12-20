@@ -11,6 +11,7 @@ interface TelemetryBarProps {
   onClose: () => void;
   leftSidebarOpen: boolean;
   rightSidebarOpen: boolean;
+  bottomPx?: number;
   onHeightChange?: (heightPx: number) => void;
   palette?: CartographicPalette;
 }
@@ -206,6 +207,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   onClose,
   leftSidebarOpen,
   rightSidebarOpen,
+  bottomPx = 126,
   onHeightChange,
   palette = 'classic',
 }) => {
@@ -256,8 +258,9 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
       style={{
         left: !isCompact && leftSidebarOpen ? '326px' : '12px',
         right: !isCompact && rightSidebarOpen ? '366px' : '12px',
+        bottom: `${bottomPx}px`,
       }}
-      className="war-panel absolute bottom-[126px] z-20 rounded-xl px-3.5 py-2.5 transition-all"
+      className="war-panel absolute z-20 rounded-xl px-3.5 py-2.5 transition-all"
     >
       <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0 overflow-hidden">

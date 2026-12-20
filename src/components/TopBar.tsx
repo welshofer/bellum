@@ -303,6 +303,14 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <nav
           ref={presetNavRef}
           aria-label="Theater camera presets"
+          style={
+            presetScroll.left || presetScroll.right
+              ? {
+                  maskImage: `linear-gradient(to right, ${presetScroll.left ? 'transparent 0%, black 18px' : 'black 0%'}, ${presetScroll.right ? 'black calc(100% - 18px), transparent 100%' : 'black 100%'})`,
+                  WebkitMaskImage: `linear-gradient(to right, ${presetScroll.left ? 'transparent 0%, black 18px' : 'black 0%'}, ${presetScroll.right ? 'black calc(100% - 18px), transparent 100%' : 'black 100%'})`,
+                }
+              : undefined
+          }
           className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto no-scrollbar py-1 px-1"
         >
           {CAMERA_VIEWS.map((cam, idx) => {

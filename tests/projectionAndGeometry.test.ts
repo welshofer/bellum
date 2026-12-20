@@ -22,6 +22,7 @@ import {
   pickClosestVisibleShift,
   projectGlobal,
   shouldApplyTargetCamera,
+  shouldSnapTargetCamera,
 } from '../src/map/projection';
 import {
   ScreenLabelBox,
@@ -161,6 +162,18 @@ describe('map geometry helpers & morph rules', () => {
     assert.equal(shouldApplyTargetCamera(1, 0), true);
     assert.equal(shouldApplyTargetCamera(1, 1), false, 'Resize must not replay an already-applied seq');
     assert.equal(shouldApplyTargetCamera(2, 1), true);
+
+    // REL-5: Initial deep-link mount (lastAppliedSeq=0, initializedView=false) snaps immediately
+    assert.equal(shouldSnapTargetCamera(0, false, false), true);
+    // Negative control: after view is initialized, subsequent camera changes animate smoothly unless reducedMotion=true
+    assert.equal(shouldSnapTargetCamera(1, true, false), false);
+    assert.equal(shouldSnapTargetCamera(0, true, false), false);
+    assert.equal(shouldSnapTargetCamera(2, true, true), true);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const deferIdx = mapSrc.indexOf('if (targetCamera && shouldApplyTargetCamera(targetCamera.seq, lastAppliedSeqRef.current))');
+    const initSetIdx = mapSrc.indexOf('initializedViewRef.current = true;', mapSrc.indexOf('if (!initializedViewRef.current)'));
+    assert.ok(deferIdx > 0 && initSetIdx > deferIdx, 'Must defer before setting initializedViewRef.current = true on deep-link mount');
 
     const k = 2.5;
     const worldCenter: [number, number] = [1150, 420];
