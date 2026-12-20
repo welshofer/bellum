@@ -1,12 +1,18 @@
 import { BattleEvent } from '../types/ww2';
 
 const FORMULA_LEAD_RE = /^[\s]*[=+\-@\t\r]/;
+const DISALLOWED_C0_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+export const UTF8_BOM = '\uFEFF';
 
 /**
- * Neutralizes spreadsheet formula injection (CWE-1236) and applies strict RFC 4180 CSV quoting.
+ * Neutralizes spreadsheet formula injection (CWE-1236) after stripping C0/DEL control bytes
+ * and applies strict RFC 4180 CSV quoting.
  */
 export function sanitizeCsvCell(raw: unknown): string {
-  const str = String(raw ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const str = String(raw ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(DISALLOWED_C0_RE, '');
   const safe = FORMULA_LEAD_RE.test(str) ? `'${str}` : str;
   if (/[",\n]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
@@ -14,10 +20,23 @@ export function sanitizeCsvCell(raw: unknown): string {
   return safe;
 }
 
-function escapeMarkdownCell(raw: unknown): string {
+/**
+ * Escapes Markdown table cell metacharacters, raw HTML angle brackets, and control/newline characters.
+ */
+export function escapeMarkdownCell(raw: unknown): string {
   return String(raw ?? '')
-    .replace(/\r?\n/g, ' ')
-    .replace(/\|/g, '\\|')
+    .replace(DISALLOWED_C0_RE, '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/[|<>*_`[\]]/g, (ch) => `\\${ch}`)
+    .trim();
+}
+
+export function sanitizeMarkdownHeading(heading: string): string {
+  return String(heading ?? '')
+    .replace(DISALLOWED_C0_RE, '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[<>]/g, (ch) => (ch === '<' ? '&lt;' : '&gt;'))
     .trim();
 }
 
@@ -53,8 +72,9 @@ export function eventsToMarkdown(
   events: BattleEvent[],
   heading = 'BELLUM — WWII Chronological Event Export (1931–1946)'
 ): string {
+  const safeHeading = sanitizeMarkdownHeading(heading) || 'BELLUM Export';
   const lines: string[] = [
-    `# ${heading}`,
+    `# ${safeHeading}`,
     '',
     `Exported ${events.length} historical events.`,
     '',
@@ -88,7 +108,11 @@ export function downloadTextFile(
   mime: string,
   revokeDelayMs = 5_000
 ): void {
-  const blob = new Blob([content], { type: mime });
+  const payload =
+    mime.toLowerCase().includes('text/csv') && !content.startsWith(UTF8_BOM)
+      ? `${UTF8_BOM}${content}`
+      : content;
+  const blob = new Blob([payload], { type: mime });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
