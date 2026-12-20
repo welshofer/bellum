@@ -163,7 +163,7 @@ export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
   { id: 'tac-prokhorovka', name: 'Prokhorovka Tank Field', subtitle: 'Close-quarters clash of Soviet T-34s & German armor at Kursk', lon: 36.73, lat: 51.04, startDate: '1943-07-05', endDate: '1943-08-23', minZoom: 4.4, kind: 'ridge' },
   { id: 'tac-monte-cassino', name: 'Monte Cassino Abbey', subtitle: '1,700ft Gustav Line bastion stormed by Polish II Corps (May 1944)', lon: 13.81, lat: 41.49, startDate: '1944-01-17', endDate: '1944-05-25', minZoom: 4.4, kind: 'fortress' },
   { id: 'tac-anzio', name: 'Anzio Beachhead', subtitle: 'Allied amphibious end-run behind German lines for 4 brutal months', lon: 12.63, lat: 41.45, startDate: '1944-01-22', endDate: '1944-05-30', minZoom: 4.6, kind: 'harbor' },
-  { id: 'tac-auschwitz', name: 'Auschwitz-Birkenau (Liberation)', subtitle: 'Largest Nazi extermination camp complex; freed Jan 27, 1945', lon: 19.20, lat: 50.03, startDate: '1945-01-20', endDate: '1945-05-15', minZoom: 4.0, kind: 'fortress' },
+  { id: 'tac-auschwitz', name: 'Auschwitz-Birkenau (Liberation)', subtitle: 'Largest Nazi extermination camp complex; freed Jan 27, 1945', lon: 19.20, lat: 50.03, startDate: '1945-01-20', endDate: '1945-05-15', minZoom: 4.0, kind: 'memorial' },
   { id: 'tac-torgau-elbe', name: 'Torgau Elbe Bridge ("Elbe Day")', subtitle: 'U.S. 69th Inf & Soviet 58th Guards shake hands Apr 25, 1945', lon: 13.01, lat: 51.56, startDate: '1945-04-22', endDate: '1945-05-15', minZoom: 4.4, kind: 'bridge' },
 
   // BURMA-INDIA & PACIFIC ICONIC TACTICAL SITES

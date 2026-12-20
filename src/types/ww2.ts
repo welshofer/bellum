@@ -263,7 +263,7 @@ export interface TacticalLandmark {
   startDate: string;
   endDate: string;
   minZoom: number;
-  kind: 'bridge' | 'dropzone' | 'harbor' | 'fortress' | 'ridge' | 'crossing';
+  kind: 'bridge' | 'dropzone' | 'harbor' | 'fortress' | 'ridge' | 'crossing' | 'memorial';
 }
 
 export type SelectedEntity =

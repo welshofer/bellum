@@ -679,4 +679,15 @@ describe('historical dataset integrity', () => {
       assert.ok(ch.dateRange.startsWith(sMonth), `${ch.id} dateRange '${ch.dateRange}' should start with ${sMonth}`);
     }
   });
+
+  it('classifies Auschwitz-Birkenau as a solemn memorial site while preserving tactical sites (USE-12)', () => {
+    const auschwitz = TACTICAL_LANDMARKS.find((lm) => lm.id === 'tac-auschwitz');
+    assert.ok(auschwitz, 'Expected tac-auschwitz in TACTICAL_LANDMARKS');
+    assert.equal(auschwitz.kind, 'memorial');
+
+    // Negative control: military tactical sites keep their battlefield kinds
+    const pegasus = TACTICAL_LANDMARKS.find((lm) => lm.id === 'tac-pegasus');
+    assert.ok(pegasus);
+    assert.equal(pegasus.kind, 'bridge');
+  });
 });

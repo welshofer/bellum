@@ -262,5 +262,13 @@ describe('historical entity cross-link relations', () => {
     assert.ok(usZoneLinks.some((l) => l.id === 'b:ev-potsdam'));
     assert.ok(usZoneLinks.some((l) => l.id === 'b:ev-nuremberg'));
     assert.ok(usZoneLinks.some((l) => l.id === 'b:ev-iron-curtain'));
+
+    // InspectorPanel wires getRelatedBattlesForPostWarZone into postwar_zone dossiers (USE-12)
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    assert.match(inspectorSrc, /selected\.kind === 'postwar_zone'.*getRelatedBattlesForPostWarZone/);
+    assert.match(inspectorSrc, /Post-War Milestones & Conferences/);
   });
 });

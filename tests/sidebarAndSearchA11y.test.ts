@@ -10,7 +10,8 @@ import {
   resolveSearchModalKeyAction,
   stepSearchActiveIndex,
 } from '../src/components/SearchModal';
-import { getInspectorViewKey } from '../src/components/InspectorPanel';
+import { computePhaseBarLayout, getInspectorViewKey } from '../src/components/InspectorPanel';
+import { COUNTRIES } from '../src/data/countries';
 import { resolveMenuFocusIndex } from '../src/components/TopBar';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { MILITARY_UNITS } from '../src/data/units';
@@ -216,6 +217,36 @@ describe('InspectorPanel dossier scroll reset (USE-5)', () => {
       /useEffect\(\(\) => \{\s*if \(bodyScrollRef\.current\) \{\s*bodyScrollRef\.current\.scrollTop = 0;\s*\}\s*\}, \[viewKey\]\);/
     );
     assert.match(inspectorSrc, /<div ref=\{bodyScrollRef\} className="flex-1 overflow-y-auto/);
+  });
+
+  it('lays out Country Fate Bar segments strictly non-overlapping, renders solemn Auschwitz framing, focuses Active Ops, and palette-syncs islands (USE-12)', () => {
+    // Multi-phase country with short contested window (Belgium or Poland) must never overlap and sum to 100%
+    const poland = COUNTRIES.find((c) => c.id === '616')!;
+    const layout = computePhaseBarLayout(poland.phases);
+    assert.equal(layout.length, poland.phases.length);
+    let prevEnd = 0;
+    for (const seg of layout) {
+      assert.ok(seg.widthPct >= 1.79, `Segment width too thin: ${seg.widthPct}`);
+      assert.ok(Math.abs(seg.leftPct - prevEnd) < 1e-6, `Overlap or gap: ${seg.leftPct} vs ${prevEnd}`);
+      prevEnd = seg.leftPct + seg.widthPct;
+    }
+    assert.ok(Math.abs(prevEnd - 100) < 1e-6, `Expected total 100%, got ${prevEnd}`);
+
+    // Negative control: single-phase country spans exact 0..100%
+    const switzerland = COUNTRIES.find((c) => c.id === '756')!;
+    assert.deepEqual(computePhaseBarLayout([switzerland.phases[0]]), [{ leftPct: 0, widthPct: 100 }]);
+    assert.deepEqual(computePhaseBarLayout([]), []);
+
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    assert.match(inspectorSrc, /HOLOCAUST MEMORIAL & LIBERATION SITE/);
+    assert.match(inspectorSrc, /Historical Remembrance/);
+    assert.match(inspectorSrc, /powerShading\.japan\.stroke/);
+    assert.match(inspectorSrc, /powerShading\.western_allies\.stroke/);
+    assert.match(inspectorSrc, /onJumpToDate\('', \[su\.lon, su\.lat\], 3\.1\)/);
+    assert.match(inspectorSrc, /onJumpToDate\('', a\.targets\[0\]\?\.coords \?\? a\.origin, 3\.0\)/);
   });
 });
 
