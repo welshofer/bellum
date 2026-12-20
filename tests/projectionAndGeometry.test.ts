@@ -7,6 +7,7 @@ import {
   adjustTransformOnResize,
   chooseScaleBar,
   clampCameraSnapshotLat,
+  computeTileShifts,
   haversineKm,
   interpolateGreatCircle,
   invertGlobal,
@@ -14,6 +15,7 @@ import {
   kmToMiles,
   kmToNauticalMiles,
   normalizeLon,
+  pickClosestVisibleShift,
   projectGlobal,
   shouldApplyTargetCamera,
 } from '../src/map/projection';
@@ -156,5 +158,54 @@ describe('map geometry helpers & morph rules', () => {
     assert.ok(Math.abs(centerAfterX - worldCenter[0]) < 1e-6);
     assert.ok(Math.abs(centerAfterY - worldCenter[1]) < 1e-6);
     assert.equal(t1.k, k);
+  });
+
+  it('extends overlayTileShifts symmetrically across ±180° for westbound arcs, Battleship Row, and center-closest units (FUNC-8)', () => {
+    // 1. Westbound Pearl Harbor (-157.95) -> Shanghai (121.47) unwraps westward to wx < 0, needing +WORLD_W shift
+    const westArc = interpolateGreatCircle([-157.95, 21.35], [121.47, 31.23], 16);
+    const shanghaiWx = projectGlobal(westArc[westArc.length - 1][0], westArc[westArc.length - 1][1])[0];
+    assert.ok(shanghaiWx < 0, 'Westbound unwrapped endpoint should have negative world X');
+    const viewW = 1440;
+    const k = 1.0;
+    const tx = -500; // viewport frames [500, 1940] in tile 0 (covering Asia at wx≈1715)
+    const { tileShifts, overlayTileShifts } = computeTileShifts(tx, k, viewW);
+    assert.equal(overlayTileShifts[0], tileShifts[0] - WORLD_W);
+    assert.equal(overlayTileShifts[overlayTileShifts.length - 1], tileShifts[tileShifts.length - 1] + WORLD_W);
+    assert.ok(
+      overlayTileShifts.some((shift) => {
+        const sx = (shanghaiWx + shift) * k + tx;
+        return sx >= 0 && sx <= viewW;
+      }),
+      'Westbound unwrapped Shanghai endpoint must appear on screen via +WORLD_W overlay shift'
+    );
+
+    // 2. Battleship Row (lon 202.05) zoomed from Hawaii (-157.95) at k=8 must appear via overlayTileShifts
+    const bshipWx = projectGlobal(202.05, 21.35)[0];
+    const hawaiiNegWx = projectGlobal(-157.95, 21.35)[0];
+    const hawaiiTx = viewW / 2 - hawaiiNegWx * 8;
+    const { overlayTileShifts: hawaiiShifts } = computeTileShifts(hawaiiTx, 8, viewW);
+    assert.ok(
+      hawaiiShifts.some((shift) => {
+        const sx = (bshipWx + shift) * 8 + hawaiiTx;
+        return sx >= 0 && sx <= viewW;
+      }),
+      'Battleship Row (lon 202.05) must stay visible when zoomed onto Hawaii via -157.95'
+    );
+
+    // 3. Global View: pickClosestVisibleShift prefers viewport-center Pacific copy over left-edge wrap
+    const initCenter = projectGlobal(22, 22);
+    const globalK = (viewW / WORLD_W) * 0.84;
+    const globalTx = viewW / 2 - initCenter[0] * globalK;
+    const { overlayTileShifts: globalShifts } = computeTileShifts(globalTx, globalK, viewW);
+    const pearlWx = projectGlobal(202.05, 21.35)[0];
+    const chosen = pickClosestVisibleShift(pearlWx, globalShifts, globalTx, globalK, viewW);
+    assert.ok(chosen);
+    // Distance to center should be minimal across all visible shifts
+    for (const shift of globalShifts) {
+      const sx = (pearlWx + shift) * globalK + globalTx;
+      if (sx >= -45 && sx <= viewW + 45) {
+        assert.ok(Math.abs(chosen.sx - viewW / 2) <= Math.abs(sx - viewW / 2) + 1e-6);
+      }
+    }
   });
 });

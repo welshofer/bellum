@@ -166,3 +166,54 @@ export function adjustTransformOnResize(
     k: transform.k,
   };
 }
+
+/**
+ * Computes horizontal world tile offsets intersecting the viewport, plus symmetric
+ * ±1 neighbor tiles for overlays that unwrap east (>180°) or west (<-180°) across the antimeridian.
+ */
+export function computeTileShifts(
+  tx: number,
+  k: number,
+  viewportWidth: number
+): { tileShifts: number[]; overlayTileShifts: number[] } {
+  const safeK = Math.max(0.05, k);
+  const minTile = Math.floor((-tx - 160) / (WORLD_W * safeK));
+  const maxTile = Math.floor((viewportWidth - tx + 160) / (WORLD_W * safeK));
+  const tileShifts: number[] = [];
+  for (let ti = minTile; ti <= maxTile; ti++) {
+    tileShifts.push(ti * WORLD_W);
+  }
+  if (tileShifts.length === 0) tileShifts.push(0);
+  const overlayTileShifts: number[] = [
+    (minTile - 1) * WORLD_W,
+    ...tileShifts,
+    (maxTile + 1) * WORLD_W,
+  ];
+  return { tileShifts, overlayTileShifts };
+}
+
+/**
+ * Picks the visible tile shift that places a world coordinate closest to the horizontal
+ * viewport center, preventing global-view Pacific entities from snapping to an edge wrap.
+ */
+export function pickClosestVisibleShift(
+  worldX: number,
+  overlayTileShifts: readonly number[],
+  tx: number,
+  k: number,
+  viewportWidth: number,
+  pad = 45
+): { shift: number; sx: number } | null {
+  const centerX = viewportWidth / 2;
+  let best: { shift: number; sx: number; dist: number } | null = null;
+  for (let i = 0; i < overlayTileShifts.length; i++) {
+    const shift = overlayTileShifts[i];
+    const sx = (worldX + shift) * k + tx;
+    if (sx < -pad || sx > viewportWidth + pad) continue;
+    const dist = Math.abs(sx - centerX);
+    if (!best || dist < best.dist) {
+      best = { shift, sx, dist };
+    }
+  }
+  return best ? { shift: best.shift, sx: best.sx } : null;
+}
