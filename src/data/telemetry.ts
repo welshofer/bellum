@@ -14,11 +14,11 @@ export interface TelemetryPoint {
 }
 
 const RAW_TELEMETRY: Omit<TelemetryPoint, 'day'>[] = [
-  { date: '1931-09-01', usnCarriers: 3, ijnCarriers: 3, atlanticSunkK: 0, alliedBuiltK: 90, axisAircraftK: 1, alliedAircraftK: 3, casualtiesM: 0.01, eraSummary: 'Manchuria incursion — global rearmament has barely begun' },
-  { date: '1937-07-07', usnCarriers: 4, ijnCarriers: 5, atlanticSunkK: 0, alliedBuiltK: 140, axisAircraftK: 8, alliedAircraftK: 9, casualtiesM: 0.35, eraSummary: 'Full-scale Sino-Japanese War; German & Japanese rearmament accelerates' },
-  { date: '1939-09-01', usnCarriers: 5, ijnCarriers: 6, atlanticSunkK: 195, alliedBuiltK: 160, axisAircraftK: 15, alliedAircraftK: 22, casualtiesM: 3.1, eraSummary: 'Europe erupts into war; U.S. still neutral ("Cash & Carry")' },
-  { date: '1940-07-01', usnCarriers: 6, ijnCarriers: 7, atlanticSunkK: 390, alliedBuiltK: 190, axisAircraftK: 20, alliedAircraftK: 36, casualtiesM: 5.4, eraSummary: 'Fall of France unlocks French Atlantic U-Boat bases ("Happy Time")' },
-  { date: '1941-06-22', usnCarriers: 6, ijnCarriers: 10, atlanticSunkK: 430, alliedBuiltK: 260, axisAircraftK: 24, alliedAircraftK: 58, casualtiesM: 9.2, eraSummary: 'Barbarossa opens Europe’s deadliest front; U.S. Lend-Lease begins' },
+  { date: '1931-09-01', usnCarriers: 2, ijnCarriers: 3, atlanticSunkK: 0, alliedBuiltK: 90, axisAircraftK: 1, alliedAircraftK: 3, casualtiesM: 0.01, eraSummary: 'Manchuria incursion — global rearmament has barely begun' },
+  { date: '1937-07-07', usnCarriers: 3, ijnCarriers: 5, atlanticSunkK: 0, alliedBuiltK: 140, axisAircraftK: 8, alliedAircraftK: 9, casualtiesM: 0.35, eraSummary: 'Full-scale Sino-Japanese War; German & Japanese rearmament accelerates' },
+  { date: '1939-09-01', usnCarriers: 3, ijnCarriers: 6, atlanticSunkK: 195, alliedBuiltK: 160, axisAircraftK: 15, alliedAircraftK: 22, casualtiesM: 3.1, eraSummary: 'Europe erupts into war; U.S. still neutral ("Cash & Carry")' },
+  { date: '1940-07-01', usnCarriers: 4, ijnCarriers: 7, atlanticSunkK: 390, alliedBuiltK: 190, axisAircraftK: 20, alliedAircraftK: 36, casualtiesM: 5.4, eraSummary: 'Fall of France unlocks French Atlantic U-Boat bases ("Happy Time")' },
+  { date: '1941-06-22', usnCarriers: 3, ijnCarriers: 10, atlanticSunkK: 430, alliedBuiltK: 260, axisAircraftK: 24, alliedAircraftK: 58, casualtiesM: 9.2, eraSummary: 'Barbarossa opens Europe’s deadliest front; U.S. Lend-Lease begins' },
   { date: '1941-12-07', usnCarriers: 3, ijnCarriers: 10, atlanticSunkK: 520, alliedBuiltK: 340, axisAircraftK: 27, alliedAircraftK: 76, casualtiesM: 15.8, eraSummary: 'Pearl Harbor: Japan holds 10-to-3 Pacific carrier advantage!' },
   { date: '1942-06-07', usnCarriers: 3, ijnCarriers: 6, atlanticSunkK: 760, alliedBuiltK: 540, axisAircraftK: 33, alliedAircraftK: 118, casualtiesM: 22.5, eraSummary: 'Midway sinks 4 IJN carriers; Atlantic U-Boat losses hit deadly peak!' },
   { date: '1942-11-18', usnCarriers: 2, ijnCarriers: 6, atlanticSunkK: 720, alliedBuiltK: 740, axisAircraftK: 36, alliedAircraftK: 132, casualtiesM: 28.4, eraSummary: 'Axis Peak — yet U.S. Liberty Ship output overtakes U-Boat sinkings!' },

@@ -112,6 +112,35 @@ describe('historical dataset integrity', () => {
       /Chamberlain/i,
       'UK 1931 phase must not list 1938 PM Neville Chamberlain'
     );
+
+    // Vichy North Africa, Syria 1946 independence, Free French New Caledonia & Pacific USN carriers (ATTR-3)
+    const mid1941 = parseDateToDay('1941-06-01');
+    for (const id of ['012', '504', '788']) {
+      const c = getCountryById(id)!;
+      assert.equal(
+        getCountryPhaseAtDay(c, mid1941).occupier,
+        'vichy',
+        `${c.name} (${id}) must have occupier: 'vichy' during 1940-42 Vichy rule`
+      );
+    }
+    const syria = getCountryById('760')!;
+    assert.equal(
+      getCountryPhaseAtDay(syria, parseDateToDay('1946-06-01')).occupier,
+      null,
+      'Syria & Lebanon should be sovereign (occupier: null) after April 17, 1946 evacuation'
+    );
+    const newCaledonia = getCountryById('540')!;
+    assert.equal(newCaledonia.id, '540', 'New Caledonia must have its own profile separate from metropolitan France');
+    assert.equal(
+      getCountryPhaseAtDay(newCaledonia, parseDateToDay('1942-08-07')).occupier,
+      null,
+      'Free French New Caledonia must never inherit German occupation from metropolitan France'
+    );
+    assert.equal(
+      sampleTelemetryAtDay(parseDateToDay('1941-06-22')).usnCarriers,
+      sampleTelemetryAtDay(parseDateToDay('1941-12-07')).usnCarriers,
+      'Pacific USN carrier count must not suffer a phantom 6->3 drop between June and Pearl Harbor'
+    );
   });
 
   it('validates all military units, waypoints, and spline sampling', () => {
