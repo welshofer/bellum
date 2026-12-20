@@ -37,7 +37,9 @@ import {
   computePointsBBox,
   GHOST_TRACK_IDS_BY_BENCHMARK,
   makePolyPath2D,
+  mergeWorldBBoxes,
   type GhostOutlineEntry,
+  type WorldBBox,
 } from './geometry';
 import { indexBakedCountries } from './drawOverlays';
 export { buildGhostOutlinesByBenchmark, GHOST_TRACK_IDS_BY_BENCHMARK, indexBakedCountries };
@@ -139,6 +141,16 @@ export function buildBakedGlobalAtlas() {
   const italyPath = countries.find((c) => c.id === '380')?.path2D || null;
   const chinaPath = countries.find((c) => c.id === '156')?.path2D || null;
 
+  const findCountryBBox = (id: string): WorldBBox | null =>
+    countries.find((c) => c.id === id)?.bbox || null;
+  const germanyBBox = findCountryBBox('276');
+  const austriaBBox = findCountryBBox('040');
+  const italyBBox = findCountryBBox('380');
+  const yugoIds = new Set(['688', '191', '070', '705', '499', '807']);
+  const yugoslaviaBBox = mergeWorldBBoxes(
+    countries.filter((c) => yugoIds.has(c.id)).map((c) => c.bbox)
+  );
+
   const combinePaths = (ids: string[]): Path2D | null => {
     const idSet = new Set(ids);
     const p = new Path2D();
@@ -216,6 +228,8 @@ export function buildBakedGlobalAtlas() {
     path2D: makePolyPath2D(z.coordinates.map(([lon, lat]) => projectGlobal(lon, lat))),
     labelPt: projectGlobal(z.labelCoords[0], z.labelCoords[1]),
   }));
+  const postwarGermanyZones = postwarZones.filter((z) => !z.isAustria);
+  const postwarAustriaZones = postwarZones.filter((z) => z.isAustria);
 
   const frontlineTracks = FRONTLINE_TRACKS.map((tr) => {
     const numVerts = tr.oceanPerimeter ? 44 : 52;
@@ -340,6 +354,10 @@ export function buildBakedGlobalAtlas() {
     switzerlandPath,
     italyPath,
     chinaPath,
+    germanyBBox,
+    austriaBBox,
+    italyBBox,
+    yugoslaviaBBox,
     manchuriaSovietClipPath,
     seAsiaClipPath,
     northAfricaClipPath,
@@ -361,6 +379,8 @@ export function buildBakedGlobalAtlas() {
     ironCurtainPath,
     korea38Path,
     postwarZones,
+    postwarGermanyZones,
+    postwarAustriaZones,
     frontlineTracks,
     fortifications,
     navalRoutes,
