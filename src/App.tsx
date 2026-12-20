@@ -528,6 +528,7 @@ export function App() {
 
   const handleSelectChapter = useCallback(
     (ch: ClassroomChapter) => {
+      lastChapterIdRef.current = ch.id;
       playChapterChime();
       setDayBoth(parseDateToDay(ch.jumpDate));
       setSpeedDaysPerSec(ch.suggestedSpeed);
@@ -947,11 +948,12 @@ export function App() {
     const next = !quizOpen;
     setQuizOpen(next);
     if (next) {
+      if (storyMode) exitStoryMode(false);
       setSearchOpen(false);
       setBookmarksOpen(false);
       setHelpOpen(false);
     }
-  }, [quizOpen]);
+  }, [exitStoryMode, quizOpen, storyMode]);
   const handleCloseLeft = useCallback(() => setLeftOpen(false), []);
   const handleCloseRight = useCallback(() => {
     if (presentationMode) setSelected(null);
