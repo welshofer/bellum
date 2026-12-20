@@ -326,6 +326,23 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     }
   }, [rulerActive, annotateActive]);
 
+  // Flush cached glyph widths and static-frame signature when async webfonts finish loading
+  useEffect(() => {
+    if (typeof document === 'undefined' || !('fonts' in document) || !document.fonts) return;
+    let alive = true;
+    const flushFontCaches = () => {
+      if (!alive) return;
+      textWidthCacheRef.current.clear();
+      lastStaticSigRef.current = '';
+    };
+    document.fonts.ready.then(flushFontCaches).catch(() => {});
+    document.fonts.addEventListener?.('loadingdone', flushFontCaches);
+    return () => {
+      alive = false;
+      document.fonts.removeEventListener?.('loadingdone', flushFontCaches);
+    };
+  }, []);
+
   const baked = useMemo(() => getBakedAtlas(), []);
 
   // Measure responsive container synchronously on mount and via ResizeObserver
