@@ -347,4 +347,17 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.match(topBarSrc, /exportingRef\.current = false/);
     assert.ok((topBarSrc.match(/\.catch\(\(\) =>/g) || []).length >= 2, 'Both handleShare and handleExport must attach .catch()');
   });
+
+  it('moves Share & Help to TopBar overflow menu on <640px phones and auto-scrolls active camera preset into view (USE-20)', () => {
+    const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+    assert.match(topBarSrc, /aria-label="Copy shareable lesson link"[\s\S]{0,200}hidden sm:flex/);
+    assert.match(topBarSrc, /aria-label="Open Teacher Guide and Keyboard Shortcuts"[\s\S]{0,200}hidden sm:flex/);
+    assert.match(topBarSrc, /Share Lesson Link/);
+    assert.match(topBarSrc, /Shortcuts &amp; Guide/);
+    assert.match(topBarSrc, /onOpenHelp\(\);\s*closeToolsMenu\(false\);/);
+    assert.match(topBarSrc, /btn\.scrollIntoView\(\{\s*inline:\s*'nearest',\s*block:\s*'nearest'\s*\}\)/);
+    // Negative control: Search, Bookmarks, and Present remain directly visible on mobile (not hidden sm:flex)
+    assert.doesNotMatch(topBarSrc, /aria-label="Global Atlas Search"[\s\S]{0,180}hidden sm:flex/);
+    assert.doesNotMatch(topBarSrc, /aria-label="Open Classroom Lesson Bookmarks and Slide Deck"[\s\S]{0,180}hidden sm:flex/);
+  });
 });
