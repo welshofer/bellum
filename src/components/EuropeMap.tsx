@@ -92,11 +92,14 @@ import {
   isHandledByMorphTrack,
 } from '../map/constants';
 import {
+  WorldBBox,
+  bboxesIntersect,
+  computePointsBBox,
   createHatchPattern,
   sampleProjectedKeyframes,
   traceSmoothClosedSpline,
 } from '../map/geometry';
-import { getBakedAtlas } from '../map/bakedAtlas';
+import { type BakedGlobalAtlas, getBakedAtlas } from '../map/bakedAtlas';
 
 interface EuropeMapProps {
   currentDay: number;
@@ -214,6 +217,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const worldBaseCacheKeyRef = useRef<string>('');
   const frontCacheKeyRef = useRef<string>('');
   const frontHasContentRef = useRef<boolean>(false);
+  const sampledFrontsCacheRef = useRef<{
+    dayKey: string;
+    land: { item: BakedGlobalAtlas['frontlineTracks'][number]; pts: [number, number][]; bbox: WorldBBox }[];
+    ocean: { item: BakedGlobalAtlas['frontlineTracks'][number]; pts: [number, number][]; bbox: WorldBBox }[];
+  }>({ dayKey: '', land: [], ocean: [] });
   const textWidthCacheRef = useRef<Map<string, number>>(new Map());
   const selectedUnitProjRef = useRef<{ id: string; pts: { day: number; worldPt: [number, number] }[] } | null>(null);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -738,11 +746,32 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       }
 
       // ------------------------------------------------------------------
-      // LAYER B: CONTINUOUS SUB-DAY CATMULL-ROM SPLINE FRONTLINES (Cached per day/camera!)
+      // LAYER B: CONTINUOUS SUB-DAY CATMULL-ROM SPLINE FRONTLINES (Day-cached splines + bbox culling!)
       // ------------------------------------------------------------------
       let frontCacheHit = false;
       if (ly.frontlines) {
-        const frontKey = `${activePalette}|${day.toFixed(2)}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}|${ly.political ? 1 : 0}`;
+        const dayKey = day.toFixed(2);
+        if (sampledFrontsCacheRef.current.dayKey !== dayKey) {
+          const land: typeof sampledFrontsCacheRef.current.land = [];
+          const ocean: typeof sampledFrontsCacheRef.current.ocean = [];
+          for (const item of bk.frontlineTracks) {
+            if (day < item.startDay || day > item.endDay) continue;
+            const pts = sampleProjectedKeyframes(
+              item.keyframes,
+              day,
+              item.track.oceanPerimeter ? 0.4 : 0.38
+            );
+            if (pts.length < 3) continue;
+            const entry = { item, pts, bbox: computePointsBBox(pts, 18) };
+            if (item.track.oceanPerimeter) ocean.push(entry);
+            else land.push(entry);
+          }
+          sampledFrontsCacheRef.current = { dayKey, land, ocean };
+        }
+        const sampledLandFronts = sampledFrontsCacheRef.current.land;
+        const sampledOceanFronts = sampledFrontsCacheRef.current.ocean;
+
+        const frontKey = `${activePalette}|${dayKey}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}|${ly.political ? 1 : 0}`;
         if (frontCacheKeyRef.current === frontKey) {
           frontCacheHit = true;
         } else {
@@ -758,11 +787,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ly.political && ly.occupationShading && Boolean(bk.italyPath) && day >= ITALY_ARM_DAY && day < ITALY_END_DAY;
             const paintYugoBaseOnFront =
               ly.political && ly.occupationShading && Boolean(bk.yugoslaviaClipPath) && day >= YUGO_PARTISAN_START && day <= VE_DAY;
+            const padWorld = 24 / Math.max(0.45, k) + 16;
+            const viewMinY = -t.y / k - padWorld;
+            const viewMaxY = (sz.height - t.y) / k + padWorld;
+
             for (const shift of tileShifts) {
+              const tileViewBox: WorldBBox = [
+                -t.x / k - shift - padWorld,
+                viewMinY,
+                (sz.width - t.x) / k - shift + padWorld,
+                viewMaxY,
+              ];
+
               fctx.save();
               fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
               fctx.translate(t.x + shift * k, t.y);
               fctx.scale(k, k);
+              // Hardware clip per tile directly to 50m world landPath (zero Path2D cloning / destination-in pass!)
+              fctx.clip(bk.landPath);
 
               // Base German occupation for Italy & Yugoslavia drawn on frontCanvas BEFORE clearsOpposing tracks
               if (paintItalyBaseOnFront && bk.italyPath) {
@@ -784,11 +826,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 }
               }
 
-              for (const item of bk.frontlineTracks) {
-                if (item.track.oceanPerimeter) continue;
-                if (day < item.startDay || day > item.endDay) continue;
-                const pts = sampleProjectedKeyframes(item.keyframes, day, 0.38);
-                if (pts.length < 3) continue;
+              for (let fi = 0; fi < sampledLandFronts.length; fi++) {
+                const { item, pts, bbox } = sampledLandFronts[fi];
+                if (!bboxesIntersect(bbox, tileViewBox)) continue;
                 drewLandFront = true;
 
                 const trackClip =
@@ -859,40 +899,21 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 fctx.restore();
                 fctx.restore();
               }
+
+              // Always keep neutral Switzerland clean inside the tile
+              if (drewLandFront && bk.switzerlandPath) {
+                fctx.save();
+                fctx.globalCompositeOperation = 'destination-out';
+                fctx.fillStyle = '#000';
+                fctx.fill(bk.switzerlandPath);
+                fctx.restore();
+              }
+
               fctx.restore();
             }
 
             if (drewLandFront) {
               frontHasContentRef.current = true;
-              fctx.save();
-              fctx.globalCompositeOperation = 'destination-out';
-              for (const shift of tileShifts) {
-                if (!bk.switzerlandPath) continue;
-                fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                fctx.translate(t.x + shift * k, t.y);
-                fctx.scale(k, k);
-                fctx.fillStyle = '#000';
-                fctx.fill(bk.switzerlandPath);
-              }
-              fctx.restore();
-
-              const combinedLand = new Path2D();
-              const dm = new DOMMatrix();
-              for (const shift of tileShifts) {
-                dm.a = dpr * k;
-                dm.b = 0;
-                dm.c = 0;
-                dm.d = dpr * k;
-                dm.e = dpr * (t.x + shift * k);
-                dm.f = dpr * t.y;
-                combinedLand.addPath(bk.landPath, dm);
-              }
-              fctx.save();
-              fctx.setTransform(1, 0, 0, 1, 0, 0);
-              fctx.globalCompositeOperation = 'destination-in';
-              fctx.fillStyle = '#000';
-              fctx.fill(combinedLand);
-              fctx.restore();
             }
           }
         }
@@ -904,12 +925,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           ctx.restore();
         }
 
-        // 3. Pacific Ocean Defensive Perimeter (Smooth Organic Spline!)
-        for (const item of bk.frontlineTracks) {
-          if (!item.track.oceanPerimeter) continue;
-          if (day < item.startDay || day > item.endDay) continue;
-          const pts = sampleProjectedKeyframes(item.keyframes, day, 0.4);
-          if (pts.length < 3) continue;
+        // 3. Pacific Ocean Defensive Perimeter (Day-cached smooth organic spline!)
+        for (let oi = 0; oi < sampledOceanFronts.length; oi++) {
+          const { pts } = sampledOceanFronts[oi];
 
           for (const shift of overlayTileShifts) {
             ctx.save();

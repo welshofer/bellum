@@ -8,6 +8,8 @@ import { searchAtlas } from '../src/utils/searchIndex';
 import { pickBestHitTarget } from '../src/map/hitTest';
 import { buildStaticFrameSignature } from '../src/utils/perfUtils';
 import { HitTarget, indexBakedCountries } from '../src/map/drawOverlays';
+import { bboxesIntersect, computePointsBBox } from '../src/map/geometry';
+import { projectGlobal } from '../src/map/projection';
 import { MAX_DAY, MIN_DAY } from '../src/utils/time';
 
 describe('hot-path engine performance benchmarks', () => {
@@ -172,5 +174,32 @@ describe('hot-path engine performance benchmarks', () => {
     assert.ok(!overlaysSrc.includes('for (const c of bk.countries)'));
     assert.match(mapSrc, /for \(const c of bk\.profiledCountries\)/);
     assert.match(mapSrc, /const winterSnowBand =/);
+  });
+
+  it('culls off-theater frontlines via world bboxes and eliminates per-frame landPath cloning (PERF-1)', () => {
+    const normandy = projectGlobal(-0.8, 49.4);
+    const tokyo = projectGlobal(139.7, 35.7);
+    const normandyView = computePointsBBox(
+      [
+        [normandy[0] - 40, normandy[1] - 30],
+        [normandy[0] + 40, normandy[1] + 30],
+      ],
+      0
+    );
+    const franceBox = computePointsBBox(
+      [projectGlobal(-4, 43), projectGlobal(7, 51)],
+      18
+    );
+    const pacificBox = computePointsBBox(
+      [tokyo, projectGlobal(170, 20)],
+      18
+    );
+    assert.equal(bboxesIntersect(franceBox, normandyView), true);
+    assert.equal(bboxesIntersect(pacificBox, normandyView), false);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /sampledFrontsCacheRef/);
+    assert.match(mapSrc, /fctx\.clip\(bk\.landPath\)/);
+    assert.ok(!mapSrc.includes('combinedLand.addPath'), 'Must not clone 50m landPath per camera frame');
   });
 });
