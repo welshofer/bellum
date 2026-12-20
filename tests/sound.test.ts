@@ -269,4 +269,116 @@ describe('Web Audio war-room soundscape engine', () => {
       setSoundEnabled(false);
     }
   });
+
+  it('guards sync resume() throws, suspends if muted mid-resume, and resets resumePromise on closed context recreation (REL-7)', async () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const origDateNow = Date.now;
+
+    let fakeNow = 90_000;
+    let throwOnResume = false;
+    let initialState = 'suspended';
+    let resolveResume: (() => void) | null = null;
+    const instances: FakeHardenedAudioContext[] = [];
+
+    class FakeHardenedAudioContext {
+      state: string = initialState;
+      currentTime = 1.0;
+      destination = {};
+      oscs: number[] = [];
+      suspendCalls = 0;
+      resumeCalls = 0;
+      constructor() {
+        instances.push(this);
+      }
+      resume(): Promise<void> {
+        this.resumeCalls += 1;
+        if (throwOnResume) {
+          throw new Error('InvalidStateError: sync resume blocked');
+        }
+        return new Promise<void>((res) => {
+          resolveResume = () => {
+            this.state = 'running';
+            res();
+          };
+        });
+      }
+      suspend(): Promise<void> {
+        this.suspendCalls += 1;
+        this.state = 'suspended';
+        return Promise.resolve();
+      }
+      createOscillator() {
+        this.oscs.push(1);
+        return {
+          type: 'sine',
+          frequency: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
+          connect: () => {},
+          disconnect: () => {},
+          start: () => {},
+          stop: () => {},
+          onended: null,
+        };
+      }
+      createGain() {
+        return {
+          gain: {
+            setValueAtTime: () => {},
+            linearRampToValueAtTime: () => {},
+            exponentialRampToValueAtTime: () => {},
+          },
+          connect: () => {},
+          disconnect: () => {},
+        };
+      }
+    }
+
+    try {
+      Date.now = () => fakeNow;
+      (globalThis as Record<string, unknown>).window = {
+        AudioContext: FakeHardenedAudioContext,
+      };
+      resetAudioContextForTest();
+      setSoundEnabled(true);
+
+      // 1. Synchronous throw inside ctx.resume() is swallowed cleanly
+      throwOnResume = true;
+      assert.doesNotThrow(() => playClick());
+      assert.equal(instances.length, 1);
+      assert.equal(instances[0].resumeCalls, 1);
+      assert.equal(instances[0].oscs.length, 0);
+
+      // 2. Muting while resume() is in-flight suspends the context upon resolution without playing
+      throwOnResume = false;
+      playClick();
+      assert.equal(instances[0].resumeCalls, 2);
+      setSoundEnabled(false);
+      assert.equal(instances[0].suspendCalls, 0, 'Suspended context is not yet running when muted');
+      fakeNow += 10;
+      resolveResume?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(instances[0].oscs.length, 0, 'Muted cue must not emit after resume resolves');
+      assert.equal(instances[0].suspendCalls, 1, 'Resumed context must suspend immediately when muted mid-resume');
+
+      // 3. Closing a context while resumePromise is still pending resets resumePromise on recreation
+      setSoundEnabled(true);
+      playClick(); // starts a pending resume on instances[0] that never resolves
+      instances[0].state = 'closed';
+      initialState = 'suspended';
+      playClick(); // recreates instances[1] and must call resume() on it rather than reusing stale promise
+      assert.equal(instances.length, 2);
+      assert.equal(instances[1].resumeCalls, 1, 'Recreated context must start its own resume()');
+      fakeNow += 10;
+      resolveResume?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(instances[1].oscs.length, 1, 'Negative control: fresh cue plays normally when sound stays enabled');
+      assert.equal(instances[1].suspendCalls, 0);
+    } finally {
+      Date.now = origDateNow;
+      (globalThis as Record<string, unknown>).window = origWindow;
+      resetAudioContextForTest();
+      setSoundEnabled(false);
+    }
+  });
 });

@@ -7,6 +7,7 @@ import {
   buildSnapshotCartoucheMeta,
   buildSnapshotLegendItems,
   exportAnnotatedMapPng,
+  traceRoundedRect,
 } from '../src/utils/exportSnapshot';
 import { parseDateToDay } from '../src/utils/time';
 
@@ -51,6 +52,9 @@ function runMockExport(opts: {
   chapterTitle: string;
   nullBlob?: boolean;
   throwDrawImage?: boolean;
+  omitRoundRect?: boolean;
+  throwOnClick?: boolean;
+  nullCtx?: boolean;
 }) {
   const origDocument = (globalThis as Record<string, unknown>).document;
   const origWindow = (globalThis as Record<string, unknown>).window;
@@ -60,10 +64,12 @@ function runMockExport(opts: {
   const roundRects: { x: number; y: number; w: number; h: number }[] = [];
   const fillTexts: { text: string; x: number; y: number; maxWidth?: number }[] = [];
   let clipCount = 0;
+  let arcToCount = 0;
   let downloadClicked = false;
   let revokeMs = 0;
+  const revokedUrls: string[] = [];
 
-  const mockCtx = {
+  const mockCtx: Record<string, unknown> = {
     font: '',
     fillStyle: '',
     strokeStyle: '',
@@ -77,25 +83,32 @@ function runMockExport(opts: {
     save: () => {},
     restore: () => {},
     beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    arcTo: () => {
+      arcToCount++;
+    },
     fill: () => {},
     stroke: () => {},
     fillRect: () => {},
     clip: () => {
       clipCount++;
     },
-    roundRect: (x: number, y: number, w: number, h: number) => {
-      roundRects.push({ x, y, w, h });
-    },
     measureText: (text: string) => ({ width: text.length * 10 }),
     fillText: (text: string, x: number, y: number, maxWidth?: number) => {
       fillTexts.push({ text, x, y, maxWidth });
     },
   };
+  if (!opts.omitRoundRect) {
+    mockCtx.roundRect = (x: number, y: number, w: number, h: number) => {
+      roundRects.push({ x, y, w, h });
+    };
+  }
 
   const outCanvas = {
     width: 0,
     height: 0,
-    getContext: () => mockCtx,
+    getContext: () => (opts.nullCtx ? null : mockCtx),
     toBlob: (cb: (b: Blob | null) => void) => {
       cb(opts.nullBlob ? null : new Blob(['png'], { type: 'image/png' }));
     },
@@ -108,6 +121,7 @@ function runMockExport(opts: {
         href: '',
         download: '',
         click: () => {
+          if (opts.throwOnClick) throw new Error('DOMException: download blocked');
           downloadClicked = true;
         },
       };
@@ -120,7 +134,9 @@ function runMockExport(opts: {
     },
   };
   URL.createObjectURL = () => 'blob:mock-png';
-  URL.revokeObjectURL = () => {};
+  URL.revokeObjectURL = (url: string) => {
+    revokedUrls.push(url);
+  };
 
   const sourceCanvas = { width: opts.width, height: opts.height } as unknown as HTMLCanvasElement;
   return exportAnnotatedMapPng({
@@ -132,7 +148,18 @@ function runMockExport(opts: {
     palette: 'colorblind',
     spotlightLabel: 'Western Allies',
   })
-    .then((ok) => ({ ok, roundRects, fillTexts, clipCount, downloadClicked, revokeMs }))
+    .then((ok) => ({
+      ok,
+      roundRects,
+      fillTexts,
+      clipCount,
+      arcToCount,
+      downloadClicked,
+      revokeMs,
+      revokedUrls,
+      finalOutW: outCanvas.width,
+      finalOutH: outCanvas.height,
+    }))
     .finally(() => {
       (globalThis as Record<string, unknown>).document = origDocument;
       (globalThis as Record<string, unknown>).window = origWindow;
@@ -202,4 +229,71 @@ test('exportAnnotatedMapPng sizes cartouche dynamically with clip/maxWidth and r
   assert.match(topBarSrc, /if \(ok !== true\)/);
   assert.match(appSrc, /resolveChapterForDay\(Math\.floor\(captureDay\), CLASSROOM_CHAPTERS\)/);
   assert.match(appSrc, /role=\{shareToast\.tone === 'error' \? 'alert' : 'status'\}/);
+});
+
+test('exportAnnotatedMapPng falls back to arcTo without roundRect, releases canvas VRAM, and cleans up on click error (REL-7)', async () => {
+  // 1. Context without roundRect falls back cleanly to arcTo and still exports
+  const fallback = await runMockExport({
+    width: 1280,
+    height: 720,
+    chapterTitle: 'D-Day & Imphal-Kohima',
+    omitRoundRect: true,
+  });
+  assert.equal(fallback.ok, true);
+  assert.equal(fallback.roundRects.length, 0);
+  assert.equal(fallback.arcToCount, 8, 'Two rounded rects should draw 4 arcTo corners each');
+  assert.equal(fallback.finalOutW, 0, 'Temporary canvas width must be released to 0 after export');
+  assert.equal(fallback.finalOutH, 0, 'Temporary canvas height must be released to 0 after export');
+
+  // 2. Direct unit check of traceRoundedRect radius clamping on tiny rects
+  const arcRadii: number[] = [];
+  traceRoundedRect(
+    {
+      beginPath: () => {},
+      moveTo: () => {},
+      arcTo: (_x1: number, _y1: number, _x2: number, _y2: number, r: number) => {
+        arcRadii.push(r);
+      },
+      closePath: () => {},
+    } as unknown as CanvasRenderingContext2D,
+    0,
+    0,
+    10,
+    6,
+    20
+  );
+  assert.deepEqual(arcRadii, [3, 3, 3, 3], 'Fallback corner radius must clamp to min(w/2, h/2)');
+
+  // 3. Throwing a.click() resolves false, revokes object URL immediately, and releases canvas VRAM
+  const clickFail = await runMockExport({
+    width: 1280,
+    height: 720,
+    chapterTitle: 'D-Day',
+    throwOnClick: true,
+  });
+  assert.equal(clickFail.ok, false);
+  assert.deepEqual(clickFail.revokedUrls, ['blob:mock-png']);
+  assert.equal(clickFail.finalOutW, 0);
+  assert.equal(clickFail.finalOutH, 0);
+
+  // 4. Null context & drawImage errors also release temporary canvas backing store
+  const nullCtxRes = await runMockExport({
+    width: 1280,
+    height: 720,
+    chapterTitle: 'D-Day',
+    nullCtx: true,
+  });
+  assert.equal(nullCtxRes.ok, false);
+  assert.equal(nullCtxRes.finalOutW, 0);
+  assert.equal(nullCtxRes.finalOutH, 0);
+
+  const drawErr = await runMockExport({
+    width: 1280,
+    height: 720,
+    chapterTitle: 'D-Day',
+    throwDrawImage: true,
+  });
+  assert.equal(drawErr.ok, false);
+  assert.equal(drawErr.finalOutW, 0);
+  assert.equal(drawErr.finalOutH, 0);
 });
