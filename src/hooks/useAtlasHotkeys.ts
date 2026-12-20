@@ -62,6 +62,9 @@ export interface HotkeyEventLike {
   altKey: boolean;
   shiftKey: boolean;
   defaultPrevented?: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+  repeat?: boolean;
   target: HotkeyTargetLike | null;
 }
 
@@ -184,16 +187,16 @@ function isInteractiveSpaceTarget(target: HotkeyTargetLike | null): boolean {
   return Boolean(role && SPACE_INTERACTIVE_ROLES.has(role));
 }
 
-/**
- * Pure keyboard event classifier for BELLUM global hotkeys.
- * Protects browser/OS modifier combos, form controls, focused buttons, and open modals.
- */
-export function resolveAtlasHotkeyAction(
+const CONTINUOUS_REPEAT_ACTIONS = new Set<AtlasHotkeyAction['type']>([
+  'step_days',
+  'zoom_by',
+  'step_chapter',
+]);
+
+function classifyUnfilteredHotkeyAction(
   e: HotkeyEventLike,
   ctx: HotkeyContext
 ): AtlasHotkeyAction {
-  if (e.defaultPrevented) return { type: 'none' };
-
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
     return { type: 'toggle_search', preventDefault: true };
   }
@@ -289,6 +292,25 @@ export function resolveAtlasHotkeyAction(
 }
 
 /**
+ * Pure keyboard event classifier for BELLUM global hotkeys.
+ * Protects IME composition, key-repeat toggles, browser/OS modifier combos,
+ * form controls, focused buttons, and open modals.
+ */
+export function resolveAtlasHotkeyAction(
+  e: HotkeyEventLike,
+  ctx: HotkeyContext
+): AtlasHotkeyAction {
+  if (e.defaultPrevented) return { type: 'none' };
+  if (e.isComposing || e.key === 'Process' || e.keyCode === 229) return { type: 'none' };
+
+  const action = classifyUnfilteredHotkeyAction(e, ctx);
+  if (e.repeat && action.type !== 'none' && !CONTINUOUS_REPEAT_ACTIONS.has(action.type)) {
+    return { type: 'none' };
+  }
+  return action;
+}
+
+/**
  * Computes the next integer day when stepping via keyboard arrows,
  * flooring any fractional playback dayRef before adding delta.
  */
@@ -317,6 +339,9 @@ export function useAtlasHotkeys(opts: UseAtlasHotkeysOptions): void {
           altKey: e.altKey,
           shiftKey: e.shiftKey,
           defaultPrevented: e.defaultPrevented,
+          isComposing: e.isComposing,
+          keyCode: e.keyCode,
+          repeat: e.repeat,
           target: target
             ? {
                 tagName: target.tagName,
