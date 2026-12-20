@@ -24,32 +24,45 @@ import {
 import { projectGlobal } from '../src/map/projection';
 import { MAX_DAY, MIN_DAY } from '../src/utils/time';
 
+/**
+ * Measures actual process CPU time (user + system milliseconds) spent inside a
+ * synchronous hot-path benchmark so budgets catch real algorithmic regressions
+ * without false failures from unrelated host OS scheduler preemption.
+ */
+function measureCpuMs(fn: () => void): number {
+  const start = process.cpuUsage();
+  fn();
+  const delta = process.cpuUsage(start);
+  return (delta.user + delta.system) / 1000;
+}
+
 describe('hot-path engine performance benchmarks', () => {
   it('samples all military units across 100 timeline days well under budget', () => {
     const step = Math.floor((MAX_DAY - MIN_DAY) / 100);
-    const t0 = performance.now();
     let count = 0;
-    for (let i = 0; i < 100; i++) {
-      const day = MIN_DAY + i * step;
-      for (const u of MILITARY_UNITS) {
-        if (sampleUnitAtDay(u, day)) count++;
+    const elapsed = measureCpuMs(() => {
+      for (let i = 0; i < 100; i++) {
+        const day = MIN_DAY + i * step;
+        for (const u of MILITARY_UNITS) {
+          if (sampleUnitAtDay(u, day)) count++;
+        }
       }
-    }
-    const elapsed = performance.now() - t0;
+    });
     assert.ok(count > 500, `Expected >500 sampled unit states, got ${count}`);
+    assert.ok(elapsed > 0, `Expected measurable CPU work > 0ms, got ${elapsed}`);
     assert.ok(elapsed < 250, `Unit spline sampling exceeded 250ms budget: ${elapsed.toFixed(1)}ms`);
   });
 
   it('computes 200 global theater snapshots and strategic deltas within budget', () => {
     const step = Math.floor((MAX_DAY - MIN_DAY) / 200);
-    const t0 = performance.now();
     let totalAxis = 0;
-    for (let i = 0; i < 200; i++) {
-      const day = MIN_DAY + i * step;
-      totalAxis += computeGlobalWarSnapshot(day).axis;
-      computeStrategicDelta(day, 'peak-1942');
-    }
-    const elapsed = performance.now() - t0;
+    const elapsed = measureCpuMs(() => {
+      for (let i = 0; i < 200; i++) {
+        const day = MIN_DAY + i * step;
+        totalAxis += computeGlobalWarSnapshot(day).axis;
+        computeStrategicDelta(day, 'peak-1942');
+      }
+    });
     assert.ok(totalAxis > 0);
     assert.ok(elapsed < 300, `Theater stats benchmark exceeded 300ms budget: ${elapsed.toFixed(1)}ms`);
   });
@@ -74,14 +87,14 @@ describe('hot-path engine performance benchmarks', () => {
     ];
     // Warm up lazy index once before timing repeated interactive keystrokes
     searchAtlas('dday');
-    const t0 = performance.now();
     let totalHits = 0;
-    for (let r = 0; r < 10; r++) {
-      for (const q of queries) {
-        totalHits += searchAtlas(q).length;
+    const elapsed = measureCpuMs(() => {
+      for (let r = 0; r < 10; r++) {
+        for (const q of queries) {
+          totalHits += searchAtlas(q).length;
+        }
       }
-    }
-    const elapsed = performance.now() - t0;
+    });
     assert.ok(totalHits > 150);
     assert.ok(elapsed < 250, `Search benchmark exceeded 250ms budget: ${elapsed.toFixed(1)}ms`);
   });
@@ -98,13 +111,13 @@ describe('hot-path engine performance benchmarks', () => {
       entity: dummyEntity,
     }));
 
-    const t0 = performance.now();
     let hits = 0;
-    for (let i = 0; i < 5000; i++) {
-      const res = pickBestHitTarget(targets, (i * 37) % 1000, (i * 53) % 640);
-      if (res) hits++;
-    }
-    const hitElapsed = performance.now() - t0;
+    const hitElapsed = measureCpuMs(() => {
+      for (let i = 0; i < 5000; i++) {
+        const res = pickBestHitTarget(targets, (i * 37) % 1000, (i * 53) % 640);
+        if (res) hits++;
+      }
+    });
     assert.ok(hits > 0);
     assert.ok(hitElapsed < 250, `Hit-test benchmark exceeded 250ms: ${hitElapsed.toFixed(1)}ms`);
 
@@ -123,32 +136,32 @@ describe('hot-path engine performance benchmarks', () => {
       seasons: true,
       labels: true,
     };
-    const t1 = performance.now();
     let last = '';
-    for (let i = 0; i < 5000; i++) {
-      last = buildStaticFrameSignature({
-        day: 4000 + (i % 20),
-        tx: 120.5,
-        ty: -45.2,
-        k: 2.35,
-        width: 1440,
-        height: 900,
-        dpr: 2,
-        palette: 'classic',
-        layers,
-        selected: null,
-        hoverCountryId: null,
-        showAxisPeak: true,
-        ghostBenchmark: 'peak-1942',
-        presentationMode: false,
-        rulerActive: false,
-        rulerPointCount: 0,
-        factionSpotlight: 'all',
-        mapTheme: 'obsidian',
-        annotationCount: 3,
-      });
-    }
-    const sigElapsed = performance.now() - t1;
+    const sigElapsed = measureCpuMs(() => {
+      for (let i = 0; i < 5000; i++) {
+        last = buildStaticFrameSignature({
+          day: 4000 + (i % 20),
+          tx: 120.5,
+          ty: -45.2,
+          k: 2.35,
+          width: 1440,
+          height: 900,
+          dpr: 2,
+          palette: 'classic',
+          layers,
+          selected: null,
+          hoverCountryId: null,
+          showAxisPeak: true,
+          ghostBenchmark: 'peak-1942',
+          presentationMode: false,
+          rulerActive: false,
+          rulerPointCount: 0,
+          factionSpotlight: 'all',
+          mapTheme: 'obsidian',
+          annotationCount: 3,
+        });
+      }
+    });
     assert.ok(last.length > 20);
     assert.ok(sigElapsed < 200, `Signature benchmark exceeded 200ms: ${sigElapsed.toFixed(1)}ms`);
   });
@@ -237,12 +250,12 @@ describe('hot-path engine performance benchmarks', () => {
       'buildNormalizedKeywords must reuse single-pass foldDiacriticsLower instead of re-normalizing NFD'
     );
 
-    const t0 = performance.now();
     let bucketSum = 0;
-    for (let i = 0; i < 20; i++) {
-      bucketSum += buildWarIntensityProfile(BATTLE_EVENTS, 64).length;
-    }
-    const heatmapMs = performance.now() - t0;
+    const heatmapMs = measureCpuMs(() => {
+      for (let i = 0; i < 20; i++) {
+        bucketSum += buildWarIntensityProfile(BATTLE_EVENTS, 64).length;
+      }
+    });
     assert.equal(bucketSum, 1280);
     assert.ok(heatmapMs < 100, `Heatmap benchmark exceeded 100ms budget: ${heatmapMs.toFixed(1)}ms`);
 
