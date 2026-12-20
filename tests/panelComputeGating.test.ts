@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   SIDEBAR_TAB_ORDER,
+  resolveSidebarOobDay,
   shouldComputeSidebarUnits,
 } from '../src/components/ClassroomSidebar';
 import { shouldComputeBriefingMetrics } from '../src/components/InspectorPanel';
@@ -86,5 +87,34 @@ describe('off-screen sidebar and inspector playback compute gating (PERF-1)', ()
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /const handlePanToLonLat = useCallback\(/);
     assert.doesNotMatch(mapSrc, /preAnschluss/);
+  });
+
+  it('stabilizes topHud primitive deps, memoizes StoryCaptionCard, and gates ClassroomSidebar currentDay on non-OOB tabs (PERF-8)', () => {
+    // Stable sentinel (0) on closed or non-OOB tabs; live currentDay when open on units tab
+    assert.equal(resolveSidebarOobDay(4660, false, 'units'), 0);
+    assert.equal(resolveSidebarOobDay(4660, true, 'chapters'), 0);
+    assert.equal(resolveSidebarOobDay(4660, true, 'events'), 0);
+    assert.equal(resolveSidebarOobDay(4660, true, 'layers'), 0);
+    assert.equal(resolveSidebarOobDay(4660, true, 'legend'), 0);
+    // Negative control: open OOB tab receives live currentDay
+    assert.equal(resolveSidebarOobDay(4660, true, 'units'), 4660);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const storyCardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/StoryCaptionCard.tsx'),
+      'utf8'
+    );
+    assert.match(storyCardSrc, /React\.memo\(/);
+
+    const topHudBlock = appSrc.match(/const topHud = useMemo\([\s\S]*?\]\s*\);/);
+    assert.ok(topHudBlock, 'Expected topHud useMemo in App.tsx');
+    assert.match(topHudBlock[0], /hasGhostDeltas/);
+    assert.doesNotMatch(topHudBlock[0], /\bghostDelta\b/, 'topHud memo must depend on primitive hasGhostDeltas, not per-tick ghostDelta');
+
+    const storyBlock = appSrc.match(/<StoryCaptionCard[\s\S]*?\/>/);
+    assert.ok(storyBlock, 'Expected <StoryCaptionCard .../> in App.tsx');
+    assert.doesNotMatch(storyBlock[0], /=>/, 'StoryCaptionCard must receive zero inline arrow props so React.memo holds at 15Hz');
+
+    assert.match(appSrc, /currentDay=\{resolveSidebarOobDay\(currentDay, leftPanelVisible, sidebarTab\)\}/);
   });
 });

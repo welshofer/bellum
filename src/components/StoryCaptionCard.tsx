@@ -15,7 +15,7 @@ interface StoryCaptionCardProps {
   bottomPx?: number;
 }
 
-export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = ({
+export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = React.memo(({
   chapter,
   isPlaying,
   onTogglePlay,
@@ -95,4 +95,4 @@ export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = ({
       </aside>
     </div>
   );
-};
+});
