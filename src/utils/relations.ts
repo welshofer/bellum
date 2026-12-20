@@ -6,6 +6,7 @@ import {
   MilitaryUnit,
   NavalRoute,
   PacificIslandNode,
+  PostWarZone,
   SelectedEntity,
   TacticalLandmark,
   UnitBranch,
@@ -42,20 +43,62 @@ const PARSED_LANDMARKS = TACTICAL_LANDMARKS.map((lm) => ({
 
 const COUNTRY_EVENT_KEYWORDS: Record<string, readonly string[]> = {
   '840': ['pearl harbor', 'midway', 'guadalcanal', 'normandy', 'd-day', 'iwo jima', 'okinawa', 'hiroshima', 'nagasaki', 'trinity', 'torch', 'bulge', 'leyte', 'saipan', 'coral sea'],
-  '124': ['normandy', 'd-day', 'atlantic', 'dieppe', 'sicily', 'italy', 'cassino', 'scheldt', 'juno'],
-  '036': ['coral sea', 'singapore', 'guadalcanal', 'el alamein', 'new guinea', 'kokoda', 'darwin', 'leyte'],
-  '076': ['cassino', 'italy', 'italian', 'atlantic', 'monte cassino'],
+  '124': ['normandy', 'd-day', 'battle of the atlantic', 'atlantic charter', 'dieppe', 'sicily', 'cassino', 'monte cassino', 'scheldt', 'juno'],
+  '036': ['coral sea', 'singapore', 'guadalcanal', 'el alamein', 'new guinea', 'kokoda', 'darwin', 'leyte', 'tobruk'],
+  '076': ['cassino', 'monte cassino', 'battle of the atlantic'],
+  '484': ['leyte', 'philippines', 'battle of the atlantic'],
   '643': ['barbarossa', 'moscow', 'stalingrad', 'kursk', 'leningrad', 'bagration', 'berlin', 'manchuria', 'khalkhin', 'winter war'],
-  '826': ['britain', 'dunkirk', 'el alamein', 'normandy', 'd-day', 'singapore', 'atlantic', 'market garden', 'imphal', 'bismarck', 'blitz'],
+  '710': ['ethiopia', 'el alamein', 'tobruk', 'cassino'],
+  '826': ['britain', 'dunkirk', 'el alamein', 'normandy', 'd-day', 'singapore', 'battle of the atlantic', 'atlantic charter', 'market garden', 'imphal', 'bismarck', 'blitz'],
   '392': ['pearl harbor', 'midway', 'guadalcanal', 'leyte', 'iwo jima', 'okinawa', 'hiroshima', 'nagasaki', 'singapore', 'nanjing', 'manchuria', 'coral sea', 'saipan'],
-  '276': ['poland', 'france', 'britain', 'barbarossa', 'stalingrad', 'kursk', 'normandy', 'bulge', 'berlin', 'dresden', 'anschluss', 'munich', 'bismarck'],
+  '276': ['poland', 'france', 'battle of britain', 'barbarossa', 'stalingrad', 'kursk', 'normandy', 'bulge', 'berlin', 'dresden', 'anschluss', 'munich', 'bismarck'],
   '156': ['manchuria', 'marco polo', 'nanjing', 'shanghai', 'ichigo', 'china', 'burma', 'imphal'],
   '554': ['el alamein', 'crete', 'cassino', 'coral sea', 'guadalcanal'],
   '356': ['imphal', 'kohima', 'burma', 'singapore', 'el alamein', 'cassino'],
 };
 
+const STRICT_NEUTRAL_COUNTRY_IDS: ReadonlySet<string> = new Set([
+  '756', // Switzerland
+  '372', // Ireland
+  '620', // Portugal
+  '752', // Sweden
+  '792', // Turkey
+]);
+
+const COMPASS_STOPWORDS: ReadonlySet<string> = new Set(['north', 'south', 'east', 'west']);
+
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function extractCountryNameAliases(name: string): string[] {
+  const trimmed = name.trim();
+  const match = /^([^(]+?)\s*\(([^)]+)\)\s*$/.exec(trimmed);
+  if (!match) return trimmed ? [trimmed] : [];
+
+  const base = match[1].trim();
+  const innerRaw = match[2].trim();
+  const aliases: string[] = [];
+  const seen = new Set<string>();
+  const addAlias = (candidate: string) => {
+    const clean = candidate.trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) return;
+    seen.add(key);
+    aliases.push(clean);
+  };
+
+  addAlias(base);
+  for (const partRaw of innerRaw.split('/')) {
+    const part = partRaw.trim();
+    if (!part) continue;
+    if (COMPASS_STOPWORDS.has(part.toLowerCase())) {
+      addAlias(`${part} ${base}`);
+    } else if (part.length >= 3) {
+      addAlias(part);
+    }
+  }
+  return aliases;
 }
 
 function sanitizeIdiomCollisions(text: string): string {
@@ -135,6 +178,7 @@ export function getRelatedForBattle(battle: BattleEvent, limit = 6): RelatedLink
           sub: `${u.shortCode} · ${u.commander}`,
           badge: 'UNIT',
           entity: { kind: 'unit', data: u },
+          jumpDate: battle.date,
           coords: best.coords,
           zoom: 3.0,
         },
@@ -173,6 +217,7 @@ export function getRelatedForBattle(battle: BattleEvent, limit = 6): RelatedLink
           sub: isl.strategicRole,
           badge: 'ATOLL',
           entity: { kind: 'island', data: isl },
+          jumpDate: battle.date,
           coords: [isl.lon, isl.lat],
           zoom: 3.6,
         },
@@ -280,23 +325,25 @@ export function getRelatedBattlesForLandmark(landmark: TacticalLandmark, limit =
  * Finds the most prominent historical battles/crises tied geographically or by name to a country.
  */
 export function getRelatedBattlesForCountry(country: CountryProfile, limit = 5): RelatedLink[] {
-  const nameLower = country.name.toLowerCase();
-  const nameRe = new RegExp(`\\b${escapeRegExp(nameLower)}\\b`, 'i');
+  const nameRegexes = extractCountryNameAliases(country.name).map(
+    (alias) => new RegExp(`\\b${escapeRegExp(alias)}\\b`, 'i')
+  );
   const keywords = COUNTRY_EVENT_KEYWORDS[country.id] || [];
+  const isStrictNeutral = STRICT_NEUTRAL_COUNTRY_IDS.has(country.id);
   const matched: { link: RelatedLink; score: number; day: number }[] = [];
 
   for (const item of PARSED_BATTLES) {
     const dist = haversineKm(country.labelCoords, [item.b.lon, item.b.lat]);
     const cleanName = sanitizeIdiomCollisions(item.b.name);
     const cleanTheater = sanitizeIdiomCollisions(item.b.theater);
-    const directTextHit = nameRe.test(cleanName) || nameRe.test(cleanTheater);
+    const directTextHit = nameRegexes.some((re) => re.test(cleanName) || re.test(cleanTheater));
     let aliasHit = false;
     if (!directTextHit && keywords.length > 0) {
       const corpus = `${cleanName} ${item.b.shortName} ${cleanTheater} ${item.b.commanders}`.toLowerCase();
       aliasHit = keywords.some((kw) => corpus.includes(kw));
     }
 
-    if (dist <= 950 || directTextHit || aliasHit) {
+    if ((!isStrictNeutral && dist <= 950) || directTextHit || aliasHit) {
       const score =
         (directTextHit ? 0 : aliasHit ? 120 : 400) +
         Math.min(dist, aliasHit ? 2500 : dist) -
@@ -400,9 +447,9 @@ export function getRelatedBattlesForFortification(
   const matched: { link: RelatedLink; dist: number; day: number }[] = [];
 
   for (const item of PARSED_BATTLES) {
-    if (item.endDay < fStart - 30 || item.startDay > fEnd + 30) continue;
+    if (item.endDay < fStart - 21 || item.startDay > fEnd + 21) continue;
     const dist = minDistanceToPolylineKm([item.b.lon, item.b.lat], fort.coordinates);
-    if (dist <= 600) {
+    if (dist <= 480) {
       matched.push({
         dist,
         day: item.startDay,
@@ -437,9 +484,9 @@ export function getRelatedBattlesForAirOp(airOp: AirOperation, limit = 4): Relat
   const matched: { link: RelatedLink; dist: number; day: number }[] = [];
 
   for (const item of PARSED_BATTLES) {
-    if (item.endDay < aStart - 30 || item.startDay > aEnd + 30) continue;
+    if (item.endDay < aStart - 21 || item.startDay > aEnd + 21) continue;
     const dist = minDistanceToPointsKm([item.b.lon, item.b.lat], anchors);
-    if (dist <= 850) {
+    if (dist <= 650) {
       matched.push({
         dist,
         day: item.startDay,
@@ -474,9 +521,9 @@ export function getRelatedBattlesForNavalRoute(
   const matched: { link: RelatedLink; dist: number; day: number }[] = [];
 
   for (const item of PARSED_BATTLES) {
-    if (item.endDay < rStart - 30 || item.startDay > rEnd + 30) continue;
+    if (item.endDay < rStart - 21 || item.startDay > rEnd + 21) continue;
     const dist = minDistanceToPolylineKm([item.b.lon, item.b.lat], route.coordinates);
-    if (dist <= 1200) {
+    if (dist <= 900) {
       matched.push({
         dist,
         day: item.startDay,
@@ -495,6 +542,63 @@ export function getRelatedBattlesForNavalRoute(
   }
 
   matched.sort((a, b) => a.dist - b.dist || a.day - b.day);
+  return matched.slice(0, limit).map((x) => x.link);
+}
+
+const POSTWAR_EUROPEAN_MILESTONE_IDS: ReadonlySet<string> = new Set([
+  'ev-potsdam',
+  'ev-nuremberg',
+  'ev-iron-curtain',
+  'ev-yalta-1945',
+  'ev-berlin',
+]);
+
+const POSTWAR_CUTOFF_DAY = parseDateToDay('1945-04-16');
+
+/**
+ * Finds post-war conferences, tribunals, and Cold War partition milestones tied to an Allied occupation zone.
+ */
+export function getRelatedBattlesForPostWarZone(
+  zone: PostWarZone,
+  limit = 4
+): RelatedLink[] {
+  const matched: { link: RelatedLink; rank: number; day: number }[] = [];
+  for (const item of PARSED_BATTLES) {
+    const isCanonical = POSTWAR_EUROPEAN_MILESTONE_IDS.has(item.b.id);
+    const dist = haversineKm(zone.labelCoords, [item.b.lon, item.b.lat]);
+    const isLocalPostWar = item.startDay >= POSTWAR_CUTOFF_DAY && dist <= 750;
+    if (!isCanonical && !isLocalPostWar) continue;
+
+    let rank = 5 + dist / 1000;
+    if (item.b.id === 'ev-potsdam') {
+      rank = 0;
+    } else if (item.b.id === 'ev-nuremberg') {
+      rank = zone.id === 'zone-us-germany' ? 0.5 : zone.country === 'germany' ? 1.5 : 3;
+    } else if (item.b.id === 'ev-iron-curtain') {
+      rank = zone.power === 'ussr' || zone.country === 'austria' ? 1 : 2;
+    } else if (item.b.id === 'ev-yalta-1945') {
+      rank = 2.5;
+    } else if (item.b.id === 'ev-berlin') {
+      rank = zone.country === 'germany' ? 3.5 : 4;
+    }
+
+    matched.push({
+      rank,
+      day: item.startDay,
+      link: {
+        id: `b:${item.b.id}`,
+        label: item.b.name,
+        sub: `${item.b.date} · ${item.b.theater}`,
+        badge: 'POST-WAR',
+        entity: { kind: 'battle', data: item.b },
+        jumpDate: item.b.date,
+        coords: [item.b.lon, item.b.lat],
+        zoom: 3.3,
+      },
+    });
+  }
+
+  matched.sort((a, b) => a.rank - b.rank || a.day - b.day);
   return matched.slice(0, limit).map((x) => x.link);
 }
 
