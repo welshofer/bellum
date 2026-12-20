@@ -37,6 +37,7 @@ import {
   isHandledByMorphTrack,
   resolveBorderEra,
   resolveCanonicalTopoId,
+  shouldSkipCountryBaseOccupation,
 } from '../src/map/constants';
 import { getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
 import { computeAirArcLift } from '../src/map/drawOverlays';
@@ -384,5 +385,44 @@ describe('map geometry helpers & morph rules', () => {
     const codeTagIdx = badgeSrc.indexOf('ctx.fillText(tag');
     const chevronIdx = badgeSrc.lastIndexOf('computeUnitChevronOffset(');
     assert.ok(chevronIdx > codeTagIdx, 'Heading chevron must be drawn AFTER shortCode plate');
+  });
+
+  it('restores country occupation shading when frontlines are OFF and prevents North Korea double-painting (FUNC-13)', () => {
+    const jun1941 = parseDateToDay('1941-06-01');
+    const jan1942 = parseDateToDay('1942-01-01');
+    const jun1944 = parseDateToDay('1944-06-04');
+    const aug14 = parseDateToDay('1945-08-14');
+    const aug15 = parseDateToDay('1945-08-15');
+    const oct1945 = parseDateToDay('1945-10-01');
+    const dec31 = parseDateToDay('1945-12-31');
+    const jan1946 = parseDateToDay('1946-01-01');
+
+    // Frontlines OFF: morph-tracked and frontCanvas nations must NOT be skipped
+    assert.equal(shouldSkipCountryBaseOccupation('250', jun1941, false, false), false);
+    assert.equal(shouldSkipCountryBaseOccupation('156', jan1942, false, false), false);
+    assert.equal(shouldSkipCountryBaseOccupation('380', jun1944, false, false), false);
+    assert.equal(shouldSkipCountryBaseOccupation('408', oct1945, false, true), false);
+
+    // Frontlines ON (negative control): those exact nations delegate to frontCanvas
+    assert.equal(shouldSkipCountryBaseOccupation('250', jun1941, true, false), true);
+    assert.equal(shouldSkipCountryBaseOccupation('156', jan1942, true, false), true);
+    assert.equal(shouldSkipCountryBaseOccupation('380', jun1944, true, false), true);
+    assert.equal(shouldSkipCountryBaseOccupation('408', oct1945, true, true), true);
+
+    // Post-war Germany & Austria still defer to 4-power Allied zones even when frontlines are OFF
+    assert.equal(shouldSkipCountryBaseOccupation('276', oct1945, false, true), true);
+    assert.equal(shouldSkipCountryBaseOccupation('040', oct1945, false, true), true);
+    assert.equal(shouldSkipCountryBaseOccupation('276', jun1944, false, false), false);
+
+    // North Korea ('408') avoids double-paint strictly across Aug 15..Dec 31 1945
+    assert.equal(isHandledByMorphTrack('408', aug14), false);
+    assert.equal(isHandledByMorphTrack('408', aug15), true);
+    assert.equal(isHandledByMorphTrack('408', dec31), true);
+    assert.equal(isHandledByMorphTrack('408', jan1946), false);
+    // Negative control: South Korea ('410') is never covered by manchuria-soviet-1945
+    assert.equal(isHandledByMorphTrack('410', oct1945), false);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /shouldSkipCountryBaseOccupation\(c\.profile\.id, occDay, ly\.frontlines, isPostWarEurope\)/);
   });
 });

@@ -97,9 +97,8 @@ import {
   VIENNA_AWARD_START,
   WINTER_WAR_END,
   YUGO_PARTISAN_START,
-  isFrontCanvasBaseOccupation,
-  isHandledByMorphTrack,
   resolveBorderEra,
+  shouldSkipCountryBaseOccupation,
 } from '../map/constants';
 import {
   ScreenLabelBox,
@@ -783,9 +782,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         if (countryOccCacheRef.current.key !== occKey) {
           const entries: typeof countryOccCacheRef.current.entries = [];
           for (const c of bk.profiledCountries) {
-            if (isHandledByMorphTrack(c.profile.id, occDay)) continue;
-            if (ly.frontlines && isFrontCanvasBaseOccupation(c.profile.id, occDay)) continue;
-            if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
+            if (shouldSkipCountryBaseOccupation(c.profile.id, occDay, ly.frontlines, isPostWarEurope)) {
+              continue;
+            }
 
             const phase = getCountryPhaseAtDay(c.profile, occDay);
             if (

@@ -89,6 +89,8 @@ export const VIENNA_AWARD_START = parseDateToDay('1940-08-30');
 export const VIENNA_AWARD_END = parseDateToDay('1944-10-25');
 export const PACIFIC_NODES_START = parseDateToDay('1941-11-15');
 export const YUGO_PARTISAN_START = parseDateToDay('1942-11-01');
+export const MANCHURIA_START = parseDateToDay('1945-08-09');
+export const MANCHURIA_END = parseDateToDay('1945-12-31');
 
 const UNNAMED_TOPO_NAME_TO_ID: Record<string, string> = {
   Kosovo: '688',
@@ -137,6 +139,7 @@ export function isHandledByMorphTrack(countryId: string, day: number): boolean {
   if ((countryId === '104' || countryId === '458' || countryId === '702') && day >= SE_ASIA_START && day <= VJ_DAY) {
     return true;
   }
+  if (countryId === '408' && day >= KOREA_SPLIT_DAY && day <= MANCHURIA_END) return true;
   if (day > VE_DAY) return false;
   if (countryId === '250' || countryId === '056' || countryId === '528' || countryId === '442') {
     return day >= WEST_START;
@@ -181,5 +184,24 @@ export function isFrontCanvasBaseOccupation(countryId: string, day: number): boo
   ) {
     return day >= YUGO_PARTISAN_START && day <= VE_DAY;
   }
+  return false;
+}
+
+/**
+ * Determines whether country-level base occupation shading should be skipped
+ * because another active layer (morphing frontline tracks, frontCanvas Italy/Yugoslavia
+ * base, or post-war 4-power occupation zones) already paints that territory.
+ * When frontlines are toggled OFF, morph/frontCanvas skips are disabled so all
+ * nations retain accurate country-level occupation shading.
+ */
+export function shouldSkipCountryBaseOccupation(
+  countryId: string,
+  day: number,
+  frontlinesEnabled: boolean,
+  isPostWarEurope: boolean
+): boolean {
+  if (frontlinesEnabled && isHandledByMorphTrack(countryId, day)) return true;
+  if (frontlinesEnabled && isFrontCanvasBaseOccupation(countryId, day)) return true;
+  if (isPostWarEurope && (countryId === '276' || countryId === '040')) return true;
   return false;
 }
