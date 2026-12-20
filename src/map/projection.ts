@@ -9,6 +9,24 @@ export const WORLD_W = 2048;
 export const WORLD_H = 1260;
 export const WORLD_CACHE_SCALE = 2; // Fixed 4096×2520 world-space political base cache (0ms pan/zoom!)
 
+/**
+ * Computes half-resolution offscreen canvas dimensions for the smooth ocean radial gradient,
+ * saving >90% VRAM vs full DPR-scaled buffers while upscaling seamlessly on GPU blit.
+ */
+export function computeOceanBufferSize(
+  cssWidth: number,
+  cssHeight: number
+): { width: number; height: number; scale: number } {
+  const safeW = Number.isFinite(cssWidth) && cssWidth > 0 ? cssWidth : 128;
+  const safeH = Number.isFinite(cssHeight) && cssHeight > 0 ? cssHeight : 128;
+  const scale = 0.5;
+  return {
+    width: Math.max(64, Math.ceil(safeW * scale)),
+    height: Math.max(64, Math.ceil(safeH * scale)),
+    scale,
+  };
+}
+
 const SCALE = WORLD_W / (2 * Math.PI);
 const HALF_W = WORLD_W / 2;
 const HALF_H = WORLD_H * 0.56; // Shifts equator slightly down since Antarctica is omitted

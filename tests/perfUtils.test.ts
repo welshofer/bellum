@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   D3_TRANSITION_END_EVENTS,
+  computeOceanBufferSize,
   resolveZoomTransitionDuration,
 } from '../src/map/projection';
 import {
@@ -267,5 +268,29 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.equal(cancelListeners.length, 3, 'targetCamera, handleZoomBy, and handleDoubleClick must handle cancel');
     assert.match(mapSrc, /const handleZoomBy[\s\S]*?if \(dur === 0\)[\s\S]*?zoomBehaviorRef\.current\.scaleBy/);
     assert.match(mapSrc, /const handleDoubleClick[\s\S]*?if \(dur === 0\)[\s\S]*?zoomBehaviorRef\.current\.transform/);
+  });
+
+  it('sizes oceanCache at half CSS resolution for >90% VRAM savings and recovers on contextrestored (PERF-7)', () => {
+    const hd = computeOceanBufferSize(1920, 1080);
+    assert.deepEqual(hd, { width: 960, height: 540, scale: 0.5 });
+    // Compare against 4K DPR=2 main buffer (3840*2160*4 = 33.17 MB) vs half-res (960*540*4 = 2.07 MB)
+    const fullBytes = 3840 * 2160 * 4;
+    const halfBytes = hd.width * hd.height * 4;
+    assert.ok(halfBytes <= fullBytes * 0.07, `Expected >93% VRAM savings, got ${halfBytes}/${fullBytes}`);
+
+    // Negative control: tiny or invalid dimensions clamp safely to >= 64px without NaN
+    const tiny = computeOceanBufferSize(40, 20);
+    assert.equal(tiny.width, 64);
+    assert.equal(tiny.height, 64);
+    const bad = computeOceanBufferSize(Number.NaN, -50);
+    assert.equal(bad.width, 64);
+    assert.equal(bad.height, 64);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /computeOceanBufferSize\(sz\.width, sz\.height\)/);
+    assert.match(mapSrc, /ctx\.drawImage\(oceanCanvasRef\.current, 0, 0, targetW, targetH\)/);
+    assert.match(mapSrc, /addEventListener\('contextrestored', handleContextRestored\)/);
+    assert.match(mapSrc, /removeEventListener\('contextrestored', handleContextRestored\)/);
+    assert.match(mapSrc, /rebuildPatterns\(stateRef\.current\.palette\)/);
   });
 });

@@ -28,6 +28,7 @@ import {
   adjustTransformOnResize,
   chooseScaleBar,
   clampCameraSnapshotLat,
+  computeOceanBufferSize,
   computeShortestWrapWorldX,
   computeTileShifts,
   constrainVerticalPanY,
@@ -532,30 +533,37 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     return hitCtxRef.current;
   }, []);
 
-  // Cached consistent occupier hatch patterns (rebuilt cleanly whenever palette switches!)
+  // Cached consistent occupier hatch patterns (rebuilt cleanly whenever palette switches or GPU context restores!)
   const patternsRef = useRef<Record<string, CanvasPattern | null>>({});
+  const rebuildPatterns = useCallback(
+    (activePal: CartographicPalette) => {
+      const ps = getPowerShading(activePal);
+      patternsRef.current = {
+        germany: createHatchPattern(ps.germany.hatch, 7, 1.5, -45),
+        japan: createHatchPattern(ps.japan.hatch, 7, 1.5, 45),
+        ussr: createHatchPattern(ps.ussr.hatch, 8, 1.4, -45),
+        western_allies: createHatchPattern(ps.western_allies.hatch, 8, 1.4, -45),
+        italy: createHatchPattern(ps.italy.hatch, 8, 1.5, -45),
+        vichy: createHatchPattern(ps.vichy.hatch, 9, 1.2, 45),
+        axis_minor: createHatchPattern(ps.axis_ally.hatch, 9, 1.3, -45),
+        allied_zones: createHatchPattern('rgba(160, 185, 230, 0.35)', 9, 1.3, -45),
+        usa_zone: createHatchPattern(POSTWAR_ZONE_COLORS.usa.hatch, 8, 1.4, -45),
+        uk_zone: createHatchPattern(POSTWAR_ZONE_COLORS.uk.hatch, 8, 1.4, -45),
+        france_zone: createHatchPattern(POSTWAR_ZONE_COLORS.france.hatch, 8, 1.4, -45),
+        ussr_zone: createHatchPattern(ps.ussr.hatch, 8, 1.4, -45),
+        blackPit: createHatchPattern('rgba(225, 65, 65, 0.25)', 10, 1.2, 45),
+      };
+      worldBaseCacheKeyRef.current = '';
+      frontCacheKeyRef.current = '';
+      patternZoomKeyRef.current = '';
+      ensureHitCtx();
+    },
+    [ensureHitCtx]
+  );
+
   useEffect(() => {
-    const ps = getPowerShading(palette);
-    patternsRef.current = {
-      germany: createHatchPattern(ps.germany.hatch, 7, 1.5, -45),
-      japan: createHatchPattern(ps.japan.hatch, 7, 1.5, 45),
-      ussr: createHatchPattern(ps.ussr.hatch, 8, 1.4, -45),
-      western_allies: createHatchPattern(ps.western_allies.hatch, 8, 1.4, -45),
-      italy: createHatchPattern(ps.italy.hatch, 8, 1.5, -45),
-      vichy: createHatchPattern(ps.vichy.hatch, 9, 1.2, 45),
-      axis_minor: createHatchPattern(ps.axis_ally.hatch, 9, 1.3, -45),
-      allied_zones: createHatchPattern('rgba(160, 185, 230, 0.35)', 9, 1.3, -45),
-      usa_zone: createHatchPattern(POSTWAR_ZONE_COLORS.usa.hatch, 8, 1.4, -45),
-      uk_zone: createHatchPattern(POSTWAR_ZONE_COLORS.uk.hatch, 8, 1.4, -45),
-      france_zone: createHatchPattern(POSTWAR_ZONE_COLORS.france.hatch, 8, 1.4, -45),
-      ussr_zone: createHatchPattern(ps.ussr.hatch, 8, 1.4, -45),
-      blackPit: createHatchPattern('rgba(225, 65, 65, 0.25)', 10, 1.2, 45),
-    };
-    worldBaseCacheKeyRef.current = '';
-    frontCacheKeyRef.current = '';
-    patternZoomKeyRef.current = '';
-    ensureHitCtx();
-  }, [ensureHitCtx, palette]);
+    rebuildPatterns(palette);
+  }, [palette, rebuildPatterns]);
 
   // =========================================================================
   // MAIN LOCKED-60-FPS SEAMLESS GLOBAL RENDER LOOP (Auto-pauses when tab hidden)
@@ -609,10 +617,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         oceanCacheKeyRef.current = '';
       }
 
+      const oceanBuf = computeOceanBufferSize(sz.width, sz.height);
       if (!oceanCanvasRef.current) oceanCanvasRef.current = document.createElement('canvas');
-      if (oceanCanvasRef.current.width !== targetW || oceanCanvasRef.current.height !== targetH) {
-        oceanCanvasRef.current.width = targetW;
-        oceanCanvasRef.current.height = targetH;
+      if (
+        oceanCanvasRef.current.width !== oceanBuf.width ||
+        oceanCanvasRef.current.height !== oceanBuf.height
+      ) {
+        oceanCanvasRef.current.width = oceanBuf.width;
+        oceanCanvasRef.current.height = oceanBuf.height;
         oceanCacheKeyRef.current = '';
       }
 
@@ -767,12 +779,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       const { tileShifts, overlayTileShifts } = computeTileShifts(t.x, k, sz.width);
 
       // ------------------------------------------------------------------
-      // LAYER A1: VIEWPORT OCEAN GRADIENT (Cached ONLY on resize or theme switch!)
+      // LAYER A1: HALF-RES VIEWPORT OCEAN GRADIENT (Saves ~31 MB VRAM on 4K DPR=2!)
       // ------------------------------------------------------------------
-      const oceanKey = `${activeTheme}|${targetW}|${targetH}`;
+      const oceanKey = `${activeTheme}|${oceanBuf.width}|${oceanBuf.height}`;
       if (oceanCacheKeyRef.current !== oceanKey) {
         oceanCacheKeyRef.current = oceanKey;
-        renderOceanCanvas(oceanCanvasRef.current, sz.width, sz.height, dpr, activeTheme);
+        renderOceanCanvas(oceanCanvasRef.current, sz.width, sz.height, oceanBuf.scale, activeTheme);
       }
 
       // ------------------------------------------------------------------
@@ -799,7 +811,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
       // Blit cached ocean + world-space political base atlas in ~0.2ms (locked 60–120 FPS pan/zoom!)
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(oceanCanvasRef.current, 0, 0);
+      ctx.drawImage(oceanCanvasRef.current, 0, 0, targetW, targetH);
 
       // Resolve active country occupation draw list ONCE per integer day (outside tileShifts!)
       if (ly.political && ly.occupationShading) {
@@ -2025,6 +2037,21 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       rafId = requestAnimationFrame(render);
     };
 
+    const boundCanvas = canvasRef.current;
+    const handleContextRestored = () => {
+      resetCanvasCacheKeys({
+        ocean: oceanCacheKeyRef,
+        worldBase: worldBaseCacheKeyRef,
+        front: frontCacheKeyRef,
+        frontHasContent: frontHasContentRef,
+        lastStaticSig: lastStaticSigRef,
+      });
+      patternZoomKeyRef.current = '';
+      hitCtxRef.current = null;
+      rebuildPatterns(stateRef.current.palette);
+    };
+    boundCanvas?.addEventListener('contextrestored', handleContextRestored);
+
     const handleVisibility = () => {
       resetPerfCounters(perfStatsRef.current);
       lastRenderMs = 0;
@@ -2036,6 +2063,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     rafId = requestAnimationFrame(render);
     return () => {
       isDisposed = true;
+      boundCanvas?.removeEventListener('contextrestored', handleContextRestored);
       document.removeEventListener('visibilitychange', handleVisibility);
       cancelAnimationFrame(rafId);
       const releaseCanvas = (ref: React.MutableRefObject<HTMLCanvasElement | null>) => {
@@ -2059,7 +2087,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       hitCtxRef.current = null;
       textWidthCacheRef.current.clear();
     };
-  }, [baked, dayRef]);
+  }, [baked, dayRef, rebuildPatterns]);
 
   // Cleanup any pending hover RAF on unmount
   useEffect(() => () => {

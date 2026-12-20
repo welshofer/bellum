@@ -32,8 +32,10 @@ export function renderOceanCanvas(
   if (!octx) return;
 
   const theme = getMapTheme(mapTheme);
+  const sx = canvas.width > 0 && width > 0 ? canvas.width / width : dpr;
+  const sy = canvas.height > 0 && height > 0 ? canvas.height / height : dpr;
   octx.save();
-  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.setTransform(sx, 0, 0, sy, 0, 0);
   const oceanGrad = octx.createRadialGradient(
     width * 0.5,
     height * 0.44,
