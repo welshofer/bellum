@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { safeParseJSON } from '../src/utils/storage';
+import { readStorage, removeStorage, safeParseJSON, writeStorage } from '../src/utils/storage';
 import { buildAtlasShareUrl, parseAtlasUrlParams } from '../src/utils/urlState';
 import { executeShareDeepLink } from '../src/components/TopBar';
 import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../src/data/operations';
@@ -31,6 +31,44 @@ describe('safe storage JSON parser', () => {
     assert.equal(safeParseJSON('12', 0, isNum), 12);
     assert.equal(safeParseJSON('-5', 0, isNum), 0);
     assert.equal(safeParseJSON('"hello"', 0, isNum), 0);
+  });
+
+  it('catches SecurityError from throwing window.localStorage getter and rejects undefined/oversized writes', () => {
+    const prevWindow = (globalThis as Record<string, unknown>).window;
+    try {
+      const restrictedWindow = {};
+      Object.defineProperty(restrictedWindow, 'localStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('Access is denied for this document.', 'SecurityError');
+        },
+      });
+      (globalThis as Record<string, unknown>).window = restrictedWindow;
+
+      assert.deepEqual(readStorage('pref', { ok: true }), { ok: true });
+      assert.equal(writeStorage('pref', { ok: false }), false);
+      assert.doesNotThrow(() => removeStorage('pref'));
+
+      const backing = new Map<string, string>();
+      (globalThis as Record<string, unknown>).window = {
+        localStorage: {
+          getItem: (k: string) => backing.get(k) ?? null,
+          setItem: (k: string, v: string) => backing.set(k, v),
+          removeItem: (k: string) => backing.delete(k),
+        },
+      };
+      assert.equal(writeStorage('undef', undefined), false);
+      assert.equal(backing.size, 0);
+      assert.equal(writeStorage('huge', 'x'.repeat(600_000)), false);
+      assert.equal(backing.size, 0);
+      assert.equal(writeStorage('ok', { count: 3 }), true);
+      assert.deepEqual(readStorage('ok', { count: 0 }), { count: 3 });
+      removeStorage('ok');
+      assert.deepEqual(readStorage('ok', { count: 0 }), { count: 0 });
+    } finally {
+      if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+      else (globalThis as Record<string, unknown>).window = prevWindow;
+    }
   });
 });
 
