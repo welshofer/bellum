@@ -86,6 +86,8 @@ import {
   VIENNA_AWARD_END,
   VIENNA_AWARD_START,
   WINTER_WAR_END,
+  YUGO_PARTISAN_START,
+  isFrontCanvasBaseOccupation,
   isHandledByMorphTrack,
 } from '../map/constants';
 import {
@@ -679,6 +681,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
           for (const c of bk.profiledCountries) {
             if (isHandledByMorphTrack(c.profile.id, day)) continue;
+            if (ly.frontlines && isFrontCanvasBaseOccupation(c.profile.id, day)) continue;
             if (isPostWarEurope && (c.profile.id === '276' || c.profile.id === '040')) continue;
 
             const phase = getCountryPhaseAtDay(c.profile, day);
@@ -723,15 +726,6 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ctx.fill(c.path2D);
             }
           }
-
-          if (bk.italyPath && day >= ITALY_ARM_DAY && day <= ITALY_END_DAY) {
-            ctx.fillStyle = powerShading.germany.fill;
-            ctx.fill(bk.italyPath);
-            if (patternsRef.current.germany) {
-              ctx.fillStyle = patternsRef.current.germany;
-              ctx.fill(bk.italyPath);
-            }
-          }
         }
         ctx.restore();
       }
@@ -741,7 +735,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       // ------------------------------------------------------------------
       let frontCacheHit = false;
       if (ly.frontlines) {
-        const frontKey = `${activePalette}|${day.toFixed(2)}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}`;
+        const frontKey = `${activePalette}|${day.toFixed(2)}|${t.x.toFixed(1)}|${t.y.toFixed(1)}|${k.toFixed(4)}|${targetW}|${targetH}|${ly.occupationShading ? 1 : 0}|${ly.political ? 1 : 0}`;
         if (frontCacheKeyRef.current === frontKey) {
           frontCacheHit = true;
         } else {
@@ -753,11 +747,35 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             fctx.clearRect(0, 0, targetW, targetH);
 
             let drewLandFront = false;
+            const paintItalyBaseOnFront =
+              ly.political && ly.occupationShading && Boolean(bk.italyPath) && day >= ITALY_ARM_DAY && day < ITALY_END_DAY;
+            const paintYugoBaseOnFront =
+              ly.political && ly.occupationShading && Boolean(bk.yugoslaviaClipPath) && day >= YUGO_PARTISAN_START && day <= VE_DAY;
             for (const shift of tileShifts) {
               fctx.save();
               fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
               fctx.translate(t.x + shift * k, t.y);
               fctx.scale(k, k);
+
+              // Base German occupation for Italy & Yugoslavia drawn on frontCanvas BEFORE clearsOpposing tracks
+              if (paintItalyBaseOnFront && bk.italyPath) {
+                drewLandFront = true;
+                fctx.fillStyle = powerShading.germany.fill;
+                fctx.fill(bk.italyPath);
+                if (patternsRef.current.germany) {
+                  fctx.fillStyle = patternsRef.current.germany;
+                  fctx.fill(bk.italyPath);
+                }
+              }
+              if (paintYugoBaseOnFront && bk.yugoslaviaClipPath) {
+                drewLandFront = true;
+                fctx.fillStyle = powerShading.germany.fill;
+                fctx.fill(bk.yugoslaviaClipPath);
+                if (patternsRef.current.germany) {
+                  fctx.fillStyle = patternsRef.current.germany;
+                  fctx.fill(bk.yugoslaviaClipPath);
+                }
+              }
 
               for (const item of bk.frontlineTracks) {
                 if (item.track.oceanPerimeter) continue;

@@ -21,7 +21,7 @@ import {
   shouldApplyTargetCamera,
 } from '../src/map/projection';
 import { pointInRing, sampleProjectedKeyframes } from '../src/map/geometry';
-import { isHandledByMorphTrack } from '../src/map/constants';
+import { isFrontCanvasBaseOccupation, isHandledByMorphTrack } from '../src/map/constants';
 import { parseDateToDay } from '../src/utils/time';
 
 describe('global Miller projection & geodesics', () => {
@@ -225,5 +225,23 @@ describe('map geometry helpers & morph rules', () => {
     const westEdge = projectGlobal(-175, 20);
     const eastEdge = projectGlobal(175, 20);
     assert.equal(isWorldWrapSeam(westEdge[0], eastEdge[0]), true);
+  });
+
+  it('partitions Italy and Yugoslavia German occupation onto frontCanvas without May 2 bleed or double-painting (ATTR-2)', () => {
+    // Italy: before armistice = false; during German occupation = true; on May 2 liberation = false
+    assert.equal(isFrontCanvasBaseOccupation('380', parseDateToDay('1943-09-07')), false);
+    assert.equal(isFrontCanvasBaseOccupation('380', parseDateToDay('1944-06-04')), true);
+    assert.equal(isFrontCanvasBaseOccupation('380', parseDateToDay('1945-05-01')), true);
+    assert.equal(isFrontCanvasBaseOccupation('380', parseDateToDay('1945-05-02')), false);
+
+    // Yugoslavia: Partisan era routes onto frontCanvas so clearsOpposing erases German fill cleanly
+    assert.equal(isFrontCanvasBaseOccupation('688', parseDateToDay('1942-10-31')), false);
+    assert.equal(isFrontCanvasBaseOccupation('688', parseDateToDay('1944-06-06')), true);
+    assert.equal(isFrontCanvasBaseOccupation('191', parseDateToDay('1945-05-08')), true);
+    assert.equal(isFrontCanvasBaseOccupation('688', parseDateToDay('1945-05-09')), false);
+
+    // Source check: duplicate main-ctx bk.italyPath fill in Layer A3 is gone
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.doesNotMatch(mapSrc, /if \(bk\.italyPath && day >= ITALY_ARM_DAY && day <= ITALY_END_DAY\)/);
   });
 });
