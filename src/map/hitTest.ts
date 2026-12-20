@@ -158,3 +158,70 @@ export function findClippedPostWarZone(
   }
   return null;
 }
+
+export interface PointerTapState {
+  activeIds: Set<number>;
+  wasMultiTouch: boolean;
+  buttonValid: boolean;
+  downPos: { x: number; y: number } | null;
+}
+
+export function createPointerTapState(): PointerTapState {
+  return {
+    activeIds: new Set<number>(),
+    wasMultiTouch: false,
+    buttonValid: true,
+    downPos: null,
+  };
+}
+
+/**
+ * Tracks active pointer IDs and primary-button validity so multi-touch pinch-zoom
+ * gestures (>1 active pointer) and non-primary mouse buttons never fire map click actions.
+ */
+export function recordPointerDown(
+  state: PointerTapState,
+  ev: { pointerId: number; clientX: number; clientY: number; button: number; pointerType?: string }
+): void {
+  const isFirst = state.activeIds.size === 0;
+  state.activeIds.add(ev.pointerId);
+  if (state.activeIds.size > 1) {
+    state.wasMultiTouch = true;
+    return;
+  }
+  if (isFirst) {
+    state.wasMultiTouch = false;
+    state.buttonValid =
+      ev.pointerType === 'mouse' ? ev.button === 0 : ev.button === 0 || ev.button === -1;
+    state.downPos = state.buttonValid ? { x: ev.clientX, y: ev.clientY } : null;
+  }
+}
+
+export function recordPointerUp(state: PointerTapState, pointerId: number): void {
+  state.activeIds.delete(pointerId);
+}
+
+/**
+ * Evaluates whether a canvas click event represents a clean single-pointer primary tap
+ * within `maxDistPx` of pointerdown, consuming and resetting gesture state cleanly.
+ */
+export function consumePointerClick(
+  state: PointerTapState,
+  clientX: number,
+  clientY: number,
+  maxDistPx = 5
+): boolean {
+  const down = state.downPos;
+  const wasMulti = state.wasMultiTouch;
+  const validBtn = state.buttonValid;
+  state.downPos = null;
+  if (state.activeIds.size === 0) {
+    state.wasMultiTouch = false;
+    state.buttonValid = true;
+  }
+  if (wasMulti || !validBtn) return false;
+  if (down && Math.hypot(clientX - down.x, clientY - down.y) > maxDistPx) {
+    return false;
+  }
+  return true;
+}
