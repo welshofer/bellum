@@ -326,12 +326,12 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   return (
     <aside className="war-panel absolute top-16 left-3 bottom-32 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden">
       {/* Tab Bar */}
-      <div className="flex items-center justify-between border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-2 py-2">
+      <div className="flex items-center justify-between gap-1 border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-1.5 py-2">
         <div
           role="tablist"
           aria-label="Classroom sidebar sections"
           onKeyDown={handleTabListKeyDown}
-          className="flex items-center gap-0.5"
+          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto no-scrollbar"
         >
           <button
             ref={(el) => {
@@ -343,13 +343,13 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'chapters'}
             aria-controls="sidebar-panel-chapters"
             onClick={() => setTab('chapters')}
-            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'chapters'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
-                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
             }`}
           >
-            <BookMarked className="w-3 h-3" />
+            <BookMarked className="w-2.5 h-2.5 shrink-0" />
             <span>Lessons</span>
           </button>
           <button
@@ -362,13 +362,13 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'events'}
             aria-controls="sidebar-panel-events"
             onClick={() => setTab('events')}
-            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'events'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
-                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
             }`}
           >
-            <Flame className="w-3 h-3" />
+            <Flame className="w-2.5 h-2.5 shrink-0" />
             <span>Events</span>
           </button>
           <button
@@ -382,13 +382,13 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-controls="sidebar-panel-units"
             onClick={() => setTab('units')}
             title="Order of Battle — Military Divisions, Fleets & Commanders"
-            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'units'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
-                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
             }`}
           >
-            <Shield className="w-3 h-3" />
+            <Shield className="w-2.5 h-2.5 shrink-0" />
             <span>OOB</span>
           </button>
           <button
@@ -401,13 +401,13 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'layers'}
             aria-controls="sidebar-panel-layers"
             onClick={() => setTab('layers')}
-            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'layers'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
-                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
             }`}
           >
-            <Layers className="w-3 h-3" />
+            <Layers className="w-2.5 h-2.5 shrink-0" />
             <span>Layers</span>
           </button>
           <button
@@ -420,13 +420,13 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'legend'}
             aria-controls="sidebar-panel-legend"
             onClick={() => setTab('legend')}
-            className={`flex items-center gap-1 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'legend'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
-                : 'text-[#9aa6b5] hover:text-[#ece6d8]'
+                : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
             }`}
           >
-            <Info className="w-3 h-3" />
+            <Info className="w-2.5 h-2.5 shrink-0" />
             <span>Key</span>
           </button>
         </div>
@@ -434,7 +434,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
           onClick={onClose}
           aria-label="Hide Sidebar"
           title="Hide Sidebar"
-          className="p-1 text-[#8995a5] hover:text-[#f4e4bf] transition cursor-pointer"
+          className="shrink-0 p-1 text-[#8995a5] hover:text-[#f4e4bf] transition cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>

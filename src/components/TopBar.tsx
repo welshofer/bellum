@@ -4,6 +4,8 @@ import {
   Bookmark,
   Camera,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Film,
   HelpCircle,
@@ -135,6 +137,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const [copied, setCopied] = useState(false);
   const [exported, setExported] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [presetScroll, setPresetScroll] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+  const presetNavRef = useRef<HTMLElement>(null);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
   const menuItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -182,6 +189,38 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   useEffect(() => () => {
     window.clearTimeout(copyTimerRef.current);
     window.clearTimeout(exportTimerRef.current);
+  }, []);
+
+  const syncPresetScroll = useCallback(() => {
+    const el = presetNavRef.current;
+    if (!el) return;
+    const canLeft = el.scrollLeft > 4;
+    const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setPresetScroll((prev) =>
+      prev.left === canLeft && prev.right === canRight ? prev : { left: canLeft, right: canRight }
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = presetNavRef.current;
+    if (!el) return;
+    syncPresetScroll();
+    el.addEventListener('scroll', syncPresetScroll, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(syncPresetScroll);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', syncPresetScroll);
+    return () => {
+      el.removeEventListener('scroll', syncPresetScroll);
+      ro?.disconnect();
+      window.removeEventListener('resize', syncPresetScroll);
+    };
+  }, [syncPresetScroll]);
+
+  const scrollPresetsBy = useCallback((deltaPx: number) => {
+    presetNavRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
   }, []);
 
   const handleShare = () => {
@@ -248,28 +287,56 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         </div>
       </div>
 
-      {/* Center: Quick Theater Camera Focus Pills */}
-      <nav aria-label="Theater camera presets" className="flex items-center gap-1 overflow-x-auto no-scrollbar py-1 px-1">
-        {CAMERA_VIEWS.map((cam, idx) => {
-          const isActive = activeCameraId === cam.id;
-          const hotkey = idx === 9 ? '0' : String(idx + 1);
-          return (
-            <button
-              key={cam.id}
-              onClick={() => onSelectCamera(cam)}
-              aria-pressed={isActive}
-              title={`${cam.name} (Shortcut: ${hotkey})`}
-              className={`whitespace-nowrap px-2 py-1 rounded-md text-[10.5px] font-medium transition cursor-pointer ${
-                isActive
-                  ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
-                  : 'text-[#a5b0be] hover:text-[#f2ecdf] hover:bg-white/6 border border-transparent'
-              }`}
-            >
-              {cam.shortName}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Center: Quick Theater Camera Focus Pills with horizontal overflow scroll affordances */}
+      <div className="relative flex-1 min-w-0 flex items-center">
+        {presetScroll.left && (
+          <button
+            type="button"
+            onClick={() => scrollPresetsBy(-180)}
+            aria-label="Scroll theater presets left"
+            title="More theater presets left"
+            className="shrink-0 z-10 h-7 w-5 flex items-center justify-center rounded-md bg-gradient-to-r from-[#0d1521] via-[#0d1521]/95 to-transparent text-[#d4a857] hover:text-[#ffe4a0] cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <nav
+          ref={presetNavRef}
+          aria-label="Theater camera presets"
+          className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto no-scrollbar py-1 px-1"
+        >
+          {CAMERA_VIEWS.map((cam, idx) => {
+            const isActive = activeCameraId === cam.id;
+            const hotkey = idx === 9 ? '0' : String(idx + 1);
+            return (
+              <button
+                key={cam.id}
+                onClick={() => onSelectCamera(cam)}
+                aria-pressed={isActive}
+                title={`${cam.name} (Shortcut: ${hotkey})`}
+                className={`whitespace-nowrap px-2 py-1 rounded-md text-[10.5px] font-medium transition cursor-pointer ${
+                  isActive
+                    ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
+                    : 'text-[#a5b0be] hover:text-[#f2ecdf] hover:bg-white/6 border border-transparent'
+                }`}
+              >
+                {cam.shortName}
+              </button>
+            );
+          })}
+        </nav>
+        {presetScroll.right && (
+          <button
+            type="button"
+            onClick={() => scrollPresetsBy(180)}
+            aria-label="Scroll theater presets right"
+            title="More theater presets right"
+            className="shrink-0 z-10 h-7 w-5 flex items-center justify-center rounded-md bg-gradient-to-l from-[#0d1521] via-[#0d1521]/95 to-transparent text-[#d4a857] hover:text-[#ffe4a0] cursor-pointer"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
 
       {/* Right: Classroom Controls */}
       <div className="flex items-center gap-1.5 shrink-0">

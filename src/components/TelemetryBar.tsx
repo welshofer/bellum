@@ -286,6 +286,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
           )}
           <button
             onClick={() => setShowCasualties((v) => !v)}
+            aria-pressed={showCasualties}
             title={showCasualties ? 'Hide cumulative casualty estimate' : 'Show cumulative casualty estimate'}
             className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-white/10 text-[9.5px] font-mono-tech text-[#9aa6b5] hover:text-[#f5d58e] cursor-pointer"
           >
@@ -294,6 +295,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
           </button>
           <button
             onClick={onClose}
+            aria-label="Hide Strategic Telemetry HUD"
             title="Hide Strategic Telemetry HUD"
             className="p-0.5 text-[#8995a5] hover:text-[#f4e4bf] cursor-pointer"
           >
@@ -308,7 +310,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             ? bothSidebars
               ? 'grid-cols-2 2xl:grid-cols-4'
               : 'grid-cols-2 xl:grid-cols-4'
-            : 'grid-cols-3'
+            : 'grid-cols-1 md:grid-cols-3'
         }`}
       >
         {/* 1. Pacific Fleet Carriers Sparkline */}

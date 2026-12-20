@@ -8,6 +8,7 @@ export interface TopHudState {
   hasSpotlight: boolean;
   hasSlidePresenter: boolean;
   hasDispatchToast?: boolean;
+  hasShareToast?: boolean;
 }
 
 export interface TopHudOffsets {
@@ -17,6 +18,7 @@ export interface TopHudOffsets {
   spotlightTopPx: number;
   slidePresenterTopPx: number;
   dispatchTopPx: number;
+  shareToastTopPx: number;
   winterPillTopPx: number;
 }
 
@@ -38,7 +40,7 @@ const GAP_PX = 8;
 
 /**
  * Computes collision-free vertical top offsets for every top-center HUD banner,
- * the Live War Dispatch toast, and the Canvas Northern Winter indicator pill.
+ * the Live War Dispatch toast, transient Share/Export toasts, and the Canvas Winter pill.
  */
 export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
   let y = BASE_TOP_PX;
@@ -61,6 +63,9 @@ export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
   const dispatchTopPx = y;
   if (state.hasDispatchToast) y += 74 + GAP_PX;
 
+  const shareToastTopPx = y;
+  if (state.hasShareToast) y += 34 + GAP_PX;
+
   const winterPillTopPx = y;
 
   return {
@@ -70,6 +75,7 @@ export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
     spotlightTopPx,
     slidePresenterTopPx,
     dispatchTopPx,
+    shareToastTopPx,
     winterPillTopPx,
   };
 }
