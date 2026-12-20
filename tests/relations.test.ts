@@ -19,12 +19,14 @@ import {
 import {
   computeBattleReplayPlan,
   computeUnitItineraryState,
+  extractCountryNameAliases,
   getPolylineFocusCoords,
   getRelatedBattlesForAirOp,
   getRelatedBattlesForCountry,
   getRelatedBattlesForFortification,
   getRelatedBattlesForIsland,
   getRelatedBattlesForNavalRoute,
+  getRelatedBattlesForPostWarZone,
   getRelatedBattlesForUnit,
   getRelatedForBattle,
   minDistanceToPolylineKm,
@@ -200,5 +202,65 @@ describe('historical entity cross-link relations', () => {
     const iwoCta = resolveIslandCta(iwo);
     assert.match(iwoCta.label, /Battle for Iwo Jima/i);
     assert.ok(iwoCta.date >= '1945-02-01');
+  });
+
+  it('matches parenthesized countries, protects strict neutrals, populates battle jumpDates, and links post-war zones (FUNC-29)', () => {
+    assert.deepEqual(extractCountryNameAliases('Korea (North)'), ['Korea', 'North Korea']);
+    assert.deepEqual(extractCountryNameAliases('Ethiopia (Abyssinia)'), ['Ethiopia', 'Abyssinia']);
+
+    const ethiopia = COUNTRIES.find((c) => c.id === '231')!;
+    const ethiopiaLinks = getRelatedBattlesForCountry(ethiopia, 5);
+    assert.ok(
+      ethiopiaLinks.some((l) => l.id === 'b:ev-ethiopia-1935'),
+      `Expected Ethiopia (Abyssinia) to match ev-ethiopia-1935, got ${ethiopiaLinks.map((l) => l.id).join(', ')}`
+    );
+
+    const northKorea = COUNTRIES.find((c) => c.id === '408')!;
+    const nkLinks = getRelatedBattlesForCountry(northKorea, 5);
+    assert.ok(
+      nkLinks.some((l) => l.id === 'b:ev-tokyo-trials-korea'),
+      `Expected Korea (North) to match ev-tokyo-trials-korea, got ${nkLinks.map((l) => l.id).join(', ')}`
+    );
+    assert.ok(
+      !nkLinks.some((l) => l.label.toLowerCase().includes('north africa')),
+      'Compass stopword North must never match North Africa for Korea (North)'
+    );
+
+    // Strict neutrals do not absorb unrelated neighboring foreign battles purely by radius
+    const switzerland = COUNTRIES.find((c) => c.id === '756')!;
+    const swissLinks = getRelatedBattlesForCountry(switzerland, 5);
+    assert.equal(swissLinks.length, 0, `Neutral Switzerland should not pull foreign battles by radius: ${swissLinks.map((l) => l.id).join(', ')}`);
+
+    // Negative control: Turkey still blocks Marianas Turkey Shoot & France still matches local geographic battles
+    const turkey = COUNTRIES.find((c) => c.id === '792')!;
+    assert.equal(getRelatedBattlesForCountry(turkey, 5).length, 0);
+    const france = COUNTRIES.find((c) => c.id === '250')!;
+    assert.ok(getRelatedBattlesForCountry(france, 5).length >= 3);
+
+    // Mexico & South Africa surface key Allied campaigns; Brazil/Canada/Germany no longer pull false-positive battles
+    const mexico = COUNTRIES.find((c) => c.id === '484')!;
+    assert.ok(getRelatedBattlesForCountry(mexico, 5).some((l) => l.id === 'b:ev-leyte-gulf'));
+    const southAfrica = COUNTRIES.find((c) => c.id === '710')!;
+    assert.ok(getRelatedBattlesForCountry(southAfrica, 5).some((l) => l.id === 'b:ev-el-alamein'));
+    const brazil = COUNTRIES.find((c) => c.id === '076')!;
+    assert.ok(!getRelatedBattlesForCountry(brazil, 10).some((l) => l.id === 'b:ev-ethiopia-1935'));
+    const germany = COUNTRIES.find((c) => c.id === '276')!;
+    assert.ok(!getRelatedBattlesForCountry(germany, 20).some((l) => l.id === 'b:ev-singapore-fall'));
+
+    // Battle -> UNIT and Battle -> ATOLL links carry battle.date jumpDate
+    const midway = BATTLE_EVENTS.find((b) => b.id === 'ev-midway')!;
+    const midwayRel = getRelatedForBattle(midway, 8);
+    const unitAndAtoll = midwayRel.filter((r) => r.badge === 'UNIT' || r.badge === 'ATOLL');
+    assert.ok(unitAndAtoll.length >= 2);
+    for (const r of unitAndAtoll) {
+      assert.equal(r.jumpDate, midway.date, `Expected jumpDate ${midway.date} on ${r.id}`);
+    }
+
+    // Post-war occupation zones link to Potsdam, Nuremberg, and Iron Curtain
+    const usGermany = POSTWAR_ZONES.find((z) => z.id === 'zone-us-germany')!;
+    const usZoneLinks = getRelatedBattlesForPostWarZone(usGermany, 4);
+    assert.ok(usZoneLinks.some((l) => l.id === 'b:ev-potsdam'));
+    assert.ok(usZoneLinks.some((l) => l.id === 'b:ev-nuremberg'));
+    assert.ok(usZoneLinks.some((l) => l.id === 'b:ev-iron-curtain'));
   });
 });
