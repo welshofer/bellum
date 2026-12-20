@@ -61,6 +61,34 @@ const SPEED_OPTIONS = [
   { label: '8×', daysPerSec: 120, title: 'Full Global Timelapse (~4 months/sec)' },
 ];
 
+/**
+ * Resolves the active speed preset label or a formatted custom pace badge
+ * when Documentary Story Mode or a chapter sets a non-preset playback speed.
+ */
+export function resolveActiveSpeedOption(speedDaysPerSec: number): {
+  matchedLabel: string | null;
+  customLabel: string | null;
+} {
+  const safeSpeed = Number.isFinite(speedDaysPerSec) && speedDaysPerSec > 0 ? speedDaysPerSec : 16;
+  const matched = SPEED_OPTIONS.find((opt) => Math.abs(safeSpeed - opt.daysPerSec) < 0.5);
+  if (matched) {
+    return { matchedLabel: matched.label, customLabel: null };
+  }
+  const rounded = Number.isInteger(safeSpeed) ? String(safeSpeed) : safeSpeed.toFixed(1);
+  return { matchedLabel: null, customLabel: `${rounded} d/s` };
+}
+
+/**
+ * Edge-clamps turning-point pin tooltips near the 1931 and 1946 ends of the timeline
+ * so hover/focus labels never clip outside the viewport.
+ */
+export function resolvePinTooltipAlign(pct: number): 'left' | 'center' | 'right' {
+  if (!Number.isFinite(pct)) return 'center';
+  if (pct < 12) return 'left';
+  if (pct > 88) return 'right';
+  return 'center';
+}
+
 const QUICK_DATE_CHIPS = [
   { label: 'Mukden ’31', iso: '1931-09-18' },
   { label: 'Poland ’39', iso: '1939-09-01' },
@@ -158,10 +186,25 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   }, [onHeightChange, presentationMode]);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const dateTriggerRef = useRef<HTMLButtonElement>(null);
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const wasDatePickerOpenRef = useRef<boolean>(false);
   const datePopoverRefs = useMemo(() => [datePickerRef, dateTriggerRef], []);
   const closeDatePicker = useCallback(() => setDatePickerOpen(false), []);
   useDismissablePopover(datePickerOpen, closeDatePicker, datePopoverRefs);
+
+  useEffect(() => {
+    if (datePickerOpen) {
+      wasDatePickerOpenRef.current = true;
+      const rafId = window.requestAnimationFrame(() => dateInputRef.current?.focus());
+      return () => window.cancelAnimationFrame(rafId);
+    }
+    if (wasDatePickerOpenRef.current) {
+      wasDatePickerOpenRef.current = false;
+      window.requestAnimationFrame(() => dateTriggerRef.current?.focus());
+    }
+  }, [datePickerOpen]);
   const [hoverPreview, setHoverPreview] = useState<{ pct: number; day: number; nearest?: string } | null>(null);
+  const speedStatus = resolveActiveSpeedOption(speedDaysPerSec);
 
   const phase = getWarPhase(currentDay);
   const progressPct = ((currentDay - MIN_DAY) / TOTAL_DAYS) * 100;
@@ -198,7 +241,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
     }
   };
 
-  const handleTrackHover = (e: React.MouseEvent<HTMLInputElement>) => {
+  const handleTrackHover = (e: React.PointerEvent<HTMLInputElement>) => {
+    if (e.pointerType === 'touch') return;
     const rect = e.currentTarget.getBoundingClientRect();
     const frac = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
     const hoverDay = Math.round(MIN_DAY + frac * TOTAL_DAYS);
@@ -242,6 +286,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
           </div>
           <input
             type="date"
+            ref={dateInputRef}
             aria-label="Target WWII date (1931 to 1946)"
             min={MIN_DATE_STR}
             max={MAX_DATE_STR}
@@ -379,7 +424,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
           <FastForward className="w-3.5 h-3.5 text-[#8d99a8] mr-1 hidden sm:block" />
           <div className="flex items-center rounded-lg border border-[#d4a857]/20 bg-[#0b111a]/70 p-0.5">
             {SPEED_OPTIONS.map((opt) => {
-              const active = Math.abs(speedDaysPerSec - opt.daysPerSec) < 0.5;
+              const active = speedStatus.matchedLabel === opt.label;
               return (
                 <button
                   key={opt.label}
@@ -397,6 +442,14 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
                 </button>
               );
             })}
+            {speedStatus.customLabel && (
+              <span
+                title={`Custom chapter/story pace (${speedStatus.customLabel})`}
+                className="ml-0.5 px-1.5 py-0.5 rounded bg-[#d4a857]/20 border border-[#d4a857]/45 font-mono-tech text-[9.5px] font-semibold text-[#f7d78c]"
+              >
+                {speedStatus.customLabel}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -418,6 +471,13 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         <div className="absolute top-0 left-0 right-0 h-3 pointer-events-none z-30">
           {majorPins.map((pin) => {
             const isNear = Math.abs(currentDay - pin.day) < 16;
+            const tooltipAlign = resolvePinTooltipAlign(pin.pct);
+            const tooltipAlignClass =
+              tooltipAlign === 'left'
+                ? 'left-0'
+                : tooltipAlign === 'right'
+                ? 'right-0'
+                : 'left-1/2 -translate-x-1/2';
             return (
               <button
                 key={pin.id}
@@ -437,7 +497,9 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
                       : 'w-1.5 h-1.5 bg-[#d4a857]/75 group-hover:w-2.5 group-hover:h-2.5 group-hover:bg-[#ffe082] group-focus-visible:w-2.5 group-focus-visible:h-2.5 group-focus-visible:bg-[#ffe082]'
                   }`}
                 />
-                <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute bottom-4 whitespace-nowrap rounded bg-[#0c131d] border border-[#d4a857]/50 px-2 py-0.5 text-[10px] font-medium text-[#f5e6c4] shadow-xl transition-opacity z-40">
+                <span
+                  className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute bottom-4 ${tooltipAlignClass} whitespace-nowrap rounded bg-[#0c131d] border border-[#d4a857]/50 px-2 py-0.5 text-[10px] font-medium text-[#f5e6c4] shadow-xl transition-opacity z-40`}
+                >
                   {pin.shortName} · {pin.date.slice(0, 7)}
                 </span>
               </button>
@@ -501,8 +563,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
           step={1}
           value={Math.round(currentDay)}
           onChange={(e) => onChangeDay(Number(e.target.value))}
-          onMouseMove={handleTrackHover}
-          onMouseLeave={() => setHoverPreview(null)}
+          onPointerMove={handleTrackHover}
+          onPointerLeave={() => setHoverPreview(null)}
           aria-label="Timeline date scrubber (1931 to 1946)"
           aria-valuetext={formatDayLong(currentDay)}
           className="timeline-slider absolute left-0 right-0 top-3 w-full h-4 z-20"
@@ -518,7 +580,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             <div
               key={yr}
               style={{ left: `${pct}%` }}
-              className="absolute -translate-x-1/2 flex flex-col items-center"
+              className={`absolute -translate-x-1/2 ${yr % 2 === 1 ? 'hidden sm:flex' : 'flex'} flex-col items-center`}
             >
               <div className="w-px h-1.5 bg-[#d4a857]/40 -mt-1 mb-0.5" />
               <span className="font-mono-tech text-[10px] text-[#9aa6b5] font-medium">{yr}</span>

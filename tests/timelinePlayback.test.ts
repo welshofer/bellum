@@ -4,7 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { resolveChapterForDay } from '../src/data/globalOperations';
-import { findAdjacentBattleEvent } from '../src/components/TimelineBar';
+import {
+  findAdjacentBattleEvent,
+  resolveActiveSpeedOption,
+  resolvePinTooltipAlign,
+} from '../src/components/TimelineBar';
 import {
   MAJOR_DISPATCH_EVENTS,
   findCrossedDispatchEvent,
@@ -180,4 +184,26 @@ test('useTimelinePlayback clears dispatch timers on pause, hover/focus, and manu
   assert.match(playbackSrc, /if \(!isPlaying \|\| dispatchPaused \|\| !hasActiveDispatch\)/);
   assert.match(playbackSrc, /if \(!dispatchPausedRef\.current\)/);
   assert.match(playbackSrc, /if \(hasActiveDispatch && !dispatchTimerRef\.current\)/);
+});
+
+test('aligns initial speedDaysPerSec to 2x preset, formats custom Story paces, and edge-clamps pin tooltips (USE-18)', () => {
+  assert.deepEqual(resolveActiveSpeedOption(16), { matchedLabel: '2×', customLabel: null });
+  assert.deepEqual(resolveActiveSpeedOption(1.5), { matchedLabel: '0.5×', customLabel: null });
+  assert.deepEqual(resolveActiveSpeedOption(120), { matchedLabel: '8×', customLabel: null });
+  // Custom chapter/Story Mode pace reports custom badge instead of blank active state
+  assert.deepEqual(resolveActiveSpeedOption(24), { matchedLabel: null, customLabel: '24 d/s' });
+  assert.deepEqual(resolveActiveSpeedOption(12), { matchedLabel: null, customLabel: '12 d/s' });
+
+  // Edge-clamping pin tooltips
+  assert.equal(resolvePinTooltipAlign(0.5), 'left');
+  assert.equal(resolvePinTooltipAlign(11.9), 'left');
+  assert.equal(resolvePinTooltipAlign(92.4), 'right');
+  assert.equal(resolvePinTooltipAlign(88.1), 'right');
+  // Negative control: mid-timeline pins stay centered
+  assert.equal(resolvePinTooltipAlign(50), 'center');
+  assert.equal(resolvePinTooltipAlign(12), 'center');
+  assert.equal(resolvePinTooltipAlign(88), 'center');
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /useState<number>\(16\)/);
 });
