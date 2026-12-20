@@ -60,6 +60,8 @@ export interface HitTarget {
   label: string;
   sub: string;
   entity: SelectedEntity;
+  polyline?: [number, number][];
+  polygon?: [number, number][];
 }
 
 export interface DrawWorldOverlaysParams {
@@ -247,19 +249,19 @@ export function drawWorldMilitaryOverlays({
         }
         ctx.restore();
 
-        if (midPt) {
-          const mp = toScreenShift(midPt, shift);
-          if (onScreen(mp[0], mp[1])) {
-            hits.push({
-              kind: 'fortification',
-              x: mp[0],
-              y: mp[1],
-              r: 14,
-              label: fort.name,
-              sub: fort.subtitle,
-              entity: { kind: 'fortification', data: fort },
-            });
-          }
+        if (pts.length >= 2) {
+          const screenPts = pts.map((p) => toScreenShift(p, shift));
+          const mp = midPt ? toScreenShift(midPt, shift) : screenPts[Math.floor(screenPts.length / 2)];
+          hits.push({
+            kind: 'fortification',
+            x: mp[0],
+            y: mp[1],
+            r: 12,
+            label: fort.name,
+            sub: fort.subtitle,
+            entity: { kind: 'fortification', data: fort },
+            polyline: screenPts,
+          });
         }
       }
     }
@@ -332,17 +334,38 @@ export function drawWorldMilitaryOverlays({
         }
         ctx.restore();
 
-        if (midPt) {
-          const mp = toScreenShift(midPt, shift);
-          if (onScreen(mp[0], mp[1])) {
+        if (pts.length >= 2) {
+          const screenPts = pts.map((p) => toScreenShift(p, shift));
+          if (route.type === 'uboat_zone' && screenPts.length >= 3) {
+            let cx = 0;
+            let cy = 0;
+            for (const sp of screenPts) {
+              cx += sp[0];
+              cy += sp[1];
+            }
+            cx /= screenPts.length;
+            cy /= screenPts.length;
+            hits.push({
+              kind: 'naval',
+              x: cx,
+              y: cy,
+              r: 14,
+              label: route.name,
+              sub: 'U-Boat Kill Zone (Closed May 1943)',
+              entity: { kind: 'naval', data: route },
+              polygon: screenPts,
+            });
+          } else {
+            const mp = midPt ? toScreenShift(midPt, shift) : screenPts[Math.floor(screenPts.length / 2)];
             hits.push({
               kind: 'naval',
               x: mp[0],
               y: mp[1],
-              r: 16,
+              r: 12,
               label: route.name,
-              sub: route.type === 'uboat_zone' ? 'U-Boat Kill Zone (Closed May 1943)' : 'Global Maritime Lifeline',
+              sub: 'Global Maritime Lifeline',
               entity: { kind: 'naval', data: route },
+              polyline: screenPts,
             });
           }
         }
@@ -559,19 +582,17 @@ export function drawWorldMilitaryOverlays({
           ctx.stroke();
           ctx.restore();
 
-          if (idx === 0) {
-            const tp = toScreenShift(tPt, shift);
-            if (onScreen(tp[0], tp[1])) {
-              hits.push({
-                kind: 'air',
-                x: tp[0],
-                y: tp[1],
-                r: 14,
-                label: op.name,
-                sub: `${op.aircraft} → ${tgt.name}`,
-                entity: { kind: 'air', data: op },
-              });
-            }
+          const tp = toScreenShift(tPt, shift);
+          if (onScreen(tp[0], tp[1])) {
+            hits.push({
+              kind: 'air',
+              x: tp[0],
+              y: tp[1],
+              r: 14,
+              label: op.name,
+              sub: `${op.aircraft} → ${tgt.name}`,
+              entity: { kind: 'air', data: op },
+            });
           }
         });
       }

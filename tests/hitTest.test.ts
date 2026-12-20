@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clampTooltipPosition, findClippedPostWarZone, pickBestHitTarget } from '../src/map/hitTest';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  clampTooltipPosition,
+  findClippedPostWarZone,
+  minDistToScreenPolyline,
+  pickBestHitTarget,
+} from '../src/map/hitTest';
 import { HitTarget } from '../src/map/drawOverlays';
 import { VE_DAY } from '../src/map/constants';
 import { parseDateToDay } from '../src/utils/time';
@@ -124,5 +131,39 @@ describe('priority spatial hit testing & tooltip clamping', () => {
       }),
       null
     );
+  });
+
+  it('hit-tests full fortification/naval polylines, uboat_zone interiors, and all multi-target air raids (USE-4)', () => {
+    const fortLine: HitTarget = {
+      ...makeTarget('fortification', 200, 100, 12),
+      polyline: [
+        [100, 100],
+        [300, 100],
+        [300, 260],
+      ],
+    };
+    // Far from midpoint (200, 100) yet right on the second segment (300, 220)
+    assert.equal(minDistToScreenPolyline(304, 220, fortLine.polyline!), 4);
+    assert.equal(pickBestHitTarget([fortLine], 304, 220)?.kind, 'fortification');
+    assert.equal(pickBestHitTarget([fortLine], 200, 220), null);
+
+    // Closed U-Boat Black Pit polygon hits anywhere inside, while an overlapping battle still wins
+    const blackPit: HitTarget = {
+      ...makeTarget('naval', 150, 150, 14),
+      polygon: [
+        [100, 100],
+        [220, 100],
+        [220, 220],
+        [100, 220],
+      ],
+    };
+    assert.equal(pickBestHitTarget([blackPit], 125, 190)?.kind, 'naval');
+    assert.equal(pickBestHitTarget([blackPit], 260, 260), null);
+    const battleInside = makeTarget('battle', 125, 190, 16);
+    assert.equal(pickBestHitTarget([blackPit, battleInside], 125, 190)?.kind, 'battle');
+
+    // drawOverlays no longer restricts air hits to idx === 0
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.doesNotMatch(overlaysSrc, /if \(idx === 0\)/);
   });
 });
