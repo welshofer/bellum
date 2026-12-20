@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
   ChevronLeft,
@@ -257,6 +257,20 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const [unitQuery, setUnitQuery] = useState('');
   const [unitBranch, setUnitBranch] = useState<string>('all');
   const [onlyActiveUnits, setOnlyActiveUnits] = useState(false);
+  const [exportNotice, setExportNotice] = useState<{ text: string; isError: boolean } | null>(null);
+  const exportNoticeTimerRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(exportNoticeTimerRef.current);
+    };
+  }, []);
+
+  const flashExportNotice = (text: string, isError = false) => {
+    setExportNotice({ text, isError });
+    window.clearTimeout(exportNoticeTimerRef.current);
+    exportNoticeTimerRef.current = window.setTimeout(() => setExportNotice(null), 3200);
+  };
 
   const filteredUnits = useMemo(() => {
     if (!shouldComputeSidebarUnits(isOpen, tab)) return [];
@@ -603,46 +617,68 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t border-white/10 bg-[#0c131d]/90">
-            <span className="font-mono-tech text-[9px] text-[#8d9aa9] uppercase">
-              Export Filtered ({filteredEvents.length})
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                disabled={filteredEvents.length === 0}
-                onClick={() => {
-                  const list = filteredEvents.map((x) => x.b);
-                  void import('../utils/exportData').then(({ downloadTextFile, eventsToCsv }) => {
-                    downloadTextFile(
-                      eventsToCsv(list),
-                      `bellum-ww2-events-${list.length}.csv`,
-                      'text/csv;charset=utf-8'
-                    );
-                  });
-                }}
-                title="Export filtered events as spreadsheet-safe CSV"
-                className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
-              >
-                <Download className="w-2.5 h-2.5" /> CSV
-              </button>
-              <button
-                disabled={filteredEvents.length === 0}
-                onClick={() => {
-                  const list = filteredEvents.map((x) => x.b);
-                  void import('../utils/exportData').then(({ downloadTextFile, eventsToMarkdown }) => {
-                    downloadTextFile(
-                      eventsToMarkdown(list),
-                      `bellum-ww2-events-${list.length}.md`,
-                      'text/markdown;charset=utf-8'
-                    );
-                  });
-                }}
-                title="Export filtered events as Markdown study table"
-                className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
-              >
-                <Download className="w-2.5 h-2.5" /> MD
-              </button>
+          <div className="border-t border-white/10 bg-[#0c131d]/90">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+              <span className="font-mono-tech text-[9px] text-[#8d9aa9] uppercase">
+                Export Filtered ({filteredEvents.length})
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  disabled={filteredEvents.length === 0}
+                  onClick={() => {
+                    const list = filteredEvents.map((x) => x.b);
+                    void import('../utils/exportData')
+                      .then(({ downloadTextFile, eventsToCsv }) => {
+                        downloadTextFile(
+                          eventsToCsv(list),
+                          `bellum-ww2-events-${list.length}.csv`,
+                          'text/csv;charset=utf-8'
+                        );
+                        flashExportNotice(`Exported ${list.length} events (CSV)`);
+                      })
+                      .catch(() => {
+                        flashExportNotice('CSV export failed — try again', true);
+                      });
+                  }}
+                  title="Export filtered events as spreadsheet-safe CSV"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
+                >
+                  <Download className="w-2.5 h-2.5" /> CSV
+                </button>
+                <button
+                  disabled={filteredEvents.length === 0}
+                  onClick={() => {
+                    const list = filteredEvents.map((x) => x.b);
+                    void import('../utils/exportData')
+                      .then(({ downloadTextFile, eventsToMarkdown }) => {
+                        downloadTextFile(
+                          eventsToMarkdown(list),
+                          `bellum-ww2-events-${list.length}.md`,
+                          'text/markdown;charset=utf-8'
+                        );
+                        flashExportNotice(`Exported ${list.length} events (Markdown)`);
+                      })
+                      .catch(() => {
+                        flashExportNotice('Markdown export failed — try again', true);
+                      });
+                  }}
+                  title="Export filtered events as Markdown study table"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
+                >
+                  <Download className="w-2.5 h-2.5" /> MD
+                </button>
+              </div>
             </div>
+            {exportNotice && (
+              <div
+                role={exportNotice.isError ? 'alert' : 'status'}
+                className={`px-2.5 pb-1.5 font-mono-tech text-[9.5px] ${
+                  exportNotice.isError ? 'text-[#ff9c9c]' : 'text-[#8eeec2]'
+                }`}
+              >
+                {exportNotice.text}
+              </div>
+            )}
           </div>
         </div>
       )}
