@@ -144,3 +144,16 @@ test('shouldDismissOnEscape ignores IME composition and yields to foreground ari
   assert.match(hookSrc, /document\.querySelector\('\[aria-modal="true"\]'\)/);
   assert.match(hookSrc, /e\.isComposing \|\| e\.key === 'Process' \|\| e\.keyCode === 229/);
 });
+
+test('Quick Date Picker auto-focuses date input on open and restores focus to dateTriggerRef on close (USE-18)', () => {
+  const tlSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  assert.match(tlSrc, /dateInputRef\.current\?\.focus\(\)/);
+  assert.match(tlSrc, /dateTriggerRef\.current\?\.focus\(\)/);
+  assert.match(tlSrc, /if \(e\.pointerType === 'touch'\) return;/);
+  assert.match(tlSrc, /onPointerMove=\{handleTrackHover\}/);
+  assert.match(tlSrc, /onPointerLeave=\{\(\) => setHoverPreview\(null\)\}/);
+  assert.match(tlSrc, /yr % 2 === 1 \? 'hidden sm:flex' : 'flex'/);
+});

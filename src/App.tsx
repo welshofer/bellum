@@ -152,7 +152,7 @@ export function App() {
   const [currentDay, setCurrentDay] = useState<number>(initialParams.day);
   const dayRef = useRef<number>(initialParams.day);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(12);
+  const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(16);
   const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
   const [selected, setSelected] = useState<SelectedEntity>(initialParams.entity);
   const [leftOpen, setLeftOpen] = useState<boolean>(() =>
