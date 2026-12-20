@@ -113,8 +113,8 @@ import {
   WorldBBox,
   applyPatternZoomScale,
   bboxesIntersect,
+  computeBeachCalloutPositions,
   computePointsBBox,
-  computeStaggeredBeachYOffset,
   createHatchPattern,
   isVerticalBandVisible,
   sampleProjectedKeyframes,
@@ -1513,31 +1513,47 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             }
           }
 
-          // D-Day 5 Beaches Labels (staggered vertically with leader ticks so all 5 stay legible)
+          // D-Day 5 Beaches Labels (fanned across 2 rows with angled leader ticks so all 5 stay legible)
           if (isDayInInclusiveRange(day, DDAY_START, DDAY_END) && k >= 4.2) {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.font = '700 8.5px "IBM Plex Mono", monospace';
-            bk.beaches.forEach((b, bIdx) => {
+            const visibleBeaches: { name: string; x: number; y: number; width: number }[] = [];
+            for (let bIdx = 0; bIdx < bk.beaches.length; bIdx++) {
+              const b = bk.beaches[bIdx];
               const sp = toScreenShift(b.pt, shift);
-              if (!onScreen(sp[0], sp[1])) return;
-              const yOff = computeStaggeredBeachYOffset(bIdx);
-              ctx.strokeStyle = 'rgba(110, 200, 255, 0.65)';
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.moveTo(sp[0], sp[1] - 3.5);
-              ctx.lineTo(sp[0], sp[1] + yOff + 6);
-              ctx.stroke();
+              if (!onScreen(sp[0], sp[1])) continue;
+              const pillW = Math.max(38, measureCached(ctx, b.beach.name) + 10);
+              visibleBeaches.push({ name: b.beach.name, x: sp[0], y: sp[1], width: pillW });
+            }
+            if (visibleBeaches.length > 0) {
+              const callouts = computeBeachCalloutPositions(visibleBeaches, 4);
+              for (let i = 0; i < visibleBeaches.length; i++) {
+                const b = visibleBeaches[i];
+                const c = callouts[i];
+                ctx.strokeStyle = 'rgba(110, 200, 255, 0.72)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(b.x, b.y - 3.5);
+                ctx.lineTo(c.labelX, c.labelY + 6);
+                ctx.stroke();
 
-              ctx.fillStyle = '#6ec8ff';
-              ctx.beginPath();
-              ctx.arc(sp[0], sp[1], 3.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = 'rgba(10,16,24,0.88)';
-              ctx.fillRect(sp[0] - 20, sp[1] + yOff - 6, 40, 12);
-              ctx.fillStyle = '#9be0ff';
-              ctx.fillText(b.beach.name, sp[0], sp[1] + yOff);
-            });
+                ctx.fillStyle = '#6ec8ff';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
+                ctx.beginPath();
+                ctx.roundRect(c.labelX - c.width / 2, c.labelY - 6, c.width, 12, 3);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(110, 200, 255, 0.45)';
+                ctx.lineWidth = 0.75;
+                ctx.stroke();
+                ctx.fillStyle = '#9be0ff';
+                ctx.fillText(b.name, c.labelX, c.labelY);
+              }
+            }
           }
 
           // UK Build-Up Staging Pill Badges
