@@ -123,6 +123,7 @@ interface UseTimelinePlaybackOptions {
   loopChapter: boolean;
   activeChapter: ClassroomChapter;
   hasActiveDispatch?: boolean;
+  dispatchPaused?: boolean;
   setCurrentDay: (day: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setActiveDispatch: (battle: BattleEvent | null) => void;
@@ -140,12 +141,15 @@ export function useTimelinePlayback({
   loopChapter,
   activeChapter,
   hasActiveDispatch = false,
+  dispatchPaused = false,
   setCurrentDay,
   setIsPlaying,
   setActiveDispatch,
 }: UseTimelinePlaybackOptions): void {
   const lastDispatchCheckDayRef = useRef<number>(currentDay);
   const dispatchTimerRef = useRef<number>(0);
+  const dispatchPausedRef = useRef<boolean>(dispatchPaused);
+  dispatchPausedRef.current = dispatchPaused;
   const wasPlayingRef = useRef<boolean>(isPlaying);
   const loopBoundsRef = useRef<{ start: number; end: number }>({
     start: parseDateToDay(activeChapter.startDate),
@@ -166,9 +170,9 @@ export function useTimelinePlayback({
     wasPlayingRef.current = isPlaying;
   }, [dayRef, isPlaying, setCurrentDay]);
 
-  // Pause auto-dismiss when playback pauses, and re-arm on resume if a dispatch is still open
+  // Pause auto-dismiss when playback pauses, dispatch is hovered/focused, or manually dismissed
   useEffect(() => {
-    if (!isPlaying) {
+    if (!isPlaying || dispatchPaused || !hasActiveDispatch) {
       if (dispatchTimerRef.current) {
         window.clearTimeout(dispatchTimerRef.current);
         dispatchTimerRef.current = 0;
@@ -181,7 +185,7 @@ export function useTimelinePlayback({
         setActiveDispatch(null);
       }, 4800);
     }
-  }, [hasActiveDispatch, isPlaying, setActiveDispatch]);
+  }, [dispatchPaused, hasActiveDispatch, isPlaying, setActiveDispatch]);
 
   // Trigger Live War Dispatch Toast when crossing Tier-3 turning points during playback
   useEffect(() => {
@@ -192,10 +196,13 @@ export function useTimelinePlayback({
       playDispatch();
       setActiveDispatch(crossed);
       window.clearTimeout(dispatchTimerRef.current);
-      dispatchTimerRef.current = window.setTimeout(() => {
-        dispatchTimerRef.current = 0;
-        setActiveDispatch(null);
-      }, 4800);
+      dispatchTimerRef.current = 0;
+      if (!dispatchPausedRef.current) {
+        dispatchTimerRef.current = window.setTimeout(() => {
+          dispatchTimerRef.current = 0;
+          setActiveDispatch(null);
+        }, 4800);
+      }
     }
   }, [currentDay, isPlaying, setActiveDispatch]);
 
