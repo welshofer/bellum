@@ -216,6 +216,15 @@ describe('printable classroom lesson handout generator', () => {
     assert.equal(byChapter.get('ch-07-midway-guadalcanal')?.has('ev-torch'), false);
     assert.ok(byChapter.get('ch-08-alamein-stalingrad-torch')?.has('ev-el-alamein'));
     assert.ok(byChapter.get('ch-08-alamein-stalingrad-torch')?.has('ev-torch'));
+
+    // New canonical battles land in their exact historical chapters (ATTR-12)
+    assert.ok(byChapter.get('ch-05-north-africa-barbarossa')?.has('ev-leningrad'));
+    assert.ok(byChapter.get('ch-05-north-africa-barbarossa')?.has('ev-kiev-1941'));
+    assert.ok(byChapter.get('ch-07-midway-guadalcanal')?.has('ev-kokoda-1942'));
+    assert.ok(byChapter.get('ch-08-alamein-stalingrad-torch')?.has('ev-tunisia-1943'));
+    assert.ok(byChapter.get('ch-10-imphal-saipan-dday')?.has('ev-ichigo-1944'));
+    assert.ok(byChapter.get('ch-10-imphal-saipan-dday')?.has('ev-paris-1944'));
+    assert.ok(byChapter.get('ch-12-iwo-okinawa-berlin')?.has('ev-tokyo-firebombing-1945'));
   });
 
   it('uses preopened synchronous tab, detects closed windows, and handles async export errors (REL-3)', () => {

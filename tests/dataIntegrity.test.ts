@@ -690,4 +690,29 @@ describe('historical dataset integrity', () => {
     assert.ok(pegasus);
     assert.equal(pegasus.kind, 'bridge');
   });
+
+  it('includes 7 landmark WWII battles and 3 non-European encirclement pockets without duplicates (ATTR-12)', () => {
+    const newBattleIds = [
+      'ev-leningrad',
+      'ev-kiev-1941',
+      'ev-kokoda-1942',
+      'ev-tunisia-1943',
+      'ev-ichigo-1944',
+      'ev-paris-1944',
+      'ev-tokyo-firebombing-1945',
+    ];
+    for (const id of newBattleIds) {
+      const ev = BATTLE_EVENTS.find((b) => b.id === id);
+      assert.ok(ev, `Missing new landmark battle ${id}`);
+      assert.ok(parseDateToDay(ev.date) <= parseDateToDay(ev.endDate), `Invalid date window for ${id}`);
+    }
+    assert.equal(new Set(BATTLE_EVENTS.map((b) => b.id)).size, BATTLE_EVENTS.length);
+
+    for (const pid of ['tobruk-siege', 'bataan-siege', 'imphal-siege', 'stalingrad-kessel', 'dunkirk-pocket', 'bastogne-siege']) {
+      const pk = ENCIRCLEMENT_POCKETS.find((p) => p.id === pid);
+      assert.ok(pk, `Missing encirclement pocket ${pid}`);
+      assert.ok(parseDateToDay(pk.startDate) < parseDateToDay(pk.endDate));
+    }
+    assert.equal(new Set(ENCIRCLEMENT_POCKETS.map((p) => p.id)).size, ENCIRCLEMENT_POCKETS.length);
+  });
 });
