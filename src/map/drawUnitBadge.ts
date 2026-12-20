@@ -12,24 +12,66 @@ export interface DrawUnitBadgeParams {
   measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
 }
 
+function rayExitDistanceAABB(
+  ux: number,
+  uy: number,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number
+): number {
+  let txMin: number;
+  let txMax: number;
+  if (Math.abs(ux) > 1e-6) {
+    const t1 = minX / ux;
+    const t2 = maxX / ux;
+    txMin = Math.min(t1, t2);
+    txMax = Math.max(t1, t2);
+  } else {
+    if (0 < minX || 0 > maxX) return 0;
+    txMin = -Infinity;
+    txMax = Infinity;
+  }
+
+  let tyMin: number;
+  let tyMax: number;
+  if (Math.abs(uy) > 1e-6) {
+    const t1 = minY / uy;
+    const t2 = maxY / uy;
+    tyMin = Math.min(t1, t2);
+    tyMax = Math.max(t1, t2);
+  } else {
+    if (0 < minY || 0 > maxY) return 0;
+    tyMin = -Infinity;
+    tyMax = Infinity;
+  }
+
+  const tEnter = Math.max(txMin, tyMin);
+  const tExit = Math.min(txMax, tyMax);
+  return tExit > 0 && tEnter <= tExit ? tExit : 0;
+}
+
 /**
  * Computes directional heading chevron angle (canvas radians) and radial clearance
- * outside the NATO counter body, echelon marker (north), and shortCode plate (south).
+ * outside the NATO counter body, echelon marker (north), and wide shortCode plate (south).
  */
 export function computeUnitChevronOffset(
   headingDeg: number,
   cw: number,
-  ch: number
+  ch: number,
+  plateWidth = 0
 ): { rad: number; distR: number } {
   const rad = (-headingDeg * Math.PI) / 180;
   const ux = Math.cos(rad);
   const uy = Math.sin(rad);
-  const hx = cw * 0.5 + 3;
-  const hyTop = ch * 0.5 + 10;
-  const hyBot = ch * 0.5 + 14.5;
-  const tx = Math.abs(ux) > 1e-6 ? hx / Math.abs(ux) : Infinity;
-  const ty = uy > 1e-6 ? hyBot / uy : uy < -1e-6 ? hyTop / -uy : Infinity;
-  return { rad, distR: Math.min(tx, ty) + 2 };
+  const bodyHalfW = cw * 0.5 + 3;
+  const bodyHalfH = ch * 0.5 + 2;
+  const plateHalfW = Math.max(cw, plateWidth) * 0.5 + 3;
+
+  const dBody = rayExitDistanceAABB(ux, uy, -bodyHalfW, bodyHalfW, -bodyHalfH, bodyHalfH);
+  const dEchelon = rayExitDistanceAABB(ux, uy, -cw * 0.5, cw * 0.5, -ch * 0.5 - 10, -ch * 0.5);
+  const dPlate = rayExitDistanceAABB(ux, uy, -plateHalfW, plateHalfW, ch * 0.5 + 1, ch * 0.5 + 14.5);
+  return { rad, distR: Math.max(dBody, dEchelon, dPlate) + 2 };
 }
 
 /**
@@ -185,7 +227,7 @@ export function drawMilitaryUnitBadge({
 
   // Crisp directional heading chevron drawn AFTER counter & code plate so southward/northward arrows stay unoccluded
   if (su.isMoving) {
-    const { rad, distR } = computeUnitChevronOffset(su.headingDeg, cw, ch);
+    const { rad, distR } = computeUnitChevronOffset(su.headingDeg, cw, ch, tw);
     ctx.save();
     ctx.rotate(rad);
     ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;

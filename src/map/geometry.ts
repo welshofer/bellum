@@ -168,6 +168,70 @@ export function computeStaggeredBeachYOffset(index: number): number {
   return index % 2 === 0 ? -15 : -30;
 }
 
+export interface BeachCalloutInput {
+  x: number;
+  y: number;
+  width: number;
+}
+
+export interface BeachCalloutPosition {
+  labelX: number;
+  labelY: number;
+  width: number;
+}
+
+/**
+ * Fans closely spaced D-Day Normandy beach callout pills across two staggered rows
+ * above the shoreline so adjacent labels never collide at any zoom level.
+ */
+export function computeBeachCalloutPositions(
+  beaches: readonly BeachCalloutInput[],
+  minGap = 4
+): BeachCalloutPosition[] {
+  const result: BeachCalloutPosition[] = new Array(beaches.length);
+  const rows: number[][] = [[], []];
+  for (let i = 0; i < beaches.length; i++) {
+    rows[i % 2].push(i);
+  }
+
+  for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
+    const indices = rows[rowIdx].slice().sort((a, b) => beaches[a].x - beaches[b].x);
+    if (indices.length === 0) continue;
+
+    const placedX: number[] = new Array(indices.length);
+    for (let k = 0; k < indices.length; k++) {
+      const idx = indices[k];
+      let cx = beaches[idx].x;
+      if (k > 0) {
+        const prevIdx = indices[k - 1];
+        const minCx = placedX[k - 1] + (beaches[prevIdx].width + beaches[idx].width) * 0.5 + minGap;
+        if (cx < minCx) cx = minCx;
+      }
+      placedX[k] = cx;
+    }
+
+    // Re-center fanned row symmetrically around the mean anchor X
+    let anchorSum = 0;
+    let placedSum = 0;
+    for (let k = 0; k < indices.length; k++) {
+      anchorSum += beaches[indices[k]].x;
+      placedSum += placedX[k];
+    }
+    const shiftX = (anchorSum - placedSum) / indices.length;
+    const yOff = computeStaggeredBeachYOffset(rowIdx);
+
+    for (let k = 0; k < indices.length; k++) {
+      const idx = indices[k];
+      result[idx] = {
+        labelX: placedX[k] + shiftX,
+        labelY: beaches[idx].y + yOff,
+        width: beaches[idx].width,
+      };
+    }
+  }
+  return result;
+}
+
 /**
  * Samples a quadratic Bezier curve from p0 through control point ctrl to p1
  * into `segments + 1` points for accurate polyline hit-testing along curved flight arcs.

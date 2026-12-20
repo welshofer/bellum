@@ -30,6 +30,7 @@ import {
 import {
   ScreenLabelBox,
   applyPatternZoomScale,
+  computeBeachCalloutPositions,
   computeStaggeredBeachYOffset,
   pointInRing,
   sampleProjectedKeyframes,
@@ -53,6 +54,7 @@ import {
 import { getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
 import { computeAirArcLift } from '../src/map/drawOverlays';
 import { computeUnitChevronOffset } from '../src/map/drawUnitBadge';
+import { computeProjectedHeadingDeg } from '../src/data/units';
 import { parseDateToDay } from '../src/utils/time';
 
 describe('global Miller projection & geodesics', () => {
@@ -523,5 +525,56 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(miniSrc, /computeMinimapPollDelayMs\(idleTicks\)/);
     assert.match(miniSrc, /triggerRedrawRef\.current\?\.\(\)/);
     assert.match(miniSrc, /c\.width = 0;\s*c\.height = 0;/);
+  });
+
+  it('fans all 5 D-Day beaches without overlap, clears wide shortCode plates, and aligns headings with Miller stretch (ATTR-8)', () => {
+    // 1. All 5 closely spaced Normandy beaches at k=4.2 stay collision-free on both rows
+    const k = 4.2;
+    const beachCoords: [number, number][] = [
+      [-1.18, 49.41], // UTAH
+      [-0.89, 49.37], // OMAHA
+      [-0.57, 49.34], // GOLD
+      [-0.42, 49.33], // JUNO
+      [-0.28, 49.29], // SWORD
+    ];
+    const inputs = beachCoords.map(([lo, la]) => {
+      const [wx, wy] = projectGlobal(lo, la);
+      return { x: wx * k, y: wy * k, width: 42 };
+    });
+    const callouts = computeBeachCalloutPositions(inputs, 4);
+    assert.equal(callouts.length, 5);
+    // Check zero horizontal overlap on row 0 (0,2,4) and row 1 (1,3)
+    const row0 = [callouts[0], callouts[2], callouts[4]].sort((a, b) => a.labelX - b.labelX);
+    for (let i = 1; i < row0.length; i++) {
+      const gap = (row0[i].labelX - row0[i].width / 2) - (row0[i - 1].labelX + row0[i - 1].width / 2);
+      assert.ok(gap >= 3.9, `Row 0 beach pills overlapped (gap=${gap.toFixed(2)}px)`);
+    }
+    const row1 = [callouts[1], callouts[3]].sort((a, b) => a.labelX - b.labelX);
+    const row1Gap = (row1[1].labelX - row1[1].width / 2) - (row1[0].labelX + row1[0].width / 2);
+    assert.ok(row1Gap >= 3.9, `Row 1 beach pills overlapped (gap=${row1Gap.toFixed(2)}px)`);
+
+    // 2. Wide shortCode plate (e.g. BISMARCK = 60px) pushes southeast chevron past plate edge
+    const seNarrow = computeUnitChevronOffset(-28, 28, 18, 28);
+    const seWide = computeUnitChevronOffset(-28, 28, 18, 60);
+    assert.ok(seWide.distR > seNarrow.distR + 10, `Wide plate chevron (${seWide.distR}) must clear beyond narrow (${seNarrow.distR})`);
+    const tipX = Math.cos(seWide.rad) * seWide.distR;
+    assert.ok(tipX > 33, `Southeast chevron base x=${tipX.toFixed(1)} must clear half-plate (33px)`);
+    // Negative control: eastward chevron (0 deg) is unaffected by southern plate width
+    assert.equal(
+      computeUnitChevronOffset(0, 28, 18, 60).distR,
+      computeUnitChevronOffset(0, 28, 18, 28).distR
+    );
+
+    // 3. Miller projection heading matches projectGlobal slope at 60°N and leaves equator (0°) at 45°
+    const eqHeading = computeProjectedHeadingDeg(1, 1, 0);
+    assert.ok(Math.abs(eqHeading - 45) < 1e-6);
+    const northHeading = computeProjectedHeadingDeg(0.1, 0.1, 60);
+    const pA = projectGlobal(20, 60);
+    const pB = projectGlobal(20.1, 60.1);
+    const screenSlopeDeg = (Math.atan2(-(pB[1] - pA[1]), pB[0] - pA[0]) * 180) / Math.PI;
+    assert.ok(
+      Math.abs(northHeading - screenSlopeDeg) < 0.2,
+      `Expected 60°N heading (${northHeading.toFixed(2)}°) to match Miller screen slope (${screenSlopeDeg.toFixed(2)}°)`
+    );
   });
 });

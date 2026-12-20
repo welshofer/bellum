@@ -1429,6 +1429,16 @@ export function getUnitParsedWaypoints(unitId: string): ParsedWaypoint[] {
   return UNIT_DAY_CACHE.get(unitId)?.waypoints || [];
 }
 
+/**
+ * Computes unit heading angle in degrees aligned with the Miller cylindrical projection's
+ * vertical stretch factor sec(0.8 * lat) so chevrons align accurately with high-latitude motion wakes.
+ */
+export function computeProjectedHeadingDeg(dLon: number, dLat: number, latDeg: number): number {
+  const clampedLat = Math.max(-62, Math.min(78, latDeg));
+  const millerScaleY = 1 / Math.cos((0.8 * clampedLat * Math.PI) / 180);
+  return (Math.atan2(dLat * millerScaleY, dLon) * 180) / Math.PI;
+}
+
 export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitState | null {
   const cached = UNIT_DAY_CACHE.get(unit.id);
   if (!cached) return null;
@@ -1498,7 +1508,11 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
           dropOrigin: w1.dropOrigin,
           dropProgress: dp,
           note: w1.note,
-          headingDeg: (Math.atan2(w1.lat - w1.dropOrigin[1], w1.lon - w1.dropOrigin[0]) * 180) / Math.PI,
+          headingDeg: computeProjectedHeadingDeg(
+            w1.lon - w1.dropOrigin[0],
+            w1.lat - w1.dropOrigin[1],
+            (w1.lat + w1.dropOrigin[1]) * 0.5
+          ),
           opacity,
           isMoving: true,
           trail: [],
@@ -1513,7 +1527,7 @@ export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitSta
       const dLat = nLat - pLat;
       const hopDist = Math.hypot(w1.lon - w0.lon, w1.lat - w0.lat);
       const isMoving = hopDist > 0.35 && Math.hypot(dLon, dLat) > 0.015;
-      const headingDeg = isMoving ? (Math.atan2(dLat, dLon) * 180) / Math.PI : 0;
+      const headingDeg = isMoving ? computeProjectedHeadingDeg(dLon, dLat, lat) : 0;
 
       // Build subtle recent wake/march trail (last ~20 days) for actively moving units
       const trail: [number, number][] = [];
