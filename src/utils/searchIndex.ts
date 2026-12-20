@@ -38,7 +38,10 @@ export interface SearchEntry {
   titleLower: string;
 }
 
-const SKIP_SUBREPUBLICS = new Set(['804', '112', '498', '191', '070', '705', '499', '807']);
+const SUBREPUBLIC_REGION_IDS = new Set(['804', '112', '498', '191', '070', '705', '499', '807']);
+const DIACRITIC_RE = /[\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff]/;
+const SHORT_CODE_HYPHEN_RE =
+  /(^|[\s·'’`.,:/()[\]"])(?:([a-z])[-–—]([a-z0-9]+)|([a-z]{2})[-–—](\d+[a-z]?))(?=$|[\s·'’`.,:/()[\]"])/g;
 
 /** Curated default entries displayed when opening Global Search with an empty query. */
 export const FEATURED_SEARCH_IDS: readonly string[] = [
@@ -57,6 +60,7 @@ export const FEATURED_SEARCH_IDS: readonly string[] = [
 ];
 
 function foldDiacriticsLower(raw: string): string {
+  if (!DIACRITIC_RE.test(raw)) return raw.toLowerCase();
   return raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -64,12 +68,21 @@ function foldDiacriticsLower(raw: string): string {
     .toLowerCase();
 }
 
+function compactShortAlnumCodes(folded: string): string {
+  return folded.replace(
+    SHORT_CODE_HYPHEN_RE,
+    (_m, lead: string, a1?: string, b1?: string, a2?: string, b2?: string) =>
+      `${lead}${a1 ? `${a1}${b1}` : `${a2}${b2}`}`
+  );
+}
+
 /**
- * Strips Unicode diacritics, folds Polish ł/Ł, normalizes hyphens and punctuation to spaces,
- * and collapses whitespace so classroom queries match regardless of accents or hyphenation.
+ * Strips Unicode diacritics, folds Polish ł/Ł, compacts short hyphenated WWII codes
+ * (e.g., "V-E", "D-Day", "P-51", "T-34", "B-29", "U-Boat") without collapsing ISO dates,
+ * normalizes remaining punctuation to spaces, and collapses whitespace.
  */
 export function normalizeSearchText(raw: string): string {
-  return foldDiacriticsLower(raw)
+  return compactShortAlnumCodes(foldDiacriticsLower(raw))
     .replace(/[-–—·'’`.,:/()[\]"]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -81,7 +94,7 @@ function buildNormalizedKeywords(raw: string): string {
     .replace(/[-–—·'’`.,:/()[\]"]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  // Also preserve hyphen-compacted tokens (e.g., "D-Day" -> "dday", "Iwo-Jima" -> "iwojima")
+  // Also preserve hyphen-compacted tokens (e.g., "D-Day" -> "dday", "P-51" -> "p51", "Iwo-Jima" -> "iwojima")
   // and common "saint" -> "st" abbreviations in a single NFD pass.
   const extras: string[] = [];
   const hyphenated = folded.match(/[a-z0-9]+(?:[-–—][a-z0-9]+)+/g);
@@ -147,18 +160,18 @@ function buildSearchEntries(): SearchEntry[] {
       zoom: 2.8,
       entity: { kind: 'unit', data: u },
       titleLower: normalizeSearchText(u.name),
-      keywords: buildNormalizedKeywords(`${u.name} ${u.shortCode} ${u.commander} ${u.branch} ${u.faction} ${u.theater} ${u.description}`),
+      keywords: buildNormalizedKeywords(`${u.name} ${u.shortCode} ${u.commander} ${u.strength} ${u.branch} ${u.faction} ${u.theater} ${u.description}`),
     });
   }
 
   for (const c of COUNTRIES) {
-    if (SKIP_SUBREPUBLICS.has(c.id)) continue;
+    const isSubrepublic = SUBREPUBLIC_REGION_IDS.has(c.id);
     const leaders = Array.from(new Set(c.phases.map((p) => p.leader))).join(' ');
     const names = Array.from(new Set(c.phases.map((p) => p.officialName))).join(' ');
     entries.push({
       id: `country:${c.id}`,
       category: 'country',
-      kindLabel: 'NATION',
+      kindLabel: isSubrepublic ? 'REGION' : 'NATION',
       title: c.name,
       subtitle: c.phases[0]?.officialName || c.iso3,
       coords: c.labelCoords,
@@ -336,7 +349,11 @@ export function searchAtlas(
   for (const entry of filtered) {
     let matchesAll = true;
     for (const tok of tokens) {
-      if (!entry.keywords.includes(tok)) {
+      const matched =
+        tok.length <= 2
+          ? entry.keywords.startsWith(tok) || entry.keywords.includes(` ${tok}`)
+          : entry.keywords.includes(tok);
+      if (!matched) {
         matchesAll = false;
         break;
       }
@@ -349,7 +366,11 @@ export function searchAtlas(
     else if (entry.titleLower.includes(q)) score += 45;
     else {
       for (const tok of tokens) {
-        if (entry.titleLower.includes(tok)) score += 18;
+        const titleHit =
+          tok.length <= 2
+            ? entry.titleLower.startsWith(tok) || entry.titleLower.includes(` ${tok}`)
+            : entry.titleLower.includes(tok);
+        if (titleHit) score += 18;
       }
     }
     if (entry.category === 'battle') score += 6;

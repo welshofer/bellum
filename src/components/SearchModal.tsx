@@ -56,7 +56,9 @@ export function resolveSearchModalKeyAction(opts: {
   queryLength: number;
   activeIdx: number;
   totalItems: number;
+  isComposing?: boolean;
 }): SearchModalKeyAction {
+  if (opts.isComposing || opts.key === 'Process') return { type: 'none' };
   if (opts.key === 'Escape') return { type: 'close' };
   if (!opts.isInputTarget) return { type: 'none' };
   if ((opts.key === 'Home' || opts.key === 'End') && opts.queryLength > 0) {
@@ -113,34 +115,30 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const directDate = useMemo(() => parseDirectDateQuery(query), [query]);
   const results = useMemo(() => searchAtlas(query, category, 20), [query, category]);
   const totalItems = results.length + (directDate ? 1 : 0);
+  const safeActiveIdx = totalItems > 0 ? Math.min(activeIdx, totalItems - 1) : 0;
 
   useEffect(() => {
     if (isOpen) {
       setActiveIdx(0);
-      const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
-      return () => window.clearTimeout(timer);
+      return;
     }
     setQuery('');
     setCategory('all');
-    return undefined;
   }, [isOpen]);
-
-  useEffect(() => {
-    setActiveIdx(0);
-  }, [query, category]);
 
   // Keep keyboard-selected result visible inside scrollable results container
   useEffect(() => {
     if (!isOpen || totalItems <= 0) return;
-    const activeEl = itemRefs.current[activeIdx];
+    const activeEl = itemRefs.current[safeActiveIdx];
     activeEl?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeIdx, isOpen, totalItems]);
+  }, [isOpen, safeActiveIdx, totalItems]);
 
   if (!isOpen) return null;
 
-  const activeOptionId = totalItems > 0 ? `atlas-search-option-${activeIdx}` : undefined;
+  const activeOptionId = totalItems > 0 ? `atlas-search-option-${safeActiveIdx}` : undefined;
 
   const handleDialogKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.key === 'Process') return;
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
@@ -152,8 +150,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       key: e.key,
       isInputTarget: true,
       queryLength: query.length,
-      activeIdx,
+      activeIdx: safeActiveIdx,
       totalItems,
+      isComposing: e.nativeEvent.isComposing || e.key === 'Process',
     });
     if (action.type === 'none') return;
     if (action.type === 'close') {
@@ -167,12 +166,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       return;
     }
     e.preventDefault();
-    if (directDate && activeIdx === 0) {
+    if (directDate && safeActiveIdx === 0) {
       onJumpDirectDate(directDate);
       onClose();
       return;
     }
-    const entryIdx = directDate ? activeIdx - 1 : activeIdx;
+    const entryIdx = directDate ? safeActiveIdx - 1 : safeActiveIdx;
     const hit = results[entryIdx];
     if (hit) {
       onSelectEntry(hit);
@@ -207,14 +206,21 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             aria-controls="atlas-search-listbox"
             aria-activedescendant={activeOptionId}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIdx(0);
+            }}
             onKeyDown={handleInputKeyDown}
             placeholder="Search battles, units, commanders, nations, forts, or jump to date (e.g. 1944-06-06)…"
             className="flex-1 bg-transparent text-sm text-[#f7f2e7] placeholder-[#7c8a9b] focus:outline-none"
           />
           {query && (
             <button
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                setActiveIdx(0);
+                inputRef.current?.focus();
+              }}
               className="p-1 text-[#8c98a8] hover:text-white cursor-pointer"
               aria-label="Clear search"
             >
@@ -234,7 +240,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               <button
                 key={c.id}
                 aria-pressed={active}
-                onClick={() => setCategory(c.id)}
+                onClick={() => {
+                  setCategory(c.id);
+                  setActiveIdx(0);
+                }}
                 className={`whitespace-nowrap px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
                   active
                     ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
@@ -262,14 +271,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               id="atlas-search-option-0"
               role="option"
               tabIndex={-1}
-              aria-selected={activeIdx === 0}
+              aria-selected={safeActiveIdx === 0}
               onMouseEnter={() => setActiveIdx(0)}
               onClick={() => {
                 onJumpDirectDate(directDate);
                 onClose();
               }}
               className={`w-full text-left flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 border transition cursor-pointer ${
-                activeIdx === 0
+                safeActiveIdx === 0
                   ? 'bg-[#d4a857]/20 border-[#d4a857]/60'
                   : 'bg-[#111a28]/70 border-white/8 hover:border-[#d4a857]/40'
               }`}
@@ -293,7 +302,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
           {results.map((entry, idx) => {
             const listIdx = directDate ? idx + 1 : idx;
-            const isSelected = listIdx === activeIdx;
+            const isSelected = listIdx === safeActiveIdx;
             return (
               <button
                 key={entry.id}
