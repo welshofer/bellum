@@ -225,3 +225,63 @@ export function pickClosestVisibleShift(
 export function isWorldWrapSeam(worldX0: number, worldX1: number): boolean {
   return Math.abs(worldX1 - worldX0) > WORLD_W * 0.5;
 }
+
+/**
+ * Clamps vertical D3 zoom translation y while leaving horizontal x unconstrained
+ * for seamless 360-degree globe wrapping, preventing dragging into empty polar void.
+ */
+export function constrainVerticalPanY(
+  y: number,
+  k: number,
+  viewportHeight: number,
+  padPx = 140
+): number {
+  if (!Number.isFinite(viewportHeight) || viewportHeight < 100) return y;
+  const scaledH = WORLD_H * k;
+  const pad = Math.min(padPx, viewportHeight * 0.28);
+  const minY = Math.min(viewportHeight - scaledH, 0) - pad;
+  const maxY = Math.max(viewportHeight - scaledH, 0) + pad;
+  return clamp(y, minY, maxY);
+}
+
+export interface MinimapRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Projects a world-space viewport box onto minimap canvas pixels with exact vertical clipping
+ * and a single seamless full-width rectangle whenever >= 1 full globe is visible.
+ */
+export function computeMinimapRects(
+  vp: { wx: number; wy: number; ww: number; wh: number },
+  miniWidthPx: number,
+  miniHeightPx: number
+): MinimapRect[] {
+  const sx = miniWidthPx / WORLD_W;
+  const sy = miniHeightPx / WORLD_H;
+
+  const rawY0 = clamp(vp.wy * sy, 0, miniHeightPx);
+  const rawY1 = clamp((vp.wy + vp.wh) * sy, 0, miniHeightPx);
+  const h = Math.max(2, rawY1 - rawY0);
+  const y = Math.min(rawY0, Math.max(0, miniHeightPx - h));
+
+  if (vp.ww >= WORLD_W - 1e-3) {
+    return [{ x: 0, y, w: miniWidthPx, h }];
+  }
+
+  const normWx = ((vp.wx % WORLD_W) + WORLD_W) % WORLD_W;
+  const bx = normWx * sx;
+  const bw = Math.max(4, vp.ww * sx);
+  if (bx + bw <= miniWidthPx) {
+    return [{ x: bx, y, w: bw, h }];
+  }
+  const rightW = Math.max(1, miniWidthPx - bx);
+  const leftW = Math.max(1, bx + bw - miniWidthPx);
+  return [
+    { x: bx, y, w: rightW, h },
+    { x: 0, y, w: leftW, h },
+  ];
+}

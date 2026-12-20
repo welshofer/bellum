@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Globe2, Minimize2 } from 'lucide-react';
 import { BakedGlobalAtlas } from '../map/bakedAtlas';
-import { WORLD_H, WORLD_W, invertGlobal } from '../map/projection';
+import { WORLD_H, WORLD_W, computeMinimapRects, invertGlobal } from '../map/projection';
 import { buildMinimapViewportSignature } from '../utils/perfUtils';
 
 interface TacticalMinimapProps {
@@ -98,26 +98,13 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
             ctx.clearRect(0, 0, MINI_W * 2, MINI_H * 2);
             ctx.drawImage(base, 0, 0);
 
-            const sx = (MINI_W * 2) / WORLD_W;
-            const sy = (MINI_H * 2) / WORLD_H;
-
-            const normWx = ((vp.wx % WORLD_W) + WORLD_W) % WORLD_W;
-            const boxW = Math.min(WORLD_W, vp.ww) * sx;
-            const boxH = Math.min(WORLD_H, vp.wh) * sy;
-            const boxY = Math.max(0, Math.min(MINI_H * 2 - boxH, vp.wy * sy));
-
-            const drawBox = (xPx: number) => {
+            const rects = computeMinimapRects(vp, MINI_W * 2, MINI_H * 2);
+            for (const r of rects) {
               ctx.fillStyle = 'rgba(212, 168, 87, 0.16)';
-              ctx.fillRect(xPx, boxY, boxW, boxH);
+              ctx.fillRect(r.x, r.y, r.w, r.h);
               ctx.strokeStyle = '#ffd666';
               ctx.lineWidth = 2.4;
-              ctx.strokeRect(xPx, boxY, boxW, boxH);
-            };
-
-            const bx = normWx * sx;
-            drawBox(bx);
-            if (bx + boxW > MINI_W * 2) {
-              drawBox(bx - MINI_W * 2);
+              ctx.strokeRect(r.x, r.y, r.w, r.h);
             }
             lastSig = sig;
           }

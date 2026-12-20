@@ -27,6 +27,7 @@ import {
   chooseScaleBar,
   clampCameraSnapshotLat,
   computeTileShifts,
+  constrainVerticalPanY,
   invertGlobal,
   isWorldWrapSeam,
   kmPerWorldPxAtLat,
@@ -312,6 +313,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const zb = d3Zoom
       .zoom<HTMLCanvasElement, unknown>()
       .scaleExtent([0.45, 16])
+      .constrain((transform, extent) => {
+        const viewH = Math.max(0, extent[1][1] - extent[0][1]) || stateRef.current.size.height;
+        const clampedY = constrainVerticalPanY(transform.y, transform.k, viewH);
+        if (clampedY === transform.y) return transform;
+        return new d3Zoom.ZoomTransform(transform.k, transform.x, clampedY);
+      })
       .on('zoom', (event) => {
         transformRef.current = event.transform;
         const srcType = event.sourceEvent?.type;
