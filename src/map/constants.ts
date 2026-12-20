@@ -205,3 +205,43 @@ export function shouldSkipCountryBaseOccupation(
   if (isPostWarEurope && (countryId === '276' || countryId === '040')) return true;
   return false;
 }
+
+/**
+ * Checks whether a (possibly fractional) playback day falls within an inclusive
+ * integer-day range `[startDay, endDay]`, ensuring morph tracks and military
+ * overlays stay active through the full final integer day (preventing 1-day
+ * blank handoff flashes when country base occupation keys off `Math.floor(day)`).
+ */
+export function isDayInInclusiveRange(day: number, startDay: number, endDay: number): boolean {
+  if (!Number.isFinite(day)) return false;
+  const intDay = Math.floor(day);
+  return intDay >= startDay && intDay <= endDay;
+}
+
+export interface WorldEraFlags {
+  intDay: number;
+  isPostWarEurope: boolean;
+  prePolPartition: boolean;
+  preBessarabia: boolean;
+  preWinterWarEnd: boolean;
+  hasKarafutoJapan: boolean;
+  hasViennaTransylvania: boolean;
+}
+
+/**
+ * Resolves discrete historical world-base and era flags on the floored integer day
+ * so fractional 60fps playback never snaps V-E Day post-war occupation zones or
+ * territorial transfers prematurely during the final wartime day.
+ */
+export function resolveWorldEraFlags(day: number): WorldEraFlags {
+  const intDay = Number.isFinite(day) ? Math.floor(day) : 0;
+  return {
+    intDay,
+    isPostWarEurope: intDay > VE_DAY,
+    prePolPartition: intDay < POLAND_END,
+    preBessarabia: intDay < ROM_BESS_DAY,
+    preWinterWarEnd: intDay < WINTER_WAR_END,
+    hasKarafutoJapan: intDay < KARAFUTO_END,
+    hasViennaTransylvania: intDay >= VIENNA_AWARD_START && intDay <= VIENNA_AWARD_END,
+  };
+}
