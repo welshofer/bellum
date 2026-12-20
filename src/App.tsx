@@ -1020,6 +1020,7 @@ export function App() {
 
   const isTourVisible =
     tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
+  const hasSelection = selected !== null;
 
   // Classroom Keyboard Shortcuts (extracted hook)
   const hotkeyOptions = useMemo(
@@ -1037,6 +1038,8 @@ export function App() {
       annotateActive,
       rulerActive,
       trackedUnitId,
+      presentationMode,
+      hasSelection,
       setDayBoth,
       onToggleSearch: handleToggleSearch,
       onOpenSearch: handleOpenSearch,
@@ -1072,6 +1075,7 @@ export function App() {
       onExitRuler: () => setRulerActive(false),
       onStopTracking: () => setTrackedUnitId(null),
       onClearSelection: () => setSelected(null),
+      onExitPresentation: () => setPresentationMode(false),
     }),
     [
       activeChapter.id,
@@ -1091,8 +1095,10 @@ export function App() {
       handleToggleRuler,
       handleToggleSearch,
       handleToggleStoryMode,
+      hasSelection,
       helpOpen,
       hasSlidePresenterBar,
+      presentationMode,
       quizOpen,
       rulerActive,
       searchOpen,
