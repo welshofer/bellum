@@ -1,6 +1,10 @@
 import { MilitaryUnit, SelectedEntity } from '../types/ww2';
 import { getIslandStateAtDay } from '../data/pacificIslands';
-import { FACTION_COLORS } from '../utils/colors';
+import {
+  CartographicPalette,
+  getBattleVictorColors,
+  getFactionColors,
+} from '../utils/colors';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { HitTarget } from './drawOverlays';
 import { isWorldWrapSeam } from './projection';
@@ -10,6 +14,7 @@ export interface DrawOdysseyParams {
   unit: MilitaryUnit;
   cachedWps: { day: number; worldPt: [number, number] }[];
   day: number;
+  palette?: CartographicPalette;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -24,13 +29,15 @@ export function drawSelectedUnitOdyssey({
   unit,
   cachedWps,
   day,
+  palette = 'classic',
   overlayTileShifts,
   toScreenShift,
   onScreen,
   measureCached,
 }: DrawOdysseyParams): void {
   if (cachedWps.length < 2) return;
-  const fCol = FACTION_COLORS[unit.faction] || FACTION_COLORS.allies;
+  const factionColors = getFactionColors(palette);
+  const fCol = factionColors[unit.faction] || factionColors.allies;
 
   for (const shift of overlayTileShifts) {
     const screenPts = cachedWps.map((w) => ({
@@ -194,6 +201,7 @@ export interface DrawBattlesParams {
   selected: SelectedEntity;
   day: number;
   animSec: number;
+  palette?: CartographicPalette;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -234,12 +242,14 @@ export function drawBattleMarkers({
   selected,
   day,
   animSec,
+  palette = 'classic',
   overlayTileShifts,
   toScreenShift,
   onScreen,
   measureCached,
   hits,
 }: DrawBattlesParams): void {
+  const victorCols = getBattleVictorColors(palette);
   for (const item of baked.battles) {
     const active = day >= item.startDay - 4 && day <= item.endDay + 12;
     const recent = day > item.endDay + 12 && day <= item.endDay + 75;
@@ -262,10 +272,10 @@ export function drawBattleMarkers({
         const auraColor = isAtomic
           ? 'rgba(255, 245, 160, 0.55)'
           : ev.victor === 'axis'
-          ? 'rgba(235, 72, 72, 0.42)'
+          ? victorCols.axisAura
           : ev.victor === 'ussr'
-          ? 'rgba(68, 215, 142, 0.38)'
-          : 'rgba(85, 175, 255, 0.38)';
+          ? victorCols.ussrAura
+          : victorCols.alliesAura;
         const auraSprite = getBattleAuraSprite(auraColor, auraR);
         if (auraSprite) {
           ctx.drawImage(auraSprite, -auraR, -auraR);
@@ -302,10 +312,10 @@ export function drawBattleMarkers({
         : ev.type === 'political'
         ? '#d4a857'
         : ev.victor === 'axis'
-        ? '#e64548'
+        ? victorCols.axisFill
         : ev.victor === 'ussr'
-        ? '#3ec987'
-        : '#4ea8f5';
+        ? victorCols.ussrFill
+        : victorCols.alliesFill;
       ctx.fill();
       ctx.strokeStyle = isSelected ? '#ffffff' : '#0b1017';
       ctx.lineWidth = isSelected ? 2.2 : 1.3;

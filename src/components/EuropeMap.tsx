@@ -14,8 +14,9 @@ import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
 import {
   CartographicPalette,
-  FACTION_COLORS,
   POSTWAR_ZONE_COLORS,
+  getFactionColors,
+  getPostWarZoneColors,
   getPowerShading,
 } from '../utils/colors';
 import { clamp, formatDayISO, lerp } from '../utils/time';
@@ -1016,10 +1017,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         ctx.scale(k, k);
 
         if (isPostWarEurope && ly.political) {
+          const zoneColors = getPostWarZoneColors(activePalette);
           for (const pz of bk.postwarZones) {
             const clipPath = pz.isAustria ? bk.austriaPath : bk.germanyPath;
             if (!clipPath) continue;
-            const style = POSTWAR_ZONE_COLORS[pz.zone.power];
+            const style = zoneColors[pz.zone.power];
             const patKey = `${pz.zone.power}_zone`;
             ctx.save();
             ctx.clip(clipPath);
@@ -1132,6 +1134,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         isPostWarEurope,
         showAxisPeak: stateRef.current.showAxisPeak,
         ghostBenchmark: stateRef.current.ghostBenchmark,
+        palette: activePalette,
         factionSpotlight: stateRef.current.factionSpotlight,
         blackPitPattern: patternsRef.current.blackPit || null,
         toScreenShift,
@@ -1419,6 +1422,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           unit: sel.data,
           cachedWps: selectedUnitProjRef.current.pts,
           day,
+          palette: activePalette,
           overlayTileShifts,
           toScreenShift,
           onScreen,
@@ -1579,12 +1583,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
 
         const activeSpotlight = stateRef.current.factionSpotlight;
+        const activeFactionColors = getFactionColors(activePalette);
         // Subtle tapered tactical motion wakes behind moving units + leader lines for displaced counters
         for (const item of positioned) {
           const { su, shift } = item;
           const spotAlpha = getSpotlightAlpha(su.unit.faction, activeSpotlight);
           if (su.isMoving && su.trail.length >= 2) {
-            const fCol = FACTION_COLORS[su.unit.faction] || FACTION_COLORS.allies;
+            const fCol = activeFactionColors[su.unit.faction] || activeFactionColors.allies;
             ctx.save();
             ctx.lineCap = 'round';
             let prevWorld = projectGlobal(su.trail[0][0], su.trail[0][1]);
@@ -1685,6 +1690,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             y,
             isSelected,
             isDeception,
+            palette: activePalette,
             measureCached,
           });
           ctx.restore(); // Restore unit opacity group
@@ -1712,6 +1718,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           selected: sel,
           day,
           animSec,
+          palette: activePalette,
           overlayTileShifts,
           toScreenShift,
           onScreen,

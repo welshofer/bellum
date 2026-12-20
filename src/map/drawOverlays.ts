@@ -1,5 +1,9 @@
 import { LayerVisibility, SelectedEntity } from '../types/ww2';
-import { FACTION_COLORS } from '../utils/colors';
+import {
+  CartographicPalette,
+  getFactionColors,
+  getGhostOutlineColor,
+} from '../utils/colors';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
 import type { BakedGlobalAtlas } from './bakedAtlas';
@@ -68,6 +72,7 @@ export interface DrawWorldOverlaysParams {
   isPostWarEurope: boolean;
   showAxisPeak: boolean;
   ghostBenchmark: GhostBenchmarkId;
+  palette?: CartographicPalette;
   factionSpotlight?: FactionSpotlight;
   blackPitPattern: CanvasPattern | null;
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
@@ -99,12 +104,14 @@ export function drawWorldMilitaryOverlays({
   isPostWarEurope,
   showAxisPeak,
   ghostBenchmark,
+  palette = 'classic',
   factionSpotlight = 'all',
   blackPitPattern,
   toScreenShift,
   onScreen,
   hits,
 }: DrawWorldOverlaysParams): void {
+  const factionColors = getFactionColors(palette);
   const padWorld = 32 / Math.max(0.45, k) + 18;
   const viewMinY = -ty / k - padWorld;
   const viewMaxY = (viewportHeight - ty) / k + padWorld;
@@ -390,7 +397,7 @@ export function drawWorldMilitaryOverlays({
         }
         if (drawn.length < 2) continue;
 
-        const fCol = FACTION_COLORS[arrow.faction]?.arrow || '#e64548';
+        const fCol = factionColors[arrow.faction]?.arrow || factionColors.germany.arrow;
         ctx.save();
         ctx.globalAlpha = getSpotlightAlpha(arrow.faction, factionSpotlight);
         ctx.beginPath();
@@ -558,7 +565,7 @@ export function drawWorldMilitaryOverlays({
         ctx.setLineDash([9 / k, 5 / k]);
         ctx.stroke();
 
-        ctx.strokeStyle = pk.color;
+        ctx.strokeStyle = getGhostOutlineColor(pk.controller, palette);
         ctx.lineWidth = 2.0 / k;
         ctx.setLineDash([9 / k, 5 / k]);
         ctx.stroke();

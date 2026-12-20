@@ -2,7 +2,15 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getCountryBaseFill, getPowerShading, getStatusMeterColors } from '../src/utils/colors';
+import {
+  getBattleVictorColors,
+  getCountryBaseFill,
+  getFactionColors,
+  getGhostOutlineColor,
+  getPostWarZoneColors,
+  getPowerShading,
+  getStatusMeterColors,
+} from '../src/utils/colors';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
@@ -77,5 +85,26 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.match(mapSrc, /getMapTheme\(mapTheme\)\.containerBg/);
     assert.doesNotMatch(mapSrc, /bg-\[#08121d\]/);
     assert.match(timelineSrc, /aria-valuetext=\{formatDayLong\(currentDay\)\}/);
+  });
+
+  it('wires Okabe-Ito colorblind-safe colors across Canvas badges, battles, arrows, ghost outlines, and post-war zones (USE-2)', () => {
+    const classicF = getFactionColors('classic');
+    const cbF = getFactionColors('colorblind');
+    assert.notEqual(classicF.germany.bg, cbF.germany.bg);
+    assert.notEqual(classicF.ussr.bg, cbF.ussr.bg);
+    assert.notEqual(cbF.germany.arrow, cbF.ussr.arrow);
+
+    const cbZones = getPostWarZoneColors('colorblind');
+    assert.equal(cbZones.ussr.fill, getPowerShading('colorblind').ussr.fill);
+    assert.notEqual(cbZones.ussr.fill, getPostWarZoneColors('classic').ussr.fill);
+
+    const classicB = getBattleVictorColors('classic');
+    const cbB = getBattleVictorColors('colorblind');
+    assert.notEqual(classicB.axisFill, cbB.axisFill);
+    assert.notEqual(classicB.ussrFill, cbB.ussrFill);
+    assert.notEqual(cbB.axisFill, cbB.ussrFill);
+
+    assert.notEqual(getGhostOutlineColor('germany', 'classic'), getGhostOutlineColor('germany', 'colorblind'));
+    assert.notEqual(getGhostOutlineColor('ussr', 'classic'), getGhostOutlineColor('ussr', 'colorblind'));
   });
 });
