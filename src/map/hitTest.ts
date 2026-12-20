@@ -98,9 +98,16 @@ export function pickBestHitTarget(
   return best;
 }
 
+export interface TooltipInsets {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
 /**
- * Clamps floating hover tooltip screen coordinates within viewport bounds
- * so tooltips never clip off the right, top, or bottom edge.
+ * Clamps floating hover tooltip screen coordinates within viewport bounds & HUD insets
+ * so tooltips never clip off edges or slide behind open sidebars/timeline bars.
  */
 export function clampTooltipPosition(
   x: number,
@@ -108,13 +115,19 @@ export function clampTooltipPosition(
   viewportW: number,
   viewportH: number,
   tipW = 276,
-  tipH = 104
+  tipH = 104,
+  insets?: TooltipInsets
 ): { tx: number; ty: number } {
-  const preferRight = x + 16 + tipW <= viewportW - 12;
+  const leftEdge = Math.max(12, insets?.left ?? 12);
+  const rightEdge = Math.max(leftEdge + tipW, viewportW - Math.max(12, insets?.right ?? 12));
+  const topEdge = Math.max(60, insets?.top ?? 60);
+  const bottomEdge = Math.max(topEdge + tipH, viewportH - Math.max(16, insets?.bottom ?? 16));
+
+  const preferRight = x + 16 + tipW <= rightEdge;
   const tx = preferRight
-    ? Math.max(12, x + 16)
-    : Math.max(12, Math.min(viewportW - tipW - 12, x - tipW - 14));
-  const ty = Math.max(60, Math.min(viewportH - tipH - 16, y - 68));
+    ? Math.max(leftEdge, Math.min(rightEdge - tipW, x + 16))
+    : Math.max(leftEdge, Math.min(rightEdge - tipW, x - tipW - 14));
+  const ty = Math.max(topEdge, Math.min(bottomEdge - tipH, y - 68));
   return { tx, ty };
 }
 
