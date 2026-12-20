@@ -554,4 +554,56 @@ describe('historical dataset integrity', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /'north-africa-italy-1940-41'/);
   });
+
+  it('tracks post-armistice German occupation, contested invasion windows, and anachronism-free 1931-1937 dossiers (FUNC-25)', () => {
+    const alb = getCountryById('008')!;
+    const mne = getCountryById('499')!;
+    const pol = getCountryById('616')!;
+    const ukr = getCountryById('804')!;
+    const ussr = getCountryById('643')!;
+    const vnm = getCountryById('704')!;
+    const mys = getCountryById('458')!;
+    const mmr = getCountryById('104')!;
+
+    // Negative control: Albania & Montenegro are Italian-occupied before Sept 8, 1943
+    assert.equal(getCountryPhaseAtDay(alb, parseDateToDay('1942-06-01')).occupier, 'italy');
+    assert.equal(getCountryPhaseAtDay(mne, parseDateToDay('1942-06-01')).occupier, 'italy');
+    // Post-armistice: both transition to German occupation on 1943-09-08
+    assert.equal(getCountryPhaseAtDay(alb, parseDateToDay('1944-01-15')).occupier, 'germany');
+    assert.equal(getCountryPhaseAtDay(mne, parseDateToDay('1944-01-15')).occupier, 'germany');
+
+    // Poland is contested during Warsaw Uprising / Vistula hold (1944-09-15), Soviet after Jan 18, 1945
+    const polSep44 = getCountryPhaseAtDay(pol, parseDateToDay('1944-09-15'));
+    assert.equal(polSep44.alignment, 'contested');
+    assert.equal(polSep44.occupier, 'germany');
+    assert.equal(getCountryPhaseAtDay(pol, parseDateToDay('1945-02-01')).alignment, 'soviet');
+
+    // Western Ukraine stays German-occupied through Lvov-Sandomierz (1944-07-27)
+    assert.equal(getCountryPhaseAtDay(ukr, parseDateToDay('1944-06-15')).occupier, 'germany');
+    assert.equal(getCountryPhaseAtDay(ukr, parseDateToDay('1944-07-28')).alignment, 'soviet');
+
+    // USSR post-May-1945 summary covers the August 9, 1945 Soviet-Japanese War in Manchuria
+    const ussrAug45 = getCountryPhaseAtDay(ussr, parseDateToDay('1945-08-15'));
+    assert.match(ussrAug45.summary, /Manchuria/i);
+    assert.match(ussrAug45.summary, /August 9, 1945/i);
+
+    // Indochina has Vichy phase between June 22 and Sept 21, 1940
+    assert.equal(getCountryPhaseAtDay(vnm, parseDateToDay('1940-08-01')).occupier, 'vichy');
+    assert.equal(getCountryPhaseAtDay(vnm, parseDateToDay('1940-10-01')).occupier, 'japan');
+
+    // Malaya and Burma have contested invasion phases prior to full occupation
+    assert.equal(getCountryPhaseAtDay(mys, parseDateToDay('1942-01-10')).alignment, 'contested');
+    assert.equal(getCountryPhaseAtDay(mys, parseDateToDay('1942-03-15')).alignment, 'axis');
+    assert.equal(getCountryPhaseAtDay(mmr, parseDateToDay('1942-03-15')).alignment, 'contested');
+    assert.equal(getCountryPhaseAtDay(mmr, parseDateToDay('1942-06-01')).alignment, 'axis');
+
+    // 1935 pre-war dossiers must not leak 1939-1944 wartime events (D-Day, Nazi-Soviet Pact, 1940 blitz)
+    const day1935 = parseDateToDay('1935-06-01');
+    for (const id of ['208', '372', '233', '056', '528', '300', '008', '756', '620', '352', '792', '470', '304']) {
+      const c = getCountryById(id)!;
+      const ph = getCountryPhaseAtDay(c, day1935);
+      const blob = `${ph.statusLabel} ${ph.summary} ${ph.keyFact}`;
+      assert.doesNotMatch(blob, /D-Day|Molotov-Ribbentrop|1940|1944|1945/i, `Anachronism in ${c.name} 1935 dossier: ${blob}`);
+    }
+  });
 });
