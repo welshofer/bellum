@@ -9,6 +9,7 @@ import {
   chooseScaleBar,
   clampCameraSnapshotLat,
   computeMinimapRects,
+  computeShortestWrapWorldX,
   computeTileShifts,
   constrainVerticalPanY,
   haversineKm,
@@ -466,5 +467,26 @@ describe('map geometry helpers & morph rules', () => {
 
     const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.doesNotMatch(ovSrc, /if \(day < item\.startDay \|\| day > item\.endDay/);
+  });
+
+  it('uses shortest-path antimeridian wrapping and vertical pan clamping on programmatic camera moves (FUNC-21)', () => {
+    const tokyoWx = projectGlobal(140, 35.7)[0];
+    const pearlWx = projectGlobal(-157.95, 21.35)[0];
+    const wrappedPearl = computeShortestWrapWorldX(pearlWx, tokyoWx);
+    assert.ok(Math.abs(wrappedPearl - (pearlWx + WORLD_W)) < 1e-6);
+    assert.ok(Math.abs(wrappedPearl - tokyoWx) < WORLD_W * 0.5, 'Tokyo -> Pearl Harbor must cross Pacific eastwards');
+
+    // Multi-globe offset (+2 wraps) picks closest local copy
+    const londonWx = projectGlobal(0, 51.5)[0];
+    const twoWrapsEast = londonWx + 2 * WORLD_W + 120;
+    assert.ok(Math.abs(computeShortestWrapWorldX(londonWx, twoWrapsEast) - (londonWx + 2 * WORLD_W)) < 1e-6);
+
+    // Negative control: London -> New York stays in same tile (delta < WORLD_W/2)
+    const nyWx = projectGlobal(-74.01, 40.71)[0];
+    assert.equal(computeShortestWrapWorldX(nyWx, londonWx), nyWx);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.ok((mapSrc.match(/computeShortestWrapWorldX\(/g) || []).length >= 3);
+    assert.ok((mapSrc.match(/constrainVerticalPanY\(/g) || []).length >= 5);
   });
 });

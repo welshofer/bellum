@@ -250,6 +250,16 @@ export function isWorldWrapSeam(worldX0: number, worldX1: number): boolean {
 }
 
 /**
+ * Returns the horizontally wrapped world-X copy of `targetWx` closest to `currentCenterWx`,
+ * ensuring camera flights across the ±180° Pacific antimeridian (or after multi-globe pans)
+ * always travel along the shortest path instead of spinning across the entire planet.
+ */
+export function computeShortestWrapWorldX(targetWx: number, currentCenterWx: number): number {
+  if (!Number.isFinite(targetWx) || !Number.isFinite(currentCenterWx)) return targetWx;
+  return targetWx + Math.round((currentCenterWx - targetWx) / WORLD_W) * WORLD_W;
+}
+
+/**
  * Clamps vertical D3 zoom translation y while leaving horizontal x unconstrained
  * for seamless 360-degree globe wrapping, preventing dragging into empty polar void.
  */
