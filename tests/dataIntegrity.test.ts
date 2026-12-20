@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { COUNTRIES, getCountryById, getCountryPhaseAtDay } from '../src/data/countries';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
 import {
@@ -510,5 +512,46 @@ describe('historical dataset integrity', () => {
     // Axis aircraft output ceases on Hirohito's Aug 15, 1945 surrender broadcast (positive earlier)
     assert.ok(sampleTelemetryAtDay(parseDateToDay('1945-05-09')).axisAircraftK > 0);
     assert.equal(sampleTelemetryAtDay(parseDateToDay('1945-08-15')).axisAircraftK, 0);
+  });
+
+  it('holds Red Army on the Vistula until Jan 12 1945, extends Eastern Axis to V-E Day, splits Italian North Africa, and models Operation Crusader (FUNC-24)', () => {
+    const italyNa = FRONTLINE_TRACKS.find((t) => t.id === 'north-africa-italy-1940-41');
+    const axisNa = FRONTLINE_TRACKS.find((t) => t.id === 'north-africa-axis-1940-43');
+    const alliesNa = FRONTLINE_TRACKS.find((t) => t.id === 'north-africa-allies-1940-43');
+    const eastAxis = FRONTLINE_TRACKS.find((t) => t.id === 'eastern-front-axis');
+    const redFinal = FRONTLINE_TRACKS.find((t) => t.id === 'red-army-final-1945');
+
+    assert.ok(italyNa && axisNa && alliesNa && eastAxis && redFinal);
+    assert.equal(italyNa.controller, 'italy');
+    assert.equal(italyNa.startDate, '1940-09-13');
+    assert.equal(italyNa.endDate, '1941-02-11');
+
+    // Negative control: German Afrika Korps track is inactive in Oct 1940 and active from Feb 12 1941
+    const oct1940 = parseDateToDay('1940-10-15');
+    const feb1941 = parseDateToDay('1941-02-15');
+    assert.ok(oct1940 >= parseDateToDay(italyNa.startDate) && oct1940 <= parseDateToDay(italyNa.endDate));
+    assert.ok(oct1940 < parseDateToDay(axisNa.startDate));
+    assert.ok(feb1941 > parseDateToDay(italyNa.endDate));
+    assert.ok(feb1941 >= parseDateToDay(axisNa.startDate));
+
+    // Operation Crusader rollback to El Agheila (max lon < 21 on Jan 20, 1942)
+    const crusaderAxis = axisNa.keyframes.find((k) => k.date === '1942-01-20');
+    const crusaderAllies = alliesNa.keyframes.find((k) => k.date === '1942-01-20');
+    assert.ok(crusaderAxis && crusaderAllies);
+    assert.ok(Math.max(...crusaderAxis.ring.map((p) => p[0])) < 21);
+    assert.ok(Math.min(...crusaderAllies.ring.map((p) => p[0])) < 20);
+
+    // Vistula hold on Jan 12, 1945 (Red Army western edge remains east of 18.5°E before Vistula-Oder)
+    const vistulaHold = redFinal.keyframes.find((k) => k.date === '1945-01-12');
+    assert.ok(vistulaHold);
+    assert.ok(Math.min(...vistulaHold.ring.map((p) => p[0])) >= 18.5);
+
+    // Eastern Front Axis extends continuously through V-E Day (1945-05-08)
+    assert.equal(eastAxis.endDate, '1945-05-08');
+    assert.ok(eastAxis.keyframes.some((k) => k.date === '1945-05-08'));
+
+    // EuropeMap clips north-africa-italy-1940-41 to bk.northAfricaClipPath
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /'north-africa-italy-1940-41'/);
   });
 });
