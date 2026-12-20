@@ -2,11 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import {
+  UTF8_BOM,
   downloadTextFile,
+  escapeMarkdownCell,
   eventsToCsv,
   eventsToMarkdown,
   sanitizeCsvCell,
   sanitizeDownloadFilename,
+  sanitizeMarkdownHeading,
 } from '../src/utils/exportData';
 
 describe('CSV and Markdown war-diary timeline exporter', () => {
@@ -80,6 +83,61 @@ describe('CSV and Markdown war-diary timeline exporter', () => {
       } finally {
         origUrl.createObjectURL = origCreate;
         origUrl.revokeObjectURL = origRevoke;
+      }
+    } finally {
+      (globalThis as Record<string, unknown>).document = origDoc;
+      (globalThis as Record<string, unknown>).window = origWin;
+    }
+  });
+
+  it('strips C0 control bytes before CSV formula neutralization, escapes Markdown/HTML injection, and prepends UTF-8 BOM on CSV downloads (SEC-1)', async () => {
+    assert.equal(sanitizeCsvCell('\u0000=CMD|\'calc\''), "'=CMD|'calc'");
+    assert.equal(sanitizeCsvCell('\u000b+1+1'), "'+1+1");
+    assert.equal(sanitizeCsvCell('\u001f-2+3'), "'-2+3");
+    assert.equal(sanitizeCsvCell('\u007f@SUM(A1)'), "'@SUM(A1)");
+
+    const escaped = escapeMarkdownCell('A\\B | <script>alert(1)</script> *bold* `code`\rNext');
+    assert.ok(!escaped.includes('<script>'));
+    assert.ok(!escaped.includes('\r'));
+    assert.ok(escaped.includes('\\\\'));
+    assert.ok(escaped.includes('\\|'));
+    assert.ok(escaped.includes('\\*bold\\*'));
+    assert.ok(escaped.includes('\\`code\\`'));
+
+    const safeHeading = sanitizeMarkdownHeading('Title\n## Injected <img src=x>');
+    assert.ok(!safeHeading.includes('\n'));
+    assert.ok(!safeHeading.includes('<img'));
+
+    const md = eventsToMarkdown(BATTLE_EVENTS.slice(0, 1), 'Head\n<script>x</script>');
+    assert.ok(!md.includes('<script>'));
+    assert.equal(md.split('\n')[0].startsWith('# Head'), true);
+
+    // Verify CSV download prepends UTF-8 BOM for Excel Unicode compatibility
+    const origUrl = globalThis.URL;
+    const origDoc = (globalThis as Record<string, unknown>).document;
+    const origWin = (globalThis as Record<string, unknown>).window;
+    let capturedBlob: Blob | null = null;
+    try {
+      (globalThis as Record<string, unknown>).document = {
+        createElement: () => ({ href: '', download: '', click: () => {} }),
+      };
+      (globalThis as Record<string, unknown>).window = { setTimeout: () => 1 };
+      const origCreate = origUrl.createObjectURL;
+      origUrl.createObjectURL = ((b: Blob) => {
+        capturedBlob = b;
+        return 'blob:csv-bom-test';
+      }) as typeof origUrl.createObjectURL;
+      try {
+        downloadTextFile('Date,Event\n1944-06-06,D-Day — Normandy', 'events.csv', 'text/csv;charset=utf-8');
+        assert.ok(capturedBlob);
+        const bytes = new Uint8Array(await (capturedBlob as Blob).arrayBuffer());
+        assert.deepEqual(
+          Array.from(bytes.slice(0, 3)),
+          [0xef, 0xbb, 0xbf],
+          'CSV download blob must begin with UTF-8 BOM bytes (EF BB BF)'
+        );
+      } finally {
+        origUrl.createObjectURL = origCreate;
       }
     } finally {
       (globalThis as Record<string, unknown>).document = origDoc;
