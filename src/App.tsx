@@ -26,9 +26,9 @@ import {
   LessonBookmark,
   appendBookmarkWithLimit,
   createBookmarkId,
+  deleteBookmarkWithReconcile,
   loadBookmarks,
   reconcileDeckReplacement,
-  saveBookmarks,
 } from './utils/bookmarks';
 import { CartographicPalette } from './utils/colors';
 import { MAX_ANNOTATIONS, MapAnnotation, loadAnnotations, saveAnnotations } from './utils/annotations';
@@ -742,15 +742,20 @@ export function App() {
   );
 
   const handleDeleteBookmark = useCallback(
-    (id: string) => {
-      const next = bookmarks.filter((b) => b.id !== id);
+    (id: string): BookmarkSaveOutcome => {
+      const { next, nextActiveSlideId, nextPresentingDeck, outcome } =
+        deleteBookmarkWithReconcile(bookmarks, id, activeSlideId, presentingDeck);
       setBookmarks(next);
-      saveBookmarks(next);
-      if (activeSlideId === id) {
-        setActiveSlideId(null);
+      setActiveSlideId(nextActiveSlideId);
+      if (nextPresentingDeck !== presentingDeck) {
+        setPresentingDeck(nextPresentingDeck);
       }
+      if (outcome === 'storage_error') {
+        showToast('Slide removed for this session only — browser storage failed', 'warn', 3400);
+      }
+      return outcome;
     },
-    [activeSlideId, bookmarks]
+    [activeSlideId, bookmarks, presentingDeck, showToast]
   );
 
   const handleChangeAnnotations = useCallback(
@@ -902,7 +907,7 @@ export function App() {
       bookmarksOpen,
       quizOpen,
       storyMode,
-      presentingDeck,
+      presentingDeck: hasSlidePresenterBar,
       tourOpen: isTourVisible,
       helpOpen,
       annotateActive,
@@ -958,7 +963,7 @@ export function App() {
       handleToggleRuler,
       handleToggleStoryMode,
       helpOpen,
-      presentingDeck,
+      hasSlidePresenterBar,
       quizOpen,
       rulerActive,
       searchOpen,

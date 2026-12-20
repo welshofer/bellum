@@ -207,6 +207,28 @@ export function reconcileDeckReplacement(
   };
 }
 
+export function deleteBookmarkWithReconcile(
+  current: LessonBookmark[],
+  deleteId: string,
+  currentActiveSlideId: string | null,
+  presentingDeck: boolean,
+  persistFn: (items: LessonBookmark[]) => boolean = saveBookmarks
+): {
+  next: LessonBookmark[];
+  nextActiveSlideId: string | null;
+  nextPresentingDeck: boolean;
+  outcome: BookmarkSaveOutcome;
+} {
+  const next = current.filter((b) => b.id !== deleteId);
+  const persisted = persistFn(next);
+  return {
+    next,
+    nextActiveSlideId: currentActiveSlideId === deleteId ? null : currentActiveSlideId,
+    nextPresentingDeck: next.length === 0 ? false : presentingDeck,
+    outcome: persisted ? 'saved' : 'storage_error',
+  };
+}
+
 export function reorderBookmark(
   items: LessonBookmark[],
   fromIdx: number,

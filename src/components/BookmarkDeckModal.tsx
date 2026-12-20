@@ -35,7 +35,7 @@ interface BookmarkDeckModalProps {
   currentDateISO: string;
   onSaveCurrent: (title: string, note: string) => BookmarkSaveOutcome;
   onApplyBookmark: (bm: LessonBookmark) => void;
-  onDeleteBookmark: (id: string) => void;
+  onDeleteBookmark: (id: string) => BookmarkSaveOutcome;
   onReplaceBookmarks: (items: LessonBookmark[]) => BookmarkSaveOutcome;
   onStartDeckPresentation?: () => void;
 }
@@ -63,10 +63,30 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [statusTone, setStatusTone] = useState<'ok' | 'warn'>('ok');
   const statusTimerRef = useRef<number>(0);
   const editTitleInputRef = useRef<HTMLInputElement>(null);
+  const importReaderRef = useRef<FileReader | null>(null);
 
   useEffect(() => () => {
     window.clearTimeout(statusTimerRef.current);
+    if (importReaderRef.current) {
+      try {
+        importReaderRef.current.abort();
+      } catch {
+        // Ignore abort errors during unmount
+      }
+      importReaderRef.current = null;
+    }
   }, []);
+
+  useEffect(() => {
+    if (!isOpen && importReaderRef.current) {
+      try {
+        importReaderRef.current.abort();
+      } catch {
+        // Ignore abort errors when closing modal
+      }
+      importReaderRef.current = null;
+    }
+  }, [isOpen]);
 
   // Automatically clear orphaned editor state if the edited slide is deleted or deck is replaced
   useEffect(() => {
@@ -158,11 +178,24 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
       e.target.value = '';
       return;
     }
+    if (importReaderRef.current) {
+      try {
+        importReaderRef.current.abort();
+      } catch {
+        // Ignore abort errors on superseded import
+      }
+      importReaderRef.current = null;
+    }
     const reader = new FileReader();
+    importReaderRef.current = reader;
     reader.onerror = () => {
+      if (importReaderRef.current !== reader) return;
+      importReaderRef.current = null;
       setImportError('Could not read the selected file.');
     };
     reader.onload = () => {
+      if (importReaderRef.current !== reader) return;
+      importReaderRef.current = null;
       const parsed = parseBookmarksJson(String(reader.result || ''));
       if (!parsed || parsed.length === 0) {
         setImportError('Invalid lesson deck JSON file.');
@@ -319,7 +352,12 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
                         disabled={i === 0}
-                        onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i - 1))}
+                        onClick={() => {
+                          const outcome = onReplaceBookmarks(reorderBookmark(bookmarks, i, i - 1));
+                          if (outcome === 'storage_error') {
+                            flashStatus('Reordered for this session only — browser storage failed.', 3400, 'warn');
+                          }
+                        }}
                         title="Move slide up"
                         aria-label={`Move slide ${i + 1} up`}
                         className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
@@ -328,7 +366,12 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                       </button>
                       <button
                         disabled={i === bookmarks.length - 1}
-                        onClick={() => onReplaceBookmarks(reorderBookmark(bookmarks, i, i + 1))}
+                        onClick={() => {
+                          const outcome = onReplaceBookmarks(reorderBookmark(bookmarks, i, i + 1));
+                          if (outcome === 'storage_error') {
+                            flashStatus('Reordered for this session only — browser storage failed.', 3400, 'warn');
+                          }
+                        }}
                         title="Move slide down"
                         aria-label={`Move slide ${i + 1} down`}
                         className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
@@ -350,7 +393,10 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                       <button
                         onClick={() => {
                           if (editingId === bm.id) closeInlineEditor();
-                          onDeleteBookmark(bm.id);
+                          const outcome = onDeleteBookmark(bm.id);
+                          if (outcome === 'storage_error') {
+                            flashStatus('Deleted for this session only — browser storage failed.', 3400, 'warn');
+                          }
                         }}
                         title="Delete slide"
                         aria-label={`Delete slide ${i + 1}`}
@@ -453,7 +499,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               </>
             )}
             {importError && (
-              <span className="font-mono-tech text-[10px] text-[#ff8587]">{importError}</span>
+              <span role="alert" className="font-mono-tech text-[10px] text-[#ff8587]">{importError}</span>
             )}
           </div>
 
