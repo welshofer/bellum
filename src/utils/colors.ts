@@ -241,6 +241,20 @@ export function getCountryBaseFill(
 }
 
 /**
+ * Resolves a country polygon's base fill preferring its own explicit COUNTRY_BASE_FILL entry
+ * (e.g. Italian Eritrea '232' or Somaliland '706') before falling back to an aliased profile.id.
+ */
+export function resolveCountryBaseFill(
+  featureId: string,
+  profileId?: string,
+  palette: CartographicPalette = 'classic'
+): string {
+  const effectiveId =
+    featureId && COUNTRY_BASE_FILL[featureId] ? featureId : profileId || featureId;
+  return getCountryBaseFill(effectiveId, palette);
+}
+
+/**
  * Consistent military occupier & coalition shading palette used IDENTICALLY across ALL years
  * (1931–1946), every continent, every morphing frontline, and every post-war occupation zone.
  */

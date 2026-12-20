@@ -24,7 +24,13 @@ import {
   shouldApplyTargetCamera,
 } from '../src/map/projection';
 import { pointInRing, sampleProjectedKeyframes } from '../src/map/geometry';
-import { isFrontCanvasBaseOccupation, isHandledByMorphTrack } from '../src/map/constants';
+import {
+  isFrontCanvasBaseOccupation,
+  isHandledByMorphTrack,
+  resolveBorderEra,
+  resolveCanonicalTopoId,
+} from '../src/map/constants';
+import { getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
 import { parseDateToDay } from '../src/utils/time';
 
 describe('global Miller projection & geodesics', () => {
@@ -275,5 +281,34 @@ describe('map geometry helpers & morph rules', () => {
     assert.equal(wrapped.length, 2);
     assert.ok(Math.abs(wrapped[0].x + wrapped[0].w - 352) < 1e-4);
     assert.equal(wrapped[1].x, 0);
+  });
+
+  it('resolves unnamed TopoJSON territories, delays Baltic dissolution to Aug 1940, frees Vichy Tunisia, and preserves Italian Eritrea/Somaliland fills (ATTR-4)', () => {
+    assert.equal(resolveCanonicalTopoId(undefined, 'Kosovo'), '688');
+    assert.equal(resolveCanonicalTopoId(undefined, 'N. Cyprus'), '196');
+    assert.equal(resolveCanonicalTopoId(undefined, 'Somaliland'), '706');
+    assert.equal(resolveCanonicalTopoId(undefined, 'Siachen Glacier'), '356');
+    assert.equal(resolveCanonicalTopoId(40, 'Austria'), '040');
+
+    // Baltic borders stay independent until Aug 6 1940 annexation, not Prague Mar 15 1939
+    assert.equal(resolveBorderEra(parseDateToDay('1939-03-14')), 'pre1939');
+    assert.equal(resolveBorderEra(parseDateToDay('1939-03-15')), 'splitCzech');
+    assert.equal(resolveBorderEra(parseDateToDay('1940-08-05')), 'splitCzech');
+    assert.equal(resolveBorderEra(parseDateToDay('1940-08-06')), 'wartime');
+    assert.equal(resolveBorderEra(parseDateToDay('1945-08-15')), 'postwar');
+
+    // Tunisia is NOT suppressed by Desert War morph track during 1940-42 Vichy rule
+    assert.equal(isHandledByMorphTrack('788', parseDateToDay('1941-06-01')), false);
+    assert.equal(isHandledByMorphTrack('788', parseDateToDay('1942-11-07')), false);
+    assert.equal(isHandledByMorphTrack('788', parseDateToDay('1943-02-20')), true);
+    assert.equal(isHandledByMorphTrack('434', parseDateToDay('1941-06-01')), true);
+
+    // Italian Eritrea (232) and Somaliland (706) keep Italian fills even when aliased to Ethiopia (231)
+    assert.equal(resolveCountryBaseFill('232', '231', 'classic'), getCountryBaseFill('380', 'classic'));
+    assert.equal(resolveCountryBaseFill('706', '231', 'classic'), getCountryBaseFill('380', 'classic'));
+    assert.equal(resolveCountryBaseFill('232', '231', 'colorblind'), getCountryBaseFill('380', 'colorblind'));
+    assert.notEqual(resolveCountryBaseFill('232', '231', 'classic'), getCountryBaseFill('231', 'classic'));
+    // Microstate without explicit COUNTRY_BASE_FILL entry falls back cleanly to aliased profileId
+    assert.equal(resolveCountryBaseFill('234', '826', 'classic'), getCountryBaseFill('826', 'classic'));
   });
 });

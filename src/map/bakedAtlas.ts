@@ -28,10 +28,10 @@ import {
   NAVAL_ROUTES,
   UK_STAGING_MARKERS,
 } from '../data/operations';
-import { getCountryBaseFill } from '../utils/colors';
+import { resolveCountryBaseFill } from '../utils/colors';
 import { parseDateToDay } from '../utils/time';
 import { GLOBAL_D3_PROJ, projectGlobal } from './projection';
-import { DDAY_BEACHES, OCEAN_LABELS } from './constants';
+import { DDAY_BEACHES, OCEAN_LABELS, resolveCanonicalTopoId } from './constants';
 import {
   buildGhostOutlinesByBenchmark,
   computePointsBBox,
@@ -98,21 +98,25 @@ export function buildBakedGlobalAtlas() {
       (dissolveKorea && KOREA_BLOC.has(idA) && KOREA_BLOC.has(idB));
 
     const m = mesh(topoCountries, topoCountries.objects.countries, (a, b) => {
-      const idA = a.id ? String(a.id).padStart(3, '0') : '';
-      const idB = b.id ? String(b.id).padStart(3, '0') : '';
+      const nameA = (a.properties as { name?: string } | undefined)?.name;
+      const nameB = (b.properties as { name?: string } | undefined)?.name;
+      const idA = resolveCanonicalTopoId(a.id, nameA);
+      const idB = resolveCanonicalTopoId(b.id, nameB);
       if (idA === '010' || idB === '010') return false;
       if (a === b) return true;
+      if (idA && idA === idB) return false;
       return !sameBloc(idA, idB);
     });
     return new Path2D(pathStr(m) || '');
   };
 
   const bordersPre1939Path = buildHistoricalBorderMesh(true, true, false);
+  const bordersSplitCzechPath = buildHistoricalBorderMesh(false, true, false);
   const bordersWartimePath = buildHistoricalBorderMesh(false, true, true);
   const bordersPostWarPath = buildHistoricalBorderMesh(true, false, true);
 
   const countries = filteredCountries.map((f) => {
-    const cid = f.id ? String(f.id).padStart(3, '0') : '';
+    const cid = resolveCanonicalTopoId(f.id, f.properties?.name);
     const profile = getCountryById(cid || undefined, f.properties?.name);
     const d = pathStr(f) || '';
     const bounds = pathStr.bounds(f);
@@ -121,7 +125,7 @@ export function buildBakedGlobalAtlas() {
       id: cid || f.properties?.name || '',
       name: f.properties?.name || '',
       profile,
-      baseFill: profile ? getCountryBaseFill(profile.id) : getCountryBaseFill(cid),
+      baseFill: resolveCountryBaseFill(cid, profile?.id, 'classic'),
       path2D: p2d,
       bbox: [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]] as [number, number, number, number],
     };
@@ -136,12 +140,12 @@ export function buildBakedGlobalAtlas() {
   const chinaPath = countries.find((c) => c.id === '156')?.path2D || null;
 
   const combinePaths = (ids: string[]): Path2D | null => {
+    const idSet = new Set(ids);
     const p = new Path2D();
     let count = 0;
-    for (const id of ids) {
-      const found = countries.find((c) => c.id === id);
-      if (found) {
-        p.addPath(found.path2D);
+    for (const c of countries) {
+      if (idSet.has(c.id)) {
+        p.addPath(c.path2D);
         count++;
       }
     }
@@ -325,6 +329,7 @@ export function buildBakedGlobalAtlas() {
     landPath,
     graticulePath,
     bordersPre1939Path,
+    bordersSplitCzechPath,
     bordersWartimePath,
     bordersPostWarPath,
     countries,

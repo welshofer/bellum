@@ -1,4 +1,4 @@
-import { CartographicPalette, getCountryBaseFill } from '../utils/colors';
+import { CartographicPalette, getCountryBaseFill, resolveCountryBaseFill } from '../utils/colors';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { WORLD_CACHE_SCALE, WORLD_H, WORLD_W } from './projection';
@@ -115,7 +115,7 @@ export function renderWorldBaseCanvas(
       wb.fillStyle =
         palette === 'classic'
           ? c.baseFill
-          : getCountryBaseFill(c.profile ? c.profile.id : c.id, palette);
+          : resolveCountryBaseFill(c.id, c.profile?.id, palette);
       wb.fill(c.path2D);
     }
 
