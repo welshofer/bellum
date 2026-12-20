@@ -82,11 +82,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'How did German Panzer divisions overcome France’s heavily fortified Maginot Line in May 1940?',
     options: [
       'By demolishing its concrete bunkers with atomic weapons',
-      'By attacking through the dense Ardennes Forest around its northern end',
       'By landing an amphibious fleet near Marseille',
+      'By attacking through the dense Ardennes Forest around its northern end',
       'By tunneling beneath the Swiss Alps',
     ],
-    correctIndex: 1,
+    correctIndex: 2,
     explanation: 'Guderian and Rommel pushed Panzers through the wooded Ardennes at Sedan and Dinant—bypassing the Maginot Line entirely and slicing to the English Channel ("The Sickle Cut").',
   },
   {
@@ -98,11 +98,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'Which defensive technology gave RAF Fighter Command a decisive early-warning edge during the Battle of Britain?',
     options: [
       'Long-range ballistic V-2 rockets',
-      'The Chain Home coastal radar network',
-      'Nuclear-powered aircraft carriers',
       'Jet-propelled strategic bombers',
+      'Nuclear-powered aircraft carriers',
+      'The Chain Home coastal radar network',
     ],
-    correctIndex: 1,
+    correctIndex: 3,
     explanation: 'Chain Home radar let the RAF vector scarce Spitfires and Hurricanes directly onto incoming Luftwaffe formations instead of wasting fuel on blind standing patrols.',
   },
   {
@@ -113,12 +113,12 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     camera: { center: [29.0, 52.5], zoom: 3.3 },
     prompt: 'Which major natural terrain barrier physically split German Army Group Center from Army Group South during Operation Barbarossa?',
     options: [
-      'The Pripyat Marshes',
+      'The Apennine Spine',
       'The Qattara Depression',
       'The Pyrenees Mountains',
-      'The Apennine Spine',
+      'The Pripyat Marshes',
     ],
-    correctIndex: 0,
+    correctIndex: 3,
     explanation: 'The vast, roadless Pripyat Marshes on the Belarus–Ukraine border forced Germany to divide its 1941 invasion into separated northern and southern avenues.',
   },
   {
@@ -129,12 +129,12 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     camera: { center: [202.05, 21.35], zoom: 3.6 },
     prompt: 'Although Japan’s Pearl Harbor raid devastated Battleship Row, what crucial American naval assets escaped untouched?',
     options: [
-      'All U.S. Pacific Fleet aircraft carriers (which were at sea)',
-      'The entire U.S. Asiatic Fleet in Manila',
       'British battleships Prince of Wales and Repulse',
+      'The entire U.S. Asiatic Fleet in Manila',
+      'All U.S. Pacific Fleet aircraft carriers (which were at sea)',
       'U.S. Arctic convoys at Murmansk',
     ],
-    correctIndex: 0,
+    correctIndex: 2,
     explanation: 'USS Enterprise, Lexington, and Saratoga were away from Pearl Harbor on December 7—and Japan also left the drydocks and 4.5 million barrels of fuel oil intact.',
   },
   {
@@ -162,11 +162,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'Why could Erwin Rommel’s Afrika Korps NOT outflank Montgomery’s Eighth Army at El Alamein?',
     options: [
       'The Nile River ran west of El Alamein',
-      'The impassable salt marshes and cliffs of the Qattara Depression blocked the southern flank',
       'The Maginot Line extended into Egypt',
+      'The impassable salt marshes and cliffs of the Qattara Depression blocked the southern flank',
       'Heavy Arctic blizzards froze the desert roads',
     ],
-    correctIndex: 1,
+    correctIndex: 2,
     explanation: 'Just 40 miles wide between the Mediterranean and the Qattara Depression’s salt quicksand, El Alamein prevented Rommel’s famous desert flanking maneuvers.',
   },
   {
@@ -178,11 +178,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'In November 1942, how did Soviet Operation Uranus trap Germany’s entire 6th Army at Stalingrad?',
     options: [
       'By capturing Berlin from the north',
-      'By launching twin armored pincers through weaker Romanian flanks north and south of the city',
-      'By blowing up the Volga River bridges',
       'By signing an armistice with Finland',
+      'By blowing up the Volga River bridges',
+      'By launching twin armored pincers through weaker Romanian flanks north and south of the city',
     ],
-    correctIndex: 1,
+    correctIndex: 3,
     explanation: 'Zhukov and Vasilevsky struck the overstretched Axis allied flanks outside Stalingrad, snapping a steel ring around 280,000 Axis troops in just four days.',
   },
   {
@@ -242,11 +242,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'Which 1944 battles on the mountainous India–Burma border shattered Japan’s attempt to invade British India?',
     options: [
       'Guadalcanal and Tarawa',
-      'Imphal and Kohima',
       'Shanghai and Wuhan',
+      'Imphal and Kohima',
       'Leyte Gulf and Peleliu',
     ],
-    correctIndex: 1,
+    correctIndex: 2,
     explanation: 'Resupplied by Allied C-47 airlifts over the jungle hills, Slim’s British-Indian 14th Army inflicted Imperial Japan’s worst land defeat up to that point at Imphal and Kohima.',
   },
   {
@@ -274,11 +274,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'What massive military offensive erupted on August 9, 1945—the very same day the atomic bomb fell on Nagasaki?',
     options: [
       'The Allied landing at Normandy',
-      'The Soviet invasion of Japanese-held Manchuria (Operation August Storm)',
-      'The Battle of Leyte Gulf',
       'The Battle of Okinawa',
+      'The Battle of Leyte Gulf',
+      'The Soviet invasion of Japanese-held Manchuria (Operation August Storm)',
     ],
-    correctIndex: 1,
+    correctIndex: 3,
     explanation: 'Honoring Stalin’s Yalta promise 3 months after V-E Day, 1.5 million Red Army troops crushed Japan’s Kwantung Army in Manchuria—ending Tokyo’s last hope of Soviet mediation.',
   },
   {
@@ -305,12 +305,12 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     camera: { center: [7.0, 50.4], zoom: 4.4 },
     prompt: 'What 1936 gamble saw Hitler march Wehrmacht troops into a demilitarized buffer zone in defiance of the Treaty of Versailles?',
     options: [
-      'The Remilitarization of the Rhineland',
-      'The Invasion of Finland',
       'The Occupation of Iceland',
+      'The Invasion of Finland',
+      'The Remilitarization of the Rhineland',
       'The Blockade of Gibraltar',
     ],
-    correctIndex: 0,
+    correctIndex: 2,
     explanation: 'Hitler ordered German troops to retreat immediately if France resisted—when Britain and France did nothing, Hitler concluded the democracies lacked the will to stop him.',
   },
   {
@@ -337,12 +337,12 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     camera: { center: [118.6, 47.7], zoom: 3.1 },
     prompt: 'How did Georgy Zhukov’s decisive Soviet victory over Japan at Khalkhin Gol (August 1939) reshape global WWII strategy?',
     options: [
-      'It convinced Japan to sign a neutrality pact with Moscow and pivot south toward Southeast Asia & Pearl Harbor',
+      'It brought Australia into the Axis alliance',
       'It forced the USSR to surrender Vladivostok',
       'It ended the Chinese Civil War permanently',
-      'It brought Australia into the Axis alliance',
+      'It convinced Japan to sign a neutrality pact with Moscow and pivot south toward Southeast Asia & Pearl Harbor',
     ],
-    correctIndex: 0,
+    correctIndex: 3,
     explanation: 'Stunned by Soviet armored encirclement tactics, Tokyo abandoned its "Strike North" Siberia plan—allowing Stalin to transfer Siberian divisions west to save Moscow in December 1941!',
   },
   {
@@ -354,11 +354,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'What secret protocol was hidden inside the August 1939 Nazi–Soviet (Molotov–Ribbentrop) Non-Aggression Pact?',
     options: [
       'A plan to invade the United States together',
-      'A secret agreement dividing Poland, the Baltic States, and Bessarabia into German and Soviet spheres',
       'An alliance to free Czechoslovakia',
+      'A secret agreement dividing Poland, the Baltic States, and Bessarabia into German and Soviet spheres',
       'A joint naval blockade of Japan',
     ],
-    correctIndex: 1,
+    correctIndex: 2,
     explanation: 'Hitler secured his eastern flank to invade Poland on September 1, while Stalin seized eastern Poland on September 17 and annexed Estonia, Latvia, and Lithuania in 1940.',
   },
   {
@@ -385,12 +385,12 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     camera: { center: [103.8, 1.4], zoom: 3.5 },
     prompt: 'Why did "Fortress Singapore" collapse in just 7 days to an outnumbered Japanese army in February 1942?',
     options: [
-      'British defenses anticipated a naval attack from the sea, while Yamashita’s bicycle troops swept overland down Malaya',
-      'A volcanic eruption destroyed the harbor',
       'Germany bombed Singapore from Greece',
+      'A volcanic eruption destroyed the harbor',
+      'British defenses anticipated a naval attack from the sea, while Yamashita’s bicycle troops swept overland down Malaya',
       'The British garrison ran out of rifles before the war started',
     ],
-    correctIndex: 0,
+    correctIndex: 2,
     explanation: 'More than 80,000 British, Indian, and Australian troops surrendered—Churchill called it "the worst disaster and largest capitulation in British history," shattering European colonial prestige in Asia.',
   },
   {
@@ -417,12 +417,12 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     camera: { center: [-0.74, 52.0], zoom: 4.6 },
     prompt: 'What breakthrough achieved by Polish mathematicians and Alan Turing’s team at Bletchley Park gave the Allies "Ultra" intelligence?',
     options: [
-      'Breaking Germany’s supposedly unbreakable Enigma cipher machine codes',
+      'Capturing Tokyo’s diplomatic headquarters',
       'Inventing underwater fiber-optic cables',
       'Building the first supersonic spy jet',
-      'Capturing Tokyo’s diplomatic headquarters',
+      'Breaking Germany’s supposedly unbreakable Enigma cipher machine codes',
     ],
-    correctIndex: 0,
+    correctIndex: 3,
     explanation: 'Building on pre-war Polish breakthroughs (Marian Rejewski), Bletchley Park’s electromechanical Bombes decrypted German U-boat and Wehrmacht messages—helping win the Atlantic, El Alamein, and D-Day.',
   },
   {
@@ -450,11 +450,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'What long-term domestic impact did the combat record of the African-American Tuskegee Airmen ("Red Tails") help accelerate?',
     options: [
       'The immediate repeal of the Lend-Lease Act',
-      'President Truman’s 1948 Executive Order 9981 desegregating the U.S. Armed Forces',
-      'The relocation of NATO headquarters to Italy',
       'The creation of the Maginot Line',
+      'The relocation of NATO headquarters to Italy',
+      'President Truman’s 1948 Executive Order 9981 desegregating the U.S. Armed Forces',
     ],
-    correctIndex: 1,
+    correctIndex: 3,
     explanation: 'Fighting for the "Double V" (Victory over Fascism abroad and Victory over racism at home), the 332nd Fighter Group’s stellar bomber-escort record helped dismantle military segregation.',
   },
   {
