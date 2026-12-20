@@ -40,7 +40,8 @@ export const MAX_DAY = parseDateToDay(MAX_DATE_STR);
 export const TOTAL_DAYS = MAX_DAY - MIN_DAY;
 
 export function dayToDate(day: number): Date {
-  return new Date(Math.round(day) * DAY_MS);
+  const safeDay = Number.isFinite(day) ? Math.floor(day) : MIN_DAY;
+  return new Date(safeDay * DAY_MS);
 }
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -80,23 +81,31 @@ export function smoothstep(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+const PHASE_CHINA_WAR_DAY = parseDateToDay('1937-07-07');
+const PHASE_EUROPE_WAR_DAY = parseDateToDay('1939-09-01');
+const PHASE_GLOBAL_WAR_DAY = parseDateToDay('1941-12-07');
+const PHASE_TIDE_TURNS_DAY = parseDateToDay('1943-02-02');
+const PHASE_ALLIED_VICTORY_DAY = parseDateToDay('1944-06-06');
+const PHASE_POST_WAR_DAY = parseDateToDay('1945-09-03');
+
 export function getWarPhase(day: number): { label: string; color: string; sub: string } {
-  if (day < parseDateToDay('1937-07-07')) {
+  const safeDay = Number.isFinite(day) ? day : MIN_DAY;
+  if (safeDay < PHASE_CHINA_WAR_DAY) {
     return { label: 'MANCHURIA & RISE OF AXIS', color: '#c98842', sub: 'Japan in Manchuria, Ethiopia & Rearmament (1931–1937)' };
   }
-  if (day < parseDateToDay('1939-09-01')) {
+  if (safeDay < PHASE_EUROPE_WAR_DAY) {
     return { label: 'WAR IN CHINA & APPEASEMENT', color: '#d4a353', sub: 'Sino-Japanese War, Anschluss & Munich (1937–1939)' };
   }
-  if (day < parseDateToDay('1941-12-07')) {
+  if (safeDay < PHASE_GLOBAL_WAR_DAY) {
     return { label: 'EUROPE & AFRICA AFLAME', color: '#c84b4b', sub: 'Poland, Blitzkrieg, North Africa & Barbarossa (1939–1941)' };
   }
-  if (day < parseDateToDay('1943-02-02')) {
+  if (safeDay < PHASE_TIDE_TURNS_DAY) {
     return { label: 'GLOBAL TOTAL WAR', color: '#b93838', sub: 'Pearl Harbor, Singapore, Midway, El Alamein & Stalingrad' };
   }
-  if (day < parseDateToDay('1944-06-06')) {
+  if (safeDay < PHASE_ALLIED_VICTORY_DAY) {
     return { label: 'THE TIDE TURNS', color: '#5c93c4', sub: 'Atlantic Victory, Italy, Kursk, Island Hopping & Imphal' };
   }
-  if (day < parseDateToDay('1945-09-03')) {
+  if (safeDay < PHASE_POST_WAR_DAY) {
     return { label: 'ALLIED VICTORY (V-E & V-J)', color: '#3b82c4', sub: 'Normandy, Leyte, Berlin, Iwo Jima, Okinawa & Japan Surrender' };
   }
   return { label: 'POST-WAR WORLD', color: '#8f7dc8', sub: 'Occupation Zones, Divided Korea & Dawn of the Cold War' };
