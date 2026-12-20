@@ -92,6 +92,7 @@ import {
   YUGO_PARTISAN_START,
   isFrontCanvasBaseOccupation,
   isHandledByMorphTrack,
+  resolveBorderEra,
 } from '../map/constants';
 import {
   WorldBBox,
@@ -1039,10 +1040,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         }
 
         if (ly.political) {
+          const borderEra = resolveBorderEra(day);
           const activeBordersPath =
-            day < PRAGUE_DAY
+            borderEra === 'pre1939'
               ? bk.bordersPre1939Path
-              : day < KOREA_SPLIT_DAY
+              : borderEra === 'splitCzech'
+              ? bk.bordersSplitCzechPath
+              : borderEra === 'wartime'
               ? bk.bordersWartimePath
               : bk.bordersPostWarPath;
           ctx.strokeStyle = themeSpec.borderStroke;

@@ -63,6 +63,7 @@ export const VICHY_START = parseDateToDay('1940-06-22');
 export const VICHY_NAFRICA_END = parseDateToDay('1942-11-07');
 export const VICHY_END = parseDateToDay('1942-11-10');
 export const ROM_BESS_DAY = parseDateToDay('1940-06-28');
+export const BALTIC_ANNEX_DAY = parseDateToDay('1940-08-06');
 export const BALKANS_START = parseDateToDay('1941-04-06');
 export const BALKANS_END = parseDateToDay('1941-06-05');
 export const BARBAROSSA_DAY = parseDateToDay('1941-06-22');
@@ -89,6 +90,47 @@ export const VIENNA_AWARD_END = parseDateToDay('1944-10-25');
 export const PACIFIC_NODES_START = parseDateToDay('1941-11-15');
 export const YUGO_PARTISAN_START = parseDateToDay('1942-11-01');
 
+const UNNAMED_TOPO_NAME_TO_ID: Record<string, string> = {
+  Kosovo: '688',
+  'N. Cyprus': '196',
+  Somaliland: '706',
+  'Siachen Glacier': '356',
+};
+
+/**
+ * Resolves a Natural Earth TopoJSON feature's canonical 3-digit numeric ISO ID,
+ * mapping unnamed disputed territories (Kosovo, N. Cyprus, Somaliland, Siachen Glacier)
+ * onto their historical 1931-1946 parent entities.
+ */
+export function resolveCanonicalTopoId(
+  id: string | number | undefined | null,
+  name?: string
+): string {
+  if (id !== undefined && id !== null && String(id).trim() !== '') {
+    return String(id).padStart(3, '0');
+  }
+  if (name && UNNAMED_TOPO_NAME_TO_ID[name]) {
+    return UNNAMED_TOPO_NAME_TO_ID[name];
+  }
+  return '';
+}
+
+export type HistoricalBorderEra = 'pre1939' | 'splitCzech' | 'wartime' | 'postwar';
+
+/**
+ * Maps any timeline day onto the exact historical border dissolution mesh:
+ * - pre1939: unified Czechoslovakia, unified Korea, independent Baltic States
+ * - splitCzech (Mar 15 1939..Aug 5 1940): Slovakia separated, Baltic States still independent
+ * - wartime (Aug 6 1940..Aug 14 1945): Baltic States/Bessarabia dissolved into USSR, unified Korea
+ * - postwar (Aug 15 1945+): restored Czechoslovakia, divided Korea (38th parallel)
+ */
+export function resolveBorderEra(day: number): HistoricalBorderEra {
+  if (day < PRAGUE_DAY) return 'pre1939';
+  if (day < BALTIC_ANNEX_DAY) return 'splitCzech';
+  if (day < KOREA_SPLIT_DAY) return 'wartime';
+  return 'postwar';
+}
+
 /** Countries whose active wartime occupation is painted smoothly by a morphing frontline track. */
 export function isHandledByMorphTrack(countryId: string, day: number): boolean {
   if (countryId === '156' && day >= CHINA_START && day <= VJ_DAY) return true;
@@ -109,7 +151,10 @@ export function isHandledByMorphTrack(countryId: string, day: number): boolean {
   ) {
     return day >= BALKANS_START && day <= BALKANS_END;
   }
-  if ((countryId === '434' || countryId === '818' || countryId === '788') && day >= AFRICA_START && day <= AFRICA_END) {
+  if ((countryId === '434' || countryId === '818') && day >= AFRICA_START && day <= AFRICA_END) {
+    return true;
+  }
+  if (countryId === '788' && day > VICHY_NAFRICA_END && day <= AFRICA_END) {
     return true;
   }
   if (countryId === '231' && day >= EAST_AFRICA_START && day <= EAST_AFRICA_END) {
