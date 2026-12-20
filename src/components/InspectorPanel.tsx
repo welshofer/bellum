@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Anchor,
   BookOpen,
@@ -145,6 +145,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
 }) => {
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const viewKey = getInspectorViewKey(selected);
+  const [handoutNotice, setHandoutNotice] = useState<{ text: string; isError: boolean } | null>(null);
+  const handoutNoticeTimerRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(handoutNoticeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (bodyScrollRef.current) {
@@ -1108,15 +1116,52 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               </div>
               <button
                 onClick={() => {
-                  void import('../utils/exportHandout').then(({ openPrintableChapterHandout }) => {
-                    openPrintableChapterHandout(activeChapter);
-                  });
+                  // Pre-open blank tab synchronously inside user click gesture so Safari/Firefox/Chrome popup blockers allow it
+                  let preWin: Window | null = null;
+                  try {
+                    preWin = window.open('', '_blank');
+                    if (preWin) preWin.opener = null;
+                  } catch {
+                    preWin = null;
+                  }
+                  const showNotice = (text: string, isError = false) => {
+                    setHandoutNotice({ text, isError });
+                    window.clearTimeout(handoutNoticeTimerRef.current);
+                    handoutNoticeTimerRef.current = window.setTimeout(() => setHandoutNotice(null), 3500);
+                  };
+                  void import('../utils/exportHandout')
+                    .then(({ openPrintableChapterHandout }) => {
+                      const mode = openPrintableChapterHandout(activeChapter, preWin);
+                      if (mode === 'downloaded') {
+                        showNotice('Popup blocked — saved printable study guide (.html)');
+                      }
+                    })
+                    .catch(() => {
+                      try {
+                        preWin?.close();
+                      } catch {
+                        // Ignore close failures
+                      }
+                      showNotice('Could not generate study handout — try again', true);
+                    });
                 }}
                 className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-[#0f1724]/85 hover:bg-[#162234] border border-[#d4a857]/40 hover:border-[#f5cc74]/75 font-mono-tech text-[10.5px] font-semibold text-[#f5d58c] transition cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print Chapter {activeChapter.number} Study Handout</span>
               </button>
+              {handoutNotice && (
+                <div
+                  role={handoutNotice.isError ? 'alert' : 'status'}
+                  className={`text-[10.5px] font-mono-tech px-2 py-1 rounded border ${
+                    handoutNotice.isError
+                      ? 'border-[#ff7878]/50 bg-[#2a0f14]/85 text-[#ffd2d2]'
+                      : 'border-[#d4a857]/40 bg-[#1a160c]/85 text-[#f5d58c]'
+                  }`}
+                >
+                  {handoutNotice.text}
+                </div>
+              )}
             </div>
 
             {/* Active Right Now Feed */}

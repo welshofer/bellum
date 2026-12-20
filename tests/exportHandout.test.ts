@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { getPrimarySourceForChapter } from '../src/data/primarySources';
 import {
@@ -214,5 +216,77 @@ describe('printable classroom lesson handout generator', () => {
     assert.equal(byChapter.get('ch-07-midway-guadalcanal')?.has('ev-torch'), false);
     assert.ok(byChapter.get('ch-08-alamein-stalingrad-torch')?.has('ev-el-alamein'));
     assert.ok(byChapter.get('ch-08-alamein-stalingrad-torch')?.has('ev-torch'));
+  });
+
+  it('uses preopened synchronous tab, detects closed windows, and handles async export errors (REL-3)', () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const origDocument = (globalThis as Record<string, unknown>).document;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+
+    let windowOpenCalls = 0;
+    let downloadClicks = 0;
+    let navigatedUrl = '';
+    try {
+      (globalThis as Record<string, unknown>).window = {
+        open: () => {
+          windowOpenCalls++;
+          return null;
+        },
+        setTimeout: () => 1,
+      };
+      (globalThis as Record<string, unknown>).document = {
+        createElement: () => ({
+          href: '',
+          download: '',
+          click: () => {
+            downloadClicks++;
+          },
+        }),
+      };
+      URL.createObjectURL = () => 'blob:preopened-handout';
+      URL.revokeObjectURL = () => {};
+
+      // 1. Open preopened tab is navigated directly without a second window.open call
+      const openTab = {
+        closed: false,
+        opener: null,
+        location: {
+          href: '',
+          replace: (u: string) => {
+            navigatedUrl = u;
+          },
+        },
+        close: () => {},
+      } as unknown as Window;
+      assert.equal(openPrintableChapterHandout(CLASSROOM_CHAPTERS[0], openTab), 'printed');
+      assert.equal(windowOpenCalls, 0);
+      assert.equal(navigatedUrl, 'blob:preopened-handout');
+      assert.equal(downloadClicks, 0);
+
+      // 2. Already-closed preopened tab falls back cleanly to sanitized download
+      const closedTab = {
+        closed: true,
+        opener: null,
+        location: { href: '', replace: () => {} },
+        close: () => {},
+      } as unknown as Window;
+      assert.equal(openPrintableChapterHandout(CLASSROOM_CHAPTERS[0], closedTab), 'downloaded');
+      assert.equal(downloadClicks, 1);
+    } finally {
+      (globalThis as Record<string, unknown>).window = origWindow;
+      (globalThis as Record<string, unknown>).document = origDocument;
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+
+    // Verify synchronous pre-open + .catch() error handling in InspectorPanel and ClassroomSidebar
+    const inspectorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'), 'utf8');
+    const sidebarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'), 'utf8');
+    assert.match(inspectorSrc, /preWin = window\.open\('', '_blank'\)/);
+    assert.match(inspectorSrc, /openPrintableChapterHandout\(activeChapter, preWin\)/);
+    assert.match(inspectorSrc, /preWin\?\.close\(\)/);
+    assert.match(sidebarSrc, /CSV export failed/);
+    assert.match(sidebarSrc, /Markdown export failed/);
   });
 });

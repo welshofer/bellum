@@ -184,31 +184,36 @@ export function buildChapterHandoutHtml(
  * Opens a self-contained printable study guide for the active WWII chapter
  * (falls back cleanly to downloading an .html study guide if popups are blocked).
  */
-export function openPrintableChapterHandout(chapter: ClassroomChapter): 'printed' | 'downloaded' {
+export function openPrintableChapterHandout(
+  chapter: ClassroomChapter,
+  preopenedWindow?: Window | null
+): 'printed' | 'downloaded' {
   const quote = getPrimarySourceForChapter(chapter.id);
   const battles = getBattlesForChapter(chapter, 8);
   const html = buildChapterHandoutHtml(chapter, quote, battles);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const blobUrl = URL.createObjectURL(blob);
 
-  let win: Window | null = null;
-  try {
-    // Open without 'noopener' feature string because WHATWG HTML returns null even on success
-    // when 'noopener' is set; immediately sever win.opener before navigating to the CSP-hardened blob.
-    win = window.open('', '_blank');
-  } catch {
-    win = null;
+  let win: Window | null = preopenedWindow ?? null;
+  if (!win) {
+    try {
+      // Open without 'noopener' feature string because WHATWG HTML returns null even on success
+      // when 'noopener' is set; immediately sever win.opener before navigating to the CSP-hardened blob.
+      win = window.open('', '_blank');
+    } catch {
+      win = null;
+    }
   }
-  if (win) {
+  if (win && !win.closed && win.location) {
     try {
       win.opener = null;
     } catch {
       // Ignore read-only opener implementations in restricted frames
     }
     try {
-      if (win.location && typeof win.location.replace === 'function') {
+      if (typeof win.location.replace === 'function') {
         win.location.replace(blobUrl);
-      } else if (win.location) {
+      } else {
         win.location.href = blobUrl;
       }
       window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
