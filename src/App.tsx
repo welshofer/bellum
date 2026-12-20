@@ -37,6 +37,7 @@ import { FACTION_SPOTLIGHTS, FactionSpotlight } from './utils/factionFilter';
 import { computeBattleReplayPlan } from './utils/relations';
 import { MapThemeId, isValidMapTheme } from './utils/mapThemes';
 import {
+  computeBottomDockOffsets,
   computeStoryCardInsets,
   computeTopHudOffsets,
   formatLiveRegionAnnouncement,
@@ -171,6 +172,7 @@ export function App() {
   const [ghostBenchmark, setGhostBenchmark] = useState<GhostBenchmarkId>(initialParams.ghostBenchmark);
   const [showTelemetry, setShowTelemetry] = useState<boolean>(initialParams.stats);
   const [telemetryHeight, setTelemetryHeight] = useState<number>(0);
+  const [timelineHeight, setTimelineHeight] = useState<number>(106);
   const [activeCameraId, setActiveCameraId] = useState<string>(
     initialParams.cam?.id || (initialParams.viewport ? 'custom' : 'global-world')
   );
@@ -364,6 +366,16 @@ export function App() {
   const leftPanelVisible = !presentationMode && leftOpen;
   const rightPanelVisible =
     (!presentationMode && rightOpen) || (presentationMode && selected !== null);
+  const bottomDock = useMemo(
+    () =>
+      computeBottomDockOffsets({
+        timelineHeight,
+        telemetryOpen: showTelemetry && !presentationMode,
+        telemetryHeight,
+        presentationMode,
+      }),
+    [presentationMode, showTelemetry, telemetryHeight, timelineHeight]
+  );
   const storyCardInsets = useMemo(
     () =>
       computeStoryCardInsets({
@@ -371,8 +383,9 @@ export function App() {
         rightPanelVisible,
         telemetryOpen: showTelemetry && !presentationMode,
         telemetryHeight,
+        timelineHeight,
       }),
-    [leftPanelVisible, presentationMode, rightPanelVisible, showTelemetry, telemetryHeight]
+    [leftPanelVisible, presentationMode, rightPanelVisible, showTelemetry, telemetryHeight, timelineHeight]
   );
 
   const prevAutoFollowBeforeStoryRef = useRef<boolean>(false);
@@ -1072,6 +1085,7 @@ export function App() {
         ghostBenchmark={ghostBenchmark}
         telemetryOpen={showTelemetry && !presentationMode}
         telemetryHeight={telemetryHeight}
+        bottomClearancePx={bottomDock.dockClearancePx}
         trackedUnitId={trackedUnitId}
         onStopTracking={handleStopTracking}
         rulerActive={rulerActive}
@@ -1390,6 +1404,7 @@ export function App() {
         onClose={handleCloseTelemetry}
         leftSidebarOpen={!presentationMode && leftOpen}
         rightSidebarOpen={(!presentationMode && rightOpen) || (presentationMode && selected !== null)}
+        bottomPx={bottomDock.dockClearancePx}
         onHeightChange={setTelemetryHeight}
         palette={palette}
       />
@@ -1407,6 +1422,7 @@ export function App() {
         activeChapter={activeChapter}
         loopChapter={loopChapter}
         onToggleLoopChapter={handleToggleLoopChapter}
+        onHeightChange={setTimelineHeight}
       />
 
       {/* Global Atlas Fuzzy Search & Date Jump Command Palette (Lazy Chunk) */}

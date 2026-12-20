@@ -144,6 +144,18 @@ export function shouldApplyTargetCamera(
 }
 
 /**
+ * Returns true when a camera target should snap immediately without an animated
+ * transition (first deep-link mount before the view is initialized, or Reduced Motion).
+ */
+export function shouldSnapTargetCamera(
+  lastAppliedSeq: number,
+  initializedView: boolean,
+  reducedMotion: boolean
+): boolean {
+  return reducedMotion || (lastAppliedSeq === 0 && !initializedView);
+}
+
+/**
  * Adjusts a pan/zoom transform across a pure viewport resize so the exact world coordinate
  * currently at the center of the viewport stays centered without snapping back to old presets.
  */

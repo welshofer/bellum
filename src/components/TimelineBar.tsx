@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronLeft,
@@ -50,6 +50,7 @@ interface TimelineBarProps {
   activeChapter: ClassroomChapter;
   loopChapter: boolean;
   onToggleLoopChapter: () => void;
+  onHeightChange?: (heightPx: number) => void;
 }
 
 const SPEED_OPTIONS = [
@@ -134,8 +135,27 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   activeChapter,
   loopChapter,
   onToggleLoopChapter,
+  onHeightChange,
 }) => {
+  const dockRef = useRef<HTMLDivElement>(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el || !onHeightChange) return;
+    const report = () => onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    report();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(report);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', report);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', report);
+    };
+  }, [onHeightChange, presentationMode]);
   const datePickerRef = useRef<HTMLDivElement>(null);
   const dateTriggerRef = useRef<HTMLButtonElement>(null);
   const datePopoverRefs = useMemo(() => [datePickerRef, dateTriggerRef], []);
@@ -196,6 +216,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
 
   return (
     <div
+      ref={dockRef}
       className={`war-panel absolute bottom-3 left-3 right-3 z-30 rounded-xl px-4 transition-all ${
         presentationMode ? 'py-2.5' : 'py-3'
       }`}

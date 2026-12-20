@@ -27,6 +27,20 @@ export interface StoryCardInsetInput {
   rightPanelVisible: boolean;
   telemetryOpen: boolean;
   telemetryHeight: number;
+  timelineHeight?: number;
+}
+
+export interface BottomDockOffsetInput {
+  timelineHeight: number;
+  telemetryOpen: boolean;
+  telemetryHeight: number;
+  presentationMode: boolean;
+}
+
+export interface BottomDockOffsets {
+  dockClearancePx: number;
+  mapControlBottomPx: number;
+  storyCardBottomPx: number;
 }
 
 export interface StoryCardInsets {
@@ -81,14 +95,47 @@ export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
 }
 
 /**
+ * Computes dynamic bottom clearance above the TimelineBar dock (including wrapped
+ * multi-row docks on 768px tablets) so TelemetryBar, minimap, zoom controls, and
+ * StoryCaptionCard never collide with the timeline dock.
+ */
+export function computeBottomDockOffsets(input: BottomDockOffsetInput): BottomDockOffsets {
+  const safeTimelineH = Number.isFinite(input.timelineHeight) && input.timelineHeight > 0
+    ? Math.ceil(input.timelineHeight)
+    : 106;
+  // 12px bottom-3 dock offset + live dock height + 8px vertical breathing gap (min 126px on desktop)
+  const dockClearancePx = Math.max(126, safeTimelineH + 20);
+  const safeTelemetryH = Number.isFinite(input.telemetryHeight) && input.telemetryHeight > 0
+    ? Math.ceil(input.telemetryHeight)
+    : 0;
+  const mapControlBottomPx = input.presentationMode
+    ? dockClearancePx
+    : input.telemetryOpen
+    ? dockClearancePx + Math.max(122, safeTelemetryH) + 12
+    : dockClearancePx;
+  const storyCardBottomPx =
+    Math.max(128, dockClearancePx) + (input.telemetryOpen ? safeTelemetryH + 8 : 0);
+
+  return {
+    dockClearancePx,
+    mapControlBottomPx,
+    storyCardBottomPx,
+  };
+}
+
+/**
  * Computes viewport insets for StoryCaptionCard so it never collides with open
- * sidebars or an expanded TelemetryBar.
+ * sidebars, a wrapped TimelineBar, or an expanded TelemetryBar.
  */
 export function computeStoryCardInsets(input: StoryCardInsetInput): StoryCardInsets {
+  const dockBase =
+    typeof input.timelineHeight === 'number' && Number.isFinite(input.timelineHeight) && input.timelineHeight > 0
+      ? Math.max(128, Math.ceil(input.timelineHeight) + 20)
+      : 128;
   return {
     leftPx: input.leftPanelVisible ? 328 : 16,
     rightPx: input.rightPanelVisible ? 366 : 16,
-    bottomPx: 128 + (input.telemetryOpen ? Math.max(0, input.telemetryHeight) + 8 : 0),
+    bottomPx: dockBase + (input.telemetryOpen ? Math.max(0, input.telemetryHeight) + 8 : 0),
   };
 }
 
