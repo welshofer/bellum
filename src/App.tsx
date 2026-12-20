@@ -21,6 +21,7 @@ import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { DispatchToast } from './components/DispatchToast';
 import { StoryCaptionCard } from './components/StoryCaptionCard';
+import { ModalErrorBoundary } from './components/ErrorBoundary';
 import {
   BookmarkSaveOutcome,
   LessonBookmark,
@@ -1338,82 +1339,106 @@ export function App() {
 
       {/* Global Atlas Fuzzy Search & Date Jump Command Palette (Lazy Chunk) */}
       {searchOpen && (
-        <Suspense fallback={null}>
-          <LazySearchModal
-            isOpen={searchOpen}
-            onClose={() => setSearchOpen(false)}
-            onSelectEntry={handleSelectSearchEntry}
-            onJumpDirectDate={(isoDate) => {
-              setIsPlaying(false);
-              setDayBoth(parseDateToDay(isoDate));
-            }}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="Atlas Search"
+          onClose={() => setSearchOpen(false)}
+          onErrorToast={(msg) => showToast(msg, 'error', 3600)}
+        >
+          <Suspense fallback={null}>
+            <LazySearchModal
+              isOpen={searchOpen}
+              onClose={() => setSearchOpen(false)}
+              onSelectEntry={handleSelectSearchEntry}
+              onJumpDirectDate={(isoDate) => {
+                setIsPlaying(false);
+                setDayBoth(parseDateToDay(isoDate));
+              }}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {/* Interactive First-Time Quick-Start Tour (Lazy Chunk) */}
       {isTourVisible && (
-        <Suspense fallback={null}>
-          <LazyQuickStartTour
-            isOpen={true}
-            onDismiss={handleDismissTour}
-            onTryDDay={() => {
-              setIsPlaying(false);
-              setDayBoth(parseDateToDay('1944-06-06'));
-              flyTo([-0.75, 49.6], 6.4, 'west-uk');
-            }}
-            onTrySearch={() => {
-              handleDismissTour();
-              setSearchOpen(true);
-            }}
-            onTryCompareStats={() => {
-              handleDismissTour();
-              setDayBoth(parseDateToDay('1945-04-15'));
-              setShowAxisPeak(true);
-              setGhostBenchmark('peak-1942');
-              setShowTelemetry(true);
-            }}
-            onTryQuiz={() => {
-              handleDismissTour();
-              setIsPlaying(false);
-              setQuizOpen(true);
-            }}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="Quick-Start Tour"
+          onClose={handleDismissTour}
+          onErrorToast={(msg) => showToast(msg, 'error', 3600)}
+        >
+          <Suspense fallback={null}>
+            <LazyQuickStartTour
+              isOpen={true}
+              onDismiss={handleDismissTour}
+              onTryDDay={() => {
+                setIsPlaying(false);
+                setDayBoth(parseDateToDay('1944-06-06'));
+                flyTo([-0.75, 49.6], 6.4, 'west-uk');
+              }}
+              onTrySearch={() => {
+                handleDismissTour();
+                setSearchOpen(true);
+              }}
+              onTryCompareStats={() => {
+                handleDismissTour();
+                setDayBoth(parseDateToDay('1945-04-15'));
+                setShowAxisPeak(true);
+                setGhostBenchmark('peak-1942');
+                setShowTelemetry(true);
+              }}
+              onTryQuiz={() => {
+                handleDismissTour();
+                setIsPlaying(false);
+                setQuizOpen(true);
+              }}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {/* Interactive Classroom WWII Strategy Quiz Challenge (Lazy Chunk) */}
       {quizOpen && (
-        <Suspense fallback={null}>
-          <LazyQuizModal
-            isOpen={quizOpen}
-            onClose={() => setQuizOpen(false)}
-            onFocusQuestion={handleFocusQuizQuestion}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="Strategy Quiz"
+          onClose={() => setQuizOpen(false)}
+          onErrorToast={(msg) => showToast(msg, 'error', 3600)}
+        >
+          <Suspense fallback={null}>
+            <LazyQuizModal
+              isOpen={quizOpen}
+              onClose={() => setQuizOpen(false)}
+              onFocusQuestion={handleFocusQuizQuestion}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {/* Teacher Lesson Bookmarks & Snapshot Slide Deck Modal (Lazy Chunk) */}
       {bookmarksOpen && (
-        <Suspense fallback={null}>
-          <LazyBookmarkDeckModal
-            isOpen={bookmarksOpen}
-            onClose={() => setBookmarksOpen(false)}
-            bookmarks={bookmarks}
-            activeSlideId={activeSlideId}
-            defaultTitle={
-              selected
-                ? `${selected.data.name} (${formatDayISO(currentDay)})`
-                : `${activeChapter.title} (${formatDayISO(currentDay)})`
-            }
-            currentDateISO={formatDayISO(currentDay)}
-            onSaveCurrent={handleSaveBookmark}
-            onApplyBookmark={handleApplyBookmark}
-            onDeleteBookmark={handleDeleteBookmark}
-            onReplaceBookmarks={handleReplaceBookmarks}
-            onStartDeckPresentation={handleStartDeckPresentation}
-          />
-        </Suspense>
+        <ModalErrorBoundary
+          modalName="Lesson Slide Deck"
+          onClose={() => setBookmarksOpen(false)}
+          onErrorToast={(msg) => showToast(msg, 'error', 3600)}
+        >
+          <Suspense fallback={null}>
+            <LazyBookmarkDeckModal
+              isOpen={bookmarksOpen}
+              onClose={() => setBookmarksOpen(false)}
+              bookmarks={bookmarks}
+              activeSlideId={activeSlideId}
+              defaultTitle={
+                selected
+                  ? `${selected.data.name} (${formatDayISO(currentDay)})`
+                  : `${activeChapter.title} (${formatDayISO(currentDay)})`
+              }
+              currentDateISO={formatDayISO(currentDay)}
+              onSaveCurrent={handleSaveBookmark}
+              onApplyBookmark={handleApplyBookmark}
+              onDeleteBookmark={handleDeleteBookmark}
+              onReplaceBookmarks={handleReplaceBookmarks}
+              onStartDeckPresentation={handleStartDeckPresentation}
+            />
+          </Suspense>
+        </ModalErrorBoundary>
       )}
 
       {/* Teacher Quick Guide & Keyboard Shortcuts Modal */}
