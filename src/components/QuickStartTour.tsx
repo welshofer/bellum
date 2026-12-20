@@ -145,17 +145,21 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
 
         {/* Step progress dots */}
         <div className="flex items-center justify-between pt-1 border-t border-white/8">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-0.5">
             {steps.map((_, i) => (
               <button
                 key={i}
                 aria-label={`Go to tour step ${i + 1}`}
                 aria-current={i === step ? 'step' : undefined}
                 onClick={() => setStep(i)}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  i === step ? 'w-5 bg-[#f5cc74]' : 'w-1.5 bg-white/20 hover:bg-white/40'
-                }`}
-              />
+                className="min-w-[24px] min-h-[24px] flex items-center justify-center rounded-full cursor-pointer group"
+              >
+                <span
+                  className={`block h-1.5 rounded-full transition-all ${
+                    i === step ? 'w-5 bg-[#f5cc74]' : 'w-1.5 bg-white/25 group-hover:bg-white/50'
+                  }`}
+                />
+              </button>
             ))}
           </div>
           <button
