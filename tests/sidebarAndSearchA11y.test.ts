@@ -156,6 +156,33 @@ describe('SearchModal keyboard navigation, listbox ARIA & Help close label (USE-
     const tabIndexMatches = searchSrc.match(/role="option"\s+tabIndex=\{-1\}/g) || [];
     assert.equal(tabIndexMatches.length, 2, 'Both DATE JUMP and result options must set tabIndex={-1}');
     assert.match(searchSrc, /id="atlas-search-option-0"[\s\S]*?onMouseEnter=\{\(\) => setActiveIdx\(0\)\}/);
+
+    // FUNC-18: IME composition guard, safeActiveIdx clamping, no redundant 20ms timeout, Clear refocuses input
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'Enter',
+        isInputTarget: true,
+        queryLength: 2,
+        activeIdx: 0,
+        totalItems: 5,
+        isComposing: true,
+      }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveSearchModalKeyAction({
+        key: 'Escape',
+        isInputTarget: true,
+        queryLength: 2,
+        activeIdx: 0,
+        totalItems: 5,
+        isComposing: true,
+      }),
+      { type: 'none' }
+    );
+    assert.match(searchSrc, /const safeActiveIdx =/);
+    assert.doesNotMatch(searchSrc, /setTimeout\(\(\) => inputRef\.current\?\.focus\(\), 20\)/);
+    assert.match(searchSrc, /inputRef\.current\?\.focus\(\)/);
   });
 });
 

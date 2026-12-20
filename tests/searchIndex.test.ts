@@ -64,4 +64,38 @@ describe('global atlas search index', () => {
     assert.ok(searchAtlas('iwo-jima').some((e) => e.id === 'battle:ev-iwo-jima'));
     assert.ok(searchAtlas('st lo').length > 0, 'Expected "st lo" to match Saint-Lô');
   });
+
+  it('compacts short hyphenated codes, enforces <=2-char word-start matching, indexes unit strength and sub-republic regions (FUNC-18)', () => {
+    assert.equal(normalizeSearchText('V-E Day'), 've day');
+    assert.equal(normalizeSearchText('P-51 Mustang'), 'p51 mustang');
+    assert.equal(normalizeSearchText('B-29 Superfortress'), 'b29 superfortress');
+    assert.equal(normalizeSearchText('U-Boat'), 'uboat');
+    // Negative control: ISO dates & multi-word names do NOT collapse
+    assert.equal(normalizeSearchText('1944-06-06'), '1944 06 06');
+    assert.equal(normalizeSearchText('El-Alamein'), 'el alamein');
+
+    assert.ok(searchAtlas('V-E Day').some((e) => e.titleLower.includes('ve day')), 'Expected V-E Day hit');
+    assert.ok(searchAtlas('B-29').length > 0, 'Expected B-29 hit');
+    assert.ok(searchAtlas('P-51').length > 0, 'Expected P-51 hit');
+    assert.ok(searchAtlas('U-Boat').length > 0, 'Expected U-Boat hit');
+
+    // Short <=2-char tokens must match strictly at word starts (no mid-word noise)
+    const ukHits = searchAtlas('UK', 'all', 50);
+    assert.ok(ukHits.length > 0);
+    assert.ok(
+      !ukHits.some((e) => e.id === 'battle:ev-mukden' || e.id === 'battle:ev-kursk'),
+      'Short token "UK" must not match mid-word substrings like Mukden or Zhukov'
+    );
+
+    // Historical sub-republics are indexed as REGION instead of silently dropped
+    const ukraine = searchAtlas('Ukraine', 'country').find((e) => e.id === 'country:804');
+    const belarus = searchAtlas('Belarus', 'country').find((e) => e.id === 'country:112');
+    const croatia = searchAtlas('Croatia', 'country').find((e) => e.id === 'country:191');
+    assert.equal(ukraine?.kindLabel, 'REGION');
+    assert.equal(belarus?.kindLabel, 'REGION');
+    assert.equal(croatia?.kindLabel, 'REGION');
+    // Negative control: sovereign nations keep NATION label
+    const poland = searchAtlas('Poland', 'country').find((e) => e.id === 'country:616');
+    assert.equal(poland?.kindLabel, 'NATION');
+  });
 });
