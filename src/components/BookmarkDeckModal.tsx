@@ -65,6 +65,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const statusTimerRef = useRef<number>(0);
   const dialogPanelRef = useRef<HTMLDivElement>(null);
   const editTitleInputRef = useRef<HTMLInputElement>(null);
+  const editBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const importReaderRef = useRef<FileReader | null>(null);
 
   useFocusTrap(isOpen, dialogPanelRef);
@@ -109,10 +110,14 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
 
   if (!isOpen) return null;
 
-  const closeInlineEditor = () => {
+  const closeInlineEditor = (restoreFocus = true) => {
+    const prevId = editingId;
     setEditingId(null);
     setEditingTitle('');
     setEditingNote('');
+    if (restoreFocus && prevId) {
+      window.requestAnimationFrame(() => editBtnRefs.current[prevId]?.focus());
+    }
   };
 
   const handleSaveInlineEdit = (e: React.FormEvent) => {
@@ -166,12 +171,17 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   };
 
   const handleExport = () => {
-    const json = JSON.stringify(bookmarks, null, 2);
-    downloadTextFile(
-      json,
-      `bellum-lesson-deck-${currentDateISO}.json`,
-      'application/json;charset=utf-8'
-    );
+    try {
+      const json = JSON.stringify(bookmarks, null, 2);
+      downloadTextFile(
+        json,
+        `bellum-lesson-deck-${currentDateISO}.json`,
+        'application/json;charset=utf-8'
+      );
+      flashStatus(`Exported ${bookmarks.length} slides to JSON.`, 2200, 'ok');
+    } catch {
+      flashStatus('Export failed — browser blocked file download.', 3600, 'warn');
+    }
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -270,6 +280,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
           </div>
           <input
             type="text"
+            aria-label="New slide title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={defaultTitle}
@@ -279,6 +290,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
           <div className="flex gap-2">
             <input
               type="text"
+              aria-label="Teacher talking-point note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Optional teacher talking-point note for this slide…"
@@ -385,6 +397,9 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        ref={(el) => {
+                          editBtnRefs.current[bm.id] = el;
+                        }}
                         onClick={() => {
                           setEditingId(bm.id);
                           setEditingTitle(bm.title);
@@ -398,7 +413,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                       </button>
                       <button
                         onClick={() => {
-                          if (editingId === bm.id) closeInlineEditor();
+                          if (editingId === bm.id) closeInlineEditor(false);
                           const outcome = onDeleteBookmark(bm.id);
                           if (outcome === 'storage_error') {
                             flashStatus('Deleted for this session only — browser storage failed.', 3400, 'warn');
@@ -455,7 +470,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={closeInlineEditor}
+                          onClick={() => closeInlineEditor(true)}
                           className="px-2 py-1 rounded-lg border border-white/12 text-xs text-[#9aa6b5] hover:text-white cursor-pointer"
                         >
                           Cancel

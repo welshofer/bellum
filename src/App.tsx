@@ -809,7 +809,7 @@ export function App() {
   const handleDeleteBookmark = useCallback(
     (id: string): BookmarkSaveOutcome => {
       const { next, nextActiveSlideId, nextPresentingDeck, outcome } =
-        deleteBookmarkWithReconcile(bookmarks, id, activeSlideId, presentingDeck);
+        deleteBookmarkWithReconcile(bookmarks, id, activeSlideId, presentingDeck, undefined, true);
       setBookmarks(next);
       setActiveSlideId(nextActiveSlideId);
       if (nextPresentingDeck !== presentingDeck) {
