@@ -309,7 +309,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
     });
   };
   return (
-    <header className="war-panel absolute top-2.5 left-3 right-3 z-30 h-12 rounded-xl px-3 flex items-center justify-between gap-2">
+    <header className="war-panel absolute top-2.5 left-3 right-3 z-[35] h-12 rounded-xl px-3 flex items-center justify-between gap-2">
       {/* Left: Brand & Sidebar Toggle */}
       <div className="flex items-center gap-2 shrink-0">
         {!presentationMode && (
@@ -344,7 +344,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       </div>
 
       {/* Center: Quick Theater Camera Focus Pills with horizontal overflow scroll affordances */}
-      <div className="relative flex-1 min-w-0 flex items-center">
+      <div className="hidden sm:flex relative flex-1 min-w-0 items-center overflow-hidden">
         {presetScroll.left && (
           <button
             type="button"
