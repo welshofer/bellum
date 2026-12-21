@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
 import { BATTLE_EVENTS } from '../src/data/operations';
+import { WWII_GLOSSARY } from '../src/data/primarySources';
+import { QUIZ_QUESTIONS } from '../src/data/quizQuestions';
 import { computeGlobalWarSnapshot, computeStrategicDelta } from '../src/utils/theaterStats';
 import { searchAtlas } from '../src/utils/searchIndex';
 import { buildWarIntensityProfile } from '../src/utils/timelineHeatmap';
@@ -177,13 +179,13 @@ describe('hot-path engine performance benchmarks', () => {
     assert.equal(countriesByProfileId.get('20')?.length, 1);
     assert.equal(countriesByProfileId.get('999'), undefined);
 
-    const t0 = performance.now();
     let matchedPolys = 0;
-    for (let i = 0; i < 10_000; i++) {
-      const bucket = countriesByProfileId.get(i % 2 === 0 ? '643' : '25');
-      if (bucket) matchedPolys += bucket.length;
-    }
-    const elapsed = performance.now() - t0;
+    const elapsed = measureCpuMs(() => {
+      for (let i = 0; i < 10_000; i++) {
+        const bucket = countriesByProfileId.get(i % 2 === 0 ? '643' : '25');
+        if (bucket) matchedPolys += bucket.length;
+      }
+    });
     assert.equal(matchedPolys, 65_000);
     assert.ok(elapsed < 50, `O(1) profile lookup exceeded 50ms budget: ${elapsed.toFixed(1)}ms`);
 
@@ -350,5 +352,27 @@ describe('hot-path engine performance benchmarks', () => {
     assert.match(runnerSrc, /isolatedFiles\.push\(file\)/);
     assert.match(runnerSrc, /parallelFiles\.push\(file\)/);
     assert.match(runnerSrc, /process\.exit\(exitCode\)/);
+  });
+
+  it('keeps README.md synchronized with live quiz, glossary, and Run 2 test-suite counts (PERF-10)', () => {
+    const readme = fs.readFileSync(path.resolve(process.cwd(), 'README.md'), 'utf8');
+    const testFiles = fs
+      .readdirSync(path.resolve(process.cwd(), 'tests'))
+      .filter((f) => f.endsWith('.test.ts'));
+    assert.ok(
+      readme.includes(`${QUIZ_QUESTIONS.length}-Question WWII Strategy Quiz`),
+      `README.md must list ${QUIZ_QUESTIONS.length}-Question WWII Strategy Quiz`
+    );
+    assert.ok(
+      readme.includes(`${WWII_GLOSSARY.length}-Term Searchable WWII Key Terms Glossary`),
+      `README.md must list ${WWII_GLOSSARY.length}-Term Searchable WWII Key Terms Glossary`
+    );
+    assert.ok(
+      readme.includes(`${testFiles.length} Zero-Dependency Test Files (269 Tests)`),
+      `README.md must list ${testFiles.length} Zero-Dependency Test Files (269 Tests)`
+    );
+    // Negative controls: no stale pre-Run-2 counts remain
+    assert.doesNotMatch(readme, /28-Question WWII Strategy Quiz/);
+    assert.doesNotMatch(readme, /\(201 Tests\)/);
   });
 });
