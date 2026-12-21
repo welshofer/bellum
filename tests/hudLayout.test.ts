@@ -521,8 +521,46 @@ test('reconciles overlapping sidebars on resize, forwards dynamic bottomClearanc
 
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /reconcileSidebarsForWidth\(/);
-  assert.ok((appSrc.match(/bottomClearancePx=\{bottomDock\.dockClearancePx\}/g) || []).length >= 3);
+  assert.match(appSrc, /bottomClearancePx=\{bottomDock\.dockClearancePx\}/);
+  assert.ok((appSrc.match(/bottomClearancePx=\{bottomDock\.sidebarBottomPx\}/g) || []).length >= 2);
   assert.match(appSrc, /flyTo\(\[-0\.75, 49\.6\], 6\.4, 'custom'\)/);
   assert.match(appSrc, /onTryCompareStats=\{\(\) => \{\s*handleDismissTour\(\);\s*setIsPlaying\(false\);/);
   assert.match(appSrc, /const hasTrackedUnitBanner = Boolean\(trackedUnitId\) && !isTourVisible;/);
+});
+
+test('lifts compact-viewport sidebars above full-width TelemetryBar while keeping desktop side-by-side clearance (REL-9)', () => {
+  // Tablet 768x1024 with wrapped TimelineBar (154px) and full-width TelemetryBar (213px) open
+  const tabletWithStats = computeBottomDockOffsets({
+    timelineHeight: 154,
+    telemetryOpen: true,
+    telemetryHeight: 213,
+    presentationMode: false,
+    isCompactViewport: true,
+  });
+  assert.equal(tabletWithStats.dockClearancePx, 174);
+  assert.equal(tabletWithStats.sidebarBottomPx, 174 + 213 + 12);
+  assert.ok(
+    tabletWithStats.sidebarBottomPx >= tabletWithStats.dockClearancePx + 213 + 8,
+    'Compact-viewport sidebar must clear full-width TelemetryBar cleanly'
+  );
+
+  // Compact viewport with TelemetryBar closed stays flush above TimelineBar
+  const tabletNoStats = computeBottomDockOffsets({
+    timelineHeight: 154,
+    telemetryOpen: false,
+    telemetryHeight: 213,
+    presentationMode: false,
+    isCompactViewport: true,
+  });
+  assert.equal(tabletNoStats.sidebarBottomPx, tabletNoStats.dockClearancePx);
+
+  // Negative control: Desktop (>=1024px) keeps sidebars beside TelemetryBar at dockClearancePx
+  const desktopWithStats = computeBottomDockOffsets({
+    timelineHeight: 110,
+    telemetryOpen: true,
+    telemetryHeight: 160,
+    presentationMode: false,
+    isCompactViewport: false,
+  });
+  assert.equal(desktopWithStats.sidebarBottomPx, desktopWithStats.dockClearancePx);
 });

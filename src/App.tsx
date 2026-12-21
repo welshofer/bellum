@@ -428,8 +428,9 @@ export function App() {
         telemetryOpen: showTelemetry && !presentationMode,
         telemetryHeight,
         presentationMode,
+        isCompactViewport,
       }),
-    [presentationMode, showTelemetry, telemetryHeight, timelineHeight]
+    [isCompactViewport, presentationMode, showTelemetry, telemetryHeight, timelineHeight]
   );
   const storyCardInsets = useMemo(
     () =>
@@ -1258,7 +1259,7 @@ export function App() {
         onClose={handleCloseLeft}
         activeTab={sidebarTab}
         onTabChange={setSidebarTab}
-        bottomClearancePx={bottomDock.dockClearancePx}
+        bottomClearancePx={bottomDock.sidebarBottomPx}
       />
 
       {/* Right Classroom Briefing & Entity Dossier Inspector */}
@@ -1275,7 +1276,7 @@ export function App() {
         onToggleTrackUnit={handleToggleTrackUnit}
         onPlayUnitOdyssey={handlePlayUnitOdyssey}
         onReplayBattle={handleReplayBattle}
-        bottomClearancePx={bottomDock.dockClearancePx}
+        bottomClearancePx={bottomDock.sidebarBottomPx}
       />
 
       {/* Share / Export / Action Feedback Toast */}

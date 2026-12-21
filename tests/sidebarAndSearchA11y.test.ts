@@ -360,4 +360,10 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.doesNotMatch(topBarSrc, /aria-label="Global Atlas Search"[\s\S]{0,180}hidden sm:flex/);
     assert.doesNotMatch(topBarSrc, /aria-label="Open Classroom Lesson Bookmarks and Slide Deck"[\s\S]{0,180}hidden sm:flex/);
   });
+
+  it('stacks TopBar above z-30 banners and hides/clips the center theater strip on <640px phones to avoid Search occlusion (REL-9)', () => {
+    const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+    assert.match(topBarSrc, /<header className="war-panel absolute top-2\.5 left-3 right-3 z-\[35\]/);
+    assert.match(topBarSrc, /hidden sm:flex relative flex-1 min-w-0 items-center overflow-hidden/);
+  });
 });

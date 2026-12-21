@@ -43,12 +43,14 @@ export interface BottomDockOffsetInput {
   telemetryOpen: boolean;
   telemetryHeight: number;
   presentationMode: boolean;
+  isCompactViewport?: boolean;
 }
 
 export interface BottomDockOffsets {
   dockClearancePx: number;
   mapControlBottomPx: number;
   storyCardBottomPx: number;
+  sidebarBottomPx: number;
 }
 
 export interface StoryCardInsets {
@@ -123,11 +125,17 @@ export function computeBottomDockOffsets(input: BottomDockOffsetInput): BottomDo
     : dockClearancePx;
   const storyCardBottomPx =
     Math.max(128, dockClearancePx) + (input.telemetryOpen ? safeTelemetryH + 8 : 0);
+  // On compact viewports (<1024px) TelemetryBar spans full width, so lift sidebars cleanly above it
+  const sidebarBottomPx =
+    input.isCompactViewport && input.telemetryOpen && !input.presentationMode
+      ? mapControlBottomPx
+      : dockClearancePx;
 
   return {
     dockClearancePx,
     mapControlBottomPx,
     storyCardBottomPx,
+    sidebarBottomPx,
   };
 }
 
