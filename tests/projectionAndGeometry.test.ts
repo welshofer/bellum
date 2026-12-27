@@ -57,7 +57,7 @@ import {
   shouldSkipCountryBaseOccupation,
 } from '../src/map/constants';
 import { getBattleVictorColors, getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
-import { computeAirArcLift } from '../src/map/drawOverlays';
+import { computeAirArcLift, resolveHistoricalHighlightKind } from '../src/map/drawOverlays';
 import { resolveBattleMarkerStyle, selectVisibleOdysseyLabels } from '../src/map/drawEntities';
 import { computeUnitChevronOffset } from '../src/map/drawUnitBadge';
 import { computeProjectedHeadingDeg } from '../src/data/units';
@@ -712,5 +712,30 @@ describe('map geometry helpers & morph rules', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /paintHungaryBaseOnFront/);
     assert.match(mapSrc, /paintNorthKoreaBaseOnFront/);
+  });
+
+  it('mirrors historical 1938/wartime borders in drawCountryHighlight for Romania, Finland, Japan, and Hungary (Loop 165)', () => {
+    const nov1939 = resolveWorldEraFlags(parseDateToDay('1939-11-01'));
+    const jun1942 = resolveWorldEraFlags(parseDateToDay('1942-06-01'));
+    const jan1946 = resolveWorldEraFlags(parseDateToDay('1946-01-01'));
+
+    assert.equal(resolveHistoricalHighlightKind('642', nov1939), 'rom1938');
+    assert.equal(resolveHistoricalHighlightKind('246', nov1939), 'fin1938');
+    assert.equal(resolveHistoricalHighlightKind('392', jun1942), 'modern+karafuto');
+    assert.equal(resolveHistoricalHighlightKind('348', jun1942), 'modern+transylvania');
+    assert.equal(resolveHistoricalHighlightKind('276', nov1939), 'ger1938');
+
+    // Negative controls: post-transfer and post-war revert cleanly to modern outlines
+    assert.equal(resolveHistoricalHighlightKind('642', jun1942), 'modern');
+    assert.equal(resolveHistoricalHighlightKind('246', jun1942), 'modern');
+    assert.equal(resolveHistoricalHighlightKind('348', nov1939), 'modern');
+    assert.equal(resolveHistoricalHighlightKind('392', jan1946), 'modern');
+    assert.equal(resolveHistoricalHighlightKind('348', jan1946), 'modern');
+
+    const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(ovSrc, /kind === 'rom1938' && bk\.rom1938Path/);
+    assert.match(ovSrc, /kind === 'fin1938' && bk\.fin1938Path/);
+    assert.match(ovSrc, /kind === 'modern\+karafuto' && bk\.karafutoPath/);
+    assert.match(ovSrc, /kind === 'modern\+transylvania' && bk\.transylvaniaPath/);
   });
 });
