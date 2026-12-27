@@ -1113,4 +1113,19 @@ describe('historical dataset integrity', () => {
       assert.ok(ev.casualties && ev.casualties.trim().length > 10, `${id} must carry verified casualties`);
     }
   });
+
+  it('enforces 100% casualties completeness across all combat BattleEvents (Loop 239)', () => {
+    const uninhabitedTestIds = new Set(['ev-trinity-test-1945', 'ev-operation-crossroads-1946']);
+    const missing: string[] = [];
+    let checkedCombatCount = 0;
+    for (const ev of BATTLE_EVENTS) {
+      if (ev.type === 'political' || uninhabitedTestIds.has(ev.id)) continue;
+      checkedCombatCount++;
+      if (!ev.casualties || ev.casualties.trim().length < 10) {
+        missing.push(ev.id);
+      }
+    }
+    assert.ok(checkedCombatCount >= 55, `Expected >=55 combat events checked, got ${checkedCombatCount}`);
+    assert.deepEqual(missing, [], `Combat BattleEvents missing casualties: ${missing.join(', ')}`);
+  });
 });
