@@ -1,4 +1,4 @@
-const STORAGE_PREFIX = 'bellum.v1.';
+export const STORAGE_PREFIX = 'bellum.v1.';
 const MAX_JSON_BYTES = 512_000;
 const MAX_JSON_DEPTH = 24;
 
@@ -82,4 +82,39 @@ export function removeStorage(key: string): void {
   } catch {
     // Ignore restricted storage environments
   }
+}
+
+/**
+ * Strips BELLUM's storage key prefix and returns the logical key name,
+ * or null if the key belongs to an unrelated app/origin entry.
+ */
+export function parsePrefixedStorageKey(rawKey: string | null): string | null {
+  if (!rawKey || !rawKey.startsWith(STORAGE_PREFIX)) return null;
+  const unprefixed = rawKey.slice(STORAGE_PREFIX.length);
+  return unprefixed.length > 0 ? unprefixed : null;
+}
+
+/**
+ * Subscribes to cross-tab window `storage` events scoped to BELLUM's prefix.
+ * Emits the logical unprefixed key name (e.g. 'palette', 'lesson_bookmarks'),
+ * or `null` when another tab invokes `localStorage.clear()`.
+ */
+export function subscribeStorageChanges(
+  onKeyChange: (unprefixedKey: string | null) => void
+): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  const handler = (e: StorageEvent) => {
+    if (e.key === null) {
+      onKeyChange(null);
+      return;
+    }
+    const key = parsePrefixedStorageKey(e.key);
+    if (key) {
+      onKeyChange(key);
+    }
+  };
+  window.addEventListener('storage', handler);
+  return () => window.removeEventListener('storage', handler);
 }

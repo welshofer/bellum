@@ -50,6 +50,23 @@ export function setSoundEnabled(next: boolean): void {
   }
 }
 
+/**
+ * Refreshes cached mute preference from localStorage after a cross-tab storage
+ * update without writing back, suspending active audio if muted in another tab.
+ */
+export function syncSoundFromStorage(): boolean {
+  const next = readStorage<boolean>(
+    SOUND_KEY,
+    false,
+    (v): v is boolean => typeof v === 'boolean'
+  );
+  enabledCache = next;
+  if (!next && audioCtx && audioCtx.state === 'running' && typeof audioCtx.suspend === 'function') {
+    void audioCtx.suspend().catch(() => {});
+  }
+  return next;
+}
+
 function emitTone(
   ctx: AudioContext,
   freq: number,

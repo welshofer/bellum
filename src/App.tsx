@@ -54,12 +54,13 @@ import {
   shouldAutoFollowChapter,
 } from './utils/hudLayout';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
-import { readStorage, writeStorage } from './utils/storage';
+import { readStorage, subscribeStorageChanges, writeStorage } from './utils/storage';
 import {
   isSoundEnabled,
   playChapterChime,
   playClick,
   setSoundEnabled as setSoundEngineEnabled,
+  syncSoundFromStorage,
   unlockAudioOnGesture,
 } from './utils/sound';
 import { resolvePlayStartDay, useTimelinePlayback } from './hooks/useTimelinePlayback';
@@ -382,6 +383,53 @@ export function App() {
       window.removeEventListener('keydown', onGesture, true);
     };
   }, [soundEnabled]);
+
+  // Synchronize bookmarks, map annotations, and user preferences across browser tabs
+  useEffect(() => {
+    return subscribeStorageChanges((key) => {
+      if (key === null || key === 'lesson_bookmarks') {
+        const nextDeck = loadBookmarks();
+        setBookmarks(nextDeck);
+        setActiveSlideId((prev) =>
+          prev !== null && nextDeck.some((b) => b.id === prev) ? prev : null
+        );
+        if (nextDeck.length === 0) {
+          setPresentingDeck(false);
+        }
+      }
+      if (key === null || key === 'map_annotations_v1') {
+        setAnnotations(loadAnnotations());
+      }
+      if (key === null || key === 'palette') {
+        setPalette(
+          readStorage<CartographicPalette>(
+            'palette',
+            'classic',
+            (v): v is CartographicPalette => v === 'classic' || v === 'colorblind'
+          )
+        );
+      }
+      if (key === null || key === 'map_theme') {
+        setMapTheme(readStorage<MapThemeId>('map_theme', 'obsidian', isValidMapTheme));
+      }
+      if (key === null || key === 'reduced_motion') {
+        const defaultRm =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        setReducedMotion(
+          readStorage<boolean>(
+            'reduced_motion',
+            defaultRm,
+            (v): v is boolean => typeof v === 'boolean'
+          )
+        );
+      }
+      if (key === null || key === 'sound_enabled') {
+        setSoundEnabled(syncSoundFromStorage());
+      }
+    });
+  }, []);
 
   const handleDismissTour = useCallback(() => {
     setTourOpen(false);

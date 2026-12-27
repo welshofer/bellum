@@ -2,7 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readStorage, removeStorage, safeParseJSON, writeStorage } from '../src/utils/storage';
+import {
+  STORAGE_PREFIX,
+  parsePrefixedStorageKey,
+  readStorage,
+  removeStorage,
+  safeParseJSON,
+  subscribeStorageChanges,
+  writeStorage,
+} from '../src/utils/storage';
+import { isSoundEnabled, resetAudioContextForTest, setSoundEnabled, syncSoundFromStorage } from '../src/utils/sound';
 import {
   buildAtlasShareUrl,
   decodeLayersBitmask,
@@ -411,5 +420,70 @@ describe('URL state parsing & serialization', () => {
     assert.match(appSrc, /initialParams\.layers \?\? DEFAULT_LAYERS/);
     assert.match(appSrc, /useState<string \| null>\(initialParams\.trackUnitId\)/);
     assert.match(appSrc, /buildAtlasShareUrl\(window\.location\.href,[\s\S]*?layers,[\s\S]*?trackedUnitId,/);
+  });
+
+  it('syncs BELLUM-prefixed cross-tab localStorage changes and audio mute state while ignoring unrelated keys (Loop 189)', () => {
+    assert.equal(parsePrefixedStorageKey(`${STORAGE_PREFIX}palette`), 'palette');
+    assert.equal(parsePrefixedStorageKey(`${STORAGE_PREFIX}map_annotations_v1`), 'map_annotations_v1');
+    // Negative controls: unrelated keys, bare prefix, or null return null
+    assert.equal(parsePrefixedStorageKey('other_app.palette'), null);
+    assert.equal(parsePrefixedStorageKey(STORAGE_PREFIX), null);
+    assert.equal(parsePrefixedStorageKey(null), null);
+
+    const prevWindow = (globalThis as Record<string, unknown>).window;
+    try {
+      const listeners = new Set<(e: StorageEvent) => void>();
+      const store = new Map<string, string>();
+      (globalThis as Record<string, unknown>).window = {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => store.set(k, v),
+          removeItem: (k: string) => store.delete(k),
+        },
+        addEventListener: (type: string, fn: (e: StorageEvent) => void) => {
+          if (type === 'storage') listeners.add(fn);
+        },
+        removeEventListener: (type: string, fn: (e: StorageEvent) => void) => {
+          if (type === 'storage') listeners.delete(fn);
+        },
+      };
+
+      const received: (string | null)[] = [];
+      const unsub = subscribeStorageChanges((k) => received.push(k));
+      assert.equal(listeners.size, 1);
+
+      // Emit matching BELLUM key, unrelated key (ignored), and clear() null event
+      for (const fn of listeners) {
+        fn({ key: `${STORAGE_PREFIX}lesson_bookmarks` } as StorageEvent);
+        fn({ key: 'unrelated_extension_key' } as StorageEvent);
+        fn({ key: null } as StorageEvent);
+      }
+      assert.deepEqual(received, ['lesson_bookmarks', null]);
+
+      // syncSoundFromStorage picks up external storage mutation without writing back
+      resetAudioContextForTest();
+      setSoundEnabled(false);
+      assert.equal(isSoundEnabled(), false);
+      store.set(`${STORAGE_PREFIX}sound_enabled`, 'true');
+      assert.equal(syncSoundFromStorage(), true);
+      assert.equal(isSoundEnabled(), true);
+      store.set(`${STORAGE_PREFIX}sound_enabled`, 'false');
+      assert.equal(syncSoundFromStorage(), false);
+      assert.equal(isSoundEnabled(), false);
+
+      unsub();
+      assert.equal(listeners.size, 0);
+    } finally {
+      if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+      else (globalThis as Record<string, unknown>).window = prevWindow;
+      resetAudioContextForTest();
+      setSoundEnabled(false);
+    }
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /subscribeStorageChanges\(\(key\) =>/);
+    assert.match(appSrc, /key === 'lesson_bookmarks'/);
+    assert.match(appSrc, /key === 'map_annotations_v1'/);
+    assert.match(appSrc, /syncSoundFromStorage\(\)/);
   });
 });
