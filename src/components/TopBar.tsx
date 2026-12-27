@@ -33,6 +33,48 @@ import { isElementFocusableInTree } from '../hooks/useFocusTrap';
 
 export type ShareLinkOutcome = 'copied' | 'address_bar_only' | 'unavailable';
 
+export interface OrderedTopBarPreset {
+  cam: CameraView;
+  hotkey: string;
+}
+
+const TOPBAR_PRESET_PRIORITY: readonly string[] = [
+  'global-world',
+  'europe-full',
+  'pacific-theater',
+  'eastern-front',
+  'west-uk',
+  'china-manchuria',
+  'north-africa',
+  'se-asia-india',
+  'atlantic-usa',
+  'postwar-world',
+];
+
+/**
+ * Orders theater camera presets for the TopBar strip so core global theaters
+ * (Global, Europe, Pacific, Eastern Front, West & UK, China/Japan) remain visible
+ * without horizontal scrolling at 1024–1280px while preserving original 1–9, 0 hotkeys.
+ */
+export function getOrderedTopBarPresets(
+  views: readonly CameraView[]
+): OrderedTopBarPreset[] {
+  const withHotkey = views.map((cam, idx) => ({
+    cam,
+    hotkey: idx === 9 ? '0' : String(idx + 1),
+    origIdx: idx,
+  }));
+  const priorityIndex = new Map<string, number>(
+    TOPBAR_PRESET_PRIORITY.map((id, i) => [id, i])
+  );
+  withHotkey.sort((a, b) => {
+    const pa = priorityIndex.get(a.cam.id) ?? TOPBAR_PRESET_PRIORITY.length + a.origIdx;
+    const pb = priorityIndex.get(b.cam.id) ?? TOPBAR_PRESET_PRIORITY.length + b.origIdx;
+    return pa - pb;
+  });
+  return withHotkey.map(({ cam, hotkey }) => ({ cam, hotkey }));
+}
+
 /**
  * Pure WAI-ARIA Menu keyboard index resolver (ArrowDown, ArrowUp, Home, End).
  */
@@ -183,6 +225,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const exportTimerRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
   const exportingRef = useRef<boolean>(false);
+  const orderedPresets = useMemo(() => getOrderedTopBarPresets(CAMERA_VIEWS), []);
 
   useEffect(() => {
     if (!toolsMenuOpen) return;
@@ -377,11 +420,10 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 }
               : undefined
           }
-          className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto no-scrollbar py-1 px-1"
+          className="flex flex-1 min-w-0 items-center gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar py-1 px-0.5 xl:px-1"
         >
-          {CAMERA_VIEWS.map((cam, idx) => {
+          {orderedPresets.map(({ cam, hotkey }) => {
             const isActive = activeCameraId === cam.id;
-            const hotkey = idx === 9 ? '0' : String(idx + 1);
             return (
               <button
                 key={cam.id}
@@ -391,7 +433,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 onClick={() => onSelectCamera(cam)}
                 aria-pressed={isActive}
                 title={`${cam.name} (Shortcut: ${hotkey})`}
-                className={`whitespace-nowrap px-2 py-1 rounded-md text-[10.5px] font-medium transition cursor-pointer ${
+                className={`whitespace-nowrap px-1.5 xl:px-2 py-1 rounded-md text-[10px] xl:text-[10.5px] font-medium transition cursor-pointer ${
                   isActive
                     ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
                     : 'text-[#a5b0be] hover:text-[#f2ecdf] hover:bg-white/6 border border-transparent'

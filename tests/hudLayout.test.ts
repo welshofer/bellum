@@ -23,6 +23,8 @@ import {
   formatBoundaryErrorMessage,
   resolveSafeResetUrl,
 } from '../src/components/ErrorBoundary';
+import { CAMERA_VIEWS } from '../src/data/operations';
+import { getOrderedTopBarPresets } from '../src/components/TopBar';
 import { parseDateToDay } from '../src/utils/time';
 
 test('computeTopHudOffsets prevents vertical overlap across all 64 top-center HUD combinations', () => {
@@ -916,4 +918,39 @@ test('enforces >=10px typography floor across TelemetryBar, InspectorPanel, Clas
       );
     }
   }
+});
+
+test('orders TopBar theater presets so Pacific & China/Japan stay directly visible at 1024-1280px while preserving hotkeys (Loop 245)', () => {
+  const ordered = getOrderedTopBarPresets(CAMERA_VIEWS);
+  assert.equal(ordered.length, CAMERA_VIEWS.length);
+  assert.equal(new Set(ordered.map((x) => x.cam.id)).size, CAMERA_VIEWS.length);
+
+  // First 6 visible presets surface Global, Europe, Pacific, Eastern Front, West & UK, China / Japan
+  const top6Ids = ordered.slice(0, 6).map((x) => x.cam.id);
+  assert.deepEqual(top6Ids, [
+    'global-world',
+    'europe-full',
+    'pacific-theater',
+    'eastern-front',
+    'west-uk',
+    'china-manchuria',
+  ]);
+
+  // Original keyboard shortcuts (1–9, 0 matching CAMERA_VIEWS index) are preserved verbatim
+  assert.equal(ordered.find((x) => x.cam.id === 'global-world')?.hotkey, '1');
+  assert.equal(ordered.find((x) => x.cam.id === 'pacific-theater')?.hotkey, '9');
+  assert.equal(ordered.find((x) => x.cam.id === 'china-manchuria')?.hotkey, '7');
+  assert.equal(ordered.find((x) => x.cam.id === 'postwar-world')?.hotkey, '0');
+
+  // Negative control: unknown extra views are preserved at tail rather than dropped
+  const withCustom = getOrderedTopBarPresets([
+    ...CAMERA_VIEWS,
+    { id: 'custom-arctic', name: 'Arctic', shortName: 'Arctic', center: [10, 70], zoom: 3 },
+  ]);
+  assert.equal(withCustom.length, CAMERA_VIEWS.length + 1);
+  assert.equal(withCustom[withCustom.length - 1].cam.id, 'custom-arctic');
+
+  const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+  assert.match(topBarSrc, /getOrderedTopBarPresets\(CAMERA_VIEWS\)/);
+  assert.match(topBarSrc, /text-\[10px\] xl:text-\[10\.5px\]/);
 });
