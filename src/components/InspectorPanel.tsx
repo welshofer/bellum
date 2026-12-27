@@ -449,7 +449,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                     className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#ffe082] shadow-[0_0_6px_#ffe082] z-10"
                   />
                 </div>
-                <div className="flex justify-between font-mono-tech text-[8.5px] text-[#788596] -mt-1.5 mb-2">
+                <div className="flex justify-between font-mono-tech text-[8.5px] text-[#8d9bad] -mt-1.5 mb-2">
                   <span>1931</span>
                   <span>1939</span>
                   <span>1942</span>
@@ -1111,7 +1111,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   </p>
                   <footer className="text-[10.5px] text-[#9eb0c4]">
                     <strong className="text-[#e7dfc9] font-medium">— {primaryQuote.speaker}</strong>
-                    <span className="block text-[9.5px] text-[#7f8f9f]">
+                    <span className="block text-[9.5px] text-[#8d9bad]">
                       {primaryQuote.role} · {primaryQuote.source}
                     </span>
                   </footer>

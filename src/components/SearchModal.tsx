@@ -212,7 +212,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             }}
             onKeyDown={handleInputKeyDown}
             placeholder="Search battles, units, commanders, nations, forts, or jump to date (e.g. 1944-06-06)…"
-            className="flex-1 bg-transparent text-sm text-[#f7f2e7] placeholder-[#7c8a9b] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[#f7f2e7] placeholder-[#8d9bad] focus:outline-none"
           />
           {query && (
             <button
@@ -353,9 +353,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
           {totalItems === 0 && (
             <div className="py-10 text-center space-y-1.5">
-              <Compass className="w-6 h-6 text-[#6f7a89] mx-auto" />
+              <Compass className="w-6 h-6 text-[#8d9bad] mx-auto" />
               <div className="text-xs text-[#c7d0dc]">No matching historical records found for “{query}”.</div>
-              <div className="text-[11px] text-[#7f8c9b]">
+              <div className="text-[11px] text-[#8d9bad]">
                 Try searching a commander (“Rommel”, “Zhukov”), unit (“Enterprise”, “101st”), battle (“Midway”, “Kursk”), or date (“1944-06-06”).
               </div>
             </div>
