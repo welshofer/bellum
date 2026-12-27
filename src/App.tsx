@@ -12,7 +12,12 @@ import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from './data/operatio
 import { resolveChapterForDay } from './data/globalOperations';
 import { MILITARY_UNITS, sampleUnitAtDay } from './data/units';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseDateToDay } from './utils/time';
-import { buildAtlasShareUrl, hasAtlasParams, parseAtlasUrlParams } from './utils/urlState';
+import {
+  buildAtlasShareUrl,
+  hasAtlasParams,
+  parseAtlasUrlParams,
+  resolveEntityDefaultCamera,
+} from './utils/urlState';
 import { EuropeMap } from './components/EuropeMap';
 import { ShareLinkOutcome, TopBar, executeShareDeepLink } from './components/TopBar';
 import { ClassroomSidebar, SidebarTabId, resolveSidebarOobDay } from './components/ClassroomSidebar';
@@ -156,7 +161,9 @@ export function App() {
   const dayRef = useRef<number>(initialParams.day);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(16);
-  const [layers, setLayers] = useState<LayerVisibility>(DEFAULT_LAYERS);
+  const [layers, setLayers] = useState<LayerVisibility>(() =>
+    ensureLayerForEntity(DEFAULT_LAYERS, initialParams.entity)
+  );
   const [selected, setSelected] = useState<SelectedEntity>(initialParams.entity);
   const [leftOpen, setLeftOpen] = useState<boolean>(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 1024
@@ -197,8 +204,15 @@ export function App() {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  const initialEntityCamera = useMemo(
+    () =>
+      !initialParams.cam && !initialParams.viewport && initialParams.entity
+        ? resolveEntityDefaultCamera(initialParams.entity, initialParams.day)
+        : null,
+    [initialParams]
+  );
   const [activeCameraId, setActiveCameraId] = useState<string>(
-    initialParams.cam?.id || (initialParams.viewport ? 'custom' : 'global-world')
+    initialParams.cam?.id || (initialParams.viewport || initialEntityCamera ? 'custom' : 'global-world')
   );
   const [targetCamera, setTargetCamera] = useState<{
     center: [number, number];
@@ -209,6 +223,8 @@ export function App() {
       ? { center: initialParams.cam.center, zoom: initialParams.cam.zoom, seq: 1 }
       : initialParams.viewport
       ? { center: initialParams.viewport.center, zoom: initialParams.viewport.zoom, seq: 1 }
+      : initialEntityCamera
+      ? { center: initialEntityCamera.center, zoom: initialEntityCamera.zoom, seq: 1 }
       : null
   );
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
@@ -302,7 +318,9 @@ export function App() {
     []
   );
 
-  const camSeqRef = useRef(initialParams.cam || initialParams.viewport ? 1 : 0);
+  const camSeqRef = useRef(
+    initialParams.cam || initialParams.viewport || initialEntityCamera ? 1 : 0
+  );
   const lastChapterIdRef = useRef<string>('');
 
   const handleTogglePalette = useCallback(() => {
