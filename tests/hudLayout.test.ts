@@ -619,3 +619,31 @@ test('bounds QuickStartTour scroll height, focuses card on open/replay, and pres
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /\{tourOpen && \([\s\S]*?<LazyQuickStartTour[\s\S]*?isOpen=\{isTourVisible\}/);
 });
+
+test('uses 100dvh viewport sizing with 100vh fallback, TimelineBar safe-area-inset-bottom, and scrollable ErrorBoundary (Loop 201)', () => {
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+  assert.match(htmlSrc, /viewport-fit=cover/);
+
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+  assert.match(cssSrc, /@supports \(height: 100dvh\)/);
+  assert.match(cssSrc, /\.h-viewport\s*\{[\s\S]*?height:\s*100vh;[\s\S]*?height:\s*100dvh;/);
+  assert.match(cssSrc, /\.min-h-viewport\s*\{[\s\S]*?min-height:\s*100vh;[\s\S]*?min-height:\s*100dvh;/);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /className="relative w-screen h-viewport overflow-hidden/);
+  assert.doesNotMatch(appSrc, /className="relative w-screen h-screen overflow-hidden/);
+
+  const timelineSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  assert.match(timelineSrc, /bottom-\[calc\(0\.75rem\+env\(safe-area-inset-bottom,0px\)\)\]/);
+  assert.match(timelineSrc, /extraSafeBottom/);
+
+  const ebSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ErrorBoundary.tsx'),
+    'utf8'
+  );
+  assert.match(ebSrc, /min-h-viewport[\s\S]*?overflow-y-auto/);
+  assert.doesNotMatch(ebSrc, /className="w-screen h-screen bg-\[#0a1017\]/);
+});
