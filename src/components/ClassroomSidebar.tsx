@@ -435,6 +435,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const [matchSpotlight, setMatchSpotlight] = useState(false);
   const [glossaryQuery, setGlossaryQuery] = useState('');
   const [glossaryCategory, setGlossaryCategory] = useState<string>('all');
+  const [expandedGlossaryTerm, setExpandedGlossaryTerm] = useState<string | null>(null);
   const glossarySectionRef = useRef<HTMLDivElement>(null);
   const [exportNotice, setExportNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -442,6 +443,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
     if (!focusedGlossaryTerm) return;
     setGlossaryQuery(focusedGlossaryTerm.term);
     setGlossaryCategory('all');
+    setExpandedGlossaryTerm(focusedGlossaryTerm.term);
     const rafId = window.requestAnimationFrame(() => {
       glossarySectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     });
@@ -1428,6 +1430,13 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   return (
                     <details
                       key={entry.term}
+                      open={expandedGlossaryTerm === entry.term}
+                      onToggle={(e) => {
+                        const isOpen = e.currentTarget.open;
+                        setExpandedGlossaryTerm((prev) =>
+                          isOpen ? entry.term : prev === entry.term ? null : prev
+                        );
+                      }}
                       className="group rounded-lg bg-[#101824]/85 border border-white/8 px-2.5 py-1.5"
                     >
                       <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11.5px] font-semibold text-[#f1eadc] select-none">

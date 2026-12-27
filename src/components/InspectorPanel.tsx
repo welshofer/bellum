@@ -53,7 +53,6 @@ import {
   ALIGNMENT_LABEL,
   CartographicPalette,
   getAlignmentFill,
-  getCountryBaseFill,
   getFactionColors,
   getPostWarZoneColors,
   getPowerShading,
@@ -587,8 +586,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                         ? powerShading.italy.stroke
                         : ph.occupier === 'western_allies'
                         ? powerShading.western_allies.stroke
-                        : palette === 'colorblind'
-                        ? getCountryBaseFill(c.id, palette)
                         : getAlignmentFill(ph.alignment, palette);
                       return (
                         <button
