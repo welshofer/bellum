@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP_THEME_LIST, getMapTheme, isValidMapTheme } from '../src/utils/mapThemes';
-import { buildPriorityReservedLabelBoxes } from '../src/map/drawOverlays';
-import { tryPlaceScreenLabelBox } from '../src/map/geometry';
+import { buildPriorityReservedLabelBoxes, placeTerrainZoneLabelBox } from '../src/map/drawOverlays';
+import { ScreenLabelBox, tryPlaceScreenLabelBox } from '../src/map/geometry';
 
 describe('cartographic map surface themes', () => {
   it('provides 3 distinct validated cartographic themes (Obsidian, Archival, Projector)', () => {
@@ -81,7 +81,37 @@ describe('cartographic map surface themes', () => {
     assert.match(mapSrc, /buildPriorityReservedLabelBoxes\(/);
     assert.match(mapSrc, /placedLabels\.splice\(reservedPriority\.pinCount, reservedPriority\.battleCount\)/);
     assert.match(mapSrc, /placedLabels\.splice\(0, reservedPriority\.pinCount\)/);
-    assert.match(mapSrc, /ctx\.strokeText\(item\.tz\.name, sp\[0\], sp\[1\]\)/);
+    assert.match(mapSrc, /ctx\.strokeText\(item\.tz\.name, placedPt\.x, placedPt\.y\)/);
     assert.match(mapSrc, /ctx\.strokeStyle = themeSpec\.cityHalo;/);
+  });
+
+  it('deconflicts italic terrain labels against cities like Bastogne via placeTerrainZoneLabelBox with 3-lane fallback (Loop 259)', () => {
+    // 1. Open space places cleanly at exact anchor (x, y)
+    const openPlaced: ScreenLabelBox[] = [];
+    const exact = placeTerrainZoneLabelBox(400, 300, 56, 9.5, openPlaced);
+    assert.deepEqual(exact, { x: 400, y: 300 });
+    assert.equal(openPlaced.length, 1);
+
+    // 2. When Bastogne city label sits on the primary anchor, ARDENNES shifts cleanly to staggered vertical lane
+    const withBastogne: ScreenLabelBox[] = [{ x: 372, y: 295, w: 48, h: 10 }];
+    const shifted = placeTerrainZoneLabelBox(400, 300, 56, 9.5, withBastogne);
+    assert.ok(shifted !== null, 'ARDENNES should shift cleanly below Bastogne instead of overlapping or vanishing');
+    assert.equal(shifted.x, 400);
+    assert.notEqual(shifted.y, 300, 'Shifted lane must move off occupied primary y');
+    assert.equal(withBastogne.length, 2);
+
+    // 3. Negative control: when all 3 vertical candidate lanes are occupied, returns null cleanly
+    const crowded: ScreenLabelBox[] = [
+      { x: 365, y: 294, w: 70, h: 12 },
+      { x: 365, y: 313, w: 70, h: 12 },
+      { x: 365, y: 275, w: 70, h: 12 },
+    ];
+    assert.equal(placeTerrainZoneLabelBox(400, 300, 56, 9.5, crowded), null);
+
+    // 4. EuropeMap draws TERRAIN_ZONES after Cities using placeTerrainZoneLabelBox
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const citiesIdx = mapSrc.indexOf('// Cities & Four-Power Pies');
+    const terrainIdx = mapSrc.indexOf('placeTerrainZoneLabelBox(sp[0], sp[1]');
+    assert.ok(citiesIdx > 0 && terrainIdx > citiesIdx, 'TERRAIN_ZONES must deconflict after Cities are placed');
   });
 });

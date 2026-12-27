@@ -195,6 +195,34 @@ export function buildPriorityReservedLabelBoxes(
   return { boxes, pinCount, battleCount };
 }
 
+/**
+ * Places an italic TERRAIN_ZONES canvas label (e.g. ARDENNES, THE ALPS, PYRENEES) against the
+ * shared placedLabels registry so it never touches nearby cities (like Bastogne) or battle pills.
+ * Tries centered (x, y) first, then shifts below (+1.4*fontPx) and above (-1.4*fontPx).
+ */
+export function placeTerrainZoneLabelBox(
+  x: number,
+  y: number,
+  textWidth: number,
+  fontPx: number,
+  placedLabels: ScreenLabelBox[],
+  padding = 3
+): { x: number; y: number } | null {
+  const safeFont = Number.isFinite(fontPx) && fontPx > 0 ? fontPx : 9.5;
+  const h = Math.ceil(safeFont * 1.15);
+  const w = Math.max(8, textWidth + 4);
+  const shiftY = Math.ceil(h + padding * 2 + 2);
+  const offsets = [0, shiftY, -shiftY];
+  for (let i = 0; i < offsets.length; i++) {
+    const cy = y + offsets[i];
+    const box: ScreenLabelBox = { x: x - w * 0.5, y: cy - h * 0.5, w, h };
+    if (tryPlaceScreenLabelBox(box, placedLabels, padding)) {
+      return { x, y: cy };
+    }
+  }
+  return null;
+}
+
 export interface DrawWorldOverlaysParams {
   ctx: CanvasRenderingContext2D;
   baked: BakedGlobalAtlas;
