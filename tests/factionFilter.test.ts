@@ -1,8 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   FACTION_SPOTLIGHTS,
+  getBattleSpotlightAlpha,
   getSpotlightAlpha,
+  inferBattleFactions,
   matchesFactionSpotlight,
 } from '../src/utils/factionFilter';
 import { EVENT_THEATER_FILTERS, matchesTheaterFilter } from '../src/components/ClassroomSidebar';
@@ -125,5 +129,61 @@ describe('faction spotlight focus filter & sidebar event theater filters', () =>
     assert.equal(matchesTheaterFilter('Eastern Front', 'east'), true);
     assert.equal(matchesTheaterFilter('Americas', 'global'), true);
     assert.equal(matchesTheaterFilter('Post-War', 'global'), true);
+  });
+
+  it('dims unrelated theater battles under Faction Spotlight while keeping participating and selected battles bright (Loop 212)', () => {
+    const byId = (id: string) => {
+      const b = BATTLE_EVENTS.find((e) => e.id === id);
+      assert.ok(b, `Missing battle ${id}`);
+      return b;
+    };
+
+    const stalingrad = byId('ev-stalingrad');
+    const midway = byId('ev-midway');
+    const dday = byId('ev-dday');
+    const shanghai = byId('ev-shanghai-nanjing-1937');
+    const manchuria = byId('ev-manchuria-1945');
+
+    // Stalingrad: USSR + Euro Axis -> bright under ussr & axis_europe, dimmed under japan/china/western_allies
+    assert.equal(getBattleSpotlightAlpha(stalingrad, 'all', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(stalingrad, 'ussr', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(stalingrad, 'axis_europe', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(stalingrad, 'japan', false), 0.16);
+    assert.equal(getBattleSpotlightAlpha(stalingrad, 'china', false), 0.16);
+    assert.equal(getBattleSpotlightAlpha(stalingrad, 'western_allies', false), 0.16);
+    // Selected battle always stays bright even under unrelated spotlight
+    assert.equal(getBattleSpotlightAlpha(stalingrad, 'japan', true), 1.0);
+
+    // Midway: Western Allies + Japan (+ Asia-Pacific Allies) -> dimmed under ussr & axis_europe
+    assert.equal(getBattleSpotlightAlpha(midway, 'japan', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(midway, 'western_allies', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(midway, 'ussr', false), 0.16);
+    assert.equal(getBattleSpotlightAlpha(midway, 'axis_europe', false), 0.16);
+
+    // D-Day: Western Allies + Euro Axis -> dimmed under ussr, japan, china
+    assert.equal(getBattleSpotlightAlpha(dday, 'western_allies', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(dday, 'axis_europe', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(dday, 'ussr', false), 0.16);
+    assert.equal(getBattleSpotlightAlpha(dday, 'japan', false), 0.16);
+    assert.equal(getBattleSpotlightAlpha(dday, 'china', false), 0.16);
+
+    // Shanghai: China + Japan -> dimmed under ussr, axis_europe, western_allies
+    assert.equal(getBattleSpotlightAlpha(shanghai, 'china', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(shanghai, 'japan', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(shanghai, 'ussr', false), 0.16);
+    assert.equal(getBattleSpotlightAlpha(shanghai, 'axis_europe', false), 0.16);
+
+    // August Storm / Manchuria: USSR + Japan
+    assert.ok(inferBattleFactions(manchuria).includes('ussr'));
+    assert.ok(inferBattleFactions(manchuria).includes('japan'));
+    assert.equal(getBattleSpotlightAlpha(manchuria, 'ussr', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(manchuria, 'japan', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(manchuria, 'axis_europe', false), 0.16);
+
+    // Source wiring verification
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /drawBattleMarkers\(\{[\s\S]*?factionSpotlight:\s*stateRef\.current\.factionSpotlight/);
+    const entSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+    assert.match(entSrc, /getBattleSpotlightAlpha\(ev, factionSpotlight, isSelected, day\)/);
   });
 });
