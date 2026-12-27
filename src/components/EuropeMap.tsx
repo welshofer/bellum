@@ -2121,6 +2121,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     };
 
     const boundCanvas = canvasRef.current;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+    };
     const handleContextRestored = () => {
       resetCanvasCacheKeys({
         ocean: oceanCacheKeyRef,
@@ -2131,8 +2134,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       });
       patternZoomKeyRef.current = '';
       hitCtxRef.current = null;
+      consecutiveNullCtx = 0;
+      lastRenderMs = 0;
+      resetPerfCounters(perfStatsRef.current);
       rebuildPatterns(stateRef.current.palette);
+      if (!document.hidden && !isDisposed && rafId === 0) {
+        rafId = requestAnimationFrame(render);
+      }
     };
+    boundCanvas?.addEventListener('contextlost', handleContextLost);
     boundCanvas?.addEventListener('contextrestored', handleContextRestored);
 
     const handleVisibility = () => {
@@ -2146,6 +2156,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     rafId = requestAnimationFrame(render);
     return () => {
       isDisposed = true;
+      boundCanvas?.removeEventListener('contextlost', handleContextLost);
       boundCanvas?.removeEventListener('contextrestored', handleContextRestored);
       document.removeEventListener('visibilitychange', handleVisibility);
       cancelAnimationFrame(rafId);
@@ -2450,7 +2461,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     else onSelect(null);
   };
 
-  const handleZoomBy = (factor: number) => {
+  const handleZoomBy = useCallback((factor: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
     stateRef.current.onManualViewportChange?.();
     const dur = resolveZoomTransitionDuration(280, stateRef.current.reducedMotion);
@@ -2471,11 +2482,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         isFlyingRef.current = false;
       })
       .call(zoomBehaviorRef.current.scaleBy, factor);
-  };
+  }, []);
 
-  if (zoomControlRef) {
+  useEffect(() => {
+    if (!zoomControlRef) return;
     zoomControlRef.current = { zoomBy: handleZoomBy };
-  }
+    return () => {
+      zoomControlRef.current = null;
+    };
+  }, [zoomControlRef, handleZoomBy]);
 
   const handlePanToLonLat = useCallback((lon: number, lat: number) => {
     if (!canvasRef.current || !zoomBehaviorRef.current) return;
