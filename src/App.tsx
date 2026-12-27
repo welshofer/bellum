@@ -201,6 +201,9 @@ export function App() {
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 1024 : false
   );
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const rightOpenRef = useRef<boolean>(rightOpen);
   rightOpenRef.current = rightOpen;
   useEffect(() => {
@@ -208,6 +211,7 @@ export function App() {
     const onResize = () => {
       const w = window.innerWidth;
       setIsCompactViewport(w < 1024);
+      setIsNarrowViewport(w < 768);
       if (w < 1024) {
         setLeftOpen((prevLeft) =>
           reconcileSidebarsForWidth(prevLeft, rightOpenRef.current, w).leftOpen
@@ -501,13 +505,13 @@ export function App() {
 
   const isTourVisible =
     tourOpen && !quizOpen && !searchOpen && !bookmarksOpen && !helpOpen && !presentationMode;
-  const hasPresentationBanner = presentationMode && !storyMode;
-  const hasTrackedUnitBanner = Boolean(trackedUnitId) && !isTourVisible;
-  const hasGhostCompareBanner = showAxisPeak && !quizOpen && !tourOpen;
+  const hasPresentationBanner = presentationMode && !storyMode && !quizOpen && !isTourVisible;
+  const hasTrackedUnitBanner = Boolean(trackedUnitId) && !isTourVisible && !quizOpen;
+  const hasGhostCompareBanner = showAxisPeak && !quizOpen && !isTourVisible;
   const hasGhostDeltas = Boolean(ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3);
-  const hasSpotlightBanner = factionSpotlight !== 'all' && !quizOpen && !tourOpen;
+  const hasSpotlightBanner = factionSpotlight !== 'all' && !quizOpen && !isTourVisible;
   const hasSlidePresenterBar =
-    presentingDeck && !storyMode && !bookmarksOpen && !isTourVisible && bookmarks.length > 0;
+    presentingDeck && !storyMode && !bookmarksOpen && !quizOpen && !isTourVisible && bookmarks.length > 0;
   const topHud = useMemo(
     () =>
       computeTopHudOffsets({
@@ -519,6 +523,7 @@ export function App() {
         hasSlidePresenter: hasSlidePresenterBar,
         hasDispatchToast: Boolean(activeDispatch),
         hasShareToast: Boolean(shareToast),
+        isNarrowViewport,
       }),
     [
       activeDispatch,
@@ -528,6 +533,7 @@ export function App() {
       hasSlidePresenterBar,
       hasSpotlightBanner,
       hasTrackedUnitBanner,
+      isNarrowViewport,
       shareToast,
     ]
   );
@@ -1433,7 +1439,7 @@ export function App() {
           role={shareToast.tone === 'error' ? 'alert' : 'status'}
           aria-live={shareToast.tone === 'error' ? 'assertive' : 'polite'}
           style={{ top: `${topHud.shareToastTopPx}px` }}
-          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] truncate rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md transition-all ${
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-[45] max-w-[calc(100vw-24px)] truncate rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md transition-all ${
             shareToast.tone === 'error'
               ? 'border-[#ff7878]/65 bg-[#2a0f14]/94 text-[#ffd4d4]'
               : shareToast.tone === 'warn'
@@ -1464,7 +1470,7 @@ export function App() {
       )}
 
       {/* Live Unit Camera Tracking Pill */}
-      {trackedUnit && !isTourVisible && (
+      {hasTrackedUnitBanner && trackedUnit && (
         <div
           style={{ top: `${topHud.trackedUnitTopPx}px` }}
           className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl transition-all"
