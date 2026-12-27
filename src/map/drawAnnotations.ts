@@ -11,6 +11,7 @@ export interface DrawAnnotationsParams {
   onScreen: (sx: number, sy: number, margin?: number) => boolean;
   measureCached: (c: CanvasRenderingContext2D, text: string) => number;
   hits?: HitTarget[];
+  placedLabels?: ScreenLabelBox[];
 }
 
 let cachedAnnotationRef: MapAnnotation[] | null = null;
@@ -41,12 +42,13 @@ export function drawMapAnnotations({
   onScreen,
   measureCached,
   hits,
+  placedLabels,
 }: DrawAnnotationsParams): void {
   if (annotations.length === 0) return;
 
   const labelFont = '600 10.5px "IBM Plex Mono", monospace';
   const numFont = '700 9.5px "IBM Plex Mono", monospace';
-  const placedPills: ScreenLabelBox[] = [];
+  const placedPills: ScreenLabelBox[] = placedLabels ?? [];
   const worldPts = getCachedAnnotationWorldPts(annotations);
 
   for (let i = 0; i < annotations.length; i++) {

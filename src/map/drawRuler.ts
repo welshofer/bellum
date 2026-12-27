@@ -15,6 +15,7 @@ export interface DrawRulerParams {
   toScreenShift: (worldPt: [number, number], shift: number) => [number, number];
   onScreen: (x: number, y: number, pad?: number) => boolean;
   measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
+  placedLabels?: ScreenLabelBox[];
 }
 
 export interface CachedRulerGeometry {
@@ -108,11 +109,12 @@ export function drawRulerOverlay({
   toScreenShift,
   onScreen,
   measureCached,
+  placedLabels,
 }: DrawRulerParams): void {
   if (points.length === 0) return;
 
   const { worldArcs, worldPins, segLabels } = getCachedRulerGeometry(points);
-  const placedPills: ScreenLabelBox[] = [];
+  const placedPills: ScreenLabelBox[] = placedLabels ?? [];
   ctx.save();
   for (const shift of overlayTileShifts) {
     for (let i = 0; i < worldArcs.length; i++) {
