@@ -12,16 +12,20 @@ import {
   Play,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
   X,
 } from 'lucide-react';
 import {
+  BookmarkImportReport,
   BookmarkSaveOutcome,
   LessonBookmark,
   MAX_BOOKMARKS,
   STARTER_LECTURE_DECK,
-  parseBookmarksJson,
+  mergeBookmarksAppend,
+  parseBookmarksJsonWithReport,
   reorderBookmark,
+  restoreDeletedBookmark,
   updateBookmarkDetails,
 } from '../utils/bookmarks';
 import { downloadTextFile } from '../utils/exportData';
@@ -60,18 +64,27 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [editingTitle, setEditingTitle] = useState('');
   const [editingNote, setEditingNote] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<BookmarkImportReport | null>(null);
+  const [deletedUndo, setDeletedUndo] = useState<{ item: LessonBookmark; index: number } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<'ok' | 'warn'>('ok');
   const statusTimerRef = useRef<number>(0);
+  const undoTimerRef = useRef<number>(0);
   const dialogPanelRef = useRef<HTMLDivElement>(null);
   const editTitleInputRef = useRef<HTMLInputElement>(null);
+  const appendImportBtnRef = useRef<HTMLButtonElement>(null);
   const editBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const importReaderRef = useRef<FileReader | null>(null);
+  const bookmarksRef = useRef<LessonBookmark[]>(bookmarks);
+  bookmarksRef.current = bookmarks;
+  const onReplaceBookmarksRef = useRef(onReplaceBookmarks);
+  onReplaceBookmarksRef.current = onReplaceBookmarks;
 
   useFocusTrap(isOpen, dialogPanelRef);
 
   useEffect(() => () => {
     window.clearTimeout(statusTimerRef.current);
+    window.clearTimeout(undoTimerRef.current);
     if (importReaderRef.current) {
       try {
         importReaderRef.current.abort();
@@ -83,13 +96,20 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isOpen && importReaderRef.current) {
-      try {
-        importReaderRef.current.abort();
-      } catch {
-        // Ignore abort errors when closing modal
+    if (!isOpen) {
+      setImportError(null);
+      setPendingImport(null);
+      setDeletedUndo(null);
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = 0;
+      if (importReaderRef.current) {
+        try {
+          importReaderRef.current.abort();
+        } catch {
+          // Ignore abort errors when closing modal
+        }
+        importReaderRef.current = null;
       }
-      importReaderRef.current = null;
     }
   }, [isOpen]);
 
@@ -108,6 +128,14 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     }
   }, [editingId]);
 
+  useEffect(() => {
+    if (pendingImport) {
+      const rafId = window.requestAnimationFrame(() => appendImportBtnRef.current?.focus());
+      return () => window.cancelAnimationFrame(rafId);
+    }
+    return undefined;
+  }, [pendingImport]);
+
   if (!isOpen) return null;
 
   const closeInlineEditor = (restoreFocus = true) => {
@@ -123,6 +151,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const handleSaveInlineEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId) return;
+    setImportError(null);
     const outcome = onReplaceBookmarks(
       updateBookmarkDetails(bookmarks, editingId, {
         title: editingTitle,
@@ -147,10 +176,90 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     }, durationMs);
   };
 
+  const formatImportDiagnostics = (skipped: number, truncated: number): string => {
+    const parts: string[] = [];
+    if (skipped > 0) parts.push(`${skipped} skipped`);
+    if (truncated > 0) parts.push(`${truncated} over ${MAX_BOOKMARKS}-slide cap`);
+    return parts.length > 0 ? ` (${parts.join(', ')})` : '';
+  };
+
+  const clearUndoState = () => {
+    setDeletedUndo(null);
+    window.clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = 0;
+  };
+
+  const applyImportedDeck = (report: BookmarkImportReport, mode: 'replace' | 'append') => {
+    setPendingImport(null);
+    setImportError(null);
+    const liveBookmarks = bookmarksRef.current;
+    const replaceDeck = onReplaceBookmarksRef.current;
+    if (mode === 'append') {
+      const { merged, added, truncated } = mergeBookmarksAppend(liveBookmarks, report.items);
+      const totalTruncated = report.truncated + truncated;
+      const diag = formatImportDiagnostics(report.skipped, totalTruncated);
+      const outcome = replaceDeck(merged);
+      if (outcome === 'storage_error') {
+        flashStatus(
+          `Appended ${added} slides for this session only${diag} — browser storage failed.`,
+          4000,
+          'warn'
+        );
+      } else {
+        flashStatus(
+          `Appended ${added} lesson slide${added === 1 ? '' : 's'}${diag}.`,
+          totalTruncated > 0 || report.skipped > 0 ? 3600 : 2400,
+          totalTruncated > 0 || report.skipped > 0 ? 'warn' : 'ok'
+        );
+      }
+      return;
+    }
+    clearUndoState();
+    const diag = formatImportDiagnostics(report.skipped, report.truncated);
+    const outcome = replaceDeck(report.items);
+    if (outcome === 'storage_error') {
+      flashStatus(
+        `Loaded ${report.items.length} slides for this session only${diag} — browser storage failed.`,
+        4000,
+        'warn'
+      );
+    } else {
+      flashStatus(
+        `Imported ${report.items.length} lesson slide${report.items.length === 1 ? '' : 's'}${diag}.`,
+        report.skipped > 0 || report.truncated > 0 ? 3600 : 2400,
+        report.skipped > 0 || report.truncated > 0 ? 'warn' : 'ok'
+      );
+    }
+  };
+
+  const handleUndoDelete = () => {
+    if (!deletedUndo) return;
+    const { item, index } = deletedUndo;
+    clearUndoState();
+    setImportError(null);
+    const { next, restored } = restoreDeletedBookmark(bookmarksRef.current, item, index);
+    if (!restored) {
+      flashStatus(
+        `Cannot restore "${item.title}" — deck limit reached (${MAX_BOOKMARKS} slides max).`,
+        3600,
+        'warn'
+      );
+      return;
+    }
+    const outcome = onReplaceBookmarksRef.current(next);
+    if (outcome === 'storage_error') {
+      flashStatus('Restored slide for this session only — browser storage failed.', 3600, 'warn');
+    } else {
+      flashStatus(`Restored "${item.title}".`, 2200, 'ok');
+    }
+  };
+
   const activeIdx = bookmarks.findIndex((b) => b.id === activeSlideId);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setImportError(null);
+    setPendingImport(null);
     const finalTitle = title.trim() || defaultTitle;
     const outcome = onSaveCurrent(finalTitle, note.trim());
     if (outcome === 'limit_reached') {
@@ -187,11 +296,6 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 250_000) {
-      setImportError('File too large (max 250 KB).');
-      e.target.value = '';
-      return;
-    }
     if (importReaderRef.current) {
       try {
         importReaderRef.current.abort();
@@ -200,32 +304,35 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
       }
       importReaderRef.current = null;
     }
+    setPendingImport(null);
+    if (file.size > 250_000) {
+      setImportError('File too large (max 250 KB).');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     importReaderRef.current = reader;
     reader.onerror = () => {
       if (importReaderRef.current !== reader) return;
       importReaderRef.current = null;
+      setPendingImport(null);
       setImportError('Could not read the selected file.');
     };
     reader.onload = () => {
       if (importReaderRef.current !== reader) return;
       importReaderRef.current = null;
-      const parsed = parseBookmarksJson(String(reader.result || ''));
-      if (!parsed || parsed.length === 0) {
+      const report = parseBookmarksJsonWithReport(String(reader.result || ''));
+      if (!report || report.items.length === 0) {
+        setPendingImport(null);
         setImportError('Invalid lesson deck JSON file.');
         return;
       }
       setImportError(null);
-      const outcome = onReplaceBookmarks(parsed);
-      if (outcome === 'storage_error') {
-        flashStatus(
-          `Loaded ${parsed.length} slides for this session only — browser storage failed.`,
-          3800,
-          'warn'
-        );
-      } else {
-        flashStatus(`Imported ${parsed.length} lesson slides.`, 2400, 'ok');
+      if (bookmarksRef.current.length > 0) {
+        setPendingImport(report);
+        return;
       }
+      applyImportedDeck(report, 'replace');
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -307,6 +414,71 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
           </div>
         </form>
 
+        {/* Pending Import Append vs Replace Confirmation */}
+        {pendingImport && (
+          <div
+            role="region"
+            aria-live="polite"
+            aria-label="Confirm lesson deck import mode"
+            className="px-4 py-2.5 border-b border-[#d4a857]/35 bg-[#1b170d]/95 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span className="text-[11px] text-[#f6e3b6]">
+              Found <strong className="text-[#ffe29a]">{pendingImport.items.length}</strong> valid slide
+              {pendingImport.items.length === 1 ? '' : 's'}
+              {formatImportDiagnostics(pendingImport.skipped, pendingImport.truncated)}.{' '}
+              {bookmarks.length > 0
+                ? `Append to or replace your ${bookmarks.length} slide${bookmarks.length === 1 ? '' : 's'}?`
+                : 'Import these slides into your deck?'}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {bookmarks.length > 0 && (
+                <button
+                  ref={appendImportBtnRef}
+                  type="button"
+                  onClick={() => applyImportedDeck(pendingImport, 'append')}
+                  className="px-2.5 py-1 rounded-md bg-[#2a6046] text-[#d9ffeb] text-[11px] font-semibold hover:brightness-110 cursor-pointer"
+                >
+                  Append
+                </button>
+              )}
+              <button
+                ref={bookmarks.length === 0 ? appendImportBtnRef : undefined}
+                type="button"
+                onClick={() => applyImportedDeck(pendingImport, 'replace')}
+                className="px-2.5 py-1 rounded-md bg-[#d4a857] text-[#0c1118] text-[11px] font-bold hover:brightness-110 cursor-pointer"
+              >
+                {bookmarks.length > 0 ? 'Replace All' : 'Import'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="px-2 py-1 rounded-md border border-white/15 text-[11px] text-[#aeb9c7] hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Accidental Slide Delete Undo Bar */}
+        {deletedUndo && (
+          <div
+            role="status"
+            className="px-4 py-2 border-b border-white/10 bg-[#171216]/95 flex items-center justify-between gap-2"
+          >
+            <span className="text-[11px] text-[#e6d7d9] truncate">
+              Deleted slide &ldquo;{deletedUndo.item.title}&rdquo;.
+            </span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#d4a857]/55 bg-[#d4a857]/18 text-[11px] font-semibold text-[#ffe099] hover:bg-[#d4a857]/30 shrink-0 cursor-pointer"
+            >
+              <Undo2 className="w-3 h-3" /> Undo
+            </button>
+          </div>
+        )}
+
         {/* Saved Slides List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {bookmarks.length === 0 ? (
@@ -316,6 +488,9 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               </p>
               <button
                 onClick={() => {
+                  setImportError(null);
+                  setPendingImport(null);
+                  clearUndoState();
                   const outcome = onReplaceBookmarks(STARTER_LECTURE_DECK);
                   if (outcome === 'storage_error') {
                     flashStatus(
@@ -371,6 +546,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                       <button
                         disabled={i === 0}
                         onClick={() => {
+                          setImportError(null);
                           const outcome = onReplaceBookmarks(reorderBookmark(bookmarks, i, i - 1));
                           if (outcome === 'storage_error') {
                             flashStatus('Reordered for this session only — browser storage failed.', 3400, 'warn');
@@ -385,6 +561,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                       <button
                         disabled={i === bookmarks.length - 1}
                         onClick={() => {
+                          setImportError(null);
                           const outcome = onReplaceBookmarks(reorderBookmark(bookmarks, i, i + 1));
                           if (outcome === 'storage_error') {
                             flashStatus('Reordered for this session only — browser storage failed.', 3400, 'warn');
@@ -414,7 +591,20 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                       <button
                         onClick={() => {
                           if (editingId === bm.id) closeInlineEditor(false);
+                          setImportError(null);
+                          setPendingImport(null);
+                          const deletedItem: LessonBookmark = {
+                            ...bm,
+                            center: [bm.center[0], bm.center[1]],
+                          };
+                          const deletedIndex = i;
                           const outcome = onDeleteBookmark(bm.id);
+                          setDeletedUndo({ item: deletedItem, index: deletedIndex });
+                          window.clearTimeout(undoTimerRef.current);
+                          undoTimerRef.current = window.setTimeout(() => {
+                            undoTimerRef.current = 0;
+                            setDeletedUndo(null);
+                          }, 8000);
                           if (outcome === 'storage_error') {
                             flashStatus('Deleted for this session only — browser storage failed.', 3400, 'warn');
                           }
