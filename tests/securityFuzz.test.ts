@@ -3,15 +3,29 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CLASSROOM_CHAPTERS } from '../src/data/operations';
-import { safeParseJSON } from '../src/utils/storage';
-import { buildAtlasShareUrl, parseAtlasUrlParams, resolveEntityParam } from '../src/utils/urlState';
+import { MILITARY_UNITS } from '../src/data/units';
+import { parsePrefixedStorageKey, safeParseJSON } from '../src/utils/storage';
+import {
+  buildAtlasShareUrl,
+  decodeLayersBitmask,
+  encodeLayersBitmask,
+  parseAtlasUrlParams,
+  resolveEntityParam,
+} from '../src/utils/urlState';
 import { parseBookmarksJson } from '../src/utils/bookmarks';
-import { createAnnotation, sanitizeAnnotations } from '../src/utils/annotations';
+import { createAnnotation, sanitizeAnnotations, updateAnnotationDetails } from '../src/utils/annotations';
 import { eventsToCsv, eventsToMarkdown, sanitizeCsvCell } from '../src/utils/exportData';
 import { buildChapterHandoutHtml, escapeHtml } from '../src/utils/exportHandout';
 import { searchAtlas } from '../src/utils/searchIndex';
 import { isValidMapTheme, getMapTheme } from '../src/utils/mapThemes';
-import { interpolateGreatCircle } from '../src/map/projection';
+import { formatDossierCitation } from '../src/components/InspectorPanel';
+import {
+  buildGeodesicRangeRingSegments,
+  kmToGreatCircleDeg,
+  normalizeRulerPoint,
+} from '../src/utils/ruler';
+import { interpolateGreatCircle, isWorldWrapSeam } from '../src/map/projection';
+import { parseDateToDay } from '../src/utils/time';
 
 describe('comprehensive security & adversarial fuzz test suite', () => {
   it('blocks prototype pollution, deeply nested JSON bombs, and >512KB payloads in safeParseJSON', () => {
@@ -190,5 +204,154 @@ describe('comprehensive security & adversarial fuzz test suite', () => {
     assert.match(mainSrc, /import\.meta\.env\.PROD/);
     assert.match(mainSrc, /\^https\?:\$/);
     assert.match(mainSrc, /serviceWorker\.register\('\/sw\.js'\)/);
+  });
+
+  it('fuzzes URL layers/track masks, bookmark visual fields, storage keys, annotations, and geodesic rings (Loop 250)', () => {
+    // 1. URL layer bitmask & track unit fuzzing
+    for (const hostileMask of ['', '-1', '0x1ff', 'ffff', '2000', '__proto__', 'zz', '1'.repeat(64)]) {
+      assert.equal(decodeLayersBitmask(hostileMask), null, `Must reject hostile mask: ${hostileMask}`);
+    }
+    const hostileUrl = parseAtlasUrlParams(
+      `?layers=ffff&track=__proto__&theme=<svg>&palette=evil&spotlight=constructor&date=1944-06-06`
+    );
+    assert.equal(hostileUrl.layers, null);
+    assert.equal(hostileUrl.trackUnitId, null);
+    assert.equal(hostileUrl.theme, null);
+    assert.equal(hostileUrl.palette, null);
+    assert.equal(hostileUrl.spotlight, null);
+
+    // Positive round-trip with non-default layers, valid track unit, theme, palette & spotlight
+    const customLayers = {
+      political: true,
+      occupationShading: true,
+      frontlines: true,
+      units: true,
+      arrows: false,
+      fortifications: true,
+      airWar: false,
+      navalWar: true,
+      battles: true,
+      ukBuildup: false,
+      geography: true,
+      seasons: false,
+      labels: true,
+    };
+    const encodedMask = encodeLayersBitmask(customLayers);
+    assert.ok(encodedMask && encodedMask.length <= 4);
+    const shareUrl = buildAtlasShareUrl('https://bellum.edu/', {
+      day: parseDateToDay('1944-06-06'),
+      activeCameraId: 'west-uk',
+      showAxisPeak: true,
+      ghostBenchmark: 'peak-1942',
+      showTelemetry: true,
+      palette: 'colorblind',
+      mapTheme: 'parchment',
+      factionSpotlight: 'western_allies',
+      layers: customLayers,
+      trackedUnitId: 'us-1-inf-big-red-one',
+    });
+    const roundTripped = parseAtlasUrlParams(new URL(shareUrl).search);
+    assert.deepEqual(roundTripped.layers, customLayers);
+    assert.equal(roundTripped.trackUnitId, 'us-1-inf-big-red-one');
+    assert.equal(roundTripped.theme, 'parchment');
+    assert.equal(roundTripped.palette, 'colorblind');
+    assert.equal(roundTripped.spotlight, 'western_allies');
+
+    // 2. Bookmark JSON visual fields sanitization (hostile vs valid)
+    const parsedBookmarks = parseBookmarksJson(
+      JSON.stringify([
+        {
+          id: 'bm-hostile',
+          title: 'Safe Slide',
+          note: 'Notes',
+          date: '1944-06-06',
+          center: [0, 49.4],
+          zoom: 4,
+          mapTheme: '__proto__',
+          palette: 'xss',
+          factionSpotlight: 'constructor',
+          layers: { __proto__: { polluted: true }, political: 'yes' },
+        },
+        {
+          id: 'bm-valid',
+          title: 'Projector D-Day',
+          note: 'High contrast',
+          date: '1944-06-06',
+          center: [0, 49.4],
+          zoom: 5,
+          mapTheme: 'projector',
+          palette: 'colorblind',
+          factionSpotlight: 'western_allies',
+          layers: customLayers,
+        },
+      ])
+    );
+    assert.equal(parsedBookmarks.length, 2);
+    assert.equal(parsedBookmarks[0].mapTheme, undefined);
+    assert.equal(parsedBookmarks[0].palette, undefined);
+    assert.equal(parsedBookmarks[0].factionSpotlight, undefined);
+    assert.equal(parsedBookmarks[0].layers, undefined);
+    assert.equal(({} as Record<string, unknown>).polluted, undefined);
+    assert.equal(parsedBookmarks[1].mapTheme, 'projector');
+    assert.equal(parsedBookmarks[1].palette, 'colorblind');
+    assert.equal(parsedBookmarks[1].factionSpotlight, 'western_allies');
+    assert.deepEqual(parsedBookmarks[1].layers, customLayers);
+
+    // 3. Cross-tab storage prefix parser & inline annotation update sanitization
+    assert.equal(parsePrefixedStorageKey(null), null);
+    assert.equal(parsePrefixedStorageKey('bellum.v1.'), null);
+    assert.equal(parsePrefixedStorageKey('other.v1.palette'), null);
+    assert.equal(parsePrefixedStorageKey('bellum.v1.palette'), 'palette');
+
+    const basePin = createAnnotation({
+      lon: 2.35,
+      lat: 48.86,
+      label: 'Paris',
+      color: 'gold',
+      dateISO: '1944-08-25',
+    });
+    const edited = updateAnnotationDetails([basePin], basePin.id, {
+      label: '<script>\u0000Bastogne',
+      color: 'invalid' as never,
+    });
+    assert.equal(edited[0].label, 'scriptBastogne');
+    assert.equal(edited[0].color, 'gold');
+
+    // 4. Geodesic range ring fuzzing (NaN, Infinity, polar latitudes, antimeridian wrap) in O(1)
+    const t0 = process.cpuUsage();
+    const cases: [[number, number], number][] = [
+      [[Number.NaN, Number.POSITIVE_INFINITY], Number.NaN],
+      [[0, 90], 2600],
+      [[0, -90], 15100],
+      [[179.9, 21.35], 2600],
+      [[202.05, 21.35], -500],
+      [[1e8, 35.7], 1e9],
+    ];
+    for (const [center, radius] of cases) {
+      const safeCenter = normalizeRulerPoint(center[0], center[1]);
+      assert.ok(Number.isFinite(safeCenter[0]) && Number.isFinite(safeCenter[1]));
+      const deg = kmToGreatCircleDeg(radius);
+      assert.ok(deg >= 0.1 && deg <= 179.5);
+      const segs = buildGeodesicRangeRingSegments(center, radius, 6);
+      assert.ok(segs.length >= 1);
+      for (const seg of segs) {
+        for (let i = 0; i < seg.length; i++) {
+          assert.ok(Number.isFinite(seg[i][0]) && Number.isFinite(seg[i][1]));
+          if (i > 0) {
+            assert.equal(isWorldWrapSeam(seg[i - 1][0], seg[i][0]), false, 'Range ring must split antimeridian seams');
+          }
+        }
+      }
+    }
+    const dtMs = (process.cpuUsage(t0).user + process.cpuUsage(t0).system) / 1000;
+    assert.ok(dtMs < 100, `Geodesic range ring fuzz exceeded 100ms CPU budget: ${dtMs.toFixed(1)}ms`);
+
+    // 5. Citation formatter never throws on out-of-range days or null
+    assert.equal(formatDossierCitation(null, Number.NaN), '');
+    const sampleUnitCite = formatDossierCitation(
+      { kind: 'unit', data: MILITARY_UNITS[0] },
+      parseDateToDay('1944-06-06')
+    );
+    assert.match(sampleUnitCite, /Source: BELLUM/);
   });
 });

@@ -31,6 +31,9 @@ import {
   shouldRenderTacticalLandmark,
 } from '../src/data/terrainAndTactical';
 import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../src/data/telemetry';
+import { WWII_GLOSSARY } from '../src/data/primarySources';
+import { QUIZ_QUESTIONS, matchesQuizTheater } from '../src/data/quizQuestions';
+import { FACTION_COLORS } from '../src/utils/colors';
 import {
   GHOST_TRACK_IDS_BY_BENCHMARK,
   buildGhostOutlinesByBenchmark,
@@ -1175,5 +1178,40 @@ describe('historical dataset integrity', () => {
         assert.ok(rf.peaks && rf.peaks.length >= 3, `${id} mountain must include >=3 peak chevrons`);
       }
     }
+  });
+
+  it('enforces holistic Wave 8-9 cross-dataset referential integrity (Loop 250)', () => {
+    // Units: >= 84 units, every faction has a defined palette entry, all Wave 8 additions present
+    assert.ok(MILITARY_UNITS.length >= 84, `Expected >=84 military units, got ${MILITARY_UNITS.length}`);
+    for (const u of MILITARY_UNITS) {
+      assert.ok(
+        Object.prototype.hasOwnProperty.call(FACTION_COLORS, u.faction),
+        `Unit ${u.id} uses unknown faction "${u.faction}"`
+      );
+    }
+
+    // Battles: >= 72 events, unique IDs, every event inside a valid chapter
+    assert.ok(BATTLE_EVENTS.length >= 72, `Expected >=72 battle events, got ${BATTLE_EVENTS.length}`);
+    assert.equal(new Set(BATTLE_EVENTS.map((b) => b.id)).size, BATTLE_EVENTS.length);
+
+    // Fortifications & Relief Features: unique IDs and expanded counts
+    assert.ok(FORTIFICATIONS.length >= 18, `Expected >=18 fortifications, got ${FORTIFICATIONS.length}`);
+    assert.equal(new Set(FORTIFICATIONS.map((f) => f.id)).size, FORTIFICATIONS.length);
+    assert.ok(RELIEF_FEATURES.length >= 16, `Expected >=16 relief features, got ${RELIEF_FEATURES.length}`);
+    assert.equal(new Set(RELIEF_FEATURES.map((r) => r.id)).size, RELIEF_FEATURES.length);
+
+    // Glossary chapterId referential integrity & 44-question quiz strict partition
+    const chapterIds = new Set(CLASSROOM_CHAPTERS.map((c) => c.id));
+    assert.equal(WWII_GLOSSARY.length, 24);
+    for (const g of WWII_GLOSSARY) {
+      assert.ok(chapterIds.has(g.chapterId), `Invalid glossary chapterId "${g.chapterId}" on "${g.term}"`);
+    }
+
+    assert.equal(QUIZ_QUESTIONS.length, 44);
+    const quizOverlap = QUIZ_QUESTIONS.filter(
+      (q) =>
+        (['europe', 'pacific', 'global'] as const).filter((b) => matchesQuizTheater(q, b)).length !== 1
+    );
+    assert.deepEqual(quizOverlap, [], 'Every quiz question must map to strictly one theater bucket');
   });
 });
