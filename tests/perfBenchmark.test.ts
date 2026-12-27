@@ -14,7 +14,11 @@ import {
   buildAnnotationsSignature,
   buildPatternZoomKey,
   buildStaticFrameSignature,
+  createLazyEraCache,
+  shouldSkipStaticCanvasFrame,
 } from '../src/utils/perfUtils';
+import { getCachedAnnotationWorldPts } from '../src/map/drawAnnotations';
+import type { MapAnnotation } from '../src/utils/annotations';
 import { HitTarget, indexBakedCountries } from '../src/map/drawOverlays';
 import {
   bboxesIntersect,
@@ -374,5 +378,155 @@ describe('hot-path engine performance benchmarks', () => {
     // Negative controls: no stale pre-Run-2 counts remain
     assert.doesNotMatch(readme, /28-Question WWII Strategy Quiz/);
     assert.doesNotMatch(readme, /\(201 Tests\)/);
+  });
+
+  it('locks in Wave 2 hot-path benchmarks for static idle skip, lazy era cache, world-space hit-tests, and annotation projection caching (Loop 180)', () => {
+    // 1. 10,000 static idle-frame skip decisions
+    let skipped = 0;
+    const idleMs = measureCpuMs(() => {
+      for (let i = 0; i < 10_000; i++) {
+        if (
+          shouldSkipStaticCanvasFrame({
+            reducedMotion: false,
+            hasActiveAnimations: i % 10 === 0,
+            isFlying: false,
+            trackingMoved: false,
+            springsSettled: true,
+            staticSig: 'sig-1944-06-06',
+            lastStaticSig: 'sig-1944-06-06',
+          })
+        ) {
+          skipped++;
+        }
+      }
+    });
+    assert.equal(skipped, 9_000, 'Idle normal-mode frames with zero animations should skip cleanly');
+    assert.equal(
+      shouldSkipStaticCanvasFrame({
+        reducedMotion: false,
+        hasActiveAnimations: false,
+        isFlying: true,
+        trackingMoved: false,
+        springsSettled: true,
+        staticSig: 'sig',
+        lastStaticSig: 'sig',
+      }),
+      false,
+      'Negative control: flying camera must never skip frames'
+    );
+    assert.ok(idleMs < 60, `Static idle-frame check exceeded 60ms CPU budget: ${idleMs.toFixed(1)}ms`);
+
+    // 2. 50,000 lazy era cache lookups across 5 keys (builder called once per unique key)
+    let buildCalls = 0;
+    const getEra = createLazyEraCache<string, { id: string }>((era) => {
+      buildCalls++;
+      return { id: era };
+    });
+    const keys = ['pre1939', 'splitCzech', 'postBessarabia', 'wartime', 'postwar'];
+    let refMatches = 0;
+    const firstRefs = keys.map((k) => getEra(k));
+    const eraMs = measureCpuMs(() => {
+      for (let i = 0; i < 50_000; i++) {
+        const idx = i % keys.length;
+        if (getEra(keys[idx]) === firstRefs[idx]) refMatches++;
+      }
+    });
+    assert.equal(buildCalls, 5, 'Lazy era cache must build each era exactly once');
+    assert.equal(refMatches, 50_000);
+    // Negative control: distinct key triggers exactly one additional build
+    assert.equal(getEra('extraEra').id, 'extraEra');
+    assert.equal(buildCalls, 6);
+    assert.ok(eraMs < 80, `Lazy era cache exceeded 80ms CPU budget: ${eraMs.toFixed(1)}ms`);
+
+    // 3. 5,000 pointer queries against lazy worldPolyline & worldPolygon hit targets
+    const worldTargets: HitTarget[] = Array.from({ length: 40 }, (_, i) => {
+      const baseX = (i % 8) * 120 + 60;
+      const baseY = Math.floor(i / 8) * 100 + 60;
+      if (i % 2 === 0) {
+        return {
+          kind: 'naval',
+          x: baseX,
+          y: baseY,
+          r: 12,
+          label: `Route-${i}`,
+          sub: 'Bench',
+          entity: null,
+          worldPolyline: [
+            [baseX - 30, baseY],
+            [baseX, baseY + 12],
+            [baseX + 30, baseY - 6],
+          ],
+          worldTransform: { tx: 20, ty: 10, k: 1.5, shift: 0 },
+        };
+      }
+      return {
+        kind: 'postwar_zone',
+        x: baseX,
+        y: baseY,
+        r: 10,
+        label: `Zone-${i}`,
+        sub: 'Bench',
+        entity: null,
+        worldPolygon: [
+          [baseX - 24, baseY - 20],
+          [baseX + 24, baseY - 20],
+          [baseX + 24, baseY + 20],
+          [baseX - 24, baseY + 20],
+        ],
+        worldTransform: { tx: 20, ty: 10, k: 1.5, shift: 0 },
+      };
+    });
+    let polylineHits = 0;
+    let polygonHits = 0;
+    const worldHitMs = measureCpuMs(() => {
+      for (let i = 0; i < 5_000; i++) {
+        const res = pickBestHitTarget(worldTargets, (i * 41) % 1400, (i * 29) % 800);
+        if (res?.kind === 'naval') polylineHits++;
+        else if (res?.kind === 'postwar_zone') polygonHits++;
+      }
+    });
+    assert.ok(polylineHits > 0, 'Lazy worldPolyline hit targets must resolve pointer hits');
+    assert.ok(polygonHits > 0, 'Lazy worldPolygon hit targets must resolve pointer hits');
+    assert.equal(
+      pickBestHitTarget(worldTargets, -500, -500),
+      null,
+      'Negative control: out-of-bounds pointer must miss all lazy world-space targets'
+    );
+    assert.ok(worldHitMs < 250, `Lazy world-space hit-testing exceeded 250ms budget: ${worldHitMs.toFixed(1)}ms`);
+
+    // 4. 10,000 annotation world projection cache lookups
+    const deckA: MapAnnotation[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `bench-ann-${i}`,
+      lon: -10 + i * 3.5,
+      lat: 35 + (i % 10) * 2.1,
+      label: `Pin ${i}`,
+      color: 'gold',
+      dateISO: '1944-06-06',
+      createdAt: 1_700_000_000_000 + i,
+    }));
+    const firstProj = getCachedAnnotationWorldPts(deckA);
+    let sameRefCount = 0;
+    const annMs = measureCpuMs(() => {
+      for (let i = 0; i < 10_000; i++) {
+        if (getCachedAnnotationWorldPts(deckA) === firstProj) sameRefCount++;
+      }
+    });
+    assert.equal(sameRefCount, 10_000, 'Unchanged annotations reference must hit projection cache');
+    // Negative control: distinct annotations array recomputes fresh projected coordinates
+    const deckB: MapAnnotation[] = [...deckA];
+    assert.notEqual(getCachedAnnotationWorldPts(deckB), firstProj);
+    assert.ok(annMs < 60, `Annotation projection cache exceeded 60ms CPU budget: ${annMs.toFixed(1)}ms`);
+
+    // 5. Source invariants locking in Wave 2 architectural wins
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const bakedSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    const minimapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
+    assert.match(mapSrc, /shouldSkipStaticCanvasFrame\(/);
+    assert.match(mapSrc, /frontCanvasRef\.current\.width = 0/);
+    assert.match(mapSrc, /viewportNotifyRef=\{minimapNotifyRef\}/);
+    assert.match(bakedSrc, /createLazyEraCache/);
+    assert.match(bakedSrc, /ironCurtainBBox/);
+    assert.match(bakedSrc, /korea38BBox/);
+    assert.match(minimapSrc, /viewportNotifyRef/);
   });
 });
