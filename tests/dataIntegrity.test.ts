@@ -797,4 +797,35 @@ describe('historical dataset integrity', () => {
     assert.doesNotMatch(pre40.keyFact, /Black Guyanese/i);
     assert.match(pre40.leader, /from 1939/i);
   });
+
+  it('prevents pre-war/post-war siege, battle, guarantee, and commander spoilers across Poland, Singapore, Philippines, Malta, Egypt, and Libya (Loop 224)', () => {
+    const pol = getCountryById('616')!;
+    assert.equal(getCountryPhaseAtDay(pol, parseDateToDay('1938-10-15')).alignment, 'neutral');
+    assert.doesNotMatch(getCountryPhaseAtDay(pol, parseDateToDay('1938-10-15')).statusLabel, /Anglo-French Guarantee/i);
+    assert.equal(getCountryPhaseAtDay(pol, parseDateToDay('1939-04-01')).alignment, 'allied');
+    assert.match(getCountryPhaseAtDay(pol, parseDateToDay('1939-04-01')).statusLabel, /Mar 31, 1939/i);
+
+    const sgp = getCountryById('702')!;
+    const sgp35 = getCountryPhaseAtDay(sgp, parseDateToDay('1935-06-01'));
+    assert.doesNotMatch(`${sgp35.statusLabel} ${sgp35.leader}`, /Siege|1942|Percival/i);
+    assert.equal(getCountryPhaseAtDay(sgp, parseDateToDay('1942-01-15')).alignment, 'contested');
+
+    const phl = getCountryById('608')!;
+    const phl35 = getCountryPhaseAtDay(phl, parseDateToDay('1935-06-01'));
+    assert.doesNotMatch(`${phl35.statusLabel} ${phl35.summary}`, /Bataan|Corregidor/i);
+    assert.equal(getCountryPhaseAtDay(phl, parseDateToDay('1942-02-01')).alignment, 'contested');
+
+    const mlt = getCountryById('470')!;
+    assert.doesNotMatch(getCountryPhaseAtDay(mlt, parseDateToDay('1938-06-01')).statusLabel, /Siege/i);
+    assert.match(getCountryPhaseAtDay(mlt, parseDateToDay('1942-04-15')).statusLabel, /Siege of Malta/i);
+    assert.doesNotMatch(getCountryPhaseAtDay(mlt, parseDateToDay('1946-06-01')).statusLabel, /Siege/i);
+
+    const egy = getCountryById('818')!;
+    assert.doesNotMatch(getCountryPhaseAtDay(egy, parseDateToDay('1938-06-01')).statusLabel, /El Alamein/i);
+    assert.match(getCountryPhaseAtDay(egy, parseDateToDay('1942-10-25')).statusLabel, /El Alamein/i);
+
+    const lby = getCountryById('434')!;
+    assert.doesNotMatch(getCountryPhaseAtDay(lby, parseDateToDay('1939-06-01')).leader, /Rommel/i);
+    assert.match(getCountryPhaseAtDay(lby, parseDateToDay('1941-04-01')).leader, /Rommel/i);
+  });
 });
