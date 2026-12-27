@@ -1,5 +1,5 @@
 import { RouteMetrics, computeRouteMetrics } from '../utils/ruler';
-import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
+import { ScreenLabelBox, placeStaggeredPillBox, tryPlaceScreenLabelBox } from './geometry';
 import {
   PROJECT_LAT_MAX,
   PROJECT_LAT_MIN,
@@ -147,18 +147,26 @@ export function drawRulerOverlay({
       const segLabel = segLabels[i];
       ctx.font = '700 9.5px "IBM Plex Mono", monospace';
       const tw = measureCached(ctx, segLabel) + 12;
-      const candidateYs = [mid[1] - 10, mid[1] - 30, mid[1] + 12];
-      let pillY: number | null = null;
-      for (const cy of candidateYs) {
-        if (tryPlaceScreenLabelBox({ x: mid[0] - tw / 2, y: cy, w: tw, h: 18 }, placedPills, 3)) {
-          pillY = cy;
-          break;
+      const primaryX = mid[0] - tw / 2;
+      const primaryY = mid[1] - 10;
+      const placedPill = tryPlaceScreenLabelBox({ x: primaryX, y: primaryY, w: tw, h: 18 }, placedPills, 3)
+        ? { x: primaryX, y: primaryY, needsLeader: false }
+        : placeStaggeredPillBox(mid[0], mid[1], tw, 18, [mid[1] - 35, mid[1] + 15], placedPills, 3);
+      if (placedPill) {
+        const { x: pillX, y: pillY, needsLeader } = placedPill;
+        if (needsLeader) {
+          const lx = Math.max(pillX, Math.min(mid[0], pillX + tw));
+          const ly = Math.max(pillY, Math.min(mid[1], pillY + 18));
+          ctx.beginPath();
+          ctx.moveTo(mid[0], mid[1]);
+          ctx.lineTo(lx, ly);
+          ctx.strokeStyle = 'rgba(255, 214, 102, 0.7)';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
         }
-      }
-      if (pillY !== null) {
         ctx.fillStyle = 'rgba(10, 16, 24, 0.92)';
         ctx.beginPath();
-        ctx.roundRect(mid[0] - tw / 2, pillY, tw, 18, 4);
+        ctx.roundRect(pillX, pillY, tw, 18, 4);
         ctx.fill();
         ctx.strokeStyle = 'rgba(255, 214, 102, 0.65)';
         ctx.lineWidth = 1;
@@ -166,7 +174,7 @@ export function drawRulerOverlay({
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#fff0b3';
-        ctx.fillText(segLabel, mid[0], pillY + 9);
+        ctx.fillText(segLabel, pillX + tw / 2, pillY + 9);
       }
     }
 

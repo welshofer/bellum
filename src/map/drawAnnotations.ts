@@ -1,5 +1,5 @@
 import { projectGlobal } from './projection';
-import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
+import { ScreenLabelBox, placeStaggeredPillBox, tryPlaceScreenLabelBox } from './geometry';
 import { ANNOTATION_COLORS, MapAnnotation } from '../utils/annotations';
 import type { HitTarget } from './drawOverlays';
 
@@ -102,17 +102,28 @@ export function drawMapAnnotations({
       ctx.fillStyle = '#090f17';
       ctx.fillText(String(i + 1), sx, sy - 19.5);
 
-      // Deconflicted label tag pill above (or staggered cleanly around) pin
-      const px = sx - pw / 2;
-      const candidateYs = [sy - 49, sy - 70, sy + 10];
-      let py: number | null = null;
-      for (const cy of candidateYs) {
-        if (tryPlaceScreenLabelBox({ x: px, y: cy, w: pw, h: ph }, placedPills, 2)) {
-          py = cy;
-          break;
+      // Deconflicted label tag pill above (fast-path primary slot, then staggered/radial with leader line)
+      const primaryX = sx - pw / 2;
+      const primaryY = sy - 49;
+      const placedPill = tryPlaceScreenLabelBox({ x: primaryX, y: primaryY, w: pw, h: ph }, placedPills, 2)
+        ? { x: primaryX, y: primaryY, needsLeader: false }
+        : placeStaggeredPillBox(sx, sy, pw, ph, [sy - 72, sy + 10], placedPills, 2);
+      if (placedPill) {
+        const { x: px, y: py, needsLeader } = placedPill;
+        if (needsLeader) {
+          const ax = sx;
+          const ay = sy - 20;
+          const lx = Math.max(px, Math.min(ax, px + pw));
+          const ly = Math.max(py, Math.min(ay, py + ph));
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(lx, ly);
+          ctx.strokeStyle = col.stroke;
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
         }
-      }
-      if (py !== null) {
         ctx.beginPath();
         ctx.roundRect(px, py, pw, ph, 5);
         ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
@@ -125,7 +136,7 @@ export function drawMapAnnotations({
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = col.text;
-        ctx.fillText(text, sx, py + ph / 2 + 0.5);
+        ctx.fillText(text, px + pw / 2, py + ph / 2 + 0.5);
       }
 
       ctx.restore();
