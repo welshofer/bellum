@@ -133,7 +133,7 @@ import {
 import { type BakedGlobalAtlas, getBakedAtlas } from '../map/bakedAtlas';
 
 interface EuropeMapProps {
-  currentDay: number;
+  currentDay?: number;
   dayRef: React.MutableRefObject<number>;
   layers: LayerVisibility;
   selected: SelectedEntity;
@@ -170,7 +170,7 @@ interface EuropeMapProps {
 
 const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
 
-export const EuropeMap: React.FC<EuropeMapProps> = ({
+export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   currentDay,
   dayRef,
   layers,
@@ -282,7 +282,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const springOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
   const activeUnitIdsRef = useRef<Set<string>>(new Set());
   const patternZoomKeyRef = useRef<string>('');
-  const lastSpringDayRef = useRef<number>(currentDay);
+  const initialDay = currentDay ?? dayRef.current;
+  const lastSpringDayRef = useRef<number>(initialDay);
   const unitSampleCacheRef = useRef<{
     key: string;
     units: { su: SampledUnitState; worldPt: [number, number]; worldTrail: [number, number][] }[];
@@ -297,7 +298,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   );
 
   const stateRef = useRef({
-    currentDay,
+    currentDay: initialDay,
     layers,
     selected,
     size,
@@ -328,7 +329,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     winterPillTopPx,
   });
   stateRef.current = {
-    currentDay,
+    currentDay: initialDay,
     layers,
     selected,
     size,
@@ -3178,4 +3179,4 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       </div>
     </div>
   );
-};
+});

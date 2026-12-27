@@ -16,7 +16,7 @@ import { buildAtlasShareUrl, hasAtlasParams, parseAtlasUrlParams } from './utils
 import { EuropeMap } from './components/EuropeMap';
 import { ShareLinkOutcome, TopBar, executeShareDeepLink } from './components/TopBar';
 import { ClassroomSidebar, SidebarTabId, resolveSidebarOobDay } from './components/ClassroomSidebar';
-import { InspectorPanel } from './components/InspectorPanel';
+import { InspectorPanel, resolveInspectorDay } from './components/InspectorPanel';
 import { TimelineBar } from './components/TimelineBar';
 import { TelemetryBar } from './components/TelemetryBar';
 import { DispatchToast } from './components/DispatchToast';
@@ -1172,7 +1172,6 @@ export function App() {
 
       {/* Core Full-Viewport Interactive Cartographic Canvas */}
       <EuropeMap
-        currentDay={currentDay}
         dayRef={dayRef}
         layers={layers}
         selected={selected}
@@ -1264,7 +1263,7 @@ export function App() {
 
       {/* Right Classroom Briefing & Entity Dossier Inspector */}
       <InspectorPanel
-        currentDay={currentDay}
+        currentDay={resolveInspectorDay(currentDay, rightPanelVisible)}
         selected={selected}
         onSelect={setSelected}
         activeChapter={activeChapter}
