@@ -1225,4 +1225,30 @@ describe('historical dataset integrity', () => {
     assert.ok(valid !== null);
     assert.ok(Number.isFinite(valid.lon) && Number.isFinite(valid.lat) && Number.isFinite(valid.opacity));
   });
+
+  it('keeps README.md dataset counts, offline SW documentation, and test-file count in sync with disk (Loop 260)', () => {
+    const readme = fs.readFileSync(path.resolve(process.cwd(), 'README.md'), 'utf8');
+    const testFiles = fs
+      .readdirSync(path.resolve(process.cwd(), 'tests'))
+      .filter((f) => f.endsWith('.test.ts'));
+
+    assert.ok(readme.includes(`**${COUNTRIES.length}** standalone country profiles`));
+    assert.ok(readme.includes(`**${BATTLE_EVENTS.length}** WWII battle`));
+    assert.ok(readme.includes(`**${MILITARY_UNITS.length}** historical divisions`));
+    assert.ok(readme.includes(`**${FORTIFICATIONS.length}** strategic fortifications`));
+    assert.ok(readme.includes(`**${RELIEF_FEATURES.length}** shaded topographic relief`));
+    assert.ok(readme.includes(`**${PACIFIC_ISLAND_NODES.length}** Pacific island`));
+    assert.ok(readme.includes(`**${TACTICAL_LANDMARKS.length}** zoom-in tactical`));
+    assert.ok(readme.includes(`**${ENCIRCLEMENT_POCKETS.length}** global encirclement pockets`));
+    assert.ok(readme.includes(`**${QUIZ_QUESTIONS.length}-Question WWII Strategy Quiz`));
+    assert.ok(readme.includes(`**${WWII_GLOSSARY.length}-Term Searchable WWII Key Terms Glossary`));
+    assert.ok(readme.includes(`**${testFiles.length} Zero-Dependency Test Files`));
+    assert.ok(readme.includes('public/sw.js'));
+
+    // Negative controls: no stale pre-Wave-8 count strings remain
+    assert.doesNotMatch(readme, /269 Tests/);
+    assert.doesNotMatch(readme, /16 strategic fortifications/);
+    assert.doesNotMatch(readme, /220\+ entities/);
+    assert.doesNotMatch(readme, /75\+ historical divisions/);
+  });
 });
