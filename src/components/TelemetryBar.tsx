@@ -339,7 +339,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             </span>
             <span>
               <strong style={{ color: pal.usnCarriersText }}>{tm.usnCarriers}</strong>
-              <span className="text-[#697788]"> vs </span>
+              <span className="text-[#8d9bad]"> vs </span>
               <strong style={{ color: pal.ijnCarriersText }}>{tm.ijnCarriers}</strong>
             </span>
           </div>
@@ -394,7 +394,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             </span>
             <span>
               <strong style={{ color: pal.alliedAirText }}>{tm.alliedAircraftK}k</strong>
-              <span className="text-[#697788]"> vs </span>
+              <span className="text-[#8d9bad]"> vs </span>
               <strong style={{ color: pal.axisAirText }}>{tm.axisAircraftK}k</strong>
             </span>
           </div>

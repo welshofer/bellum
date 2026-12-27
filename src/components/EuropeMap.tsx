@@ -2852,7 +2852,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                       className={`rounded px-1.5 py-1 border text-[9.5px] font-mono-tech flex items-center justify-between gap-1 ${
                         withinRange
                           ? 'bg-[#2a6046]/35 border-[#5ee8a7]/45 text-[#bdf7d8]'
-                          : 'bg-[#121a26]/80 border-white/8 text-[#7c8999]'
+                          : 'bg-[#121a26]/80 border-white/8 text-[#8d9bad]'
                       }`}
                     >
                       <span className="truncate">{item.shortName}</span>
@@ -2958,7 +2958,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               maxLength={60}
               aria-label="Next map pin label"
               placeholder="Next pin label (optional)…"
-              className="w-full rounded-lg bg-[#0b121c] border border-white/12 px-2.5 py-1.5 text-[11px] text-[#f4efe4] placeholder-[#748294] focus:outline-none focus:border-[#d4a857]/60"
+              className="w-full rounded-lg bg-[#0b121c] border border-white/12 px-2.5 py-1.5 text-[11px] text-[#f4efe4] placeholder-[#8d9bad] focus:outline-none focus:border-[#d4a857]/60"
             />
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5">

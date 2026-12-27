@@ -221,4 +221,63 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /<DispatchToast[\s\S]*?palette=\{palette\}[\s\S]*?onPauseChange=\{handleDispatchPauseChange\}/);
   });
+
+  it('meets WCAG 2.1 AA contrast (>= 5.5:1) for --text-muted and eliminates sub-AA muted grays across HUD components (Loop 199)', () => {
+    const relativeLuminance = (hex: string): number => {
+      const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+      assert.ok(m, `Expected 6-digit hex, got ${hex}`);
+      const toLin = (c: number) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      };
+      return (
+        0.2126 * toLin(parseInt(m[1], 16)) +
+        0.7152 * toLin(parseInt(m[2], 16)) +
+        0.0722 * toLin(parseInt(m[3], 16))
+      );
+    };
+    const contrastRatio = (fg: string, bg: string): number => {
+      const l1 = relativeLuminance(fg);
+      const l2 = relativeLuminance(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const mutedMatch = css.match(/--text-muted:\s*(#[0-9a-f]{6})/i);
+    assert.ok(mutedMatch, 'Expected --text-muted token in src/index.css');
+    const mutedHex = mutedMatch[1];
+
+    // Meets WCAG AA (>= 4.5:1) with comfortable margin (>= 5.5:1) on both obsidian panel & elevated cards
+    assert.ok(
+      contrastRatio(mutedHex, '#0e151f') >= 6.0,
+      `Expected --text-muted (${mutedHex}) >= 6.0:1 on #0e151f, got ${contrastRatio(mutedHex, '#0e151f').toFixed(2)}`
+    );
+    assert.ok(
+      contrastRatio(mutedHex, '#16202e') >= 5.5,
+      `Expected --text-muted (${mutedHex}) >= 5.5:1 on #16202e, got ${contrastRatio(mutedHex, '#16202e').toFixed(2)}`
+    );
+
+    // Negative control: legacy hexes genuinely failed WCAG AA (< 4.5:1) on elevated surface #16202e
+    assert.ok(contrastRatio('#697788', '#16202e') < 4.5);
+    assert.ok(contrastRatio('#6f7a89', '#16202e') < 4.5);
+
+    const auditedFiles = [
+      'src/index.css',
+      'src/components/TelemetryBar.tsx',
+      'src/components/ClassroomSidebar.tsx',
+      'src/components/InspectorPanel.tsx',
+      'src/components/EuropeMap.tsx',
+      'src/components/SearchModal.tsx',
+      'src/components/QuizModal.tsx',
+      'src/components/BookmarkDeckModal.tsx',
+    ];
+    for (const rel of auditedFiles) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      assert.doesNotMatch(
+        src,
+        /#(697788|6f7a89|748294|788596|7c8999|7c8a9b|7f8c9b|7f8e9f|7f8f9f)\b/i,
+        `Found legacy low-contrast muted gray in ${rel}`
+      );
+    }
+  });
 });

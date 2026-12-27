@@ -392,7 +392,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
             onChange={(e) => setTitle(e.target.value)}
             placeholder={defaultTitle}
             maxLength={120}
-            className="w-full rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#7c8a9b] focus:border-[#d4a857]/60 focus:outline-none"
+            className="w-full rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#8d9bad] focus:border-[#d4a857]/60 focus:outline-none"
           />
           <div className="flex gap-2">
             <input
@@ -402,7 +402,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               onChange={(e) => setNote(e.target.value)}
               placeholder="Optional teacher talking-point note for this slide…"
               maxLength={350}
-              className="flex-1 rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#7c8a9b] focus:border-[#d4a857]/60 focus:outline-none"
+              className="flex-1 rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#8d9bad] focus:border-[#d4a857]/60 focus:outline-none"
             />
             <button
               type="submit"
@@ -554,7 +554,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                         }}
                         title="Move slide up"
                         aria-label={`Move slide ${i + 1} up`}
-                        className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
+                        className="p-1 text-[#8d9bad] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
@@ -569,7 +569,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                         }}
                         title="Move slide down"
                         aria-label={`Move slide ${i + 1} down`}
-                        className="p-1 text-[#7f8c9b] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
+                        className="p-1 text-[#8d9bad] hover:text-[#f5cc74] disabled:opacity-25 cursor-pointer"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
@@ -584,7 +584,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                         }}
                         title="Edit slide title & talking-point note"
                         aria-label={`Edit slide ${i + 1}`}
-                        className="p-1 text-[#7f8c9b] hover:text-[#7ec4ff] cursor-pointer"
+                        className="p-1 text-[#8d9bad] hover:text-[#7ec4ff] cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -611,7 +611,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                         }}
                         title="Delete slide"
                         aria-label={`Delete slide ${i + 1}`}
-                        className="p-1 text-[#7f8c9b] hover:text-[#ff8587] cursor-pointer"
+                        className="p-1 text-[#8d9bad] hover:text-[#ff8587] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

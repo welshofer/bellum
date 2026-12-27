@@ -655,7 +655,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 value={eventQuery}
                 onChange={(e) => setEventQuery(e.target.value)}
                 placeholder="Filter battles, years, commanders…"
-                className="flex-1 bg-transparent text-[11px] text-[#f4efe4] placeholder-[#748294] focus:outline-none"
+                className="flex-1 bg-transparent text-[11px] text-[#f4efe4] placeholder-[#8d9bad] focus:outline-none"
               />
               {eventQuery && (
                 <button
@@ -842,7 +842,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 value={unitQuery}
                 onChange={(e) => setUnitQuery(e.target.value)}
                 placeholder="Search divisions, carriers, generals…"
-                className="flex-1 bg-transparent text-[11px] text-[#f4efe4] placeholder-[#748294] focus:outline-none"
+                className="flex-1 bg-transparent text-[11px] text-[#f4efe4] placeholder-[#8d9bad] focus:outline-none"
               />
               {unitQuery && (
                 <button
@@ -1281,7 +1281,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 onChange={(e) => setGlossaryQuery(e.target.value)}
                 aria-label="Filter WWII glossary terms"
                 placeholder="Search terms (e.g. Ultra, Manhattan)…"
-                className="flex-1 bg-transparent text-[10.5px] text-[#f4efe4] placeholder-[#748294] focus:outline-none"
+                className="flex-1 bg-transparent text-[10.5px] text-[#f4efe4] placeholder-[#8d9bad] focus:outline-none"
               />
               {glossaryQuery && (
                 <button

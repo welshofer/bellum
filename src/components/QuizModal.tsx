@@ -544,7 +544,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 } else if (isSelected) {
                   style = 'bg-[#7f1d20]/50 border-[#ff7a7d]/75 text-[#ffe3e4]';
                 } else {
-                  style = 'bg-[#0e1520]/60 border-white/6 text-[#7c8a9b]';
+                  style = 'bg-[#0e1520]/60 border-white/6 text-[#8d9bad]';
                 }
               }
               return (
@@ -602,7 +602,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 : `Incorrect. Correct answer: ${String.fromCharCode(65 + current.correctIndex)}. ${current.options[current.correctIndex]}.`
               : ''}
           </div>
-          <div className="text-[10px] font-mono-tech text-[#7f8e9f] flex items-center justify-between pt-0.5">
+          <div className="text-[10px] font-mono-tech text-[#8d9bad] flex items-center justify-between pt-0.5">
             <span>Keys: 1–4 or A–D to answer · R reframe · Enter next · Esc close</span>
           </div>
         </div>
