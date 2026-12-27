@@ -2335,7 +2335,6 @@ const ALIAS_TO_ID: Record<string, string> = {
   '492': '250', // Monaco -> France
   '674': '380', // San Marino -> Italy
   '336': '380', // Vatican -> Italy
-  '368': '826', // Iraq -> British sphere
   '400': '826', // Transjordan -> British sphere
   '275': '826', // Palestine -> British Mandate
   '376': '826', // Palestine -> British Mandate

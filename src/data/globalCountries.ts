@@ -488,6 +488,83 @@ export const GLOBAL_COUNTRIES: CountryProfile[] = [
       { start: '1940-09-19', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Free French New Caledonia (COMSOPAC HQ)', statusLabel: 'Free French & U.S. South Pacific Fleet Base', leader: 'Free France / Adm. William Halsey (Nouméa HQ)', summary: 'Rallied decisively to General de Gaulle’s Free France in September 1940—never occupied by Germany or Japan—and served as Admiral Halsey’s main South Pacific Command headquarters during the Guadalcanal and Solomons campaigns!', keyFact: 'More than 1 million U.S. and Allied personnel staged through Free French New Caledonia during the Pacific War.' },
     ],
   },
+  {
+    id: '368',
+    iso3: 'IRQ',
+    name: 'Iraq',
+    labelCoords: [43.7, 33.2],
+    phases: [
+      { start: '1931-09-01', end: '1941-04-01', alignment: 'neutral_pro_allied', occupier: null, officialName: 'Kingdom of Iraq', statusLabel: 'Independent Kingdom (Anglo-Iraqi Treaty & Kirkuk Oil)', leader: 'King Faisal I -> King Ghazi -> Regent Abd al-Ilah', summary: 'Gaining formal independence from Britain in October 1932, Iraq hosts vital RAF bases at Habbaniya and Basra plus the Kirkuk-to-Haifa oil pipeline supplying Britain’s Mediterranean Fleet.', keyFact: 'Iraqi crude oil pumped through the Kirkuk pipeline fueled Royal Navy ships guarding Suez and Malta.' },
+      { start: '1941-04-02', end: '1941-05-31', alignment: 'contested', occupier: null, officialName: 'Kingdom of Iraq (Anglo-Iraqi War)', statusLabel: 'Pro-Axis Golden Square Coup & May 1941 Fighting', leader: 'Rashid Ali al-Gaylani vs British Habforce & RAF Habbaniya', summary: 'Pro-Axis nationalist officers seize Baghdad and besiege RAF Habbaniya while Luftwaffe aircraft stage through Vichy Syria—before British, Indian, and Arab Legion columns relieve Habbaniya and secure Baghdad on May 31!', keyFact: 'Securing Iraq in May 1941 prevented Germany from linking up with Middle Eastern oil fields and opened the back door to the Persian Corridor.' },
+      { start: '1941-06-01', end: '1945-09-02', alignment: 'allied', occupier: 'western_allies', officialName: 'Kingdom of Iraq (Allied Paiforce Supply Corridor)', statusLabel: 'Allied Oil & Basra Lend-Lease Corridor (War Declared Jan 1943)', leader: 'Regent Abd al-Ilah / PM Nuri al-Said', summary: 'British Paiforce guards Iraq’s oilfields and port of Basra as a vital Lend-Lease gateway to the USSR; Iraq formally declares war on the Axis on January 16, 1943.', keyFact: 'Iraq was the first independent Arab nation to declare war on the Axis powers.' },
+      { start: '1945-09-03', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Kingdom of Iraq', statusLabel: 'Post-War Sovereign Kingdom & UN Founder', leader: 'Regent Abd al-Ilah', summary: 'Emerges as a founding member of both the Arab League (1945) and the United Nations as British wartime garrisons draw down.', keyFact: 'Basra and Kirkuk remained linchpins of post-war Middle Eastern geopolitics.' },
+    ],
+  },
+  {
+    id: '626',
+    iso3: 'TLS',
+    name: 'Portuguese Timor',
+    labelCoords: [125.7, -8.8],
+    phases: [
+      { start: '1931-09-01', end: '1941-12-16', alignment: 'neutral', occupier: null, officialName: 'Portuguese Timor', statusLabel: 'Neutral Portuguese Colony', leader: 'Portuguese Governor Manuel de Abreu Ferreira de Carvalho', summary: 'Eastern half of Timor island governed by neutral Portugal barely 450 miles north of Darwin, Australia.', keyFact: 'Despite Portuguese neutrality, Timor’s proximity to northern Australia made it a flashpoint immediately after Pearl Harbor.' },
+      { start: '1941-12-17', end: '1942-02-19', alignment: 'contested', occupier: null, officialName: 'Portuguese Timor (Allied Pre-emptive Landing)', statusLabel: 'Australian-Dutch Sparrow Force Deployed', leader: 'Allied Sparrow Force / Portuguese Administration', summary: 'Over Lisbon’s diplomatic protest, Australian and Dutch troops land at Dili to deny Timor’s airfields to advancing Japanese forces.', keyFact: 'Set the stage for one of the most remarkable jungle guerrilla campaigns of the Pacific War.' },
+      { start: '1942-02-20', end: '1945-09-10', alignment: 'axis', occupier: 'japan', officialName: 'Japanese-Occupied Timor', statusLabel: 'Japanese Occupation & Sparrow Force Guerrilla War', leader: 'Imperial Japanese Army vs Australian & Timorese Guerrillas', summary: 'Japan invades on February 20, 1942, yet ~400 Australian commandos aided heroically by Timorese civilians wage a year-long mountain guerrilla war tying down an entire Japanese division—at catastrophic civilian cost.', keyFact: 'Between 40,000 and 70,000 East Timorese civilians perished during Japanese occupation and reprisals.' },
+      { start: '1945-09-11', end: '1946-12-31', alignment: 'neutral', occupier: null, officialName: 'Portuguese Timor', statusLabel: 'Returned to Portuguese Administration', leader: 'Portuguese Colonial Administration', summary: 'Following Japan’s surrender to Australian forces at Kupang on September 11, 1945, eastern Timor reverts to Portuguese colonial rule.', keyFact: 'Devastated Dili required years of post-war reconstruction.' },
+    ],
+  },
+  {
+    id: '180',
+    iso3: 'COD',
+    name: 'Belgian Congo',
+    labelCoords: [23.6, -2.9],
+    phases: [
+      { start: '1931-09-01', end: '1940-05-09', alignment: 'neutral', occupier: null, officialName: 'Belgian Congo', statusLabel: 'Mineral-Rich Belgian Colony (Katanga)', leader: 'Gov.-Gen. Pierre Ryckmans', summary: 'Vast central African colony holding rich Katanga copper, tin, cobalt, rubber, and the world’s highest-grade uranium deposit at Shinkolobwe.', keyFact: 'In 1939, Belgian mining director Edgar Sengier quietly stockpiled 1,200 tons of Congolese uranium ore in Staten Island, New York—keeping it out of Nazi hands!' },
+      { start: '1940-05-10', end: '1945-09-02', alignment: 'allied', occupier: null, officialName: 'Belgian Congo (Free Belgian Allied Arsenal)', statusLabel: 'Manhattan Project Uranium & Allied Raw Materials Hub', leader: 'Gov.-Gen. Pierre Ryckmans / Belgian Government-in-Exile', summary: 'Staying loyal to the Belgian government-in-exile after Germany occupies Brussels, the Belgian Congo supplies the majority of the uranium ore powering the Manhattan Project alongside critical rubber, copper, and tin—while its Force Publique fights in East Africa!', keyFact: 'High-grade uranium ore mined at Shinkolobwe in Katanga was used in the atomic bombs built by the Manhattan Project.' },
+      { start: '1945-09-03', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Belgian Congo', statusLabel: 'Post-War Colony & Strategic Uranium Source', leader: 'Belgian Colonial Administration', summary: 'Enters the post-war era as a closely guarded Cold War supplier of nuclear uranium while wartime forced-labor strains fuel rising Congolese nationalism.', keyFact: 'Wartime industrialization rapidly expanded urban centers like Léopoldville and Élisabethville.' },
+    ],
+  },
+  {
+    id: '591',
+    iso3: 'PAN',
+    name: 'Panama',
+    labelCoords: [-80.1, 8.6],
+    phases: [
+      { start: '1931-09-01', end: '1941-12-06', alignment: 'neutral_pro_allied', occupier: null, officialName: 'Republic of Panama & U.S. Canal Zone', statusLabel: 'Hemispheric Two-Ocean Chokepoint', leader: 'Panamanian Republic / U.S. Panama Canal Department', summary: 'Home to the U.S.-operated Panama Canal linking the Atlantic and Pacific oceans—heavily fortified with anti-aircraft batteries, radar, and barrage balloons as global war looms.', keyFact: 'Without the Panama Canal, warships shifting from New York to Pearl Harbor had to sail an extra 13,000 kilometers around Cape Horn.' },
+      { start: '1941-12-07', end: '1945-09-02', alignment: 'allied', occupier: null, officialName: 'Republic of Panama (Allied Canal Artery)', statusLabel: 'Vital Two-Ocean Naval & Supply Lifeline', leader: 'Pres. Ricardo Adolfo de la Guardia / U.S. Caribbean Defense Cmd', summary: 'Declares war immediately after Pearl Harbor and leases 130+ defense sites to the U.S. Over 5,300 Allied warships and 8,500 troop and supply ships transit the Canal—making it a top target of planned Japanese submarine-launched aircraft raids!', keyFact: 'Every U.S. Essex-class aircraft carrier was specifically designed narrow enough ("Panamax") to squeeze through the Panama Canal locks with inches to spare.' },
+      { start: '1945-09-03', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Republic of Panama', statusLabel: 'Post-War Republic & UN Founding Member', leader: 'Pres. Enrique A. Jiménez', summary: 'Joins the United Nations as a founding member while negotiating the return of temporary wartime U.S. defense bases outside the Canal Zone.', keyFact: 'Over 100,000 U.S. troops passed through or guarded the Canal corridor during WWII.' },
+    ],
+  },
+  {
+    id: '032',
+    iso3: 'ARG',
+    name: 'Argentina',
+    labelCoords: [-64.0, -34.6],
+    phases: [
+      { start: '1931-09-01', end: '1945-03-26', alignment: 'neutral', occupier: null, officialName: 'Argentine Republic', statusLabel: 'Neutral Agricultural Exporter (River Plate Theater)', leader: 'Pres. Roberto Ortiz -> Ramón Castillo -> Military Junta', summary: 'Maintains official neutrality through most of WWII despite intense U.S. diplomatic pressure, yet feeds Britain with millions of tons of chilled beef and wheat while the German pocket battleship Admiral Graf Spee is scuttled right off the River Plate in Dec 1939.', keyFact: 'Over 4,000 Argentine volunteers served in the British RAF and Royal Navy (including No. 164 Argentine-British Squadron) despite official neutrality.' },
+      { start: '1945-03-27', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Argentine Republic', statusLabel: 'Declared War on Axis (Mar 1945) — UN Founder', leader: 'Gen. Edelmiro Farrell -> Pres. Juan Perón (from June 1946)', summary: 'Declares war on Germany and Japan on March 27, 1945 to join the United Nations; emerges economically prosperous from wartime food exports as Juan Perón wins the 1946 presidential election.', keyFact: 'Argentina’s post-war wealth made it a major destination for European migrants—and controversially sheltered fleeing Nazi fugitives.' },
+    ],
+  },
+  {
+    id: '862',
+    iso3: 'VEN',
+    name: 'Venezuela',
+    labelCoords: [-66.6, 7.1],
+    phases: [
+      { start: '1931-09-01', end: '1942-02-15', alignment: 'neutral_pro_allied', occupier: null, officialName: 'United States of Venezuela', statusLabel: 'Top Allied Petroleum Exporter (Lake Maracaibo)', leader: 'Gen. Eleazar López Contreras -> Isaías Medina Angarita', summary: 'World’s largest oil exporter during WWII: Lake Maracaibo crude refined on nearby Aruba and Curaçao supplies roughly 60% of the fuel powering Britain’s Royal Navy, RAF, and North African forces!', keyFact: 'Without Venezuelan oil, Britain’s military machines could not have kept fighting after 1940.' },
+      { start: '1942-02-16', end: '1945-02-14', alignment: 'neutral_pro_allied', occupier: null, officialName: 'Venezuela (Battle of the Caribbean Oil Lifeline)', statusLabel: 'Targeted by U-Boat Operation Neuland (1942)', leader: 'President Isaías Medina Angarita', summary: 'On February 16, 1942, German U-boats strike the Caribbean in Operation Neuland—sinking Venezuelan tankers and shelling Aruba’s refineries! Venezuela cooperates closely with U.S. Caribbean patrols to keep Allied fuel flowing.', keyFact: 'The 1943 Hydrocarbons Law gave Venezuela a landmark 50–50 share of its wartime oil boom revenues.' },
+      { start: '1945-02-15', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Venezuela', statusLabel: 'Declared War on Axis (Feb 1945) — UN Founder', leader: 'Isaías Medina Angarita -> Rómulo Betancourt', summary: 'Declares a state of belligerency against Germany and Japan in February 1945 and becomes a founding member of the United Nations.', keyFact: 'Venezuelan petroleum production surged past 1 million barrels per day by the war’s end.' },
+    ],
+  },
+  {
+    id: '682',
+    iso3: 'SAU',
+    name: 'Saudi Arabia',
+    labelCoords: [45.0, 24.0],
+    phases: [
+      { start: '1931-09-01', end: '1945-02-28', alignment: 'neutral', occupier: null, officialName: 'Kingdom of Saudi Arabia', statusLabel: 'Neutral Desert Kingdom & Emerging Oil Partner', leader: 'King Abdulaziz (Ibn Saud)', summary: 'Unified as a kingdom in 1932 and discovering vast commercial oil at Dammam in 1938, Saudi Arabia stays neutral during wartime before King Ibn Saud meets President Roosevelt aboard USS Quincy in Egypt’s Great Bitter Lake on February 14, 1945.', keyFact: 'The February 1945 FDR–Ibn Saud meeting aboard USS Quincy laid the foundation for the modern U.S.–Saudi strategic oil partnership.' },
+      { start: '1945-03-01', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Kingdom of Saudi Arabia', statusLabel: 'Declared War on Axis (Mar 1945) — UN Founder', leader: 'King Abdulaziz (Ibn Saud)', summary: 'Declares war on Germany and Japan on March 1, 1945 (excluding the holy cities of Mecca and Medina), signs the United Nations Charter in San Francisco, and expands oil production with Aramco.', keyFact: 'Saudi Arabia was one of the 50 original signatories of the United Nations Charter in June 1945.' },
+    ],
+  },
 ];
 
 // Global colonial / regional aliases mapped to parent profiles so every major WWII landmass is richly inspectable!
@@ -498,7 +575,6 @@ export const GLOBAL_COUNTRY_ALIASES: Record<string, string> = {
   '116': '704', // Cambodia -> French Indochina
   '418': '704', // Laos -> French Indochina
   '096': '458', // Brunei -> British Malaya/Borneo
-  '626': '360', // Timor -> East Indies theater
   '232': '231', // Eritrea -> East Africa theater
   '706': '231', // Somalia -> East Africa theater
   '422': '760', // Lebanon -> Syria & Lebanon Levant theater
@@ -508,9 +584,9 @@ export const GLOBAL_COUNTRY_ALIASES: Record<string, string> = {
   '266': '148', // Gabon -> Free French Equatorial Africa
   '729': '818', // Anglo-Egyptian Sudan -> Egypt/Suez theater
   '728': '818', // South Sudan (part of Anglo-Egyptian Sudan 1899-1956) -> Egypt/Suez theater
-  '404': '710', // Kenya -> British East Africa
-  '242': '554', // Fiji -> South Pacific Allied base
-  '548': '554', // New Hebrides / Vanuatu -> South Pacific Allied base
+  '404': '826', // Kenya (British East Africa Crown Colony) -> British Empire
+  '242': '826', // Fiji (British Crown Colony & Allied South Pacific base) -> British Empire
+  '548': '540', // New Hebrides / Vanuatu (Anglo-French Condominium / Espiritu Santo) -> Free French South Pacific
   '860': '643', // Uzbek SSR -> USSR
   '795': '643', // Turkmen SSR -> USSR
   '417': '643', // Kirghiz SSR -> USSR

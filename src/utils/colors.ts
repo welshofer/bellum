@@ -34,6 +34,9 @@ export const COUNTRY_BASE_FILL: Record<string, string> = {
   '124': '#2c5f8a', // Canada (British Commonwealth)
   '484': '#4a606c', // Mexico
   '076': '#4c5c6e', // Brazil (Allied Expeditionary Force in Italy!)
+  '591': '#446175', // Panama (Two-Ocean Canal Chokepoint)
+  '862': '#4b6370', // Venezuela (Allied Oil Lifeline)
+  '032': '#555d66', // Argentina
 
   // === BRITISH EMPIRE & COMMONWEALTH ===
   '826': '#2b5d87', // United Kingdom
@@ -75,6 +78,8 @@ export const COUNTRY_BASE_FILL: Record<string, string> = {
   '116': '#386a98', // French Indochina (Cambodia)
   '418': '#386a98', // French Indochina (Laos)
   '540': '#386a98', // New Caledonia (Free French Pacific Base!)
+  '180': '#466a85', // Belgian Congo (Free Belgian Uranium & Minerals Hub)
+  '626': '#5a5f66', // Portuguese Timor
 
   // === CHINA & EAST ASIA ===
   '156': '#6e6542', // Republic of China — Warm Chinese Ochre-Gold
