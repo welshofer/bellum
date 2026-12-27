@@ -223,7 +223,8 @@ export function drawPacificIslandNodes({
   toScreenShift,
   onScreen,
   hits,
-}: DrawIslandsParams): void {
+}: DrawIslandsParams): boolean {
+  let drewAnimated = false;
   const islandCols = getIslandNodeColors(palette);
   for (const item of baked.pacificIslands) {
     const ist = getIslandStateAtDay(item.node, day);
@@ -263,6 +264,7 @@ export function drawPacificIslandNodes({
         ctx.stroke();
       }
       if (isContested) {
+        drewAnimated = true;
         const pulse = (animSec * 1.9) % 1;
         ctx.beginPath();
         ctx.arc(0, 0, 6 + pulse * 12, 0, Math.PI * 2);
@@ -306,6 +308,7 @@ export function drawPacificIslandNodes({
       }
     }
   }
+  return drewAnimated;
 }
 
 export interface DrawBattlesParams {
@@ -414,7 +417,8 @@ export function drawBattleMarkers({
   onScreen,
   measureCached,
   hits,
-}: DrawBattlesParams): void {
+}: DrawBattlesParams): boolean {
+  let drewAnimated = false;
   const victorCols = getBattleVictorColors(palette);
   const drawList: {
     ev: BattleEvent;
@@ -479,6 +483,7 @@ export function drawBattleMarkers({
     ctx.translate(sp[0], sp[1]);
 
     if (active) {
+      drewAnimated = true;
       const auraR = ev.importance === 3 ? 20 : 14;
       const auraSprite = getBattleAuraSprite(style.aura, auraR);
       if (auraSprite) {
@@ -546,4 +551,5 @@ export function drawBattleMarkers({
       entity: { kind: 'battle', data: ev },
     });
   }
+  return drewAnimated;
 }
