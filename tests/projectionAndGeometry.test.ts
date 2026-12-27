@@ -684,4 +684,29 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(mapSrc, /resolveFrontlineClipKey\(item\.track\.id\)/);
     assert.match(mapSrc, /clipKey === 'norway'\s*\?\s*bk\.norwayClipPath/);
   });
+
+  it('composites Hungary (1944-08-20..1945-04-04) and North Korea (1945-08-09..1945-08-14) onto frontCanvas before clearsOpposing tracks (Loop 163)', () => {
+    const budapestSiege = parseDateToDay('1945-02-05');
+    const preRedArmyHungary = parseDateToDay('1944-05-01');
+    const postBudapest = parseDateToDay('1945-04-05');
+    const augustStormNk = parseDateToDay('1945-08-12');
+    const preAugustStormNk = parseDateToDay('1945-08-08');
+    const splitDayNk = parseDateToDay('1945-08-15');
+
+    assert.equal(isFrontCanvasBaseOccupation('348', budapestSiege), true);
+    assert.equal(shouldSkipCountryBaseOccupation('348', budapestSiege, true, false), true);
+    assert.equal(shouldSkipCountryBaseOccupation('348', budapestSiege, false, false), false, 'Frontlines OFF preserves Hungary country shading');
+    assert.equal(isFrontCanvasBaseOccupation('348', preRedArmyHungary), false);
+    assert.equal(isFrontCanvasBaseOccupation('348', postBudapest), false);
+
+    assert.equal(isFrontCanvasBaseOccupation('408', augustStormNk), true);
+    assert.equal(shouldSkipCountryBaseOccupation('408', augustStormNk, true, true), true);
+    assert.equal(shouldSkipCountryBaseOccupation('408', augustStormNk, false, true), false, 'Frontlines OFF preserves North Korea country shading');
+    assert.equal(isFrontCanvasBaseOccupation('408', preAugustStormNk), false);
+    assert.equal(isFrontCanvasBaseOccupation('408', splitDayNk), false);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /paintHungaryBaseOnFront/);
+    assert.match(mapSrc, /paintNorthKoreaBaseOnFront/);
+  });
 });

@@ -300,7 +300,7 @@ describe('hot-path engine performance benchmarks', () => {
     // Source verification: lazy frontCanvas clear, grouped post-war clips, and radial culling
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
-    assert.match(mapSrc, /if \(!tileHasItaly && !tileHasYugo && !tileHasTrack\) continue;/);
+    assert.match(mapSrc, /if \(!tileHasItaly && !tileHasHungary && !tileHasNorthKorea && !tileHasYugo && !tileHasTrack\) continue;/);
     assert.match(mapSrc, /drawClippedZoneGroup\(bk\.germanyPath, bk\.germanyBBox, bk\.postwarGermanyZones\)/);
     assert.match(mapSrc, /isVerticalBandVisible\(winterSnowBand\.snowTopY, winterSnowBand\.snowBotY/);
     assert.match(overlaysSrc, /isPointInBBox\(bk\.radarPt, tileViewBox/);
