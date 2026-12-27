@@ -11,6 +11,7 @@ import {
   formatLiveRegionAnnouncement,
   reconcileSidebarsForWidth,
   resolvePresentationToggle,
+  resolveStoryModeExitState,
   shouldAutoFollowChapter,
 } from '../src/utils/hudLayout';
 import {
@@ -563,4 +564,31 @@ test('lifts compact-viewport sidebars above full-width TelemetryBar while keepin
     isCompactViewport: false,
   });
   assert.equal(desktopWithStats.sidebarBottomPx, desktopWithStats.dockClearancePx);
+});
+
+test('restores prior presentationMode on Story Mode exit and clears Ruler/Annotate tools on entry (Loop 183)', () => {
+  // Presenter entering Story Mode from Presentation Mode returns to Presentation Mode on exit
+  assert.deepEqual(resolveStoryModeExitState(false, true, true, true), {
+    nextAutoFollow: false,
+    nextPresentationMode: true,
+  });
+  // Standard viewer returns to presentationMode=false on exit
+  assert.deepEqual(resolveStoryModeExitState(true, false, true, true), {
+    nextAutoFollow: true,
+    nextPresentationMode: false,
+  });
+  // Negative control: restorePresentation=false preserves caller's explicit currentPresentation
+  assert.deepEqual(resolveStoryModeExitState(false, true, false, false), {
+    nextAutoFollow: false,
+    nextPresentationMode: false,
+  });
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /prevPresentationBeforeStoryRef\.current = presentationMode;/);
+  assert.match(appSrc, /resolveStoryModeExitState\(/);
+  const storyStart = appSrc.indexOf('const handleToggleStoryMode =');
+  assert.ok(storyStart > 0);
+  const storyBody = appSrc.slice(storyStart, storyStart + 900);
+  assert.match(storyBody, /setRulerActive\(false\)/);
+  assert.match(storyBody, /setAnnotateActive\(false\)/);
 });
