@@ -56,7 +56,7 @@ import {
 } from '../utils/annotations';
 
 const MAX_RULER_POINTS = 25;
-import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
+import { HitTarget, drawFortificationLabels, drawWorldMilitaryOverlays } from '../map/drawOverlays';
 import { computeMapChromeLayout } from '../utils/hudLayout';
 import {
   clampTooltipPosition,
@@ -1934,15 +1934,35 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             animSec,
             k,
             palette: activePalette,
+            mapTheme: activeTheme,
             factionSpotlight: stateRef.current.factionSpotlight,
+            labelsEnabled: ly.labels,
             overlayTileShifts,
             toScreenShift,
             onScreen,
+            measureCached,
             hits,
+            placedLabels,
           })
         ) {
           frameHasAnimations = true;
         }
+      }
+
+      if (ly.fortifications && ly.labels) {
+        drawFortificationLabels({
+          ctx,
+          baked: bk,
+          selected: sel,
+          day,
+          k,
+          mapTheme: activeTheme,
+          overlayTileShifts,
+          toScreenShift,
+          onScreen,
+          measureCached,
+          placedLabels,
+        });
       }
 
       // ------------------------------------------------------------------

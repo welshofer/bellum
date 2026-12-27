@@ -6,6 +6,7 @@ import {
   getOverlayAccentColors,
 } from '../utils/colors';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
+import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { clamp, lerp } from '../utils/time';
 import type { BakedGlobalAtlas } from './bakedAtlas';
 import {
@@ -17,12 +18,14 @@ import {
   resolveWorldEraFlags,
 } from './constants';
 import {
+  ScreenLabelBox,
   WorldBBox,
   bboxesIntersect,
   isPointInBBox,
   samplePolylineAtFraction,
   sampleQuadraticArc,
   traceSmoothClosedSpline,
+  tryPlaceScreenLabelBox,
 } from './geometry';
 
 export type HistoricalHighlightKind =
@@ -800,4 +803,91 @@ export function drawWorldMilitaryOverlays({
     ctx.restore();
   }
   return drewAnimated;
+}
+
+export const FORTIFICATION_LABEL_MIN_ZOOM = 2.6;
+
+/**
+ * Determines whether a fortification line should render an on-map label at zoom `k`.
+ */
+export function shouldLabelFortification(k: number, isSelected: boolean): boolean {
+  if (isSelected) return true;
+  return Number.isFinite(k) && k >= FORTIFICATION_LABEL_MIN_ZOOM;
+}
+
+export interface DrawFortificationLabelsParams {
+  ctx: CanvasRenderingContext2D;
+  baked: BakedGlobalAtlas;
+  selected: SelectedEntity;
+  day: number;
+  k: number;
+  mapTheme?: MapThemeId;
+  overlayTileShifts: number[];
+  toScreenShift: (pt: [number, number], shift: number) => [number, number];
+  onScreen: (sx: number, sy: number, pad?: number) => boolean;
+  measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
+  placedLabels: ScreenLabelBox[];
+}
+
+/**
+ * Draws crisp zoom-gated, deconflicted screen-space labels for active fortification lines
+ * (Maginot, Siegfried, Atlantic Wall, Gustav, El Alamein, Burma Road) sharing placedLabels.
+ */
+export function drawFortificationLabels({
+  ctx,
+  baked: bk,
+  selected: sel,
+  day,
+  k,
+  mapTheme = 'obsidian',
+  overlayTileShifts,
+  toScreenShift,
+  onScreen,
+  measureCached,
+  placedLabels,
+}: DrawFortificationLabelsParams): void {
+  const hasSelectedFort = sel?.kind === 'fortification';
+  if (!hasSelectedFort && (!Number.isFinite(k) || k < FORTIFICATION_LABEL_MIN_ZOOM)) {
+    return;
+  }
+  const theme = getMapTheme(mapTheme);
+  const fontPx = Number((8.5 * theme.labelFontScale).toFixed(1));
+  const font = `600 ${fontPx}px "IBM Plex Mono", monospace`;
+  const pillH = Math.round(13 * theme.labelFontScale);
+
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (const item of bk.fortifications) {
+    if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
+    const isSel = sel?.kind === 'fortification' && sel.data.id === item.fort.id;
+    if (!shouldLabelFortification(k, isSel)) continue;
+
+    const label = item.fort.name.toUpperCase();
+    const tw = measureCached(ctx, label) + 10;
+
+    for (const shift of overlayTileShifts) {
+      const sp = toScreenShift(item.midPt, shift);
+      if (!onScreen(sp[0], sp[1], 44)) continue;
+      const px = sp[0] - tw * 0.5;
+      const py = sp[1] - pillH - 6;
+      const box: ScreenLabelBox = { x: px, y: py, w: tw, h: pillH };
+      const placed = tryPlaceScreenLabelBox(box, placedLabels, 2);
+      if (!placed && !isSel) continue;
+      if (!placed && isSel) placedLabels.push(box);
+
+      ctx.fillStyle = theme.pillBg;
+      ctx.beginPath();
+      ctx.roundRect(px, py, tw, pillH, 3);
+      ctx.fill();
+      ctx.strokeStyle = isSel ? '#ffe082' : theme.pillBorder;
+      ctx.lineWidth = (isSel ? 1.1 : 0.8) * theme.strokeBoost;
+      ctx.stroke();
+      ctx.fillStyle = isSel ? '#ffe082' : theme.pillText;
+      ctx.fillText(label, sp[0], py + pillH * 0.5 + 0.5);
+    }
+  }
+  ctx.restore();
 }
