@@ -385,20 +385,20 @@ export function resolveBattleMarkerStyle(
     return {
       fill: victorCols.axisFill,
       aura: victorCols.axisAura,
-      pulseRgb: '255, 118, 72',
+      pulseRgb: victorCols.axisPulseRgb,
     };
   }
   if (ev.victor === 'ussr') {
     return {
       fill: victorCols.ussrFill,
       aura: victorCols.ussrAura,
-      pulseRgb: '255, 118, 72',
+      pulseRgb: victorCols.ussrPulseRgb,
     };
   }
   return {
     fill: victorCols.alliesFill,
     aura: victorCols.alliesAura,
-    pulseRgb: '255, 118, 72',
+    pulseRgb: victorCols.alliesPulseRgb,
   };
 }
 

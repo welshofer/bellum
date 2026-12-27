@@ -14,8 +14,8 @@ import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
 import {
   CartographicPalette,
-  POSTWAR_ZONE_COLORS,
   getFactionColors,
+  getOverlayAccentColors,
   getPostWarZoneColors,
   getPowerShading,
 } from '../utils/colors';
@@ -47,11 +47,11 @@ import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
 import { buildRulerPointsKey, drawRulerOverlay } from '../map/drawRuler';
 import { drawMapAnnotations } from '../map/drawAnnotations';
 import {
-  ANNOTATION_COLORS,
   AnnotationColor,
   MAX_ANNOTATIONS,
   MapAnnotation,
   createAnnotation,
+  getAnnotationColors,
   updateAnnotationDetails,
 } from '../utils/annotations';
 
@@ -582,9 +582,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
   // Cached consistent occupier hatch patterns (rebuilt cleanly whenever palette switches or GPU context restores!)
   const patternsRef = useRef<Record<string, CanvasPattern | null>>({});
+  const patternsPaletteRef = useRef<CartographicPalette | null>(null);
   const rebuildPatterns = useCallback(
     (activePal: CartographicPalette) => {
       const ps = getPowerShading(activePal);
+      const pz = getPostWarZoneColors(activePal);
+      const oa = getOverlayAccentColors(activePal);
       patternsRef.current = {
         germany: createHatchPattern(ps.germany.hatch, 7, 1.5, -45),
         japan: createHatchPattern(ps.japan.hatch, 7, 1.5, 45),
@@ -594,15 +597,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         vichy: createHatchPattern(ps.vichy.hatch, 9, 1.2, 45),
         axis_minor: createHatchPattern(ps.axis_ally.hatch, 9, 1.3, -45),
         allied_zones: createHatchPattern('rgba(160, 185, 230, 0.35)', 9, 1.3, -45),
-        usa_zone: createHatchPattern(POSTWAR_ZONE_COLORS.usa.hatch, 8, 1.4, -45),
-        uk_zone: createHatchPattern(POSTWAR_ZONE_COLORS.uk.hatch, 8, 1.4, -45),
-        france_zone: createHatchPattern(POSTWAR_ZONE_COLORS.france.hatch, 8, 1.4, -45),
-        ussr_zone: createHatchPattern(ps.ussr.hatch, 8, 1.4, -45),
-        blackPit: createHatchPattern('rgba(225, 65, 65, 0.25)', 10, 1.2, 45),
+        usa_zone: createHatchPattern(pz.usa.hatch, 8, 1.4, -45),
+        uk_zone: createHatchPattern(pz.uk.hatch, 8, 1.4, -45),
+        france_zone: createHatchPattern(pz.france.hatch, 8, 1.4, -45),
+        ussr_zone: createHatchPattern(pz.ussr.hatch, 8, 1.4, -45),
+        blackPit: createHatchPattern(oa.blackPitHatch, 10, 1.2, 45),
       };
+      patternsPaletteRef.current = activePal;
       worldBaseCacheKeyRef.current = '';
       frontCacheKeyRef.current = '';
       patternZoomKeyRef.current = '';
+      lastStaticSigRef.current = '';
       ensureHitCtx();
     },
     [ensureHitCtx]
@@ -744,6 +749,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       const t = transformRef.current;
       const k = t.k;
       const activePalette = stateRef.current.palette;
+      if (patternsPaletteRef.current !== activePalette) {
+        rebuildPatterns(activePalette);
+      }
       const activeTheme = stateRef.current.mapTheme;
       const themeSpec = getMapTheme(activeTheme);
       const powerShading = getPowerShading(activePalette);
@@ -1346,9 +1354,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           ctx.stroke(activeBordersPath);
         }
 
+        const activeOverlayAccents = getOverlayAccentColors(activePalette);
         if (intDay >= IRON_CURTAIN_DAY && ly.frontlines && bboxesIntersect(bk.ironCurtainBBox, tileViewBox)) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(255, 85, 85, 0.92)';
+          ctx.strokeStyle = activeOverlayAccents.ironCurtainStroke;
           ctx.lineWidth = 2.8 / k;
           ctx.setLineDash([8 / k, 4 / k]);
           ctx.stroke(bk.ironCurtainPath);
@@ -1357,7 +1366,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
         if (intDay >= KOREA_SPLIT_DAY && ly.frontlines && bboxesIntersect(bk.korea38BBox, tileViewBox)) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(255, 95, 95, 0.95)';
+          ctx.strokeStyle = activeOverlayAccents.korea38Stroke;
           ctx.lineWidth = 2.4 / k;
           ctx.setLineDash([5 / k, 3 / k]);
           ctx.stroke(bk.korea38Path);
@@ -1619,6 +1628,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           }
 
           // Korea 38th Parallel Label (Aug 1945+, gated on ly.frontlines & deconflicted)
+          const labelOverlayAccents = getOverlayAccentColors(activePalette);
           if (intDay >= KOREA_SPLIT_DAY && ly.frontlines && k >= 1.5) {
             const kp = toScreenShift(bk.korea38LabelPt, shift);
             if (onScreen(kp[0], kp[1])) {
@@ -1627,7 +1637,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               if (tryPlaceScreenLabelBox({ x: kp[0] + 4, y: kp[1] - 5, w: tw, h: 10 }, placedLabels, 2)) {
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'middle';
-                ctx.fillStyle = '#ff8c8c';
+                ctx.fillStyle = labelOverlayAccents.korea38Label;
                 ctx.fillText('38TH PARALLEL', kp[0] + 4, kp[1]);
               }
             }
@@ -1663,10 +1673,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               if (tryPlaceScreenLabelBox(bpBox, placedLabels, 2)) {
                 ctx.textAlign = 'center';
                 ctx.font = '700 9.5px "IBM Plex Mono", monospace';
-                ctx.fillStyle = '#ff8c8c';
+                ctx.fillStyle = labelOverlayAccents.blackPitLabel;
                 ctx.fillText(titleTxt, bp[0], bp[1] - 4);
                 ctx.font = '500 8px "Inter", sans-serif';
-                ctx.fillStyle = 'rgba(255, 190, 190, 0.82)';
+                ctx.fillStyle = labelOverlayAccents.blackPitSubLabel;
                 ctx.fillText(subTxt, bp[0], bp[1] + 7);
               }
             }
@@ -2106,12 +2116,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           if (su.status === 'attacking' || su.status === 'encircled') {
             frameHasAnimations = true;
             const pPhase = (animSec * (su.status === 'encircled' ? 2.4 : 1.5)) % 1;
+            const unitPulseRgb = getOverlayAccentColors(activePalette).unitAttackPulseRgb;
             ctx.beginPath();
             ctx.arc(x, y, 12 + pPhase * 11, 0, Math.PI * 2);
             ctx.strokeStyle =
               su.status === 'encircled'
                 ? `rgba(255, 195, 55, ${(1 - pPhase) * 0.95})`
-                : `rgba(255, 92, 92, ${(1 - pPhase) * 0.78})`;
+                : `rgba(${unitPulseRgb}, ${(1 - pPhase) * 0.78})`;
             ctx.lineWidth = 1.8;
             ctx.stroke();
           }
@@ -2189,6 +2200,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         drawMapAnnotations({
           ctx,
           annotations: stateRef.current.annotations,
+          palette: activePalette,
           overlayTileShifts,
           toScreenShift,
           onScreen,
@@ -2705,6 +2717,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   void currentDay;
 
   const containerThemeBg = getMapTheme(mapTheme).containerBg;
+  const activeAnnColors = getAnnotationColors(palette);
   const canvasAriaLabel = `Interactive World War II Global Atlas map (1931–1946)${
     selected ? ` — selected: ${selected.data.name}` : ''
   }${
@@ -2966,10 +2979,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                   <button
                     key={c}
                     onClick={() => setPinDraftColor(c)}
-                    aria-label={`Pin color: ${ANNOTATION_COLORS[c].name}`}
+                    aria-label={`Pin color: ${activeAnnColors[c].name}`}
                     aria-pressed={pinDraftColor === c}
-                    title={ANNOTATION_COLORS[c].name}
-                    style={{ backgroundColor: ANNOTATION_COLORS[c].fill }}
+                    title={activeAnnColors[c].name}
+                    style={{ backgroundColor: activeAnnColors[c].fill }}
                     className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
                       pinDraftColor === c ? 'border-white scale-110' : 'border-black/40 opacity-75 hover:opacity-100'
                     }`}
@@ -3041,9 +3054,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                               <button
                                 key={c}
                                 onClick={() => setEditingPinColor(c)}
-                                aria-label={`Set pin color: ${ANNOTATION_COLORS[c].name}`}
+                                aria-label={`Set pin color: ${activeAnnColors[c].name}`}
                                 aria-pressed={editingPinColor === c}
-                                style={{ backgroundColor: ANNOTATION_COLORS[c].fill }}
+                                style={{ backgroundColor: activeAnnColors[c].fill }}
                                 className={`w-4 h-4 rounded-full border cursor-pointer ${
                                   editingPinColor === c ? 'border-white scale-110' : 'border-black/40 opacity-70'
                                 }`}
@@ -3084,7 +3097,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                         >
                           <span
                             className="w-4 h-4 rounded-full text-[9px] font-mono-tech font-bold text-[#090f17] flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: ANNOTATION_COLORS[pin.color].fill }}
+                            style={{ backgroundColor: activeAnnColors[pin.color].fill }}
                           >
                             {idx + 1}
                           </span>
