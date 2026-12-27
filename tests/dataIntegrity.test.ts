@@ -972,4 +972,32 @@ describe('historical dataset integrity', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /if\s*\(!shouldRenderTacticalLandmark\(k,\s*item\.lm\.minZoom,\s*isLmSelected\)\)\s*continue;/);
   });
+
+  it('adds 7 strategic global country profiles and corrects colonial aliases (Loop 233)', () => {
+    const expectedStandalone = ['368', '626', '180', '591', '032', '862', '682'];
+    for (const id of expectedStandalone) {
+      const c = getCountryById(id);
+      assert.ok(c, `Missing standalone country profile ${id}`);
+      assert.equal(c.id, id, `Country ${id} must resolve to its own profile, not an alias`);
+    }
+
+    // Iraq May 1941 Anglo-Iraqi War phase
+    const iraq = getCountryById('368')!;
+    assert.equal(getCountryPhaseAtDay(iraq, parseDateToDay('1941-05-15')).alignment, 'contested');
+    assert.equal(getCountryPhaseAtDay(iraq, parseDateToDay('1943-06-01')).alignment, 'allied');
+
+    // Portuguese Timor Japanese occupation 1942-45
+    const timor = getCountryById('626')!;
+    assert.equal(getCountryPhaseAtDay(timor, parseDateToDay('1943-06-01')).occupier, 'japan');
+
+    // Belgian Congo Allied Manhattan Project uranium hub
+    const congo = getCountryById('180')!;
+    assert.equal(getCountryPhaseAtDay(congo, parseDateToDay('1943-06-01')).alignment, 'allied');
+
+    // Negative controls: Kenya no longer maps to South Africa ('710'), Fiji/Vanuatu no longer map to New Zealand ('554')
+    assert.equal(getCountryById('404')?.id, '826');
+    assert.equal(getCountryById('242')?.id, '826');
+    assert.equal(getCountryById('548')?.id, '540');
+    assert.equal(getCountryById('728')?.id, '818');
+  });
 });
