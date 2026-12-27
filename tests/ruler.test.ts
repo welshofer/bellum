@@ -2,13 +2,21 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { WW2_RANGE_BENCHMARKS, computeRouteMetrics, normalizeRulerPoint } from '../src/utils/ruler';
-import { getCachedRulerGeometry, isScreenPolylineVisible } from '../src/map/drawRuler';
+import {
+  MAX_RULER_POINTS,
+  WW2_RANGE_BENCHMARKS,
+  buildGeodesicRangeRingSegments,
+  computeRouteMetrics,
+  kmToGreatCircleDeg,
+  normalizeRulerPoint,
+} from '../src/utils/ruler';
+import { drawRulerOverlay, getCachedRulerGeometry, isScreenPolylineVisible } from '../src/map/drawRuler';
 import {
   PROJECT_LAT_MAX,
   PROJECT_LAT_MIN,
   WORLD_W,
   clampProjectedLat,
+  isWorldWrapSeam,
   kmToMiles,
   projectGlobal,
 } from '../src/map/projection';
@@ -117,5 +125,74 @@ describe('WWII geodesic distance & operational range ruler', () => {
     const expectedKm = Math.round(midLat.metrics.segmentKm[0]).toLocaleString();
     const expectedMi = Math.round(kmToMiles(midLat.metrics.segmentKm[0])).toLocaleString();
     assert.equal(midLat.segLabels[0], `${expectedKm} km (${expectedMi} mi)`);
+  });
+
+  it('projects clickable WWII geodesic combat range rings with antimeridian seam splitting and shows n/25 ruler cap (Loop 218)', () => {
+    assert.equal(MAX_RULER_POINTS, 25);
+    // Angular degree conversion: 10,000 km ≈ 90° quarter-circumference
+    const quarterDeg = kmToGreatCircleDeg(10007.5);
+    assert.ok(Math.abs(quarterDeg - 90) < 0.2, `Expected ~90°, got ${quarterDeg}`);
+    assert.equal(kmToGreatCircleDeg(-10), 0.1);
+
+    // Mid-continent ring (London Spitfire 390 km) stays a single contiguous segment
+    const londonSpitfire = buildGeodesicRangeRingSegments([-0.13, 51.51], 390);
+    assert.equal(londonSpitfire.length, 1);
+    assert.ok(londonSpitfire[0].length > 20);
+
+    // Negative control: ring crossing the 180° Pacific Date Line (175°E, 20°N, B-29 2,600 km)
+    // splits cleanly into >=2 segments with zero consecutive world-wrap streaks!
+    const dateLineB29 = buildGeodesicRangeRingSegments([175, 20], 2600);
+    assert.ok(dateLineB29.length >= 2, `Expected antimeridian split into >=2 segments, got ${dateLineB29.length}`);
+    for (const seg of dateLineB29) {
+      for (let i = 1; i < seg.length; i++) {
+        assert.equal(
+          isWorldWrapSeam(seg[i - 1][0], seg[i][0]),
+          false,
+          'Geodesic range ring segments must never cross a horizontal world-wrap seam'
+        );
+      }
+    }
+
+    // drawRulerOverlay renders ring label pill even with a single Pin #1
+    const drawnTexts: string[] = [];
+    const mockCtx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save() {},
+      restore() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      setLineDash() {},
+      fillText(text: string) {
+        drawnTexts.push(text);
+      },
+    } as unknown as CanvasRenderingContext2D;
+    const b29 = WW2_RANGE_BENCHMARKS.find((b) => b.id === 'b29')!;
+    drawRulerOverlay({
+      ctx: mockCtx,
+      points: [[145.6, 15.0]],
+      activeRangeBenchmark: b29,
+      overlayTileShifts: [0],
+      toScreenShift: (pt) => pt,
+      onScreen: () => true,
+      measureCached: (_c, t) => t.length * 6,
+      placedLabels: [],
+    });
+    assert.ok(drawnTexts.some((t) => t.includes('B-29') && t.includes('2,600 km')));
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /Tactical Range Ruler \(\{rulerPoints\.length\}\/\{MAX_RULER_POINTS\}\)/);
+    assert.match(mapSrc, /Waypoint limit reached \(\{MAX_RULER_POINTS\} max\)/);
+    assert.match(mapSrc, /activeRangeBenchmark:\s*stateRef\.current\.activeRangeBenchmark/);
+    assert.match(mapSrc, /aria-pressed=\{isRingActive\}/);
   });
 });
