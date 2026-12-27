@@ -246,7 +246,7 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
         ring: [
           [7.15, 53.3], [6.75, 52.3], [6.10, 51.4], [6.02, 50.8],
           [6.15, 50.1], [6.40, 49.45], [7.55, 49.0], [7.58, 47.6],
-          [7.58, 47.6], [7.55, 49.0], [6.10, 51.4], [7.15, 53.3],
+          [7.68, 48.3], [7.55, 49.0], [6.10, 51.4], [7.15, 53.3],
         ],
       },
       {
@@ -380,6 +380,10 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
       },
       {
         date: '1941-06-01', // Crete falls!
+        ring: [[13.8, 46.5], [23.5, 44.5], [26.8, 40.8], [26.2, 34.8], [15.5, 42.5]],
+      },
+      {
+        date: '1941-06-05', // Closing hold matching track endDate
         ring: [[13.8, 46.5], [23.5, 44.5], [26.8, 40.8], [26.2, 34.8], [15.5, 42.5]],
       },
     ],
@@ -837,13 +841,13 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
     ],
   },
 
-  // SOVIET INVASION OF MANCHURIA ("OPERATION AUGUST STORM", Aug 9 - Sept 2, 1945!)
+  // SOVIET INVASION OF MANCHURIA ("OPERATION AUGUST STORM", Aug 9, 1945 - May 3, 1946 withdrawal!)
   {
     id: 'manchuria-soviet-1945',
-    label: 'Operation August Storm (Soviet Invasion of Manchuria)',
+    label: 'Operation August Storm (Soviet Invasion & Occupation of Manchuria)',
     controller: 'ussr',
     startDate: '1945-08-09',
-    endDate: '1945-12-31',
+    endDate: '1946-05-03',
     clearsOpposing: true,
     keyframes: [
       {
@@ -855,7 +859,7 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
         ring: [[116.5, 49.0], [124.0, 53.2], [134.5, 48.5], [131.0, 38.2], [121.0, 38.8], [117.5, 42.5]],
       },
       {
-        date: '1945-12-31',
+        date: '1946-05-03', // Soviet Red Army completes formal withdrawal from Manchuria
         ring: [[116.5, 49.0], [124.0, 53.2], [134.5, 48.5], [131.0, 38.2], [121.0, 38.8], [117.5, 42.5]],
       },
     ],

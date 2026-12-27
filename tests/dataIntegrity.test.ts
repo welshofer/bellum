@@ -885,4 +885,32 @@ describe('historical dataset integrity', () => {
     const spain = FORCE_ARROWS.find((a) => a.id === 'arrow-spain-1936')!;
     assert.match(spain.description, /Barcelona.*Jan 1939.*Madrid.*Mar 1939/i);
   });
+
+  it('enforces Manchuria May 1946 withdrawal, Balkans closing keyframe, zero duplicate frontline vertices, and Yamato startDate alignment (Loop 228)', () => {
+    const manchuria = FRONTLINE_TRACKS.find((t) => t.id === 'manchuria-soviet-1945')!;
+    assert.equal(manchuria.endDate, '1946-05-03');
+    assert.equal(manchuria.keyframes[manchuria.keyframes.length - 1].date, '1946-05-03');
+
+    const balkans = FRONTLINE_TRACKS.find((t) => t.id === 'balkans-marita-1941')!;
+    assert.equal(balkans.keyframes[balkans.keyframes.length - 1].date, balkans.endDate);
+
+    // Zero consecutive duplicate vertices across all frontline keyframe rings
+    for (const tr of FRONTLINE_TRACKS) {
+      for (const kf of tr.keyframes) {
+        for (let i = 0; i < kf.ring.length - 1; i++) {
+          const [x0, y0] = kf.ring[i];
+          const [x1, y1] = kf.ring[i + 1];
+          assert.ok(
+            Math.hypot(x1 - x0, y1 - y0) > 1e-6,
+            `Duplicate consecutive vertex in ${tr.id}@${kf.date} index ${i}: [${x0}, ${y0}]`
+          );
+        }
+      }
+    }
+
+    const yamato = MILITARY_UNITS.find((u) => u.id === 'jpn-yamato-fleet')!;
+    assert.equal(yamato.startDate, '1942-05-29');
+    assert.equal(yamato.waypoints[0].date, yamato.startDate);
+    assert.ok(sampleUnitAtDay(yamato, parseDateToDay('1942-05-30')) !== null);
+  });
 });
