@@ -29,9 +29,10 @@ import {
   UK_STAGING_MARKERS,
 } from '../data/operations';
 import { resolveCountryBaseFill } from '../utils/colors';
+import { createLazyEraCache } from '../utils/perfUtils';
 import { parseDateToDay } from '../utils/time';
 import { GLOBAL_D3_PROJ, projectGlobal } from './projection';
-import { DDAY_BEACHES, OCEAN_LABELS, resolveCanonicalTopoId } from './constants';
+import { DDAY_BEACHES, HistoricalBorderEra, OCEAN_LABELS, resolveCanonicalTopoId } from './constants';
 import {
   buildGhostOutlinesByBenchmark,
   buildPolylineCumLengths,
@@ -127,11 +128,20 @@ export function buildBakedGlobalAtlas() {
     return new Path2D(pathStr(m) || '');
   };
 
-  const bordersPre1939Path = buildHistoricalBorderMesh(true, true, false, false);
-  const bordersSplitCzechPath = buildHistoricalBorderMesh(false, true, false, false);
-  const bordersPostBessarabiaPath = buildHistoricalBorderMesh(false, true, true, false);
-  const bordersWartimePath = buildHistoricalBorderMesh(false, true, true, true);
-  const bordersPostWarPath = buildHistoricalBorderMesh(true, false, true, true);
+  const getBorderMesh = createLazyEraCache<HistoricalBorderEra, Path2D>((era) => {
+    switch (era) {
+      case 'pre1939':
+        return buildHistoricalBorderMesh(true, true, false, false);
+      case 'splitCzech':
+        return buildHistoricalBorderMesh(false, true, false, false);
+      case 'postBessarabia':
+        return buildHistoricalBorderMesh(false, true, true, false);
+      case 'wartime':
+        return buildHistoricalBorderMesh(false, true, true, true);
+      case 'postwar':
+        return buildHistoricalBorderMesh(true, false, true, true);
+    }
+  });
 
   const countries = filteredCountries.map((f) => {
     const cid = resolveCanonicalTopoId(f.id, f.properties?.name);
@@ -372,11 +382,7 @@ export function buildBakedGlobalAtlas() {
   return {
     landPath,
     graticulePath,
-    bordersPre1939Path,
-    bordersSplitCzechPath,
-    bordersPostBessarabiaPath,
-    bordersWartimePath,
-    bordersPostWarPath,
+    getBorderMesh,
     countries,
     profiledCountries,
     countriesByProfileId,

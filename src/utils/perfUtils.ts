@@ -223,3 +223,20 @@ export function shouldSkipStaticCanvasFrame(params: {
   if (!params.lastStaticSig) return false;
   return params.staticSig === params.lastStaticSig;
 }
+
+/**
+ * Creates a lightweight memoizing getter keyed by era/enum value so heavy
+ * historical geometry meshes build lazily on first demand instead of all at cold start.
+ */
+export function createLazyEraCache<K extends string, V>(
+  builder: (key: K) => V
+): (key: K) => V {
+  const cache = new Map<K, V>();
+  return (key: K): V => {
+    const existing = cache.get(key);
+    if (existing !== undefined) return existing;
+    const built = builder(key);
+    cache.set(key, built);
+    return built;
+  };
+}

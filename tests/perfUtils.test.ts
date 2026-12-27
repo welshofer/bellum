@@ -12,6 +12,7 @@ import {
   buildStaticFrameSignature,
   buildUnitSampleCacheKey,
   computeSpringAlpha,
+  createLazyEraCache,
   pruneSpringOffsets,
   resetCanvasCacheKeys,
   resetPerfCounters,
@@ -397,5 +398,24 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     );
     const landFillMatches = worldBaseSrc.match(/wb\.fill\(bk\.landPath\)/g) || [];
     assert.equal(landFillMatches.length, 1, 'drawWorldBase should fill bk.landPath exactly once');
+  });
+
+  it('builds historical border meshes lazily on demand per era via createLazyEraCache (Loop 174)', () => {
+    const built: string[] = [];
+    const getMesh = createLazyEraCache<'pre1939' | 'wartime' | 'postwar', string>((era) => {
+      built.push(era);
+      return `mesh:${era}`;
+    });
+    assert.equal(built.length, 0, 'Cold start builds zero border meshes before first request');
+    assert.equal(getMesh('pre1939'), 'mesh:pre1939');
+    assert.equal(getMesh('pre1939'), 'mesh:pre1939');
+    assert.deepEqual(built, ['pre1939'], 'Repeated lookups hit cache without rebuilding');
+    assert.equal(getMesh('wartime'), 'mesh:wartime');
+    assert.deepEqual(built, ['pre1939', 'wartime']);
+
+    const bakedSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(bakedSrc, /createLazyEraCache<HistoricalBorderEra, Path2D>/);
+    assert.match(mapSrc, /bk\.getBorderMesh\(borderEra\)/);
   });
 });
