@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as d3Selection from 'd3-selection';
 import * as d3Zoom from 'd3-zoom';
 import 'd3-transition';
-import { Home, MapPin, Ruler, Trash2, Undo2, X } from 'lucide-react';
+import { Check, Home, MapPin, Pencil, Ruler, Trash2, Undo2, X } from 'lucide-react';
 
 import {
   CountryProfile,
@@ -52,6 +52,7 @@ import {
   MAX_ANNOTATIONS,
   MapAnnotation,
   createAnnotation,
+  updateAnnotationDetails,
 } from '../utils/annotations';
 
 const MAX_RULER_POINTS = 25;
@@ -215,6 +216,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const [rulerPoints, setRulerPoints] = useState<[number, number][]>([]);
   const [pinDraftLabel, setPinDraftLabel] = useState('');
   const [pinDraftColor, setPinDraftColor] = useState<AnnotationColor>('gold');
+  const [editingPinId, setEditingPinId] = useState<string | null>(null);
+  const [editingPinLabel, setEditingPinLabel] = useState('');
+  const [editingPinColor, setEditingPinColor] = useState<AnnotationColor>('gold');
+  const [confirmClearPins, setConfirmClearPins] = useState(false);
+  const [lastClearedPins, setLastClearedPins] = useState<MapAnnotation[] | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const tooltipBadgeRef = useRef<HTMLDivElement>(null);
   const tooltipTitleRef = useRef<HTMLDivElement>(null);
@@ -358,6 +364,22 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   useEffect(() => {
     if (!rulerActive) setRulerPoints([]);
   }, [rulerActive]);
+
+  useEffect(() => {
+    if (!annotateActive) {
+      setEditingPinId(null);
+      setConfirmClearPins(false);
+    }
+  }, [annotateActive]);
+
+  useEffect(() => {
+    if (annotations.length > 0 && lastClearedPins !== null) {
+      setLastClearedPins(null);
+    }
+    if (annotations.length === 0) {
+      setConfirmClearPins(false);
+    }
+  }, [annotations.length, lastClearedPins]);
 
   // Immediately clear stale hover highlights and tooltips when Ruler or Annotate mode activates
   useEffect(() => {
@@ -2091,6 +2113,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
           toScreenShift,
           onScreen,
           measureCached,
+          hits,
         });
       }
 
@@ -2391,7 +2414,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         title: bestHit.label,
         subtitle: bestHit.sub,
         badge:
-          bestHit.kind === 'uk_site'
+          bestHit.kind === 'annotation'
+            ? 'CLASSROOM PIN'
+            : bestHit.kind === 'uk_site'
             ? 'STAGING SITE'
             : bestHit.kind === 'pocket'
             ? 'ENCIRCLEMENT'
@@ -2766,21 +2791,48 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               {annotations.length > 0 && onChangeAnnotations && (
                 <>
                   <button
-                    onClick={() => onChangeAnnotations(annotations.slice(0, -1))}
+                    onClick={() => {
+                      setConfirmClearPins(false);
+                      onChangeAnnotations(annotations.slice(0, -1));
+                    }}
                     aria-label="Undo last map pin"
                     title="Undo last pin"
                     className="p-1 rounded text-[#9aa6b5] hover:text-[#f5cc74] cursor-pointer"
                   >
                     <Undo2 className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    onClick={() => onChangeAnnotations([])}
-                    aria-label="Clear all map pins"
-                    title="Clear all pins"
-                    className="p-1 rounded text-[#9aa6b5] hover:text-[#ff8587] cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {confirmClearPins ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => {
+                          setLastClearedPins(annotations);
+                          setConfirmClearPins(false);
+                          setEditingPinId(null);
+                          onChangeAnnotations([]);
+                        }}
+                        aria-label="Confirm clear all map pins"
+                        className="px-1.5 py-0.5 rounded bg-[#a9333a] hover:bg-[#c43b42] font-mono-tech text-[9.5px] font-semibold text-white cursor-pointer"
+                      >
+                        Clear?
+                      </button>
+                      <button
+                        onClick={() => setConfirmClearPins(false)}
+                        aria-label="Cancel clear all map pins"
+                        className="px-1 py-0.5 rounded bg-white/10 hover:bg-white/20 font-mono-tech text-[9.5px] text-[#dce4ee] cursor-pointer"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmClearPins(true)}
+                      aria-label="Clear all map pins"
+                      title="Clear all pins"
+                      className="p-1 rounded text-[#9aa6b5] hover:text-[#ff8587] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </>
               )}
               {onToggleAnnotate && (
@@ -2837,37 +2889,146 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             </div>
           </div>
 
+          {annotations.length === 0 && lastClearedPins && lastClearedPins.length > 0 && onChangeAnnotations && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-2 rounded-md border border-[#d4a857]/45 bg-[#19150b]/90 px-2 py-1 font-mono-tech text-[10px] text-[#f5de9c]"
+            >
+              <span>Cleared {lastClearedPins.length} pin{lastClearedPins.length === 1 ? '' : 's'}.</span>
+              <button
+                onClick={() => {
+                  const restore = lastClearedPins;
+                  setLastClearedPins(null);
+                  onChangeAnnotations(restore);
+                }}
+                className="rounded px-1.5 py-0.5 bg-[#d4a857]/25 hover:bg-[#d4a857]/40 text-[#fff1c2] font-semibold cursor-pointer"
+              >
+                Undo Clear
+              </button>
+            </div>
+          )}
+
           {annotations.length > 0 && (
-            <div className="max-h-36 overflow-y-auto space-y-1 pt-1.5 border-t border-white/10">
-              {annotations.map((pin, idx) => (
-                <div
-                  key={pin.id}
-                  className="flex items-center justify-between gap-1.5 rounded-md bg-[#0f1724]/90 border border-white/8 px-2 py-1"
-                >
-                  <button
-                    onClick={() => handlePanToLonLat(pin.lon, pin.lat)}
-                    className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+            <div className="max-h-40 overflow-y-auto space-y-1 pt-1.5 border-t border-white/10">
+              {annotations.map((pin, idx) => {
+                const isEditing = editingPinId === pin.id;
+                return (
+                  <div
+                    key={pin.id}
+                    className="rounded-md bg-[#0f1724]/90 border border-white/8 px-2 py-1 space-y-1.5"
                   >
-                    <span
-                      className="w-4 h-4 rounded-full text-[9px] font-mono-tech font-bold text-[#090f17] flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: ANNOTATION_COLORS[pin.color].fill }}
-                    >
-                      {idx + 1}
-                    </span>
-                    <span className="text-[11px] text-[#ebe5d8] truncate">{pin.label}</span>
-                  </button>
-                  {onChangeAnnotations && (
-                    <button
-                      onClick={() => onChangeAnnotations(annotations.filter((p) => p.id !== pin.id))}
-                      aria-label={`Delete pin ${idx + 1}: ${pin.label}`}
-                      title="Delete pin"
-                      className="p-0.5 text-[#8a97a8] hover:text-[#ff8587] cursor-pointer shrink-0"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              ))}
+                    {isEditing && onChangeAnnotations ? (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={editingPinLabel}
+                          onChange={(e) => setEditingPinLabel(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              onChangeAnnotations(
+                                updateAnnotationDetails(annotations, pin.id, {
+                                  label: editingPinLabel,
+                                  color: editingPinColor,
+                                })
+                              );
+                              setEditingPinId(null);
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setEditingPinId(null);
+                            }
+                          }}
+                          maxLength={60}
+                          aria-label={`Edit label for pin ${idx + 1}`}
+                          className="w-full rounded bg-[#0a1019] border border-[#d4a857]/55 px-2 py-1 text-[11px] text-[#f4efe4] focus:outline-none"
+                        />
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1">
+                            {(['gold', 'crimson', 'cyan', 'emerald'] as AnnotationColor[]).map((c) => (
+                              <button
+                                key={c}
+                                onClick={() => setEditingPinColor(c)}
+                                aria-label={`Set pin color: ${ANNOTATION_COLORS[c].name}`}
+                                aria-pressed={editingPinColor === c}
+                                style={{ backgroundColor: ANNOTATION_COLORS[c].fill }}
+                                className={`w-4 h-4 rounded-full border cursor-pointer ${
+                                  editingPinColor === c ? 'border-white scale-110' : 'border-black/40 opacity-70'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => {
+                                onChangeAnnotations(
+                                  updateAnnotationDetails(annotations, pin.id, {
+                                    label: editingPinLabel,
+                                    color: editingPinColor,
+                                  })
+                                );
+                                setEditingPinId(null);
+                              }}
+                              aria-label="Save pin changes"
+                              className="p-1 rounded bg-[#2a6046]/60 hover:bg-[#2a6046] text-[#c8fae0] cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => setEditingPinId(null)}
+                              aria-label="Cancel pin edit"
+                              className="p-1 rounded bg-white/10 hover:bg-white/20 text-[#dce4ee] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-1.5">
+                        <button
+                          onClick={() => handlePanToLonLat(pin.lon, pin.lat)}
+                          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer flex-1"
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full text-[9px] font-mono-tech font-bold text-[#090f17] flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: ANNOTATION_COLORS[pin.color].fill }}
+                          >
+                            {idx + 1}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[11px] text-[#ebe5d8] truncate">{pin.label}</span>
+                            <span className="block font-mono-tech text-[9px] text-[#8d9aa9]">{pin.dateISO}</span>
+                          </span>
+                        </button>
+                        {onChangeAnnotations && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              onClick={() => {
+                                setEditingPinId(pin.id);
+                                setEditingPinLabel(pin.label);
+                                setEditingPinColor(pin.color);
+                              }}
+                              aria-label={`Edit pin ${idx + 1}: ${pin.label}`}
+                              title="Edit pin label or color"
+                              className="p-0.5 text-[#8a97a8] hover:text-[#f5cc74] cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => onChangeAnnotations(annotations.filter((p) => p.id !== pin.id))}
+                              aria-label={`Delete pin ${idx + 1}: ${pin.label}`}
+                              title="Delete pin"
+                              className="p-0.5 text-[#8a97a8] hover:text-[#ff8587] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

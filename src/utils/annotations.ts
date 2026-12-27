@@ -137,3 +137,22 @@ export function loadAnnotations(): MapAnnotation[] {
 export function saveAnnotations(items: MapAnnotation[]): boolean {
   return writeStorage(STORAGE_KEY, sanitizeAnnotations(items));
 }
+
+/**
+ * Updates an existing map pin's label and/or color in place while preserving
+ * its coordinates, saved dateISO, and id, and stripping control/HTML characters.
+ */
+export function updateAnnotationDetails(
+  items: MapAnnotation[],
+  id: string,
+  patch: { label?: string; color?: AnnotationColor }
+): MapAnnotation[] {
+  return items.map((pin) => {
+    if (pin.id !== id) return pin;
+    const nextLabel =
+      patch.label !== undefined ? sanitizeLabel(patch.label, pin.label) : pin.label;
+    const nextColor =
+      patch.color && VALID_COLORS.has(patch.color) ? patch.color : pin.color;
+    return { ...pin, label: nextLabel, color: nextColor };
+  });
+}
