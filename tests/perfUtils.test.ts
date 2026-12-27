@@ -293,4 +293,18 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(mapSrc, /removeEventListener\('contextrestored', handleContextRestored\)/);
     assert.match(mapSrc, /rebuildPatterns\(stateRef\.current\.palette\)/);
   });
+
+  it('restarts rAF after context loss recovery and binds zoomControlRef in useEffect (Loop 166)', () => {
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /addEventListener\('contextlost', handleContextLost\)/);
+    assert.match(mapSrc, /removeEventListener\('contextlost', handleContextLost\)/);
+    assert.match(
+      mapSrc,
+      /const handleContextRestored = \(\) => \{[\s\S]*?consecutiveNullCtx = 0;[\s\S]*?if \(!document\.hidden && !isDisposed && rafId === 0\) \{\s*rafId = requestAnimationFrame\(render\);/
+    );
+    assert.match(
+      mapSrc,
+      /useEffect\(\(\) => \{\s*if \(!zoomControlRef\) return;\s*zoomControlRef\.current = \{ zoomBy: handleZoomBy \};/
+    );
+  });
 });
