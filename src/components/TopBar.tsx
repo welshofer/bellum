@@ -253,6 +253,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const handleToolsMenuKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'Tab') {
+        toolsTriggerRef.current?.focus();
         setToolsMenuOpen(false);
         return;
       }
@@ -684,6 +685,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 role="menuitemcheckbox"
                 aria-checked={quizOpen}
                 onClick={() => {
+                  toolsTriggerRef.current?.focus();
                   onToggleQuiz();
                   closeToolsMenu(false);
                 }}
@@ -742,6 +744,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 }}
                 role="menuitem"
                 onClick={() => {
+                  toolsTriggerRef.current?.focus();
                   onOpenHelp();
                   closeToolsMenu(false);
                 }}

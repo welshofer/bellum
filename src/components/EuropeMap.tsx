@@ -232,6 +232,23 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   const [editingPinId, setEditingPinId] = useState<string | null>(null);
   const [editingPinLabel, setEditingPinLabel] = useState('');
   const [editingPinColor, setEditingPinColor] = useState<AnnotationColor>('gold');
+  const editPinInputRef = useRef<HTMLInputElement | null>(null);
+  const editPinBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const closePinEditor = useCallback((pinId?: string) => {
+    setEditingPinId(null);
+    if (pinId && typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        editPinBtnRefs.current[pinId]?.focus();
+      });
+    }
+  }, []);
+  useEffect(() => {
+    if (!editingPinId || typeof window === 'undefined') return;
+    const rafId = window.requestAnimationFrame(() => {
+      editPinInputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [editingPinId]);
   const [confirmClearPins, setConfirmClearPins] = useState(false);
   const [lastClearedPins, setLastClearedPins] = useState<MapAnnotation[] | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -3331,8 +3348,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                     className="rounded-md bg-[#0f1724]/90 border border-white/8 px-2 py-1 space-y-1.5"
                   >
                     {isEditing && onChangeAnnotations ? (
-                      <div className="space-y-1.5">
+                      <div
+                        className="space-y-1.5"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            closePinEditor(pin.id);
+                          }
+                        }}
+                      >
                         <input
+                          ref={editPinInputRef}
                           type="text"
                           value={editingPinLabel}
                           onChange={(e) => setEditingPinLabel(e.target.value)}
@@ -3345,10 +3372,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                                   color: editingPinColor,
                                 })
                               );
-                              setEditingPinId(null);
-                            } else if (e.key === 'Escape') {
-                              e.preventDefault();
-                              setEditingPinId(null);
+                              closePinEditor(pin.id);
                             }
                           }}
                           maxLength={60}
@@ -3379,7 +3403,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                                     color: editingPinColor,
                                   })
                                 );
-                                setEditingPinId(null);
+                                closePinEditor(pin.id);
                               }}
                               aria-label="Save pin changes"
                               className="p-1 rounded bg-[#2a6046]/60 hover:bg-[#2a6046] text-[#c8fae0] cursor-pointer"
@@ -3387,7 +3411,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                               <Check className="w-3 h-3" />
                             </button>
                             <button
-                              onClick={() => setEditingPinId(null)}
+                              onClick={() => closePinEditor(pin.id)}
                               aria-label="Cancel pin edit"
                               className="p-1 rounded bg-white/10 hover:bg-white/20 text-[#dce4ee] cursor-pointer"
                             >
@@ -3416,6 +3440,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                         {onChangeAnnotations && (
                           <div className="flex items-center gap-0.5 shrink-0">
                             <button
+                              ref={(el) => {
+                                editPinBtnRefs.current[pin.id] = el;
+                              }}
                               onClick={() => {
                                 setEditingPinId(pin.id);
                                 setEditingPinLabel(pin.label);
