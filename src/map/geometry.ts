@@ -160,6 +160,57 @@ export function tryPlaceScreenLabelBox(
   return true;
 }
 
+export interface StaggeredPillPlacement {
+  x: number;
+  y: number;
+  needsLeader: boolean;
+}
+
+/**
+ * Places a screen-space label pill around an anchor without overlapping any box in `placed`.
+ * Tries centered vertical primary slots first (`needsLeader: false`), then fans horizontally
+ * and diagonally (`needsLeader: true`) so dense clusters remain readable with a leader line
+ * instead of silently vanishing after 3 vertical collisions.
+ */
+export function placeStaggeredPillBox(
+  anchorX: number,
+  anchorY: number,
+  w: number,
+  h: number,
+  primaryCandidateYs: readonly number[],
+  placed: ScreenLabelBox[],
+  pad = 2
+): StaggeredPillPlacement | null {
+  const baseX = anchorX - w / 2;
+  for (let i = 0; i < primaryCandidateYs.length; i++) {
+    const cy = primaryCandidateYs[i];
+    if (tryPlaceScreenLabelBox({ x: baseX, y: cy, w, h }, placed, pad)) {
+      return { x: baseX, y: cy, needsLeader: false };
+    }
+  }
+  const colShift = Math.ceil(w + Math.max(10, pad * 2 + 6));
+  const rowStep = h + Math.max(6, pad * 2 + 2);
+  const refY = primaryCandidateYs[0] ?? anchorY - h - 10;
+  const radialOffsets: readonly [number, number][] = [
+    [colShift, refY],
+    [-colShift, refY],
+    [colShift, refY + rowStep],
+    [-colShift, refY + rowStep],
+    [colShift, refY - rowStep],
+    [-colShift, refY - rowStep],
+    [0, refY - rowStep * 2],
+    [0, anchorY + rowStep + 10],
+  ];
+  for (let i = 0; i < radialOffsets.length; i++) {
+    const [dx, cy] = radialOffsets[i];
+    const cx = anchorX + dx - w / 2;
+    if (tryPlaceScreenLabelBox({ x: cx, y: cy, w, h }, placed, pad)) {
+      return { x: cx, y: cy, needsLeader: true };
+    }
+  }
+  return null;
+}
+
 /**
  * Resolves overlapping screen-space military unit positions by running pairwise unit-unit
  * separation FIRST and Priority-1 active battle-anchor clearance SECOND in every pass

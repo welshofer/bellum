@@ -33,6 +33,7 @@ import {
   buildPolylineCumLengths,
   computeBeachCalloutPositions,
   computeStaggeredBeachYOffset,
+  placeStaggeredPillBox,
   pointInRing,
   samplePolylineAtFraction,
   sampleProjectedKeyframes,
@@ -901,5 +902,114 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(mapSrc, /drawBattleMarkers\(\{[\s\S]*?placedLabels,/);
     assert.match(mapSrc, /drawRulerOverlay\(\{[\s\S]*?placedLabels,/);
     assert.match(mapSrc, /drawMapAnnotations\(\{[\s\S]*?placedLabels,/);
+  });
+
+  it('fans dense annotation and ruler pills horizontally/diagonally with leader lines instead of dropping after 3 vertical collisions (Loop 179)', () => {
+    const placed: ScreenLabelBox[] = [];
+    const results = [];
+    for (let i = 0; i < 6; i++) {
+      results.push(placeStaggeredPillBox(400, 300, 80, 18, [251, 228, 310], placed, 2));
+    }
+    // First 3 take primary vertical slots (no leader line needed)
+    assert.equal(results[0]?.needsLeader, false);
+    assert.equal(results[1]?.needsLeader, false);
+    assert.equal(results[2]?.needsLeader, false);
+    // 4th..6th fan out horizontally/diagonally with leader lines
+    assert.equal(results[3]?.needsLeader, true);
+    assert.equal(results[4]?.needsLeader, true);
+    assert.equal(results[5]?.needsLeader, true);
+    assert.equal(placed.length, 6);
+
+    // Verify zero pairwise overlap among all 6 placed boxes
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = i + 1; j < placed.length; j++) {
+        const a = placed[i];
+        const b = placed[j];
+        const overlaps = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        assert.equal(overlaps, false, `Boxes ${i} and ${j} must not overlap`);
+      }
+    }
+
+    // Negative control: completely packed neighborhood returns null without mutating placed
+    const packed: ScreenLabelBox[] = [{ x: 0, y: 0, w: 1200, h: 900 }];
+    assert.equal(placeStaggeredPillBox(400, 300, 80, 18, [251, 230, 310], packed, 2), null);
+    assert.equal(packed.length, 1);
+
+    // End-to-end canvas check: 5 co-located annotations all render labels and emit leader lines for #4 & #5
+    const drawnTexts: string[] = [];
+    const leaderLines: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    let lastMove: [number, number] | null = null;
+    const mockCtx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save() {},
+      restore() {},
+      beginPath() {
+        lastMove = null;
+      },
+      moveTo(x: number, y: number) {
+        lastMove = [x, y];
+      },
+      lineTo(x: number, y: number) {
+        if (lastMove) leaderLines.push({ x0: lastMove[0], y0: lastMove[1], x1: x, y1: y });
+      },
+      arc() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      setLineDash() {},
+      fillText(text: string) {
+        drawnTexts.push(text);
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    const densePins: MapAnnotation[] = Array.from({ length: 5 }, (_, i) => ({
+      id: `dense-${i}`,
+      lon: 2.35,
+      lat: 48.85,
+      label: `Pin-${i + 1}`,
+      color: 'gold',
+      dateISO: '1944-08-25',
+    }));
+    const annPlaced: ScreenLabelBox[] = [];
+    drawMapAnnotations({
+      ctx: mockCtx,
+      annotations: densePins,
+      overlayTileShifts: [0],
+      toScreenShift: (pt) => pt,
+      onScreen: () => true,
+      measureCached: (_c, t) => t.length * 6,
+      placedLabels: annPlaced,
+    });
+    for (let i = 1; i <= 5; i++) {
+      assert.equal(drawnTexts.includes(`Pin-${i}`), true, `Dense cluster annotation Pin-${i} must remain visible`);
+    }
+    // 5 vertical pin stems + at least 2 angled leader lines for pins #4 and #5
+    assert.ok(leaderLines.length >= 7, `Expected >=7 line segments (5 stems + 2 leader lines), got ${leaderLines.length}`);
+
+    // Clustered multi-leg ruler: 4 back-and-forth legs sharing one midpoint keep all 4 leg labels visible
+    const rulerPlaced: ScreenLabelBox[] = [];
+    drawnTexts.length = 0;
+    drawRulerOverlay({
+      ctx: mockCtx,
+      points: [
+        [0, 51.5],
+        [10, 51.5],
+        [0, 51.5],
+        [10, 51.5],
+        [0, 51.5],
+      ],
+      overlayTileShifts: [0],
+      toScreenShift: (pt) => pt,
+      onScreen: () => true,
+      measureCached: (_c, t) => t.length * 6,
+      placedLabels: rulerPlaced,
+    });
+    assert.equal(rulerPlaced.length, 4, 'All 4 overlapping ruler legs should place without silently vanishing');
   });
 });
