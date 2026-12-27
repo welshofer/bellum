@@ -372,12 +372,13 @@ describe('hot-path engine performance benchmarks', () => {
       `README.md must list ${WWII_GLOSSARY.length}-Term Searchable WWII Key Terms Glossary`
     );
     assert.ok(
-      readme.includes(`${testFiles.length} Zero-Dependency Test Files (269 Tests)`),
-      `README.md must list ${testFiles.length} Zero-Dependency Test Files (269 Tests)`
+      readme.includes(`${testFiles.length} Zero-Dependency Test Files (373 Tests)`),
+      `README.md must list ${testFiles.length} Zero-Dependency Test Files (373 Tests)`
     );
-    // Negative controls: no stale pre-Run-2 counts remain
+    // Negative controls: no stale pre-Run-3 counts remain
     assert.doesNotMatch(readme, /28-Question WWII Strategy Quiz/);
     assert.doesNotMatch(readme, /\(201 Tests\)/);
+    assert.doesNotMatch(readme, /\(269 Tests\)/);
   });
 
   it('locks in Wave 2 hot-path benchmarks for static idle skip, lazy era cache, world-space hit-tests, and annotation projection caching (Loop 180)', () => {
