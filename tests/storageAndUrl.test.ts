@@ -5,6 +5,8 @@ import path from 'node:path';
 import { readStorage, removeStorage, safeParseJSON, writeStorage } from '../src/utils/storage';
 import {
   buildAtlasShareUrl,
+  decodeLayersBitmask,
+  encodeLayersBitmask,
   hasAtlasParams,
   parseAtlasUrlParams,
   resolveEntityDefaultCamera,
@@ -311,8 +313,103 @@ describe('URL state parsing & serialization', () => {
 
     // App.tsx only applies entity auto-framing when both initialParams.cam and initialParams.viewport are absent
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-    assert.match(appSrc, /!initialParams\.cam && !initialParams\.viewport && initialParams\.entity/);
+    assert.match(appSrc, /if \(initialParams\.cam \|\| initialParams\.viewport\) return null;/);
     assert.match(appSrc, /resolveEntityDefaultCamera\(initialParams\.entity, initialParams\.day\)/);
-    assert.match(appSrc, /ensureLayerForEntity\(DEFAULT_LAYERS, initialParams\.entity\)/);
+    assert.match(appSrc, /ensureLayerForEntity\(base, initialParams\.entity\)/);
+  });
+
+  it('encodes and decodes non-default layers bitmask and tracked unit ID in shareable deep links (Loop 186)', () => {
+    const allOn = {
+      political: true,
+      occupationShading: true,
+      frontlines: true,
+      units: true,
+      arrows: true,
+      fortifications: true,
+      airWar: true,
+      navalWar: true,
+      battles: true,
+      ukBuildup: true,
+      geography: true,
+      seasons: true,
+      labels: true,
+    };
+    // Default all-ON omits ?layers= to keep share URLs concise
+    assert.equal(encodeLayersBitmask(allOn), null);
+
+    const seaAir = {
+      ...allOn,
+      occupationShading: false,
+      frontlines: false,
+      arrows: false,
+      fortifications: false,
+      geography: false,
+      seasons: false,
+    };
+    const seaAirHex = encodeLayersBitmask(seaAir);
+    assert.ok(seaAirHex && /^[0-9a-f]{1,4}$/.test(seaAirHex));
+    assert.deepEqual(decodeLayersBitmask(seaAirHex), seaAir);
+
+    // All-OFF encodes cleanly as '0' and round-trips
+    const allOff = {
+      political: false,
+      occupationShading: false,
+      frontlines: false,
+      units: false,
+      arrows: false,
+      fortifications: false,
+      airWar: false,
+      navalWar: false,
+      battles: false,
+      ukBuildup: false,
+      geography: false,
+      seasons: false,
+      labels: false,
+    };
+    assert.equal(encodeLayersBitmask(allOff), '0');
+    assert.deepEqual(decodeLayersBitmask('0'), allOff);
+
+    // Full share URL round-trip with custom layers & tracked unit
+    const unitId = MILITARY_UNITS[0].id;
+    const url = buildAtlasShareUrl('https://bellum.example/', {
+      day: parseDateToDay('1942-06-04'),
+      activeCameraId: 'pacific-theater',
+      showAxisPeak: false,
+      showTelemetry: false,
+      layers: seaAir,
+      trackedUnitId: unitId,
+    });
+    const parsed = parseAtlasUrlParams(new URL(url).search);
+    assert.deepEqual(parsed.layers, seaAir);
+    assert.equal(parsed.trackUnitId, unitId);
+    assert.equal(hasAtlasParams(`?layers=${seaAirHex}`), true);
+    assert.equal(hasAtlasParams(`?track=${unitId}`), true);
+
+    // Negative controls: default layers & null trackedUnitId omit both params; hostile inputs fail closed
+    const cleanUrl = buildAtlasShareUrl('https://bellum.example/?layers=0&track=bad', {
+      day: parseDateToDay('1944-06-06'),
+      activeCameraId: 'west-uk',
+      showAxisPeak: false,
+      showTelemetry: false,
+      layers: allOn,
+      trackedUnitId: null,
+    });
+    const cleanParsed = new URL(cleanUrl);
+    assert.equal(cleanParsed.searchParams.get('layers'), null);
+    assert.equal(cleanParsed.searchParams.get('track'), null);
+
+    for (const badMask of ['', 'zzzz', '2000', '1ffff', '-1', '__proto__']) {
+      assert.equal(decodeLayersBitmask(badMask), null, `Expected bad layers mask "${badMask}" to fail closed`);
+    }
+    const hostile = parseAtlasUrlParams('?layers=99999&track=../../etc/passwd');
+    assert.equal(hostile.layers, null);
+    assert.equal(hostile.trackUnitId, null);
+    assert.equal(parseAtlasUrlParams('?track=nonexistent-unit-id').trackUnitId, null);
+
+    // App.tsx wires both initialParams.layers and initialParams.trackUnitId into state and share link builder
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /initialParams\.layers \?\? DEFAULT_LAYERS/);
+    assert.match(appSrc, /useState<string \| null>\(initialParams\.trackUnitId\)/);
+    assert.match(appSrc, /buildAtlasShareUrl\(window\.location\.href,[\s\S]*?layers,[\s\S]*?trackedUnitId,/);
   });
 });
