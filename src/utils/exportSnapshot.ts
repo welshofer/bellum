@@ -1,4 +1,5 @@
 import { CartographicPalette, getPowerShading } from './colors';
+import { triggerBlobDownload } from './exportData';
 import { formatDayISO, formatDayLong, getWarPhase } from './time';
 
 export interface SnapshotExportOptions {
@@ -251,29 +252,14 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
   return new Promise<boolean>((resolve) => {
     try {
       out.toBlob((blob) => {
-        let url: string | null = null;
         try {
           if (!blob) {
             resolve(false);
             return;
           }
-          url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = filename;
-          a.click();
-          const revokeUrl = url;
-          url = null;
-          window.setTimeout(() => URL.revokeObjectURL(revokeUrl), 5_000);
+          triggerBlobDownload(blob, filename, 5_000);
           resolve(true);
         } catch {
-          if (url) {
-            try {
-              URL.revokeObjectURL(url);
-            } catch {
-              // Ignore revocation errors
-            }
-          }
           resolve(false);
         } finally {
           releaseCanvasBuffer(out);

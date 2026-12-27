@@ -770,10 +770,16 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   onClick={() => {
                     const list = filteredEvents.map((x) => x.b);
                     void import('../utils/exportData')
-                      .then(({ downloadTextFile, eventsToCsv }) => {
+                      .then(({ buildEventsExportFilename, downloadTextFile, eventsToCsv }) => {
                         downloadTextFile(
                           eventsToCsv(list),
-                          `bellum-ww2-events-${list.length}.csv`,
+                          buildEventsExportFilename({
+                            theater: eventTheater,
+                            query: eventQuery,
+                            count: list.length,
+                            dateISO: activeChapter.startDate,
+                            ext: 'csv',
+                          }),
                           'text/csv;charset=utf-8'
                         );
                         flashExportNotice(`Exported ${list.length} events (CSV)`);
@@ -792,10 +798,16 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   onClick={() => {
                     const list = filteredEvents.map((x) => x.b);
                     void import('../utils/exportData')
-                      .then(({ downloadTextFile, eventsToMarkdown }) => {
+                      .then(({ buildEventsExportFilename, downloadTextFile, eventsToMarkdown }) => {
                         downloadTextFile(
                           eventsToMarkdown(list),
-                          `bellum-ww2-events-${list.length}.md`,
+                          buildEventsExportFilename({
+                            theater: eventTheater,
+                            query: eventQuery,
+                            count: list.length,
+                            dateISO: activeChapter.startDate,
+                            ext: 'md',
+                          }),
                           'text/markdown;charset=utf-8'
                         );
                         flashExportNotice(`Exported ${list.length} events (Markdown)`);

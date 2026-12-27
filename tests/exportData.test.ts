@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import {
   UTF8_BOM,
+  buildEventsExportFilename,
   downloadTextFile,
   escapeMarkdownCell,
   eventsToCsv,
@@ -10,6 +11,7 @@ import {
   sanitizeCsvCell,
   sanitizeDownloadFilename,
   sanitizeMarkdownHeading,
+  triggerBlobDownload,
 } from '../src/utils/exportData';
 
 describe('CSV and Markdown war-diary timeline exporter', () => {
@@ -169,6 +171,72 @@ describe('CSV and Markdown war-diary timeline exporter', () => {
       };
       assert.throws(() => downloadTextFile('a,b', 'fail.csv', 'text/csv'), /Simulated click failure/);
       assert.deepEqual(revoked, ['blob:rel8-export-data']);
+    } finally {
+      origUrl.createObjectURL = origCreate;
+      origUrl.revokeObjectURL = origRevoke;
+      (globalThis as Record<string, unknown>).document = origDoc;
+      (globalThis as Record<string, unknown>).window = origWin;
+    }
+  });
+
+  it('attaches anchor to document.body before click, detaches in finally even on throw, and builds descriptive event filenames (Loop 208)', () => {
+    assert.equal(
+      buildEventsExportFilename({
+        theater: 'pacific',
+        query: 'Midway / Coral Sea!',
+        count: 14,
+        dateISO: '1942-06-04',
+        ext: 'csv',
+      }),
+      'bellum-ww2-events-pacific-midway-coral-sea-1942-06-04-14.csv'
+    );
+    assert.equal(
+      buildEventsExportFilename({
+        theater: 'all',
+        query: '',
+        count: 77,
+        dateISO: '1944-06-01',
+        ext: 'md',
+      }),
+      'bellum-ww2-events-all-1944-06-01-77.md'
+    );
+
+    const origUrl = globalThis.URL;
+    const origDoc = (globalThis as Record<string, unknown>).document;
+    const origWin = (globalThis as Record<string, unknown>).window;
+    const origCreate = origUrl.createObjectURL;
+    const origRevoke = origUrl.revokeObjectURL;
+    const events: string[] = [];
+    try {
+      const makeDoc = (shouldThrow: boolean) => ({
+        body: {
+          appendChild: () => events.push('append'),
+          removeChild: () => events.push('removeChild'),
+        },
+        createElement: () => ({
+          href: '',
+          download: '',
+          style: { display: '' },
+          click: () => {
+            events.push('click');
+            if (shouldThrow) throw new Error('blocked');
+          },
+          remove: () => events.push('remove'),
+        }),
+      });
+      (globalThis as Record<string, unknown>).window = { setTimeout: () => 1 };
+      origUrl.createObjectURL = () => 'blob:loop-208-attach';
+      origUrl.revokeObjectURL = () => events.push('revoke');
+
+      (globalThis as Record<string, unknown>).document = makeDoc(false);
+      triggerBlobDownload(new Blob(['hi']), 'test.txt');
+      assert.deepEqual(events, ['append', 'click', 'remove']);
+
+      // Negative control: throwing click still detaches anchor AND revokes URL synchronously
+      events.length = 0;
+      (globalThis as Record<string, unknown>).document = makeDoc(true);
+      assert.throws(() => triggerBlobDownload(new Blob(['hi']), 'test.txt'), /blocked/);
+      assert.deepEqual(events, ['append', 'click', 'remove', 'revoke']);
     } finally {
       origUrl.createObjectURL = origCreate;
       origUrl.revokeObjectURL = origRevoke;
