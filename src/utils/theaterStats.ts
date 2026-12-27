@@ -24,6 +24,7 @@ const KOREA_PARTITION_DAY = parseDateToDay('1945-08-15');
 const SLOVAKIA_SPLIT_DAY = parseDateToDay('1939-03-14');
 const FIN_CONTINUATION_START = parseDateToDay('1941-06-25');
 const FIN_CONTINUATION_END = parseDateToDay('1944-09-18');
+const ITALY_COBELLIGERENT_START = parseDateToDay('1943-10-13');
 
 export type UnitBelligerentSide = 'axis' | 'allied' | 'soviet' | 'neutral';
 
@@ -42,7 +43,10 @@ export function classifyUnitSideAtDay(
     if (day > FIN_CONTINUATION_END) return 'allied';
     return 'neutral';
   }
-  if (faction === 'germany' || faction === 'japan' || faction === 'italy') return 'axis';
+  if (faction === 'italy') {
+    return day >= ITALY_COBELLIGERENT_START ? 'allied' : 'axis';
+  }
+  if (faction === 'germany' || faction === 'japan') return 'axis';
   if (faction === 'ussr') return 'soviet';
   return 'allied';
 }

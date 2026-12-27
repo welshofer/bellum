@@ -24,6 +24,7 @@ export interface SpotlightContext {
 
 const FINLAND_CONTINUATION_START = parseDateToDay('1941-06-25');
 const FINLAND_CONTINUATION_END = parseDateToDay('1944-09-18');
+const ITALY_COBELLIGERENT_START = parseDateToDay('1943-10-13');
 
 export const FACTION_SPOTLIGHTS: FactionSpotlightOption[] = [
   { id: 'all', label: 'All Belligerents', shortLabel: 'All', accent: '#d4a857' },
@@ -77,7 +78,13 @@ export function matchesFactionSpotlight(
 ): boolean {
   if (spotlight === 'all') return true;
   if (spotlight === 'axis_europe') {
-    if (faction === 'germany' || faction === 'italy') return true;
+    if (faction === 'germany') return true;
+    if (faction === 'italy') {
+      if (ctx?.day !== undefined && Number.isFinite(ctx.day)) {
+        return ctx.day < ITALY_COBELLIGERENT_START;
+      }
+      return true;
+    }
     if (faction === 'finland') {
       if (ctx?.day !== undefined && Number.isFinite(ctx.day)) {
         return ctx.day >= FINLAND_CONTINUATION_START && ctx.day <= FINLAND_CONTINUATION_END;
@@ -87,6 +94,14 @@ export function matchesFactionSpotlight(
     return false;
   }
   if (spotlight === 'western_allies') {
+    if (
+      faction === 'italy' &&
+      ctx?.day !== undefined &&
+      Number.isFinite(ctx.day) &&
+      ctx.day >= ITALY_COBELLIGERENT_START
+    ) {
+      return true;
+    }
     if (
       faction === 'finland' &&
       ctx?.day !== undefined &&
@@ -103,6 +118,7 @@ export function matchesFactionSpotlight(
       faction === 'france' ||
       faction === 'free_france' ||
       faction === 'poland' ||
+      faction === 'yugoslavia' ||
       faction === 'allies'
     );
   }

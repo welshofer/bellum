@@ -34,6 +34,7 @@ export type Faction =
   | 'italy'
   | 'poland'
   | 'finland'
+  | 'yugoslavia'
   | 'allies';
 
 export type UnitBranch =

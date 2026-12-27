@@ -1034,4 +1034,19 @@ describe('historical dataset integrity', () => {
       assert.match(src, /'submarine'/, `${relPath} must support UnitBranch 'submarine'`);
     }
   });
+
+  it('assigns Yugoslav Partisans dedicated yugoslavia faction and corrects Western Front army theaters (Loop 235)', () => {
+    const tito = MILITARY_UNITS.find((u) => u.id === 'yug-tito-partisans')!;
+    assert.equal(tito.faction, 'yugoslavia');
+    const yugTrack = FRONTLINE_TRACKS.find((t) => t.id === 'yugoslav-partisans-1942-45')!;
+    assert.equal(yugTrack.controller, 'western_allies');
+
+    for (const id of ['us-1-army', 'us-3-army-patton', 'uk-2-army', 'can-1-army']) {
+      const u = MILITARY_UNITS.find((x) => x.id === id)!;
+      assert.equal(u.theater, 'west', `${id} should be classified in 'west' theater`);
+    }
+    // Negative control: UK-based air & deception commands stay in 'uk'
+    assert.equal(MILITARY_UNITS.find((x) => x.id === 'allied-fusag-fortitude')!.theater, 'uk');
+    assert.equal(MILITARY_UNITS.find((x) => x.id === 'uk-raf-fighter-cmd')!.theater, 'uk');
+  });
 });
