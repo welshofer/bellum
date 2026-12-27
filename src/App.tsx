@@ -1432,6 +1432,7 @@ export function App() {
         onSelectChapter={handleSelectChapter}
         onSelectBattle={handleInspectBattle}
         onSelectUnit={handleInspectUnitFromOOB}
+        selectedUnitId={selected?.kind === 'unit' ? selected.data.id : null}
         layers={layers}
         onToggleLayer={handleToggleLayer}
         onApplyLayerPreset={handleApplyLayerPreset}

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   SIDEBAR_TAB_ORDER,
+  computeOobBreakdown,
   filterSidebarEvents,
   filterSidebarUnits,
   resolveSidebarTabForKey,
@@ -437,5 +438,52 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     );
     assert.match(tlSrc, /aria-label="Step back 7 days"/);
     assert.match(tlSrc, /aria-label="Step forward 7 days"/);
+  });
+
+  it('adds active-chapter scrollIntoView, [ / ] shortcut tooltips, OOB active/total breakdown + selected unit highlight, and .war-fade-in transitions (Loop 220)', () => {
+    const sample = { unit: MILITARY_UNITS[0], lon: 0, lat: 0, status: 'moving' as const, headingDeg: 0, isMoving: true, note: '', trail: [] };
+    assert.deepEqual(computeOobBreakdown([{ sampled: sample }, { sampled: null }, { sampled: sample }]), {
+      active: 2,
+      total: 3,
+    });
+    assert.deepEqual(computeOobBreakdown([{ sampled: null }, { sampled: null }]), {
+      active: 0,
+      total: 2,
+    });
+    assert.deepEqual(computeOobBreakdown([]), { active: 0, total: 0 });
+
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(sidebarSrc, /chapterBtnRefs\.current\[activeChapter\.id\]\?\.scrollIntoView\?\.\(/);
+    assert.match(sidebarSrc, /behavior:\s*reducedMotion \? 'auto' : 'smooth'/);
+    assert.match(sidebarSrc, /title="Previous Lesson Chapter \(Shortcut: \[\)"/);
+    assert.match(sidebarSrc, /title="Next Lesson Chapter \(Shortcut: \]\)"/);
+    assert.match(sidebarSrc, /\{oobBreakdown\.active\}<\/strong> active \/ \{oobBreakdown\.total\} total/);
+    assert.match(sidebarSrc, /aria-current=\{isUnitSelected \? 'true' : undefined\}/);
+    assert.match(sidebarSrc, /war-panel war-fade-in/);
+
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    assert.match(inspectorSrc, /war-panel war-fade-in/);
+
+    const tmSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'),
+      'utf8'
+    );
+    assert.match(tmSrc, /no-print war-panel war-fade-in/);
+
+    const dispatchSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/DispatchToast.tsx'),
+      'utf8'
+    );
+    assert.match(dispatchSrc, /no-print absolute left-1\/2 -translate-x-1\/2/);
+    assert.match(dispatchSrc, /war-panel war-fade-in/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /selectedUnitId=\{selected\?\.kind === 'unit' \? selected\.data\.id : null\}/);
   });
 });

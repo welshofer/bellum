@@ -16,7 +16,7 @@ import {
 import { BattleEvent, ClassroomChapter, LayerVisibility, MilitaryUnit, UnitBranch } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
 import { GlossaryEntry, WWII_GLOSSARY } from '../data/primarySources';
-import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
+import { MILITARY_UNITS, SampledUnitState, sampleUnitAtDay } from '../data/units';
 import {
   CartographicPalette,
   getBattleVictorColors,
@@ -285,12 +285,23 @@ export function filterSidebarEvents(
   });
 }
 
+export function computeOobBreakdown(
+  entries: readonly { sampled: SampledUnitState | null }[]
+): { active: number; total: number } {
+  let active = 0;
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].sampled !== null) active += 1;
+  }
+  return { active, total: entries.length };
+}
+
 interface ClassroomSidebarProps {
   currentDay: number;
   activeChapter: ClassroomChapter;
   onSelectChapter: (ch: ClassroomChapter) => void;
   onSelectBattle?: (battle: BattleEvent) => void;
   onSelectUnit?: (unit: MilitaryUnit, track?: boolean) => void;
+  selectedUnitId?: string | null;
   layers: LayerVisibility;
   onToggleLayer: (key: keyof LayerVisibility) => void;
   onApplyLayerPreset: (preset: 'all' | 'political' | 'sea_air' | 'land_tactical') => void;
@@ -363,6 +374,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   onSelectChapter,
   onSelectBattle,
   onSelectUnit,
+  selectedUnitId = null,
   layers,
   onToggleLayer,
   onApplyLayerPreset,
@@ -388,6 +400,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
     else setInternalTab(next);
   };
   const tabRefs = useRef<Partial<Record<SidebarTabId, HTMLButtonElement | null>>>({});
+  const chapterBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [eventQuery, setEventQuery] = useState('');
   const [eventTheater, setEventTheater] = useState('all');
   const [onlyMajorEvents, setOnlyMajorEvents] = useState(false);
@@ -424,6 +437,17 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
     exportNoticeTimerRef.current = window.setTimeout(() => setExportNotice(null), 3200);
   };
 
+  useEffect(() => {
+    if (!isOpen || tab !== 'chapters') return;
+    const rafId = window.requestAnimationFrame(() => {
+      chapterBtnRefs.current[activeChapter.id]?.scrollIntoView?.({
+        block: 'nearest',
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeChapter.id, isOpen, reducedMotion, tab]);
+
   const filteredUnits = useMemo(() => {
     if (!shouldComputeSidebarUnits(isOpen, tab)) return [];
     return filterSidebarUnits(
@@ -441,6 +465,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
       }
     );
   }, [currentDay, factionSpotlight, isOpen, matchSpotlight, onlyActiveUnits, tab, unitBranch, unitQuery]);
+
+  const oobBreakdown = useMemo(() => computeOobBreakdown(filteredUnits), [filteredUnits]);
 
   const filteredEvents = useMemo(
     () =>
@@ -473,7 +499,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   return (
     <aside
       style={{ bottom: `${bottomClearancePx}px` }}
-      className="war-panel absolute top-16 left-3 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden"
+      className="war-panel war-fade-in absolute top-16 left-3 z-20 w-[305px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden"
     >
       {/* Tab Bar */}
       <div className="flex items-center justify-between gap-1 border-b border-[#d4a857]/20 bg-[#0d141f]/90 px-1.5 py-2">
@@ -602,6 +628,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             <button
               disabled={chIdx <= 0}
               onClick={() => chIdx > 0 && onSelectChapter(CLASSROOM_CHAPTERS[chIdx - 1])}
+              title="Previous Lesson Chapter (Shortcut: [)"
               className="flex items-center gap-1 text-[11px] text-[#c7cfda] hover:text-[#f5cc74] disabled:opacity-30 cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" /> Prev Lesson
@@ -615,6 +642,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 chIdx < CLASSROOM_CHAPTERS.length - 1 &&
                 onSelectChapter(CLASSROOM_CHAPTERS[chIdx + 1])
               }
+              title="Next Lesson Chapter (Shortcut: ])"
               className="flex items-center gap-1 text-[11px] text-[#c7cfda] hover:text-[#f5cc74] disabled:opacity-30 cursor-pointer"
             >
               Next Lesson <ChevronRight className="w-3.5 h-3.5" />
@@ -627,6 +655,9 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               return (
                 <button
                   key={ch.id}
+                  ref={(el) => {
+                    chapterBtnRefs.current[ch.id] = el;
+                  }}
                   onClick={() => onSelectChapter(ch)}
                   aria-current={isActive ? 'step' : undefined}
                   className={`w-full text-left rounded-lg p-2.5 border transition cursor-pointer ${
@@ -896,7 +927,9 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               ))}
             </div>
             <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tech text-[#8d9aa9]">
-              <span>{filteredUnits.length} formations</span>
+              <span>
+                <strong className="text-[#90f2c4]">{oobBreakdown.active}</strong> active / {oobBreakdown.total} total
+              </span>
               <div className="flex items-center gap-1">
                 {factionSpotlight !== 'all' && (
                   <button
@@ -948,13 +981,19 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             ) : (
               filteredUnits.map(({ u, sampled }) => {
                 const fCol = factionColors[u.faction] || factionColors.allies;
+                const isUnitSelected = selectedUnitId === u.id;
                 return (
                   <div
                     key={u.id}
-                    className="flex items-center gap-1.5 rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition"
+                    className={`flex items-center gap-1.5 rounded-lg p-2 border transition ${
+                      isUnitSelected
+                        ? 'bg-[#d4a857]/16 border-[#d4a857]/75 shadow'
+                        : 'bg-[#101824]/75 hover:bg-[#172334] border-white/6 hover:border-[#d4a857]/40'
+                    }`}
                   >
                     <button
                       onClick={() => onSelectUnit?.(u, false)}
+                      aria-current={isUnitSelected ? 'true' : undefined}
                       className="flex-1 min-w-0 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5">
