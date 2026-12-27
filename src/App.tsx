@@ -152,6 +152,8 @@ export function App() {
         theme: null as MapThemeId | null,
         spotlight: null as FactionSpotlight | null,
         entity: null as SelectedEntity,
+        layers: null as LayerVisibility | null,
+        trackUnitId: null as string | null,
       };
     }
     return parseAtlasUrlParams(window.location.search);
@@ -161,9 +163,19 @@ export function App() {
   const dayRef = useRef<number>(initialParams.day);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speedDaysPerSec, setSpeedDaysPerSec] = useState<number>(16);
-  const [layers, setLayers] = useState<LayerVisibility>(() =>
-    ensureLayerForEntity(DEFAULT_LAYERS, initialParams.entity)
-  );
+  const [layers, setLayers] = useState<LayerVisibility>(() => {
+    let base = initialParams.layers ?? DEFAULT_LAYERS;
+    if (initialParams.entity) {
+      base = ensureLayerForEntity(base, initialParams.entity);
+    }
+    if (initialParams.trackUnitId) {
+      const tracked = MILITARY_UNITS.find((u) => u.id === initialParams.trackUnitId);
+      if (tracked) {
+        base = ensureLayerForEntity(base, { kind: 'unit', data: tracked });
+      }
+    }
+    return base;
+  });
   const [selected, setSelected] = useState<SelectedEntity>(initialParams.entity);
   const [leftOpen, setLeftOpen] = useState<boolean>(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 1024
@@ -204,13 +216,19 @@ export function App() {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const initialEntityCamera = useMemo(
-    () =>
-      !initialParams.cam && !initialParams.viewport && initialParams.entity
-        ? resolveEntityDefaultCamera(initialParams.entity, initialParams.day)
-        : null,
-    [initialParams]
-  );
+  const initialEntityCamera = useMemo(() => {
+    if (initialParams.cam || initialParams.viewport) return null;
+    if (initialParams.entity) {
+      return resolveEntityDefaultCamera(initialParams.entity, initialParams.day);
+    }
+    if (initialParams.trackUnitId) {
+      const tracked = MILITARY_UNITS.find((u) => u.id === initialParams.trackUnitId);
+      if (tracked) {
+        return resolveEntityDefaultCamera({ kind: 'unit', data: tracked }, initialParams.day);
+      }
+    }
+    return null;
+  }, [initialParams]);
   const [activeCameraId, setActiveCameraId] = useState<string>(
     initialParams.cam?.id || (initialParams.viewport || initialEntityCamera ? 'custom' : 'global-world')
   );
@@ -274,7 +292,7 @@ export function App() {
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapZoomControlRef = useRef<{ zoomBy: (factor: number) => void } | null>(null);
   const helpDialogRef = useRef<HTMLDivElement>(null);
-  const [trackedUnitId, setTrackedUnitId] = useState<string | null>(null);
+  const [trackedUnitId, setTrackedUnitId] = useState<string | null>(initialParams.trackUnitId);
   const [rulerActive, setRulerActive] = useState<boolean>(false);
   const [annotateActive, setAnnotateActive] = useState<boolean>(false);
   const [annotations, setAnnotations] = useState<MapAnnotation[]>(() => loadAnnotations());
@@ -365,6 +383,8 @@ export function App() {
       mapTheme,
       factionSpotlight,
       selected,
+      layers,
+      trackedUnitId,
     });
     const outcome = await executeShareDeepLink(shareUrl, {
       replaceState: (url) => window.history.replaceState({}, '', url),
@@ -381,7 +401,7 @@ export function App() {
       showToast('Share link unavailable in this browser context', 'error', 3400);
     }
     return outcome;
-  }, [activeCameraId, factionSpotlight, ghostBenchmark, mapTheme, palette, selected, showAxisPeak, showTelemetry, showToast]);
+  }, [activeCameraId, factionSpotlight, ghostBenchmark, layers, mapTheme, palette, selected, showAxisPeak, showTelemetry, showToast, trackedUnitId]);
 
   const clearActiveDispatch = useCallback(() => {
     setActiveDispatch(null);

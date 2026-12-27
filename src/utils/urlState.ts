@@ -1,4 +1,4 @@
-import { CameraView, SelectedEntity } from '../types/ww2';
+import { CameraView, LayerVisibility, SelectedEntity } from '../types/ww2';
 import { AIR_OPERATIONS, BATTLE_EVENTS, CAMERA_VIEWS, NAVAL_ROUTES } from '../data/operations';
 import { COUNTRIES } from '../data/countries';
 import { FORTIFICATIONS } from '../data/fortifications';
@@ -29,6 +29,8 @@ export interface ParsedAtlasUrlState {
   theme: MapThemeId | null;
   spotlight: FactionSpotlight | null;
   entity: SelectedEntity;
+  layers: LayerVisibility | null;
+  trackUnitId: string | null;
 }
 
 export interface SerializeAtlasUrlInput {
@@ -42,12 +44,31 @@ export interface SerializeAtlasUrlInput {
   mapTheme?: MapThemeId;
   factionSpotlight?: FactionSpotlight;
   selected?: SelectedEntity;
+  layers?: LayerVisibility;
+  trackedUnitId?: string | null;
 }
 
 const STRICT_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SAFE_ID_RE = /^[a-z0-9_-]{1,64}$/i;
+const HEX_LAYER_MASK_RE = /^[0-9a-f]{1,4}$/i;
 const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
 const VALID_SPOTLIGHT_IDS = new Set<string>(FACTION_SPOTLIGHTS.map((f) => f.id));
+export const LAYER_URL_KEYS: readonly (keyof LayerVisibility)[] = [
+  'political',
+  'occupationShading',
+  'frontlines',
+  'units',
+  'arrows',
+  'fortifications',
+  'airWar',
+  'navalWar',
+  'battles',
+  'ukBuildup',
+  'geography',
+  'seasons',
+  'labels',
+];
+const FULL_LAYER_MASK = (1 << LAYER_URL_KEYS.length) - 1;
 const ATLAS_QUERY_KEYS = [
   'date',
   'cam',
@@ -61,7 +82,38 @@ const ATLAS_QUERY_KEYS = [
   'theme',
   'spotlight',
   'entity',
+  'layers',
+  'track',
 ] as const;
+
+/**
+ * Encodes non-default LayerVisibility flags into a compact 13-bit hex mask.
+ * Returns null when all 13 layers are enabled (the default) to keep share URLs short.
+ */
+export function encodeLayersBitmask(layers: LayerVisibility): string | null {
+  let mask = 0;
+  for (let i = 0; i < LAYER_URL_KEYS.length; i++) {
+    if (layers[LAYER_URL_KEYS[i]]) {
+      mask |= 1 << i;
+    }
+  }
+  return mask === FULL_LAYER_MASK ? null : mask.toString(16);
+}
+
+/**
+ * Decodes a validated 13-bit hex layer bitmask from a share URL back into LayerVisibility.
+ * Rejects malformed, non-hex, negative, or out-of-range masks safely as null.
+ */
+export function decodeLayersBitmask(raw: string | null): LayerVisibility | null {
+  if (!raw || !HEX_LAYER_MASK_RE.test(raw)) return null;
+  const mask = Number.parseInt(raw, 16);
+  if (!Number.isInteger(mask) || mask < 0 || mask > FULL_LAYER_MASK) return null;
+  const out = {} as LayerVisibility;
+  for (let i = 0; i < LAYER_URL_KEYS.length; i++) {
+    out[LAYER_URL_KEYS[i]] = Boolean(mask & (1 << i));
+  }
+  return out;
+}
 
 function parseFiniteNum(raw: string | null): number | null {
   if (!raw) return null;
@@ -226,6 +278,8 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
   let theme: MapThemeId | null = null;
   let spotlight: FactionSpotlight | null = null;
   let entity: SelectedEntity = null;
+  let layers: LayerVisibility | null = null;
+  let trackUnitId: string | null = null;
 
   try {
     const sp = new URLSearchParams(search);
@@ -276,11 +330,29 @@ export function parseAtlasUrlParams(search: string): ParsedAtlasUrlState {
     }
 
     entity = resolveEntityParam(sp.get('entity'));
+    layers = decodeLayersBitmask(sp.get('layers'));
+    const trackParam = sp.get('track');
+    if (trackParam && SAFE_ID_RE.test(trackParam) && MILITARY_UNITS.some((u) => u.id === trackParam)) {
+      trackUnitId = trackParam;
+    }
   } catch {
     // Fallback safely to defaults on malformed search strings
   }
 
-  return { day, cam, viewport, peak, ghostBenchmark, stats, palette, theme, spotlight, entity };
+  return {
+    day,
+    cam,
+    viewport,
+    peak,
+    ghostBenchmark,
+    stats,
+    palette,
+    theme,
+    spotlight,
+    entity,
+    layers,
+    trackUnitId,
+  };
 }
 
 export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInput): string {
@@ -360,6 +432,20 @@ export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInp
   const entityCode = encodeEntityParam(input.selected ?? null);
   if (entityCode) url.searchParams.set('entity', entityCode);
   else url.searchParams.delete('entity');
+
+  const layerMask = input.layers ? encodeLayersBitmask(input.layers) : null;
+  if (layerMask !== null) url.searchParams.set('layers', layerMask);
+  else url.searchParams.delete('layers');
+
+  if (
+    input.trackedUnitId &&
+    SAFE_ID_RE.test(input.trackedUnitId) &&
+    MILITARY_UNITS.some((u) => u.id === input.trackedUnitId)
+  ) {
+    url.searchParams.set('track', input.trackedUnitId);
+  } else {
+    url.searchParams.delete('track');
+  }
 
   return url.toString();
 }
