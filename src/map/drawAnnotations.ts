@@ -13,6 +13,22 @@ export interface DrawAnnotationsParams {
   hits?: HitTarget[];
 }
 
+let cachedAnnotationRef: MapAnnotation[] | null = null;
+let cachedAnnotationWorldPts: [number, number][] = [];
+
+/**
+ * Memoizes world-space projected coordinates for the current annotations array
+ * so 60fps canvas frames avoid redundant per-pin projectGlobal math and tuple GC.
+ */
+export function getCachedAnnotationWorldPts(annotations: MapAnnotation[]): readonly [number, number][] {
+  if (cachedAnnotationRef === annotations) {
+    return cachedAnnotationWorldPts;
+  }
+  cachedAnnotationRef = annotations;
+  cachedAnnotationWorldPts = annotations.map((pin) => projectGlobal(pin.lon, pin.lat));
+  return cachedAnnotationWorldPts;
+}
+
 /**
  * Draws teacher-placed numbered map pins directly onto the main cartographic canvas
  * so they remain crisp at any zoom and automatically export in PNG classroom slides.
@@ -31,10 +47,11 @@ export function drawMapAnnotations({
   const labelFont = '600 10.5px "IBM Plex Mono", monospace';
   const numFont = '700 9.5px "IBM Plex Mono", monospace';
   const placedPills: ScreenLabelBox[] = [];
+  const worldPts = getCachedAnnotationWorldPts(annotations);
 
   for (let i = 0; i < annotations.length; i++) {
     const pin = annotations[i];
-    const worldPt = projectGlobal(pin.lon, pin.lat);
+    const worldPt = worldPts[i];
     const col = ANNOTATION_COLORS[pin.color] || ANNOTATION_COLORS.gold;
     const text = pin.label;
     ctx.font = labelFont;
