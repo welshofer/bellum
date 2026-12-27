@@ -84,6 +84,24 @@ export function buildBakedGlobalAtlas() {
 
   const landPath = new Path2D(pathStr(landNoAntarctica) || '');
   const graticulePath = new Path2D(pathStr(d3Geo.geoGraticule().step([20, 20])()) || '');
+  const [, eqY] = projectGlobal(0, 0);
+  const [leftEqX] = projectGlobal(-180, 0);
+  const [rightEqX] = projectGlobal(180, 0);
+  const [pmX, gratTopY] = projectGlobal(0, 82);
+  const [, gratBotY] = projectGlobal(0, -60);
+  const [dlX] = projectGlobal(180, 0);
+
+  const equatorPath = new Path2D();
+  equatorPath.moveTo(leftEqX, eqY);
+  equatorPath.lineTo(rightEqX, eqY);
+
+  const primeMeridianPath = new Path2D();
+  primeMeridianPath.moveTo(pmX, gratTopY);
+  primeMeridianPath.lineTo(pmX, gratBotY);
+
+  const dateLinePath = new Path2D();
+  dateLinePath.moveTo(dlX, gratTopY);
+  dateLinePath.lineTo(dlX, gratBotY);
 
   const INDIA_BLOC = new Set(['356', '586', '050']);
   const USSR_BASE_BLOC = new Set(['643', '804', '112', '398', '268', '051', '031', '860', '795', '417', '762']);
@@ -385,6 +403,9 @@ export function buildBakedGlobalAtlas() {
   return {
     landPath,
     graticulePath,
+    equatorPath,
+    primeMeridianPath,
+    dateLinePath,
     getBorderMesh,
     countries,
     profiledCountries,
