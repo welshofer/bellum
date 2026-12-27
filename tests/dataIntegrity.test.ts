@@ -717,4 +717,29 @@ describe('historical dataset integrity', () => {
     }
     assert.equal(new Set(ENCIRCLEMENT_POCKETS.map((p) => p.id)).size, ENCIRCLEMENT_POCKETS.length);
   });
+
+  it('enforces post-war commander transitions and disbandment dates for Allied Western European armies (Loop 221)', () => {
+    const thirdArmy = MILITARY_UNITS.find((u) => u.id === 'us-3-army-patton')!;
+    const secondUk = MILITARY_UNITS.find((u) => u.id === 'uk-2-army')!;
+    const dragoon = MILITARY_UNITS.find((u) => u.id === 'us-7-fr-1-dragoon')!;
+    assert.ok(thirdArmy && secondUk && dragoon);
+
+    // U.S. Third Army credits Truscott after Oct 7, 1945 relief of Patton
+    assert.match(thirdArmy.commander, /Patton.*Oct 1945.*Truscott/i);
+    assert.ok(thirdArmy.waypoints.some((w) => w.date === '1945-10-07' && /Truscott/i.test(w.note ?? '')));
+    const third1946 = sampleUnitAtDay(thirdArmy, parseDateToDay('1946-03-05'));
+    assert.ok(third1946 !== null, 'U.S. Third Army continues occupation duties in 1946');
+
+    // British Second Army disbanded June 25, 1945; Dragoon command disbanded July 24, 1945
+    assert.equal(secondUk.endDate, '1945-06-25');
+    assert.equal(dragoon.endDate, '1945-07-24');
+    assert.equal(sampleUnitAtDay(secondUk, parseDateToDay('1946-03-05')), null);
+    assert.equal(sampleUnitAtDay(dragoon, parseDateToDay('1946-03-05')), null);
+
+    // Negative control: all three armies remain active on 1945-05-01
+    const may1 = parseDateToDay('1945-05-01');
+    assert.ok(sampleUnitAtDay(thirdArmy, may1) !== null);
+    assert.ok(sampleUnitAtDay(secondUk, may1) !== null);
+    assert.ok(sampleUnitAtDay(dragoon, may1) !== null);
+  });
 });

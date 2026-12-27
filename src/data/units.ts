@@ -423,12 +423,12 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
   },
   {
     id: 'us-3-army-patton',
-    name: 'U.S. Third Army (Patton)',
+    name: 'U.S. Third Army (Patton / Truscott)',
     shortCode: '3rd US',
     faction: 'usa',
     branch: 'panzer',
     echelon: 'XXXX',
-    commander: 'Lt. Gen. George S. Patton Jr.',
+    commander: 'Gen. George S. Patton Jr. (to Oct 1945) / Gen. Lucian Truscott',
     strength: '~350,000 troops & Armored Divisions',
     theater: 'uk',
     startDate: '1944-01-26',
@@ -446,7 +446,8 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1945-03-22', lon: 8.35, lat: 49.85, status: 'attacking', note: 'Surprise night crossing of the Rhine at Oppenheim!' },
       { date: '1945-05-06', lon: 13.38, lat: 49.74, status: 'moving', note: 'Liberates Plzeň, Czechoslovakia & Upper Austria' },
       { date: '1945-07-01', lon: 11.58, lat: 48.14, status: 'defending', note: 'U.S. Occupation Zone HQ in Bavaria (Munich)' },
-      { date: '1946-12-31', lon: 11.58, lat: 48.14, status: 'defending', note: 'U.S. Constabulary / Occupation Force' },
+      { date: '1945-10-07', lon: 11.58, lat: 48.14, status: 'defending', note: 'Gen. Lucian Truscott succeeds Patton in Bavaria occupation command' },
+      { date: '1946-12-31', lon: 11.58, lat: 48.14, status: 'defending', note: 'U.S. Constabulary / Occupation Force (Bavaria)' },
     ],
   },
   {
@@ -460,7 +461,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     strength: '~320,000 British & Allied troops (Gold & Sword)',
     theater: 'uk',
     startDate: '1943-07-01',
-    endDate: '1946-12-31',
+    endDate: '1945-06-25',
     description: 'Staged in Hampshire/Sussex, landed on Gold & Sword beaches, tied down most German Panzer divisions around Caen so Americans could break out, liberated Brussels & Antwerp, drove XXX Corps up Hell’s Highway during Market Garden, and crossed the Rhine in Operation Plunder.',
     classroomNote: 'Montgomery’s strategy around Caen absorbed 7 German Panzer divisions—paying a steep British cost so Bradley and Patton could shatter the weaker western front!',
     waypoints: [
@@ -471,8 +472,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1944-09-20', lon: 5.85, lat: 51.84, status: 'attacking', note: 'XXX Corps drives up Hell’s Highway to Nijmegen (Market Garden)' },
       { date: '1945-03-24', lon: 6.50, lat: 51.66, status: 'attacking', note: 'Operation Plunder — massive Rhine crossing near Wesel!' },
       { date: '1945-05-03', lon: 10.00, lat: 53.55, status: 'moving', note: 'Captures Hamburg & Lübeck — seals off Denmark' },
-      { date: '1945-07-01', lon: 9.2, lat: 52.4, status: 'defending', note: 'British Army of the Rhine (British Occupation Zone)' },
-      { date: '1946-12-31', lon: 9.2, lat: 52.4, status: 'defending' },
+      { date: '1945-06-25', lon: 9.2, lat: 52.4, status: 'defending', note: 'Second Army disbanded June 25, 1945 — transitions to British Army of the Rhine' },
     ],
   },
   {
@@ -528,7 +528,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     strength: '~350,000 US & Free French troops',
     theater: 'mediterranean',
     startDate: '1944-07-15',
-    endDate: '1946-12-31',
+    endDate: '1945-07-24',
     description: 'Launched Operation Dragoon in southern France (Aug 15, 1944), liberating Marseille, Toulon, Lyon, and Alsace before crossing the Rhine into southern Germany and Austria.',
     classroomNote: 'Operation Dragoon captured the giant ports of Marseille and Toulon—which soon supplied a third of all Allied fuel and ammo in France!',
     waypoints: [
@@ -537,8 +537,8 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1944-09-03', lon: 4.83, lat: 45.76, status: 'attacking', note: 'Liberates Lyon — racing up Rhône Valley' },
       { date: '1944-11-23', lon: 7.75, lat: 48.58, status: 'attacking', note: 'Free French liberate Strasbourg on the Rhine!' },
       { date: '1945-04-30', lon: 11.58, lat: 48.14, status: 'attacking', note: 'Captures Munich & Berchtesgaden' },
-      { date: '1945-07-01', lon: 7.8, lat: 49.0, status: 'defending', note: 'French Occupation Zone forces (Rhineland/Saar)' },
-      { date: '1946-12-31', lon: 7.8, lat: 49.0, status: 'defending' },
+      { date: '1945-07-01', lon: 7.8, lat: 49.0, status: 'defending', note: 'Initial Allied occupation duties in Rhineland & Bavaria' },
+      { date: '1945-07-24', lon: 7.8, lat: 49.0, status: 'defending', note: 'French First Army disbanded July 24, 1945 — transitions to French & U.S. occupation commands' },
     ],
   },
   {
