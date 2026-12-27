@@ -210,15 +210,15 @@ function classifyUnfilteredHotkeyAction(
   if (e.key === 'Escape') {
     if (ctx.searchOpen) return { type: 'escape', target: 'search' };
     if (ctx.bookmarksOpen) return { type: 'escape', target: 'bookmarks' };
-    if (ctx.quizOpen) return { type: 'escape', target: 'quiz' };
     if (ctx.helpOpen) return { type: 'escape', target: 'help' };
+    if (ctx.quizOpen) return { type: 'escape', target: 'quiz' };
     if (ctx.tourOpen) return { type: 'escape', target: 'tour' };
     if (ctx.annotateActive) return { type: 'escape', target: 'annotate' };
     if (ctx.rulerActive) return { type: 'escape', target: 'ruler' };
+    if (ctx.hasSelection) return { type: 'escape', target: 'selection' };
     if (ctx.storyMode) return { type: 'escape', target: 'story' };
     if (ctx.presentingDeck) return { type: 'escape', target: 'deck' };
     if (ctx.trackedUnitId) return { type: 'escape', target: 'tracking' };
-    if (ctx.hasSelection) return { type: 'escape', target: 'selection' };
     if (ctx.presentationMode) return { type: 'escape', target: 'presentation' };
     return { type: 'escape', target: 'selection' };
   }

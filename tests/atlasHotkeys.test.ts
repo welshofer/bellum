@@ -346,3 +346,69 @@ test('guards Cmd/Ctrl+Shift+K, aligns Escape z-order (tour > deck, tools > story
     { type: 'escape', target: 'presentation' }
   );
 });
+
+test('orders Escape innermost-first: z-50 Help over suspended z-40 Quiz, and active selection over Story/Deck/Tracking (Loop 192)', () => {
+  // z-50 Help modal sitting over suspended z-40 Quiz dismisses Help first
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      helpOpen: true,
+      quizOpen: true,
+    }),
+    { type: 'escape', target: 'help' }
+  );
+  // Negative control: once Help closes, next Escape closes Quiz
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      helpOpen: false,
+      quizOpen: true,
+    }),
+    { type: 'escape', target: 'quiz' }
+  );
+
+  // Active entity selection dismisses before tearing down Story Mode, Slide Presenter, or Unit Tracking
+  for (const modeCtx of [
+    { storyMode: true },
+    { presentingDeck: true },
+    { trackedUnitId: 'us-101-airborne' },
+  ]) {
+    assert.deepEqual(
+      resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+        ...BASE_CTX,
+        ...modeCtx,
+        hasSelection: true,
+      }),
+      { type: 'escape', target: 'selection' }
+    );
+  }
+
+  // Negative controls: with hasSelection=false, Escape steps down cleanly story -> deck -> tracking -> presentation
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      storyMode: true,
+      presentingDeck: true,
+      hasSelection: false,
+    }),
+    { type: 'escape', target: 'story' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      presentingDeck: true,
+      trackedUnitId: 'us-101-airborne',
+      hasSelection: false,
+    }),
+    { type: 'escape', target: 'deck' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'Escape' }), {
+      ...BASE_CTX,
+      trackedUnitId: 'us-101-airborne',
+      presentationMode: true,
+      hasSelection: false,
+    }),
+    { type: 'escape', target: 'tracking' }
+  );
+});
