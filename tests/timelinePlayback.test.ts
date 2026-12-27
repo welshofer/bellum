@@ -14,6 +14,7 @@ import {
   findCrossedDispatchEvent,
   reconcileLoopBoundsForDay,
   resolvePlayStartDay,
+  shouldClearActiveDispatchOnJump,
   snapPlaybackDay,
   stepPlaybackFrame,
 } from '../src/hooks/useTimelinePlayback';
@@ -206,4 +207,36 @@ test('aligns initial speedDaysPerSec to 2x preset, formats custom Story paces, a
 
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /useState<number>\(16\)/);
+});
+
+test('clears stale War Dispatch toasts and dispatchPaused across manual jumps, scrubs, quiz, and Story Mode (Loop 181)', () => {
+  const base = parseDateToDay('1942-11-19');
+  // Backward scrub while playing -> stale
+  assert.equal(shouldClearActiveDispatchOnJump(base, base - 5, true), true);
+  // Multi-month forward leap (> 45d) while playing -> stale
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 90, true), true);
+  // Any date change while paused -> stale
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 2, false), true);
+  assert.equal(shouldClearActiveDispatchOnJump(base, base - 1, false), true);
+  // Non-finite dates -> safe clear
+  assert.equal(shouldClearActiveDispatchOnJump(Number.NaN, base, true), true);
+
+  // Negative controls: normal forward playback steps (1..45 days) and unchanged day stay visible
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 1, true), false);
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 45, true), false);
+  assert.equal(shouldClearActiveDispatchOnJump(base, base, false), false);
+  assert.equal(shouldClearActiveDispatchOnJump(base, base, true), false);
+
+  const playbackSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/hooks/useTimelinePlayback.ts'),
+    'utf8'
+  );
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(playbackSrc, /shouldClearActiveDispatchOnJump\(prevDay, currentDay, isPlaying\)/);
+
+  for (const fnName of ['setDayBoth', 'handleToggleStoryMode', 'handleToggleQuiz']) {
+    const startIdx = appSrc.indexOf(`const ${fnName} =`);
+    assert.ok(startIdx > 0, `Expected ${fnName} in App.tsx`);
+    assert.match(appSrc.slice(startIdx, startIdx + 320), /clearActiveDispatch\(\)/, `${fnName} must clear activeDispatch and dispatchPaused`);
+  }
 });
