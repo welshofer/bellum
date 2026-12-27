@@ -970,6 +970,10 @@ export function App() {
         showAxisPeak,
         ghostBenchmark,
         showTelemetry,
+        layers: { ...layers },
+        factionSpotlight,
+        mapTheme,
+        palette,
         createdAt: Date.now(),
       };
       const { next, outcome } = appendBookmarkWithLimit(bookmarks, bm);
@@ -980,7 +984,7 @@ export function App() {
       setActiveSlideId(bm.id);
       return outcome;
     },
-    [bookmarks, ghostBenchmark, showAxisPeak, showTelemetry]
+    [bookmarks, factionSpotlight, ghostBenchmark, layers, mapTheme, palette, showAxisPeak, showTelemetry]
   );
 
   const handleApplyBookmark = useCallback(
@@ -993,6 +997,18 @@ export function App() {
       setShowAxisPeak(bm.showAxisPeak);
       setGhostBenchmark(bm.ghostBenchmark);
       setShowTelemetry(bm.showTelemetry);
+      if (bm.layers) {
+        setLayers({ ...bm.layers });
+      }
+      if (bm.factionSpotlight) {
+        setFactionSpotlight(bm.factionSpotlight);
+      }
+      if (bm.mapTheme) {
+        setMapTheme(bm.mapTheme);
+      }
+      if (bm.palette) {
+        setPalette(bm.palette);
+      }
     },
     [flyTo, setDayBoth]
   );

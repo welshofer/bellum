@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  BOOKMARK_NOTE_MAX_LEN,
   LessonBookmark,
   MAX_BOOKMARKS,
   STARTER_LECTURE_DECK,
@@ -18,6 +19,7 @@ import {
   restoreDeletedBookmark,
   updateBookmarkDetails,
   updateBookmarkNote,
+  validateBookmarkTitleInput,
 } from '../src/utils/bookmarks';
 
 describe('lesson bookmarks & slide deck schema validation', () => {
@@ -460,5 +462,116 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.match(modalSrc, /aria-live="polite"/);
     assert.match(modalSrc, /appendImportBtnRef\.current\?\.focus\(\)/);
     assert.ok((modalSrc.match(/setImportError\(null\)/g) || []).length >= 7, 'Stale importError must clear across all modal actions including reorder');
+  });
+
+  it('validates empty/whitespace slide titles, aligns 400-char note limit, and persists optional layers/spotlight/theme/palette on LessonBookmark (Loop 210)', () => {
+    assert.equal(BOOKMARK_NOTE_MAX_LEN, 400);
+
+    // 1. Title validator: inline edit rejects blank/whitespace/control chars; new slide allows empty fallback but rejects spaces-only
+    assert.equal(validateBookmarkTitleInput('', false).valid, false);
+    assert.equal(validateBookmarkTitleInput('   ', false).valid, false);
+    assert.equal(validateBookmarkTitleInput('\x00\x07', false).valid, false);
+    assert.deepEqual(validateBookmarkTitleInput('  Battle of Kursk  ', false), {
+      valid: true,
+      trimmed: 'Battle of Kursk',
+      error: null,
+    });
+    assert.equal(validateBookmarkTitleInput('', true).valid, true);
+    assert.equal(validateBookmarkTitleInput('   ', true).valid, false);
+
+    // 2. Optional visual fields survive JSON import, append, merge, and delete undo with deep-cloned layers
+    const customLayers = {
+      political: true,
+      occupationShading: true,
+      frontlines: true,
+      units: false,
+      arrows: false,
+      fortifications: true,
+      airWar: false,
+      navalWar: true,
+      battles: true,
+      ukBuildup: false,
+      geography: true,
+      seasons: false,
+      labels: true,
+    };
+    const jsonPayload = JSON.stringify([
+      {
+        id: 'visual-slide-1',
+        title: 'Pacific Naval Focus',
+        note: 'N'.repeat(400),
+        date: '1942-06-04',
+        center: [175, 24],
+        zoom: 2.5,
+        showAxisPeak: true,
+        ghostBenchmark: 'peak-1942',
+        showTelemetry: true,
+        layers: customLayers,
+        factionSpotlight: 'japan',
+        mapTheme: 'projector',
+        palette: 'colorblind',
+      },
+      {
+        // Negative control: invalid/malicious optional fields are cleanly dropped while valid core slide survives
+        id: 'invalid-visuals-2',
+        title: 'Legacy & Bad Visuals Slide',
+        note: '',
+        date: '1944-06-06',
+        center: [-1, 49.5],
+        zoom: 4.0,
+        layers: { __proto__: { polluted: true }, bogusKey: 'nope' },
+        factionSpotlight: 'evil_faction',
+        mapTheme: 'neon_invalid',
+        palette: 'rainbow',
+      },
+    ]);
+    const rep = parseBookmarksJsonWithReport(jsonPayload);
+    assert.ok(rep);
+    assert.equal(rep.items.length, 2);
+    assert.equal(rep.items[0].note.length, 400);
+    assert.deepEqual(rep.items[0].layers, customLayers);
+    assert.equal(rep.items[0].factionSpotlight, 'japan');
+    assert.equal(rep.items[0].mapTheme, 'projector');
+    assert.equal(rep.items[0].palette, 'colorblind');
+
+    assert.equal(rep.items[1].layers, undefined, 'Object without valid boolean layer keys must be dropped');
+    assert.equal(rep.items[1].factionSpotlight, undefined);
+    assert.equal(rep.items[1].mapTheme, undefined);
+    assert.equal(rep.items[1].palette, undefined);
+
+    // Deep clone verification in appendBookmarkWithLimit, mergeBookmarksAppend, and restoreDeletedBookmark
+    const sourceLayers = { ...customLayers };
+    const saved = appendBookmarkWithLimit([], {
+      ...rep.items[0],
+      layers: sourceLayers,
+    }, () => true);
+    sourceLayers.units = true;
+    assert.equal(saved.next[0].layers?.units, false, 'appendBookmarkWithLimit must deep-clone layers');
+
+    const merged = mergeBookmarksAppend([], saved.next);
+    merged.merged[0].layers!.navalWar = false;
+    assert.equal(saved.next[0].layers?.navalWar, true, 'mergeBookmarksAppend must deep-clone layers');
+
+    const undone = restoreDeletedBookmark([], saved.next[0], 0);
+    undone.next[0].layers!.political = false;
+    assert.equal(saved.next[0].layers?.political, true, 'restoreDeletedBookmark must deep-clone layers');
+
+    // 3. UI wiring in BookmarkDeckModal.tsx and App.tsx
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'),
+      'utf8'
+    );
+    assert.match(modalSrc, /validateBookmarkTitleInput\(/);
+    assert.match(modalSrc, /maxLength=\{BOOKMARK_NOTE_MAX_LEN\}/);
+    assert.doesNotMatch(modalSrc, /maxLength=\{350\}/);
+    assert.match(modalSrc, /aria-invalid=\{Boolean\(editError\)\}/);
+    assert.match(modalSrc, /aria-invalid=\{Boolean\(saveError\)\}/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /layers:\s*\{\s*\.\.\.layers\s*\}/);
+    assert.match(appSrc, /if \(bm\.layers\)\s*\{\s*setLayers\(\{\s*\.\.\.bm\.layers\s*\}\);/);
+    assert.match(appSrc, /if \(bm\.factionSpotlight\)\s*\{\s*setFactionSpotlight\(bm\.factionSpotlight\);/);
+    assert.match(appSrc, /if \(bm\.mapTheme\)\s*\{\s*setMapTheme\(bm\.mapTheme\);/);
+    assert.match(appSrc, /if \(bm\.palette\)\s*\{\s*setPalette\(bm\.palette\);/);
   });
 });

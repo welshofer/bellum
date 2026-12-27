@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BOOKMARK_NOTE_MAX_LEN,
+  BOOKMARK_TITLE_MAX_LEN,
   BookmarkImportReport,
   BookmarkSaveOutcome,
   LessonBookmark,
@@ -27,6 +29,7 @@ import {
   reorderBookmark,
   restoreDeletedBookmark,
   updateBookmarkDetails,
+  validateBookmarkTitleInput,
 } from '../utils/bookmarks';
 import { downloadTextFile } from '../utils/exportData';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -60,9 +63,11 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [editingNote, setEditingNote] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<BookmarkImportReport | null>(null);
   const [deletedUndo, setDeletedUndo] = useState<{ item: LessonBookmark; index: number } | null>(null);
@@ -71,6 +76,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const statusTimerRef = useRef<number>(0);
   const undoTimerRef = useRef<number>(0);
   const dialogPanelRef = useRef<HTMLDivElement>(null);
+  const saveTitleInputRef = useRef<HTMLInputElement>(null);
   const editTitleInputRef = useRef<HTMLInputElement>(null);
   const appendImportBtnRef = useRef<HTMLButtonElement>(null);
   const editBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -97,6 +103,8 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) {
+      setSaveError(null);
+      setEditError(null);
       setImportError(null);
       setPendingImport(null);
       setDeletedUndo(null);
@@ -143,6 +151,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     setEditingId(null);
     setEditingTitle('');
     setEditingNote('');
+    setEditError(null);
     if (restoreFocus && prevId) {
       window.requestAnimationFrame(() => editBtnRefs.current[prevId]?.focus());
     }
@@ -152,9 +161,16 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     e.preventDefault();
     if (!editingId) return;
     setImportError(null);
+    const check = validateBookmarkTitleInput(editingTitle, false);
+    if (!check.valid) {
+      setEditError(check.error);
+      editTitleInputRef.current?.focus();
+      return;
+    }
+    setEditError(null);
     const outcome = onReplaceBookmarks(
       updateBookmarkDetails(bookmarks, editingId, {
-        title: editingTitle,
+        title: check.trimmed,
         note: editingNote,
       })
     );
@@ -260,7 +276,14 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     e.preventDefault();
     setImportError(null);
     setPendingImport(null);
-    const finalTitle = title.trim() || defaultTitle;
+    const check = validateBookmarkTitleInput(title, true);
+    if (!check.valid) {
+      setSaveError(check.error);
+      saveTitleInputRef.current?.focus();
+      return;
+    }
+    setSaveError(null);
+    const finalTitle = check.trimmed || defaultTitle;
     const outcome = onSaveCurrent(finalTitle, note.trim());
     if (outcome === 'limit_reached') {
       flashStatus(
@@ -386,14 +409,26 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
             )}
           </div>
           <input
+            ref={saveTitleInputRef}
             type="text"
             aria-label="New slide title"
+            aria-invalid={Boolean(saveError)}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (saveError) setSaveError(null);
+            }}
             placeholder={defaultTitle}
-            maxLength={120}
-            className="w-full rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#8d9bad] focus:border-[#d4a857]/60 focus:outline-none"
+            maxLength={BOOKMARK_TITLE_MAX_LEN}
+            className={`w-full rounded-lg bg-[#0a111a] border px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#8d9bad] focus:outline-none ${
+              saveError ? 'border-[#ff7a7d]/80 focus:border-[#ff7a7d]' : 'border-white/12 focus:border-[#d4a857]/60'
+            }`}
           />
+          {saveError && (
+            <div role="alert" className="font-mono-tech text-[10px] text-[#ff9c9e]">
+              {saveError}
+            </div>
+          )}
           <div className="flex gap-2">
             <input
               type="text"
@@ -401,7 +436,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Optional teacher talking-point note for this slide…"
-              maxLength={350}
+              maxLength={BOOKMARK_NOTE_MAX_LEN}
               className="flex-1 rounded-lg bg-[#0a111a] border border-white/12 px-3 py-1.5 text-xs text-[#f4efe4] placeholder-[#8d9bad] focus:border-[#d4a857]/60 focus:outline-none"
             />
             <button
@@ -412,6 +447,11 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               <span>Save Slide</span>
             </button>
           </div>
+          {note.length >= 320 && (
+            <div className="text-right font-mono-tech text-[10px] text-[#8d9bad]">
+              {note.length}/{BOOKMARK_NOTE_MAX_LEN} characters
+            </div>
+          )}
         </form>
 
         {/* Pending Import Append vs Replace Confirmation */}
@@ -526,12 +566,21 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                       }}
                       className="flex-1 text-left min-w-0 cursor-pointer"
                     >
-                      <div className="flex items-center gap-2 font-mono-tech text-[10px] text-[#d4a857]">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-tech text-[10px] text-[#d4a857]">
                         <span>SLIDE {i + 1}</span>
                         <span>·</span>
                         <span>{bm.date}</span>
                         {bm.showAxisPeak && <span className="text-[#ff9ea2]">· GHOST</span>}
                         {bm.showTelemetry && <span className="text-[#7ec4ff]">· STATS</span>}
+                        {bm.factionSpotlight && bm.factionSpotlight !== 'all' && (
+                          <span className="text-[#f8db93]">· SPOTLIGHT</span>
+                        )}
+                        {bm.mapTheme && bm.mapTheme !== 'obsidian' && (
+                          <span className="text-[#b8d4ff]">· {bm.mapTheme.toUpperCase()}</span>
+                        )}
+                        {bm.palette === 'colorblind' && (
+                          <span className="text-[#56ebd8]">· CB-SAFE</span>
+                        )}
                       </div>
                       <div className="text-xs font-semibold text-[#f7f2e7] mt-0.5 truncate">
                         {bm.title}
@@ -581,6 +630,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                           setEditingId(bm.id);
                           setEditingTitle(bm.title);
                           setEditingNote(bm.note);
+                          setEditError(null);
                         }}
                         title="Edit slide title & talking-point note"
                         aria-label={`Edit slide ${i + 1}`}
@@ -596,6 +646,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                           const deletedItem: LessonBookmark = {
                             ...bm,
                             center: [bm.center[0], bm.center[1]],
+                            ...(bm.layers ? { layers: { ...bm.layers } } : {}),
                           };
                           const deletedIndex = i;
                           const outcome = onDeleteBookmark(bm.id);
@@ -636,18 +687,29 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
                         ref={editTitleInputRef}
                         type="text"
                         value={editingTitle}
-                        onChange={(e) => setEditingTitle(e.target.value)}
-                        maxLength={120}
+                        onChange={(e) => {
+                          setEditingTitle(e.target.value);
+                          if (editError) setEditError(null);
+                        }}
+                        maxLength={BOOKMARK_TITLE_MAX_LEN}
                         placeholder="Slide title…"
                         aria-label={`Edit slide ${i + 1} title`}
-                        className="w-full rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
+                        aria-invalid={Boolean(editError)}
+                        className={`w-full rounded-lg bg-[#080f18] border px-2.5 py-1.5 text-xs text-[#f4efe4] focus:outline-none ${
+                          editError ? 'border-[#ff7a7d]/80 focus:border-[#ff7a7d]' : 'border-white/15 focus:border-[#7ec4ff]/70'
+                        }`}
                       />
+                      {editError && (
+                        <div role="alert" className="font-mono-tech text-[10px] text-[#ff9c9e]">
+                          {editError}
+                        </div>
+                      )}
                       <div className="flex gap-1.5">
                         <input
                           type="text"
                           value={editingNote}
                           onChange={(e) => setEditingNote(e.target.value)}
-                          maxLength={350}
+                          maxLength={BOOKMARK_NOTE_MAX_LEN}
                           placeholder="Enter classroom talking point…"
                           aria-label={`Edit slide ${i + 1} talking point`}
                           className="flex-1 rounded-lg bg-[#080f18] border border-white/15 px-2.5 py-1.5 text-xs text-[#f4efe4] focus:border-[#7ec4ff]/70 focus:outline-none"
