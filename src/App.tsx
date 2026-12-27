@@ -60,6 +60,7 @@ import {
   playChapterChime,
   playClick,
   setSoundEnabled as setSoundEngineEnabled,
+  unlockAudioOnGesture,
 } from './utils/sound';
 import { resolvePlayStartDay, useTimelinePlayback } from './hooks/useTimelinePlayback';
 import { useAtlasHotkeys } from './hooks/useAtlasHotkeys';
@@ -363,6 +364,23 @@ export function App() {
     setSoundEnabled(next);
     setSoundEngineEnabled(next);
     if (next) playClick();
+  }, [soundEnabled]);
+
+  // Proactively unlock persisted Web Audio context on first user gesture when sound is enabled
+  useEffect(() => {
+    if (!soundEnabled || typeof window === 'undefined') return;
+    const onGesture = () => {
+      if (unlockAudioOnGesture()) {
+        window.removeEventListener('pointerdown', onGesture, true);
+        window.removeEventListener('keydown', onGesture, true);
+      }
+    };
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGesture, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+    };
   }, [soundEnabled]);
 
   const handleDismissTour = useCallback(() => {
