@@ -54,9 +54,8 @@ import {
   getAnnotationColors,
   updateAnnotationDetails,
 } from '../utils/annotations';
-
-const MAX_RULER_POINTS = 25;
 import { HitTarget, drawFortificationLabels, drawWorldMilitaryOverlays } from '../map/drawOverlays';
+const MAX_RULER_POINTS = 25;
 import { computeMapChromeLayout } from '../utils/hudLayout';
 import {
   clampTooltipPosition,
@@ -74,7 +73,11 @@ import {
   drawPacificIslandNodes,
   drawSelectedUnitOdyssey,
 } from '../map/drawEntities';
-import { computeRouteMetrics, normalizeRulerPoint } from '../utils/ruler';
+import {
+  WW2_RANGE_BENCHMARKS,
+  computeRouteMetrics,
+  normalizeRulerPoint,
+} from '../utils/ruler';
 import {
   buildAnnotationsSignature,
   buildPatternZoomKey,
@@ -222,6 +225,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [rulerPoints, setRulerPoints] = useState<[number, number][]>([]);
+  const [activeRangeRingId, setActiveRangeRingId] = useState<string | null>(null);
   const [pinDraftLabel, setPinDraftLabel] = useState('');
   const [pinDraftColor, setPinDraftColor] = useState<AnnotationColor>('gold');
   const [editingPinId, setEditingPinId] = useState<string | null>(null);
@@ -312,10 +316,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   const lastFrameHasAnimationsRef = useRef<boolean>(true);
   const springsSettledRef = useRef<boolean>(false);
 
+  const activeRangeBenchmark = useMemo(
+    () =>
+      activeRangeRingId
+        ? WW2_RANGE_BENCHMARKS.find((b) => b.id === activeRangeRingId) || null
+        : null,
+    [activeRangeRingId]
+  );
   const annotationsSignature = useMemo(() => buildAnnotationsSignature(annotations), [annotations]);
   const rulerSignature = useMemo(
-    () => (rulerActive ? buildRulerPointsKey(rulerPoints) : ''),
-    [rulerActive, rulerPoints]
+    () =>
+      rulerActive
+        ? `${buildRulerPointsKey(rulerPoints)}|${activeRangeBenchmark?.id || ''}`
+        : '',
+    [activeRangeBenchmark?.id, rulerActive, rulerPoints]
   );
 
   const stateRef = useRef({
@@ -335,6 +349,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    activeRangeBenchmark,
     rulerSignature,
     annotateActive,
     annotations,
@@ -367,6 +382,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     onStopTracking,
     rulerActive,
     rulerPoints,
+    activeRangeBenchmark,
     rulerSignature,
     annotateActive,
     annotations,
@@ -409,8 +425,17 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   );
 
   useEffect(() => {
-    if (!rulerActive) setRulerPoints([]);
+    if (!rulerActive) {
+      setRulerPoints([]);
+      setActiveRangeRingId(null);
+    }
   }, [rulerActive]);
+
+  useEffect(() => {
+    if (rulerPoints.length === 0 && activeRangeRingId !== null) {
+      setActiveRangeRingId(null);
+    }
+  }, [activeRangeRingId, rulerPoints.length]);
 
   useEffect(() => {
     if (!annotateActive) {
@@ -2403,6 +2428,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         drawRulerOverlay({
           ctx,
           points: stateRef.current.rulerPoints,
+          activeRangeBenchmark: stateRef.current.activeRangeBenchmark,
           mapTheme: activeTheme,
           overlayTileShifts,
           toScreenShift,
@@ -3011,7 +3037,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             <div className="flex items-center gap-1.5">
               <Ruler className="w-3.5 h-3.5 text-[#ffd666]" />
               <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#ffd666]">
-                Tactical Range Ruler
+                Tactical Range Ruler ({rulerPoints.length}/{MAX_RULER_POINTS})
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -3026,7 +3052,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                     <Undo2 className="w-3.5 h-3.5" />
                   </button>
                   <button
-                    onClick={() => setRulerPoints([])}
+                    onClick={() => {
+                      setRulerPoints([]);
+                      setActiveRangeRingId(null);
+                    }}
                     aria-label="Clear ruler measurement"
                     title="Clear measurement"
                     className="p-1 rounded text-[#9aa6b5] hover:text-[#ff8587] cursor-pointer"
@@ -3048,55 +3077,85 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             </div>
           </div>
 
+          {rulerPoints.length >= MAX_RULER_POINTS && (
+            <div
+              role="status"
+              className="rounded-md border border-[#f5cc74]/55 bg-[#241b0c]/90 px-2 py-1 font-mono-tech text-[10px] text-[#ffe4a0]"
+            >
+              Waypoint limit reached ({MAX_RULER_POINTS} max) — undo or clear to measure a new route.
+            </div>
+          )}
+
           {rulerPoints.length < 2 ? (
             <p className="text-[11px] text-[#c5cfd9] leading-snug">
               {rulerPoints.length === 0
-                ? 'Click anywhere on the map to place your starting point and measure true great-circle distance.'
-                : 'Click a second location (or multiple waypoints) to measure route distance & WWII combat radius.'}
+                ? 'Click anywhere on the map to place Pin #1, measure great-circle distance, or preview WWII combat range rings.'
+                : 'Click a second location to measure a route — or click any WWII platform below to project its geodesic range ring around Pin #1.'}
             </p>
           ) : (
-            <div className="space-y-2">
-              <div className="grid grid-cols-3 gap-1.5 text-center rounded-lg bg-[#0d1521]/90 border border-white/10 p-2">
-                <div>
-                  <div className="font-mono-tech text-xs font-bold text-[#fff0b3]">
-                    {Math.round(rulerMetrics.totalKm).toLocaleString()}
-                  </div>
-                  <div className="font-mono-tech text-[9px] text-[#8d9aa9]">KM</div>
+            <div className="grid grid-cols-3 gap-1.5 text-center rounded-lg bg-[#0d1521]/90 border border-white/10 p-2">
+              <div>
+                <div className="font-mono-tech text-xs font-bold text-[#fff0b3]">
+                  {Math.round(rulerMetrics.totalKm).toLocaleString()}
                 </div>
-                <div>
-                  <div className="font-mono-tech text-xs font-bold text-[#d8efff]">
-                    {Math.round(rulerMetrics.totalMiles).toLocaleString()}
-                  </div>
-                  <div className="font-mono-tech text-[9px] text-[#8d9aa9]">MILES</div>
-                </div>
-                <div>
-                  <div className="font-mono-tech text-xs font-bold text-[#9be8d8]">
-                    {Math.round(rulerMetrics.totalNauticalMiles).toLocaleString()}
-                  </div>
-                  <div className="font-mono-tech text-[9px] text-[#8d9aa9]">NMI</div>
-                </div>
+                <div className="font-mono-tech text-[10px] text-[#8d9bad]">KM</div>
               </div>
-
-              <div className="space-y-1">
-                <div className="font-mono-tech text-[9px] uppercase tracking-wider text-[#8d9aa9]">
-                  WWII Operational Reach Comparison
+              <div>
+                <div className="font-mono-tech text-xs font-bold text-[#d8efff]">
+                  {Math.round(rulerMetrics.totalMiles).toLocaleString()}
                 </div>
-                <div className="grid grid-cols-2 gap-1">
-                  {rulerMetrics.benchmarks.map(({ item, withinRange }) => (
-                    <div
+                <div className="font-mono-tech text-[10px] text-[#8d9bad]">MILES</div>
+              </div>
+              <div>
+                <div className="font-mono-tech text-xs font-bold text-[#9be8d8]">
+                  {Math.round(rulerMetrics.totalNauticalMiles).toLocaleString()}
+                </div>
+                <div className="font-mono-tech text-[10px] text-[#8d9bad]">NMI</div>
+              </div>
+            </div>
+          )}
+
+          {rulerPoints.length >= 1 && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-1 font-mono-tech text-[10px] uppercase tracking-wider text-[#8d9bad]">
+                <span>WWII Combat Range Rings</span>
+                {activeRangeBenchmark && (
+                  <button
+                    onClick={() => setActiveRangeRingId(null)}
+                    className="text-[10px] text-[#7ec4ff] hover:text-white cursor-pointer"
+                  >
+                    Hide Ring
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {rulerMetrics.benchmarks.map(({ item, withinRange }) => {
+                  const isRingActive = activeRangeRingId === item.id;
+                  const showCheck = rulerPoints.length >= 2;
+                  return (
+                    <button
                       key={item.id}
-                      title={`${item.name} (${item.role}: ${item.radiusKm.toLocaleString()} km) — ${item.note}`}
-                      className={`rounded px-1.5 py-1 border text-[9.5px] font-mono-tech flex items-center justify-between gap-1 ${
-                        withinRange
-                          ? 'bg-[#2a6046]/35 border-[#5ee8a7]/45 text-[#bdf7d8]'
-                          : 'bg-[#121a26]/80 border-white/8 text-[#8d9bad]'
+                      type="button"
+                      aria-pressed={isRingActive}
+                      onClick={() =>
+                        setActiveRangeRingId((prev) => (prev === item.id ? null : item.id))
+                      }
+                      title={`${item.name} (${item.role}: ${item.radiusKm.toLocaleString()} km) — ${item.note}. Click to toggle geodesic range ring around Pin #1.`}
+                      className={`rounded px-1.5 py-1 border text-[10px] font-mono-tech flex items-center justify-between gap-1 transition cursor-pointer ${
+                        isRingActive
+                          ? 'bg-[#12304a]/80 border-[#6ed6ff]/80 text-[#d8f4ff] shadow'
+                          : showCheck && withinRange
+                          ? 'bg-[#2a6046]/35 border-[#5ee8a7]/45 text-[#bdf7d8] hover:border-[#6ed6ff]/55'
+                          : 'bg-[#121a26]/80 border-white/8 text-[#9aa8b8] hover:border-white/25 hover:text-[#dce4ee]'
                       }`}
                     >
                       <span className="truncate">{item.shortName}</span>
-                      <span>{withinRange ? '✓' : '✕'}</span>
-                    </div>
-                  ))}
-                </div>
+                      <span className="shrink-0">
+                        {isRingActive ? '◎' : showCheck ? (withinRange ? '✓' : '✕') : `${Math.round(item.radiusKm / 100) / 10}k`}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

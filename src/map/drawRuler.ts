@@ -1,4 +1,9 @@
-import { RouteMetrics, computeRouteMetrics } from '../utils/ruler';
+import {
+  RangeBenchmark,
+  RouteMetrics,
+  buildGeodesicRangeRingSegments,
+  computeRouteMetrics,
+} from '../utils/ruler';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { ScreenLabelBox, placeStaggeredPillBox, tryPlaceScreenLabelBox } from './geometry';
 import {
@@ -12,6 +17,7 @@ import {
 export interface DrawRulerParams {
   ctx: CanvasRenderingContext2D;
   points: [number, number][];
+  activeRangeBenchmark?: RangeBenchmark | null;
   mapTheme?: MapThemeId;
   overlayTileShifts: number[];
   toScreenShift: (worldPt: [number, number], shift: number) => [number, number];
@@ -30,6 +36,20 @@ export interface CachedRulerGeometry {
 }
 
 let cachedRulerGeometry: CachedRulerGeometry | null = null;
+let cachedRangeRing: { key: string; segments: [number, number][][] } | null = null;
+
+function getCachedRangeRingSegments(
+  center: [number, number],
+  radiusKm: number
+): [number, number][][] {
+  const key = `${center[0].toFixed(4)},${center[1].toFixed(4)}|${radiusKm}`;
+  if (cachedRangeRing && cachedRangeRing.key === key) {
+    return cachedRangeRing.segments;
+  }
+  const segments = buildGeodesicRangeRingSegments(center, radiusKm, 4);
+  cachedRangeRing = { key, segments };
+  return segments;
+}
 
 export function buildRulerPointsKey(points: readonly [number, number][]): string {
   if (points.length === 0) return '';
@@ -107,6 +127,7 @@ export function isScreenPolylineVisible(
 export function drawRulerOverlay({
   ctx,
   points,
+  activeRangeBenchmark = null,
   mapTheme = 'obsidian',
   overlayTileShifts,
   toScreenShift,
@@ -121,9 +142,68 @@ export function drawRulerOverlay({
   const pillFont = `700 ${pillFontPx}px "IBM Plex Mono", monospace`;
   const pillH = Math.round(18 * theme.labelFontScale);
   const { worldArcs, worldPins, segLabels } = getCachedRulerGeometry(points);
+  const ringSegments =
+    activeRangeBenchmark && points[0]
+      ? getCachedRangeRingSegments(points[0], activeRangeBenchmark.radiusKm)
+      : null;
   const placedPills: ScreenLabelBox[] = placedLabels ?? [];
   ctx.save();
   for (const shift of overlayTileShifts) {
+    // Optional geodesic WWII combat range ring centered on Pin #1
+    if (ringSegments && activeRangeBenchmark) {
+      let bestLabelPt: [number, number] | null = null;
+      for (let si = 0; si < ringSegments.length; si++) {
+        const seg = ringSegments[si];
+        if (seg.length < 2) continue;
+        const screenPts: [number, number][] = new Array(seg.length);
+        for (let j = 0; j < seg.length; j++) {
+          const sp = toScreenShift(seg[j], shift);
+          screenPts[j] = sp;
+          if (onScreen(sp[0], sp[1], 10) && (!bestLabelPt || sp[1] < bestLabelPt[1])) {
+            bestLabelPt = sp;
+          }
+        }
+        if (!isScreenPolylineVisible(screenPts, onScreen, 80)) continue;
+
+        ctx.beginPath();
+        for (let j = 0; j < screenPts.length; j++) {
+          if (j === 0) ctx.moveTo(screenPts[j][0], screenPts[j][1]);
+          else ctx.lineTo(screenPts[j][0], screenPts[j][1]);
+        }
+        ctx.strokeStyle = 'rgba(7, 13, 22, 0.68)';
+        ctx.lineWidth = 4.2 * theme.strokeBoost;
+        ctx.setLineDash([]);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(110, 214, 255, 0.88)';
+        ctx.lineWidth = 1.9 * theme.strokeBoost;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (bestLabelPt) {
+        const ringLabel = `${activeRangeBenchmark.shortName} · ${activeRangeBenchmark.radiusKm.toLocaleString()} km`;
+        ctx.font = pillFont;
+        const rtw = measureCached(ctx, ringLabel) + 12;
+        const rx = bestLabelPt[0] - rtw / 2;
+        const ry = bestLabelPt[1] - pillH - 6;
+        if (tryPlaceScreenLabelBox({ x: rx, y: ry, w: rtw, h: pillH }, placedPills, 2)) {
+          ctx.fillStyle = theme.pillBg;
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rtw, pillH, 4);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(110, 214, 255, 0.78)';
+          ctx.lineWidth = 1 * theme.strokeBoost;
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#c4ecff';
+          ctx.fillText(ringLabel, rx + rtw / 2, ry + pillH / 2);
+        }
+      }
+    }
+
     for (let i = 0; i < worldArcs.length; i++) {
       const worldArc = worldArcs[i];
       if (worldArc.length < 2) continue;

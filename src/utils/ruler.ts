@@ -1,4 +1,16 @@
-import { clampProjectedLat, haversineKm, kmToMiles, kmToNauticalMiles, normalizeLon } from '../map/projection';
+import * as d3Geo from 'd3-geo';
+import {
+  clampProjectedLat,
+  haversineKm,
+  isWorldWrapSeam,
+  kmToMiles,
+  kmToNauticalMiles,
+  normalizeLon,
+  projectGlobal,
+} from '../map/projection';
+
+export const MAX_RULER_POINTS = 25;
+export const EARTH_RADIUS_KM = 6371.0088;
 
 export interface RangeBenchmark {
   id: string;
@@ -24,6 +36,50 @@ export interface RouteMetrics {
   totalMiles: number;
   totalNauticalMiles: number;
   benchmarks: { item: RangeBenchmark; withinRange: boolean }[];
+}
+
+/**
+ * Converts a surface distance in kilometers to a great-circle angular radius in degrees.
+ */
+export function kmToGreatCircleDeg(km: number): number {
+  if (!Number.isFinite(km) || km <= 0) return 0.1;
+  const deg = (km / EARTH_RADIUS_KM) * (180 / Math.PI);
+  return Math.max(0.1, Math.min(179.5, deg));
+}
+
+/**
+ * Generates projected world-space polyline segments for a true spherical geodesic
+ * combat range ring centered at `[lon, lat]`, splitting antimeridian seams cleanly
+ * so Pacific/Date Line circles never streak across the globe.
+ */
+export function buildGeodesicRangeRingSegments(
+  center: [number, number],
+  radiusKm: number,
+  precisionDeg = 4
+): [number, number][][] {
+  const safeCenter = normalizeRulerPoint(center[0], center[1]);
+  const deg = kmToGreatCircleDeg(radiusKm);
+  const circle = d3Geo.geoCircle().center(safeCenter).radius(deg).precision(precisionDeg)();
+  const ring = circle.coordinates?.[0];
+  if (!ring || ring.length < 3) return [];
+
+  const segments: [number, number][][] = [];
+  let current: [number, number][] = [];
+  let prevWorld: [number, number] | null = null;
+
+  for (let i = 0; i < ring.length; i++) {
+    const [rawLon, rawLat] = ring[i];
+    const worldPt = projectGlobal(normalizeLon(rawLon), clampProjectedLat(rawLat));
+    if (prevWorld && isWorldWrapSeam(prevWorld[0], worldPt[0])) {
+      if (current.length >= 2) segments.push(current);
+      current = [worldPt];
+    } else {
+      current.push(worldPt);
+    }
+    prevWorld = worldPt;
+  }
+  if (current.length >= 2) segments.push(current);
+  return segments;
 }
 
 /**
