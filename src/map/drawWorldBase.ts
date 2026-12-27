@@ -109,7 +109,7 @@ export function renderWorldBaseCanvas(
   wb.strokeStyle = theme.shelfInner;
   wb.lineWidth = 2.0;
   wb.stroke(bk.landPath);
-  wb.fillStyle = theme.landBase;
+  wb.fillStyle = showPolitical ? theme.landBase : theme.nonPoliticalLand;
   wb.fill(bk.landPath);
 
   if (showPolitical) {
@@ -169,9 +169,6 @@ export function renderWorldBaseCanvas(
       }
     }
     wb.restore();
-  } else {
-    wb.fillStyle = theme.nonPoliticalLand;
-    wb.fill(bk.landPath);
   }
 
   // Baked Shaded Topographic Relief (Mountains, Pripyat Marshes, Ardennes Forest, Qattara, Sahara)
