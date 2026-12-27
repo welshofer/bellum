@@ -208,6 +208,31 @@ export function filterGlossaryEntries(
   });
 }
 
+export type GlossaryCategoryCounts = Record<'all' | GlossaryEntry['category'], number>;
+
+/**
+ * Computes per-category glossary match counts for the active search query so filter
+ * pills display accurate live totals (all === sum of the 5 categories).
+ */
+export function computeGlossaryCategoryCounts(
+  entries: readonly GlossaryEntry[],
+  query: string
+): GlossaryCategoryCounts {
+  const matched = filterGlossaryEntries(entries, query, 'all');
+  const counts: GlossaryCategoryCounts = {
+    all: matched.length,
+    doctrine: 0,
+    diplomacy: 0,
+    intelligence: 0,
+    homefront: 0,
+    postwar: 0,
+  };
+  for (const entry of matched) {
+    counts[entry.category] += 1;
+  }
+  return counts;
+}
+
 export interface SidebarUnitEntry {
   u: MilitaryUnit;
   sampled: ReturnType<typeof sampleUnitAtDay>;
@@ -481,6 +506,16 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const filteredGlossary = useMemo(
     () => filterGlossaryEntries(WWII_GLOSSARY, glossaryQuery, glossaryCategory),
     [glossaryCategory, glossaryQuery]
+  );
+
+  const glossaryCounts = useMemo(
+    () => computeGlossaryCategoryCounts(WWII_GLOSSARY, glossaryQuery),
+    [glossaryQuery]
+  );
+
+  const chapterById = useMemo(
+    () => new Map(CLASSROOM_CHAPTERS.map((c) => [c.id, c])),
+    []
   );
 
   if (!isOpen) return null;
@@ -1369,7 +1404,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                       : 'bg-[#131d2b] text-[#96a4b5] border border-white/8 hover:text-white'
                   }`}
                 >
-                  {cat.label}
+                  {cat.label} ({glossaryCounts[cat.id]})
                 </button>
               ))}
             </div>
@@ -1388,22 +1423,35 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   </button>
                 </div>
               ) : (
-                filteredGlossary.map((entry) => (
-                  <details
-                    key={entry.term}
-                    className="group rounded-lg bg-[#101824]/85 border border-white/8 px-2.5 py-1.5"
-                  >
-                    <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11.5px] font-semibold text-[#f1eadc] select-none">
-                      <span>{entry.term}</span>
-                      <span className="font-mono-tech text-[10px] uppercase text-[#8fa1b5] group-open:text-[#f0c771]">
-                        {entry.category}
-                      </span>
-                    </summary>
-                    <p className="mt-1.5 pt-1.5 border-t border-white/6 text-[11px] leading-relaxed text-[#cfd6e0]">
-                      {entry.definition}
-                    </p>
-                  </details>
-                ))
+                filteredGlossary.map((entry) => {
+                  const linkedCh = chapterById.get(entry.chapterId);
+                  return (
+                    <details
+                      key={entry.term}
+                      className="group rounded-lg bg-[#101824]/85 border border-white/8 px-2.5 py-1.5"
+                    >
+                      <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11.5px] font-semibold text-[#f1eadc] select-none">
+                        <span>{entry.term}</span>
+                        <span className="font-mono-tech text-[10px] uppercase text-[#8fa1b5] group-open:text-[#f0c771]">
+                          {entry.category}
+                        </span>
+                      </summary>
+                      <p className="mt-1.5 pt-1.5 border-t border-white/6 text-[11px] leading-relaxed text-[#cfd6e0]">
+                        {entry.definition}
+                      </p>
+                      {linkedCh && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectChapter(linkedCh)}
+                          className="mt-2 inline-flex items-center gap-1 rounded px-2 py-0.5 bg-[#d4a857]/16 border border-[#d4a857]/40 font-mono-tech text-[10px] text-[#f6d58b] hover:bg-[#d4a857]/26 transition cursor-pointer"
+                        >
+                          <BookMarked className="w-3 h-3 shrink-0" />
+                          <span>Jump to Ch. {linkedCh.number} →</span>
+                        </button>
+                      )}
+                    </details>
+                  );
+                })
               )}
             </div>
           </div>

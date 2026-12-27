@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   SIDEBAR_TAB_ORDER,
+  computeGlossaryCategoryCounts,
   computeOobBreakdown,
   filterSidebarEvents,
   filterSidebarUnits,
@@ -25,7 +26,8 @@ import { COUNTRIES } from '../src/data/countries';
 import { FORTIFICATIONS } from '../src/data/fortifications';
 import { POSTWAR_ZONES } from '../src/data/frontlines';
 import { resolveMenuFocusIndex } from '../src/components/TopBar';
-import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../src/data/operations';
+import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from '../src/data/operations';
+import { WWII_GLOSSARY } from '../src/data/primarySources';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 import { MILITARY_UNITS } from '../src/data/units';
@@ -525,5 +527,39 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.match(inspectorSrc, /aria-label="Copy dossier facts and citation"/);
     assert.match(inspectorSrc, /Phase \{activePhaseIdx \+ 1\} of \{c\.phases\.length\}/);
     assert.match(inspectorSrc, /focus-visible:ring-2 focus-visible:ring-\[#ffe082\]/);
+  });
+
+  it('links all 24 glossary terms to valid chapters and computes live category counts (Loop 249)', () => {
+    const chapterIds = new Set(CLASSROOM_CHAPTERS.map((c) => c.id));
+    for (const entry of WWII_GLOSSARY) {
+      assert.ok(
+        chapterIds.has(entry.chapterId),
+        `Glossary term "${entry.term}" points to invalid chapterId "${entry.chapterId}"`
+      );
+    }
+
+    const fullCounts = computeGlossaryCategoryCounts(WWII_GLOSSARY, '');
+    assert.equal(fullCounts.all, WWII_GLOSSARY.length);
+    assert.equal(
+      fullCounts.doctrine +
+        fullCounts.diplomacy +
+        fullCounts.intelligence +
+        fullCounts.homefront +
+        fullCounts.postwar,
+      fullCounts.all
+    );
+
+    const ultraCounts = computeGlossaryCategoryCounts(WWII_GLOSSARY, 'enigma');
+    assert.ok(ultraCounts.all >= 1 && ultraCounts.intelligence >= 1);
+    // Negative control: nonsense query yields zero across all categories
+    const emptyCounts = computeGlossaryCategoryCounts(WWII_GLOSSARY, 'zzzz-nonexistent');
+    assert.equal(emptyCounts.all, 0);
+
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(sidebarSrc, /\{cat\.label\} \(\{glossaryCounts\[cat\.id\]\}\)/);
+    assert.match(sidebarSrc, /Jump to Ch\. \{linkedCh\.number\} →/);
   });
 });
