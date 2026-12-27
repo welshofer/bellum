@@ -676,11 +676,19 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         worldBaseCacheKeyRef.current = '';
       }
 
-      if (!frontCanvasRef.current) frontCanvasRef.current = document.createElement('canvas');
-      if (frontCanvasRef.current.width !== targetW || frontCanvasRef.current.height !== targetH) {
-        frontCanvasRef.current.width = targetW;
-        frontCanvasRef.current.height = targetH;
+      if (ly.frontlines) {
+        if (!frontCanvasRef.current) frontCanvasRef.current = document.createElement('canvas');
+        if (frontCanvasRef.current.width !== targetW || frontCanvasRef.current.height !== targetH) {
+          frontCanvasRef.current.width = targetW;
+          frontCanvasRef.current.height = targetH;
+          frontCacheKeyRef.current = '';
+        }
+      } else if (frontCanvasRef.current) {
+        frontCanvasRef.current.width = 0;
+        frontCanvasRef.current.height = 0;
+        frontCanvasRef.current = null;
         frontCacheKeyRef.current = '';
+        frontHasContentRef.current = false;
       }
 
       const ctx = canvas.getContext('2d');
@@ -1002,7 +1010,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         } else {
           frontCacheKeyRef.current = frontKey;
           frontHasContentRef.current = false;
-          const fctx = frontCanvasRef.current.getContext('2d');
+          const fctx = frontCanvasRef.current?.getContext('2d') ?? null;
           if (fctx) {
             let clearedFront = false;
             let drewLandFront = false;
@@ -1201,7 +1209,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           }
         }
 
-        if (frontHasContentRef.current) {
+        if (frontHasContentRef.current && frontCanvasRef.current) {
           ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.drawImage(frontCanvasRef.current, 0, 0);

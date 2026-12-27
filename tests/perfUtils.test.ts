@@ -378,4 +378,24 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(mapSrc, /shouldSkipStaticCanvasFrame\(/);
     assert.match(mapSrc, /lastFrameHasAnimationsRef\.current = frameHasAnimations;/);
   });
+
+  it('releases frontCanvas VRAM when frontlines are OFF and avoids double land fill when showPolitical is OFF (Loop 173)', () => {
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(
+      mapSrc,
+      /if \(ly\.frontlines\) \{\s*if \(!frontCanvasRef\.current\) frontCanvasRef\.current = document\.createElement\('canvas'\);/
+    );
+    assert.match(
+      mapSrc,
+      /else if \(frontCanvasRef\.current\) \{\s*frontCanvasRef\.current\.width = 0;\s*frontCanvasRef\.current\.height = 0;\s*frontCanvasRef\.current = null;/
+    );
+
+    const worldBaseSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawWorldBase.ts'), 'utf8');
+    assert.match(
+      worldBaseSrc,
+      /wb\.fillStyle = showPolitical \? theme\.landBase : theme\.nonPoliticalLand;\s*wb\.fill\(bk\.landPath\);/
+    );
+    const landFillMatches = worldBaseSrc.match(/wb\.fill\(bk\.landPath\)/g) || [];
+    assert.equal(landFillMatches.length, 1, 'drawWorldBase should fill bk.landPath exactly once');
+  });
 });
