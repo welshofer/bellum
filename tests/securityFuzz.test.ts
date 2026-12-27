@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { safeParseJSON } from '../src/utils/storage';
 import { buildAtlasShareUrl, parseAtlasUrlParams, resolveEntityParam } from '../src/utils/urlState';
@@ -149,5 +151,44 @@ describe('comprehensive security & adversarial fuzz test suite', () => {
     for (let i = 1; i < pacArc.length; i++) {
       assert.ok(Math.abs(pacArc[i][0] - pacArc[i - 1][0]) <= 180);
     }
+  });
+
+  it('validates social meta tags, PWA shortcuts, and same-origin GET-only offline Service Worker security (Loop 248)', () => {
+    const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+    assert.match(html, /property="og:image" content="\/icon-512\.png"/);
+    assert.match(html, /name="twitter:image" content="\/icon-512\.png"/);
+    assert.match(html, /property="og:site_name"/);
+    // Negative control: zero inline script execution bodies (strict CSP script-src 'self')
+    const scriptTags = html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/gi) || [];
+    for (const tag of scriptTags) {
+      const inner = tag.replace(/<script\b[^>]*>/i, '').replace(/<\/script>/i, '').trim();
+      assert.equal(inner, '', `index.html must not contain inline script body: ${tag}`);
+    }
+
+    const manifest = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/manifest.json'), 'utf8')
+    ) as {
+      id?: string;
+      scope?: string;
+      shortcuts?: { name: string; url: string }[];
+    };
+    assert.equal(manifest.id, '/');
+    assert.equal(manifest.scope, '/');
+    assert.ok(Array.isArray(manifest.shortcuts) && manifest.shortcuts.length >= 3);
+    for (const sc of manifest.shortcuts) {
+      assert.ok(sc.url.startsWith('/?'), `Shortcut URL must be same-origin relative: ${sc.url}`);
+      const parsed = parseAtlasUrlParams(sc.url.slice(1));
+      assert.ok(parsed.cam !== null, `Shortcut cam param must resolve to valid preset: ${sc.url}`);
+    }
+
+    const swSrc = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
+    assert.match(swSrc, /request\.method !== 'GET'/);
+    assert.match(swSrc, /url\.origin !== self\.location\.origin/);
+    assert.doesNotMatch(swSrc, /\beval\s*\(|new Function|innerHTML/);
+
+    const mainSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/main.tsx'), 'utf8');
+    assert.match(mainSrc, /import\.meta\.env\.PROD/);
+    assert.match(mainSrc, /\^https\?:\$/);
+    assert.match(mainSrc, /serviceWorker\.register\('\/sw\.js'\)/);
   });
 });

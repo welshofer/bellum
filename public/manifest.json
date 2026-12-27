@@ -1,13 +1,38 @@
 {
+  "id": "/",
   "name": "BELLUM — Global Interactive Atlas of World War II (1931–1946)",
   "short_name": "BELLUM Atlas",
   "description": "Interactive classroom cartographic atlas of World War II with day-by-day animated frontlines, military formations, naval & air campaigns, primary sources, and strategy quiz.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "landscape",
   "background_color": "#0a1017",
   "theme_color": "#0a1017",
   "categories": ["education", "reference"],
+  "shortcuts": [
+    {
+      "name": "D-Day Normandy (June 6, 1944)",
+      "short_name": "D-Day ’44",
+      "description": "Jump straight to Operation Overlord on the Western Front.",
+      "url": "/?date=1944-06-06&cam=west-uk",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Pearl Harbor (Dec 7, 1941)",
+      "short_name": "Pearl Harbor",
+      "description": "Open the Pacific Theater as global war ignites.",
+      "url": "/?date=1941-12-07&cam=pacific-theater",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Global 1931 Start (Manchuria)",
+      "short_name": "1931 Start",
+      "description": "Start from the September 1931 Mukden Incident in full globe view.",
+      "url": "/?date=1931-09-18&cam=global-world",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icon.svg",
