@@ -10,6 +10,7 @@ export interface PrimarySourceQuote {
 export interface GlossaryEntry {
   term: string;
   category: 'doctrine' | 'diplomacy' | 'intelligence' | 'homefront' | 'postwar';
+  chapterId: string;
   definition: string;
 }
 
@@ -136,121 +137,145 @@ export const WWII_GLOSSARY: GlossaryEntry[] = [
   {
     term: 'Blitzkrieg',
     category: 'doctrine',
+    chapterId: 'ch-04-blitzkrieg-britain',
     definition: 'German "Lightning War" combining radio-linked Panzer tank thrusts, motorized infantry, and Stuka close-air support to pierce and encircle enemy armies before they can react.',
   },
   {
     term: 'Appeasement',
     category: 'diplomacy',
+    chapterId: 'ch-02-china-1937',
     definition: '1930s British and French policy of granting territorial concessions (like Czechoslovakia’s Sudetenland at Munich in 1938) hoping to avoid another world war.',
   },
   {
     term: 'Lend-Lease',
     category: 'homefront',
+    chapterId: 'ch-05-north-africa-barbarossa',
     definition: '1941 U.S. program supplying over $50 billion in ships, trucks, planes, food, and weapons to Britain, the USSR, China, and Free France—making America the "Arsenal of Democracy."',
   },
   {
     term: 'Enigma / Ultra',
     category: 'intelligence',
+    chapterId: 'ch-08-alamein-stalingrad-torch',
     definition: 'Allied codebreaking intelligence produced at Bletchley Park (building on pre-war Polish breakthroughs) by decrypting Germany’s Enigma cipher machine.',
   },
   {
     term: 'Kessel (Cauldron)',
     category: 'doctrine',
+    chapterId: 'ch-08-alamein-stalingrad-torch',
     definition: 'A double-pincer military encirclement trapping entire armies inside a shrinking pocket—used by Germany at Kiev (1941) and turned against Germany at Stalingrad (1942) and Falaise (1944).',
   },
   {
     term: 'Island Hopping (Leapfrogging)',
     category: 'doctrine',
+    chapterId: 'ch-09-kursk-italy-tarawa',
     definition: 'Allied Pacific strategy of capturing strategic airstrip islands while bypassing heavily fortified Japanese garrisons like Rabaul and Truk to wither without supplies.',
   },
   {
     term: 'Vichy France',
     category: 'diplomacy',
+    chapterId: 'ch-04-blitzkrieg-britain',
     definition: 'Collaborationist French regime led by Marshal Philippe Pétain (1940–1944) governing southern France and overseas colonies after France’s surrender to Nazi Germany.',
   },
   {
     term: 'Double V Campaign',
     category: 'homefront',
+    chapterId: 'ch-09-kursk-italy-tarawa',
     definition: 'African-American civil rights campaign calling for "Victory over Fascism abroad, and Victory over racial discrimination at home"—exemplified by the Tuskegee Airmen.',
   },
   {
     term: 'Kamikaze ("Divine Wind")',
     category: 'doctrine',
+    chapterId: 'ch-11-leyte-bulge',
     definition: 'Desperate Imperial Japanese Special Attack Corps suicide air strikes against Allied warships starting at Leyte Gulf (Oct 1944) and peaking at Okinawa (1945).',
   },
   {
     term: 'Nuremberg Principles',
     category: 'postwar',
+    chapterId: 'ch-14-postwar-global',
     definition: 'Landmark 1945–1946 international law standards holding leaders individually accountable for War Crimes and Crimes Against Humanity—rejecting "just following orders."',
   },
   {
     term: 'Iron Curtain',
     category: 'postwar',
+    chapterId: 'ch-14-postwar-global',
     definition: 'Term popularized by Winston Churchill (March 1946) describing the ideological and military divide separating Soviet-controlled Eastern Europe from Western democracies.',
   },
   {
     term: 'Total War',
     category: 'homefront',
+    chapterId: 'ch-06-pearl-harbor-singapore',
     definition: 'Complete mobilization of a nation’s factories, science, agriculture, civilian workforce, and propaganda toward military victory—blurring the line between battlefield and home front.',
   },
   {
     term: 'The Holocaust (Shoah)',
     category: 'postwar',
+    chapterId: 'ch-12-iwo-okinawa-berlin',
     definition: 'Nazi Germany’s systematic, state-sponsored genocide murdering six million European Jews alongside millions of Roma, Soviet POWs, disabled people, Poles, and political prisoners.',
   },
   {
     term: 'Atlantic Charter',
     category: 'diplomacy',
+    chapterId: 'ch-05-north-africa-barbarossa',
     definition: 'August 1941 joint declaration by Roosevelt and Churchill aboard HMS Prince of Wales defining Allied post-war goals: self-determination, free seas, economic cooperation, and no territorial aggrandizement.',
   },
   {
     term: 'Unconditional Surrender',
     category: 'diplomacy',
+    chapterId: 'ch-08-alamein-stalingrad-torch',
     definition: 'Policy announced by Roosevelt and Churchill at the January 1943 Casablanca Conference requiring Axis powers to capitulate without negotiated terms to prevent a repeat of 1918’s "stab-in-the-back" myth.',
   },
   {
     term: 'Potsdam Declaration',
     category: 'diplomacy',
+    chapterId: 'ch-13-atomic-manchuria-vj',
     definition: 'July 26, 1945 ultimatum issued by the U.S., UK, and China (later joined by the USSR on Aug 8) demanding the unconditional surrender of all Japanese armed forces or facing "prompt and utter destruction."',
   },
   {
     term: 'Manhattan Project',
     category: 'homefront',
+    chapterId: 'ch-13-atomic-manchuria-vj',
     definition: 'Top-secret Allied wartime scientific program led by Gen. Leslie Groves and J. Robert Oppenheimer across Los Alamos, Oak Ridge, and Hanford that developed the first nuclear weapons.',
   },
   {
     term: 'Magic / JN-25',
     category: 'intelligence',
+    chapterId: 'ch-07-midway-guadalcanal',
     definition: 'Allied cryptanalysis breakthroughs cracking Japan’s Purple diplomatic cipher (Magic) and JN-25 naval fleet code—enabling the decisive U.S. ambush at the Battle of Midway.',
   },
   {
     term: 'Chain Home Radar',
     category: 'intelligence',
+    chapterId: 'ch-04-blitzkrieg-britain',
     definition: 'Britain’s pioneering coastal early-warning radar network integrated with the Dowding fighter-control system, allowing RAF Spitfires and Hurricanes to intercept Luftwaffe raids efficiently.',
   },
   {
     term: 'Operation Fortitude',
     category: 'intelligence',
+    chapterId: 'ch-10-imphal-saipan-dday',
     definition: 'Allied D-Day deception campaign combining phantom radio nets, double agents, and Patton’s fictional FUSAG army to convince Hitler the main invasion would strike Pas-de-Calais instead of Normandy.',
   },
   {
     term: 'Mulberry Harbors',
     category: 'doctrine',
+    chapterId: 'ch-10-imphal-saipan-dday',
     definition: 'Two colossal prefabricated concrete-and-steel artificial ports towed across the English Channel after D-Day so Allied armies could land millions of tons of supplies without capturing a French port first.',
   },
   {
     term: 'Rationing & Rosie the Riveter',
     category: 'homefront',
+    chapterId: 'ch-06-pearl-harbor-singapore',
     definition: 'Home-front conservation of fuel, rubber, and food paired with millions of women entering shipyards, aircraft plants, and munitions factories—powering Allied industrial supremacy.',
   },
   {
     term: 'United Nations',
     category: 'postwar',
+    chapterId: 'ch-14-postwar-global',
     definition: 'Global intergovernmental organization chartered by 50 nations in San Francisco on June 26, 1945 (with Poland signing later as the 51st original founding member; entered into force October 24, 1945) to replace the League of Nations and uphold collective security.',
   },
   {
     term: 'Marshall Plan',
     category: 'postwar',
+    chapterId: 'ch-14-postwar-global',
     definition: 'Post-war U.S. economic recovery initiative (European Recovery Program, 1948–1951) investing over $13 billion to rebuild war-shattered Western European economies and stabilize democracies.',
   },
 ];
