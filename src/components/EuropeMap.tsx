@@ -1466,6 +1466,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         }
       }
 
+      // Unified Frame-Level Screen-Space Label Deconfliction Registry
+      // Shared across cities, zones, regional labels, Black Pit, UK sites, landmarks, battles, ruler & annotations
+      const placedLabels: ScreenLabelBox[] = [];
+
       if (ly.labels) {
         // Oceans (iterate overlayTileShifts so unwrapped Pacific labels such as South Pacific >180° always appear)
         ctx.textAlign = 'center';
@@ -1495,8 +1499,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           }
         }
 
-        // Unified Screen-Space Label Deconfliction (Tier-1 cities -> Tier-2 cities -> Zones -> Regional -> UK Sites -> Landmarks)
-        const placedLabels: ScreenLabelBox[] = [];
+        // Cities & Four-Power Pies (Tier-1 -> Tier-2) registered into shared frame-level placedLabels
         const zonePieColors = getPostWarZoneColors(activePalette);
         const pieQuadrants = [
           zonePieColors.usa.stroke,
@@ -1645,17 +1648,27 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             }
           }
 
-          // Mid-Atlantic Black Pit Label
+          // Mid-Atlantic Black Pit Label (deconflicted via shared placedLabels)
           if (ly.navalWar && isDayInInclusiveRange(day, BLACK_PIT_START, BLACK_PIT_END)) {
             const bp = toScreenShift(bk.blackPitLabelPt, shift);
             if (onScreen(bp[0], bp[1])) {
-              ctx.textAlign = 'center';
+              const titleTxt = 'MID-ATLANTIC "BLACK PIT"';
+              const subTxt = 'U-Boat Air Gap (Closed May 1943)';
               ctx.font = '700 9.5px "IBM Plex Mono", monospace';
-              ctx.fillStyle = '#ff8c8c';
-              ctx.fillText('MID-ATLANTIC "BLACK PIT"', bp[0], bp[1] - 4);
+              const titleW = measureCached(ctx, titleTxt);
               ctx.font = '500 8px "Inter", sans-serif';
-              ctx.fillStyle = 'rgba(255, 190, 190, 0.82)';
-              ctx.fillText('U-Boat Air Gap (Closed May 1943)', bp[0], bp[1] + 7);
+              const subW = measureCached(ctx, subTxt);
+              const bw = Math.max(titleW, subW);
+              const bpBox: ScreenLabelBox = { x: bp[0] - bw * 0.5, y: bp[1] - 10, w: bw, h: 22 };
+              if (tryPlaceScreenLabelBox(bpBox, placedLabels, 2)) {
+                ctx.textAlign = 'center';
+                ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+                ctx.fillStyle = '#ff8c8c';
+                ctx.fillText(titleTxt, bp[0], bp[1] - 4);
+                ctx.font = '500 8px "Inter", sans-serif';
+                ctx.fillStyle = 'rgba(255, 190, 190, 0.82)';
+                ctx.fillText(subTxt, bp[0], bp[1] + 7);
+              }
             }
           }
 
@@ -2147,6 +2160,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             onScreen,
             measureCached,
             hits,
+            placedLabels,
           })
         ) {
           frameHasAnimations = true;
@@ -2164,6 +2178,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           toScreenShift,
           onScreen,
           measureCached,
+          placedLabels,
         });
       }
 
@@ -2179,6 +2194,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           onScreen,
           measureCached,
           hits,
+          placedLabels,
         });
       }
 

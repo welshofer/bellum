@@ -58,6 +58,12 @@ import {
 } from '../src/map/constants';
 import { getBattleVictorColors, getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
 import { computeAirArcLift, resolveHistoricalHighlightKind } from '../src/map/drawOverlays';
+import { drawBattleMarkers } from '../src/map/drawEntities';
+import { drawRulerOverlay } from '../src/map/drawRuler';
+import { drawMapAnnotations } from '../src/map/drawAnnotations';
+import type { BakedGlobalAtlas } from '../src/map/bakedAtlas';
+import type { BattleEvent } from '../src/types/ww2';
+import type { MapAnnotation } from '../src/utils/annotations';
 import { resolveBattleMarkerStyle, selectVisibleOdysseyLabels } from '../src/map/drawEntities';
 import { computeUnitChevronOffset } from '../src/map/drawUnitBadge';
 import { computeProjectedHeadingDeg } from '../src/data/units';
@@ -737,5 +743,163 @@ describe('map geometry helpers & morph rules', () => {
     assert.match(ovSrc, /kind === 'fin1938' && bk\.fin1938Path/);
     assert.match(ovSrc, /kind === 'modern\+karafuto' && bk\.karafutoPath/);
     assert.match(ovSrc, /kind === 'modern\+transylvania' && bk\.transylvaniaPath/);
+  });
+
+  it('shares one frame-level placedLabels registry across cities, Black Pit, battles, ruler, and annotations (Loop 178)', () => {
+    const drawnTexts: { text: string; x: number; y: number }[] = [];
+    const mockCtx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save() {},
+      restore() {},
+      translate() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      rect() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      setLineDash() {},
+      drawImage() {},
+      fillText(text: string, x: number, y: number) {
+        drawnTexts.push({ text, x, y });
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    const measureCached = (_c: CanvasRenderingContext2D, t: string) => t.length * 6;
+    const identityScreen = (pt: [number, number]) => pt;
+    const alwaysVisible = () => true;
+
+    const fakeBattle: BattleEvent = {
+      id: 'ev-test-normandy',
+      name: 'Battle of Normandy',
+      shortName: 'Normandy',
+      date: '1944-06-06',
+      endDate: '1944-08-25',
+      lat: 49.3,
+      lon: -0.6,
+      theater: 'Western Europe',
+      type: 'amphibious',
+      victor: 'allies',
+      importance: 3,
+      commanders: 'Eisenhower vs Rommel',
+      summary: 'Test battle',
+      whyItMatters: 'Test importance',
+    };
+    const day = parseDateToDay('1944-06-10');
+    const fakeBaked = {
+      battles: [{ battle: fakeBattle, pt: [400, 300] as [number, number], startDay: day - 4, endDay: day + 10 }],
+    } as unknown as BakedGlobalAtlas;
+
+    // 1. Pre-occupied box at battle pill spot suppresses unselected battle pill
+    const occupied: ScreenLabelBox[] = [{ x: 370, y: 270, w: 70, h: 18 }];
+    drawnTexts.length = 0;
+    drawBattleMarkers({
+      ctx: mockCtx,
+      baked: fakeBaked,
+      selected: null,
+      day,
+      animSec: 0,
+      overlayTileShifts: [0],
+      toScreenShift: identityScreen,
+      onScreen: alwaysVisible,
+      measureCached,
+      hits: [],
+      placedLabels: occupied,
+    });
+    assert.equal(drawnTexts.some((t) => t.text === 'Normandy'), false, 'Unselected battle pill yields to occupied placedLabels box');
+
+    // 2. Selected battle still force-places pill and registers into shared placedLabels
+    const occupiedSel: ScreenLabelBox[] = [{ x: 370, y: 270, w: 70, h: 18 }];
+    drawnTexts.length = 0;
+    drawBattleMarkers({
+      ctx: mockCtx,
+      baked: fakeBaked,
+      selected: { kind: 'battle', data: fakeBattle },
+      day,
+      animSec: 0,
+      overlayTileShifts: [0],
+      toScreenShift: identityScreen,
+      onScreen: alwaysVisible,
+      measureCached,
+      hits: [],
+      placedLabels: occupiedSel,
+    });
+    assert.equal(drawnTexts.some((t) => t.text === 'Normandy'), true, 'Selected battle pill remains visible');
+    assert.equal(occupiedSel.length, 2, 'Selected battle registers its box into shared placedLabels');
+
+    // 3. Annotations stagger around shared placedLabels and register their boxes
+    const sharedForOverlay: ScreenLabelBox[] = [];
+    const pin: MapAnnotation = {
+      id: 'ann-1',
+      lon: 2.35,
+      lat: 48.85,
+      label: 'Paris Bridgehead',
+      color: 'gold',
+      dateISO: '1944-08-25',
+    };
+    const pinWorld = projectGlobal(pin.lon, pin.lat);
+    sharedForOverlay.push({ x: pinWorld[0] - 60, y: pinWorld[1] - 46, w: 120, h: 16 });
+    drawnTexts.length = 0;
+    drawMapAnnotations({
+      ctx: mockCtx,
+      annotations: [pin],
+      overlayTileShifts: [0],
+      toScreenShift: identityScreen,
+      onScreen: alwaysVisible,
+      measureCached,
+      placedLabels: sharedForOverlay,
+    });
+    const annText = drawnTexts.find((t) => t.text === 'Paris Bridgehead');
+    assert.ok(annText, 'Annotation pill should stagger to secondary slot when primary is occupied');
+    assert.ok(annText.y < pinWorld[1] - 55, 'Staggered annotation pill must move to second candidate slot');
+    assert.equal(sharedForOverlay.length, 2, 'Annotation drawer must register placed box into shared placedLabels');
+
+    // 4. Ruler overlay registers its leg label into shared placedLabels and respects pre-existing boxes
+    const beforeRulerCount = sharedForOverlay.length;
+    drawRulerOverlay({
+      ctx: mockCtx,
+      points: [[0, 51.5], [13.4, 52.5]],
+      overlayTileShifts: [0],
+      toScreenShift: identityScreen,
+      onScreen: alwaysVisible,
+      measureCached,
+      placedLabels: sharedForOverlay,
+    });
+    assert.equal(sharedForOverlay.length, beforeRulerCount + 1, 'Ruler overlay registers its leg pill in shared placedLabels');
+
+    // 5. Negative control: omitting placedLabels still renders cleanly with internal array
+    drawnTexts.length = 0;
+    drawBattleMarkers({
+      ctx: mockCtx,
+      baked: fakeBaked,
+      selected: null,
+      day,
+      animSec: 0,
+      overlayTileShifts: [0],
+      toScreenShift: identityScreen,
+      onScreen: alwaysVisible,
+      measureCached,
+      hits: [],
+    });
+    assert.equal(drawnTexts.some((t) => t.text === 'Normandy'), true, 'Standalone caller omitting placedLabels renders normally');
+
+    // 6. Source verification in EuropeMap.tsx
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const declIdx = mapSrc.indexOf('const placedLabels: ScreenLabelBox[] = [];');
+    const labelsIfIdx = mapSrc.indexOf('if (ly.labels) {');
+    assert.ok(declIdx > 0 && declIdx < labelsIfIdx, 'placedLabels must be declared above if (ly.labels)');
+    assert.match(mapSrc, /if \(tryPlaceScreenLabelBox\(bpBox, placedLabels, 2\)\)/);
+    assert.match(mapSrc, /drawBattleMarkers\(\{[\s\S]*?placedLabels,/);
+    assert.match(mapSrc, /drawRulerOverlay\(\{[\s\S]*?placedLabels,/);
+    assert.match(mapSrc, /drawMapAnnotations\(\{[\s\S]*?placedLabels,/);
   });
 });

@@ -323,6 +323,7 @@ export interface DrawBattlesParams {
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
   measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
   hits: HitTarget[];
+  placedLabels?: ScreenLabelBox[];
 }
 
 const BATTLE_AURA_SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
@@ -417,6 +418,7 @@ export function drawBattleMarkers({
   onScreen,
   measureCached,
   hits,
+  placedLabels,
 }: DrawBattlesParams): boolean {
   let drewAnimated = false;
   const victorCols = getBattleVictorColors(palette);
@@ -448,7 +450,7 @@ export function drawBattleMarkers({
   drawList.sort((a, b) => a.zTier - b.zTier || a.ev.importance - b.ev.importance);
 
   // Pre-select non-overlapping active battle label pills (selected first, then Tier-3 turning points)
-  const placedBattlePills: ScreenLabelBox[] = [];
+  const placedBattlePills: ScreenLabelBox[] = placedLabels ?? [];
   const showPill = new Array<boolean>(drawList.length).fill(false);
   const pillOrder: number[] = [];
   for (let i = drawList.length - 1; i >= 0; i--) {
