@@ -65,6 +65,7 @@ import {
   pickBestHitTarget,
   recordPointerDown,
   recordPointerUp,
+  resetPointerTapState,
   resolveHistoricalPickPriority,
   shouldRefreshHoveredTooltip,
 } from '../map/hitTest';
@@ -2809,6 +2810,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     }
   };
   evaluateHoverAtRef.current = evaluateHoverAt;
+
+  // Release leaked pointerIds when users drag off <canvas> onto sidebars/outside the window or switch tabs
+  useEffect(() => {
+    const onWindowPointerEnd = (e: PointerEvent) => {
+      recordPointerUp(pointerTapRef.current, e.pointerId);
+    };
+    const onWindowBlur = () => {
+      resetPointerTapState(pointerTapRef.current);
+    };
+    window.addEventListener('pointerup', onWindowPointerEnd, true);
+    window.addEventListener('pointercancel', onWindowPointerEnd, true);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('pointerup', onWindowPointerEnd, true);
+      window.removeEventListener('pointercancel', onWindowPointerEnd, true);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     recordPointerDown(pointerTapRef.current, {

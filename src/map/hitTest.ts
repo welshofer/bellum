@@ -226,6 +226,17 @@ export function recordPointerUp(state: PointerTapState, pointerId: number): void
 }
 
 /**
+ * Resets pointer tap tracking state completely (e.g. on window blur) so an
+ * off-canvas drag or window switch can never leave stale pointerIds latched.
+ */
+export function resetPointerTapState(state: PointerTapState): void {
+  state.activeIds.clear();
+  state.wasMultiTouch = false;
+  state.buttonValid = true;
+  state.downPos = null;
+}
+
+/**
  * Evaluates whether a canvas click event represents a clean single-pointer primary tap
  * within `maxDistPx` of pointerdown, consuming and resetting gesture state cleanly.
  */

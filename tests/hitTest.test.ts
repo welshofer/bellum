@@ -11,6 +11,7 @@ import {
   pickBestHitTarget,
   recordPointerDown,
   recordPointerUp,
+  resetPointerTapState,
   resolveHistoricalPickPriority,
   shouldRefreshHoveredTooltip,
 } from '../src/map/hitTest';
@@ -464,5 +465,42 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     };
     assert.equal(pickBestHitTarget([uboat], 160, 90)?.kind, 'naval');
     assert.equal(pickBestHitTarget([uboat], 260, 90), null);
+  });
+
+  it('recovers cleanly from off-canvas drags via window pointerup/cancel cleanup and blur resetPointerTapState (Loop 252)', () => {
+    const tap = createPointerTapState();
+
+    // Simulate dragging off <canvas> (pointerdown on canvas, pointerup caught on window -> activeIds cleared)
+    recordPointerDown(tap, { pointerId: 10, clientX: 500, clientY: 300, button: 0, pointerType: 'touch' });
+    recordPointerUp(tap, 10);
+    // Subsequent single-finger tap with new touch pointerId succeeds (not falsely treated as multi-touch!)
+    recordPointerDown(tap, { pointerId: 11, clientX: 220, clientY: 180, button: 0, pointerType: 'touch' });
+    recordPointerUp(tap, 11);
+    assert.equal(consumePointerClick(tap, 221, 180), true, 'Touch tap after off-canvas drag must succeed');
+
+    // Simulate window blur mid-pinch: resetPointerTapState clears activeIds and multi-touch latch
+    recordPointerDown(tap, { pointerId: 20, clientX: 100, clientY: 100, button: 0, pointerType: 'touch' });
+    recordPointerDown(tap, { pointerId: 21, clientX: 150, clientY: 100, button: 0, pointerType: 'touch' });
+    assert.equal(tap.wasMultiTouch, true);
+    resetPointerTapState(tap);
+    assert.equal(tap.activeIds.size, 0);
+    assert.equal(tap.wasMultiTouch, false);
+    assert.equal(tap.downPos, null);
+    recordPointerDown(tap, { pointerId: 22, clientX: 300, clientY: 300, button: 0, pointerType: 'mouse' });
+    recordPointerUp(tap, 22);
+    assert.equal(consumePointerClick(tap, 300, 300), true);
+
+    // Negative control: genuine active two-finger pinch without reset still rejects click
+    recordPointerDown(tap, { pointerId: 30, clientX: 100, clientY: 100, button: 0, pointerType: 'touch' });
+    recordPointerDown(tap, { pointerId: 31, clientX: 180, clientY: 100, button: 0, pointerType: 'touch' });
+    recordPointerUp(tap, 31);
+    recordPointerUp(tap, 30);
+    assert.equal(consumePointerClick(tap, 100, 100), false);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /window\.addEventListener\('pointerup', onWindowPointerEnd, true\)/);
+    assert.match(mapSrc, /window\.addEventListener\('pointercancel', onWindowPointerEnd, true\)/);
+    assert.match(mapSrc, /window\.addEventListener\('blur', onWindowBlur\)/);
+    assert.match(mapSrc, /resetPointerTapState\(pointerTapRef\.current\)/);
   });
 });
