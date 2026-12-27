@@ -3,13 +3,14 @@ import { AIR_OPERATIONS, BATTLE_EVENTS, CAMERA_VIEWS, NAVAL_ROUTES } from '../da
 import { COUNTRIES } from '../data/countries';
 import { FORTIFICATIONS } from '../data/fortifications';
 import { POSTWAR_ZONES } from '../data/frontlines';
-import { MILITARY_UNITS } from '../data/units';
+import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { PACIFIC_ISLAND_NODES } from '../data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../data/terrainAndTactical';
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
 import { CartographicPalette } from './colors';
 import { FACTION_SPOTLIGHTS, FactionSpotlight } from './factionFilter';
 import { MapThemeId, isValidMapTheme } from './mapThemes';
+import { getPolylineFocusCoords } from './relations';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseStrictISODateToDay } from './time';
 
 export interface CustomViewport {
@@ -155,6 +156,60 @@ export function resolveEntityParam(raw: string | null): SelectedEntity {
       const found = POSTWAR_ZONES.find((z) => z.id === id);
       return found ? { kind: 'postwar_zone', data: found } : null;
     }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Resolves a default framing camera viewport for any deep-linked entity when the URL
+ * omits explicit `cam` or `lon`/`lat`/`z` parameters.
+ */
+export function resolveEntityDefaultCamera(
+  entity: SelectedEntity,
+  day: number
+): CustomViewport | null {
+  if (!entity) return null;
+  switch (entity.kind) {
+    case 'battle':
+      return { center: [entity.data.lon, entity.data.lat], zoom: 3.3 };
+    case 'unit': {
+      const live = sampleUnitAtDay(entity.data, day);
+      if (live) {
+        return { center: [live.lon, live.lat], zoom: 3.1 };
+      }
+      if (entity.data.waypoints.length > 0) {
+        const wp0 = entity.data.waypoints[0];
+        return { center: [wp0.lon, wp0.lat], zoom: 3.1 };
+      }
+      return null;
+    }
+    case 'country':
+      return { center: [...entity.data.labelCoords], zoom: 2.6 };
+    case 'island':
+      return { center: [entity.data.lon, entity.data.lat], zoom: 4.0 };
+    case 'landmark':
+      return {
+        center: [entity.data.lon, entity.data.lat],
+        zoom: Math.max(5.5, entity.data.minZoom + 0.6),
+      };
+    case 'fortification': {
+      const pt = getPolylineFocusCoords(entity.data.coordinates);
+      return pt ? { center: pt, zoom: 3.6 } : null;
+    }
+    case 'air': {
+      const target = entity.data.targets[0]?.coords ?? entity.data.origin;
+      return { center: [...target], zoom: 3.4 };
+    }
+    case 'naval': {
+      const pt = getPolylineFocusCoords(entity.data.coordinates);
+      return pt ? { center: pt, zoom: 2.4 } : null;
+    }
+    case 'postwar_zone':
+      return {
+        center: [...entity.data.labelCoords],
+        zoom: entity.data.country === 'austria' ? 4.4 : 3.6,
+      };
     default:
       return null;
   }

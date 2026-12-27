@@ -1,11 +1,20 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { readStorage, removeStorage, safeParseJSON, writeStorage } from '../src/utils/storage';
-import { buildAtlasShareUrl, hasAtlasParams, parseAtlasUrlParams } from '../src/utils/urlState';
+import {
+  buildAtlasShareUrl,
+  hasAtlasParams,
+  parseAtlasUrlParams,
+  resolveEntityDefaultCamera,
+} from '../src/utils/urlState';
 import { executeShareDeepLink } from '../src/components/TopBar';
 import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../src/data/operations';
+import { COUNTRIES } from '../src/data/countries';
 import { FORTIFICATIONS } from '../src/data/fortifications';
 import { POSTWAR_ZONES } from '../src/data/frontlines';
+import { MILITARY_UNITS } from '../src/data/units';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
@@ -276,5 +285,34 @@ describe('URL state parsing & serialization', () => {
     // Negative control: real atlas deep-link params return true
     assert.equal(hasAtlasParams('?date=1944-06-06'), true);
     assert.equal(hasAtlasParams('?utm_source=lms&cam=west-uk'), true);
+  });
+
+  it('auto-frames all 9 deep-linked entity kinds when URL omits cam/lon/lat/z while preserving explicit camera priority (Loop 185)', () => {
+    const dday = parseDateToDay('1944-06-06');
+    const samples = [
+      { kind: 'battle' as const, data: BATTLE_EVENTS[0] },
+      { kind: 'unit' as const, data: MILITARY_UNITS[0] },
+      { kind: 'country' as const, data: COUNTRIES[0] },
+      { kind: 'island' as const, data: PACIFIC_ISLAND_NODES[0] },
+      { kind: 'landmark' as const, data: TACTICAL_LANDMARKS[0] },
+      { kind: 'fortification' as const, data: FORTIFICATIONS[0] },
+      { kind: 'air' as const, data: AIR_OPERATIONS[0] },
+      { kind: 'naval' as const, data: NAVAL_ROUTES[0] },
+      { kind: 'postwar_zone' as const, data: POSTWAR_ZONES[0] },
+    ];
+    for (const entity of samples) {
+      const cam = resolveEntityDefaultCamera(entity, dday);
+      assert.ok(cam, `Expected default framing camera for entity kind ${entity.kind}`);
+      assert.ok(Number.isFinite(cam.center[0]) && Number.isFinite(cam.center[1]));
+      assert.ok(cam.zoom >= 2.0 && cam.zoom <= 10);
+    }
+    // Negative control: null entity returns null
+    assert.equal(resolveEntityDefaultCamera(null, dday), null);
+
+    // App.tsx only applies entity auto-framing when both initialParams.cam and initialParams.viewport are absent
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /!initialParams\.cam && !initialParams\.viewport && initialParams\.entity/);
+    assert.match(appSrc, /resolveEntityDefaultCamera\(initialParams\.entity, initialParams\.day\)/);
+    assert.match(appSrc, /ensureLayerForEntity\(DEFAULT_LAYERS, initialParams\.entity\)/);
   });
 });
