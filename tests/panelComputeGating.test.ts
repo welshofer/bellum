@@ -7,7 +7,7 @@ import {
   resolveSidebarOobDay,
   shouldComputeSidebarUnits,
 } from '../src/components/ClassroomSidebar';
-import { shouldComputeBriefingMetrics } from '../src/components/InspectorPanel';
+import { resolveInspectorDay, shouldComputeBriefingMetrics } from '../src/components/InspectorPanel';
 import { BATTLE_EVENTS } from '../src/data/operations';
 
 describe('off-screen sidebar and inspector playback compute gating (PERF-1)', () => {
@@ -116,5 +116,19 @@ describe('off-screen sidebar and inspector playback compute gating (PERF-1)', ()
     assert.doesNotMatch(storyBlock[0], /=>/, 'StoryCaptionCard must receive zero inline arrow props so React.memo holds at 15Hz');
 
     assert.match(appSrc, /currentDay=\{resolveSidebarOobDay\(currentDay, leftPanelVisible, sidebarTab\)\}/);
+  });
+
+  it('memoizes EuropeMap without 15Hz currentDay prop churn and gates closed InspectorPanel currentDay (Loop 171)', () => {
+    assert.equal(resolveInspectorDay(4660, false), 0, 'Closed InspectorPanel receives stable sentinel day 0');
+    assert.equal(resolveInspectorDay(4660, true), 4660, 'Open InspectorPanel receives live currentDay');
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(mapSrc, /export const EuropeMap: React\.FC<EuropeMapProps> = React\.memo\(/);
+    const mapBlock = appSrc.match(/<EuropeMap[\s\S]*?\/>/);
+    assert.ok(mapBlock, 'Expected <EuropeMap .../> in App.tsx');
+    assert.doesNotMatch(mapBlock[0], /currentDay=/, 'EuropeMap must read live day from dayRef without 15Hz currentDay prop churn');
+    assert.doesNotMatch(mapBlock[0], /=>/, 'EuropeMap must receive zero inline arrow props so React.memo holds at 15Hz');
+    assert.match(appSrc, /currentDay=\{resolveInspectorDay\(currentDay, rightPanelVisible\)\}/);
   });
 });

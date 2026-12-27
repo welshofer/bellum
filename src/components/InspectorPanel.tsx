@@ -171,6 +171,14 @@ export function getInspectorViewKey(selected: SelectedEntity): string {
   return selected ? `${selected.kind}:${selected.data.id}` : 'briefing';
 }
 
+/**
+ * Returns a stable sentinel (0) while InspectorPanel is closed so React.memo
+ * skips 15Hz playback reconciliations when the right drawer is hidden.
+ */
+export function resolveInspectorDay(currentDay: number, isOpen: boolean): number {
+  return isOpen ? currentDay : 0;
+}
+
 interface InspectorPanelProps {
   currentDay: number;
   selected: SelectedEntity;
