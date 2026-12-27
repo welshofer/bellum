@@ -65,6 +65,7 @@ import {
   recordPointerDown,
   recordPointerUp,
   resolveHistoricalPickPriority,
+  shouldRefreshHoveredTooltip,
 } from '../map/hitTest';
 import {
   drawBattleMarkers,
@@ -237,6 +238,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   });
   const lastScaleKeyRef = useRef<string>('');
   const pointerInsideRef = useRef<boolean>(false);
+  const lastHoverPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastTooltipDayRef = useRef<number>(-1);
+  const evaluateHoverAtRef = useRef<((x: number, y: number) => void) | null>(null);
   const lastCenterCoordKeyRef = useRef<string>('');
 
   const transformRef = useRef<d3Zoom.ZoomTransform>(d3Zoom.zoomIdentity);
@@ -361,6 +365,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         cancelAnimationFrame(hoverRafRef.current);
         hoverRafRef.current = 0;
       }
+      lastHoverPosRef.current = null;
       hoverCountryIdRef.current = null;
       if (tooltipRef.current) tooltipRef.current.style.display = 'none';
       if (canvasRef.current) canvasRef.current.style.cursor = 'crosshair';
@@ -432,6 +437,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             cancelAnimationFrame(hoverRafRef.current);
             hoverRafRef.current = 0;
           }
+          lastHoverPosRef.current = null;
           hoverCountryIdRef.current = null;
           if (tooltipRef.current) tooltipRef.current.style.display = 'none';
         }
@@ -2090,6 +2096,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
       ctx.restore();
       hitTargetsRef.current = hits;
 
+      if (
+        shouldRefreshHoveredTooltip({
+          pointerInside: pointerInsideRef.current,
+          hasHoverPos: lastHoverPosRef.current !== null,
+          isToolMode: stateRef.current.rulerActive || stateRef.current.annotateActive,
+          isFlying: isFlyingRef.current,
+          lastTooltipDay: lastTooltipDayRef.current,
+          currentIntDay: intDay,
+        }) &&
+        lastHoverPosRef.current
+      ) {
+        evaluateHoverAtRef.current?.(lastHoverPosRef.current.x, lastHoverPosRef.current.y);
+      }
+
       // Zero-React-re-render Performance Telemetry HUD (toggled via Shift+D)
       if (stateRef.current.showPerfHud && perfHudRef.current) {
         const frameMs = performance.now() - frameStartMs;
@@ -2329,63 +2349,73 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         cancelAnimationFrame(hoverRafRef.current);
         hoverRafRef.current = 0;
       }
+      lastHoverPosRef.current = null;
       hoverCountryIdRef.current = null;
       updateTooltipDOM(null);
       return;
     }
 
     if (stateRef.current.rulerActive || stateRef.current.annotateActive) {
+      lastHoverPosRef.current = null;
       hoverCountryIdRef.current = null;
       updateTooltipDOM(null);
       return;
     }
 
+    lastHoverPosRef.current = { x, y };
     if (hoverRafRef.current) cancelAnimationFrame(hoverRafRef.current);
     hoverRafRef.current = requestAnimationFrame(() => {
       hoverRafRef.current = 0;
-      const bestHit = pickBestHitTarget(hitTargetsRef.current, x, y);
-      if (bestHit) {
-        hoverCountryIdRef.current = null;
-        updateTooltipDOM({
-          x,
-          y,
-          title: bestHit.label,
-          subtitle: bestHit.sub,
-          badge: bestHit.kind.replace('_', ' ').toUpperCase(),
-        });
-        return;
-      }
-
-      const postWarZone = findPostWarZoneAtScreen(x, y);
-      if (postWarZone) {
-        hoverCountryIdRef.current = null;
-        updateTooltipDOM({
-          x,
-          y,
-          title: postWarZone.name,
-          subtitle: postWarZone.description,
-          badge: 'POST-WAR ZONE',
-        });
-        return;
-      }
-
-      const country = findCountryAtScreen(x, y);
-      if (country) {
-        hoverCountryIdRef.current = country.id;
-        const phase = getCountryPhaseAtDay(country, dayRef ? dayRef.current : stateRef.current.currentDay);
-        updateTooltipDOM({
-          x,
-          y,
-          title: country.name,
-          subtitle: `${phase.statusLabel} • ${phase.leader}`,
-          badge: phase.officialName,
-        });
-      } else {
-        hoverCountryIdRef.current = null;
-        updateTooltipDOM(null);
-      }
+      evaluateHoverAt(x, y);
     });
   };
+
+  const evaluateHoverAt = (x: number, y: number) => {
+    const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
+    lastTooltipDayRef.current = Math.floor(activeDay);
+    const bestHit = pickBestHitTarget(hitTargetsRef.current, x, y);
+    if (bestHit) {
+      hoverCountryIdRef.current = null;
+      updateTooltipDOM({
+        x,
+        y,
+        title: bestHit.label,
+        subtitle: bestHit.sub,
+        badge: bestHit.kind.replace('_', ' ').toUpperCase(),
+      });
+      return;
+    }
+
+    const postWarZone = findPostWarZoneAtScreen(x, y);
+    if (postWarZone) {
+      hoverCountryIdRef.current = null;
+      updateTooltipDOM({
+        x,
+        y,
+        title: postWarZone.name,
+        subtitle: postWarZone.description,
+        badge: 'POST-WAR ZONE',
+      });
+      return;
+    }
+
+    const country = findCountryAtScreen(x, y);
+    if (country) {
+      hoverCountryIdRef.current = country.id;
+      const phase = getCountryPhaseAtDay(country, activeDay);
+      updateTooltipDOM({
+        x,
+        y,
+        title: country.name,
+        subtitle: `${phase.statusLabel} • ${phase.leader}`,
+        badge: phase.officialName,
+      });
+    } else {
+      hoverCountryIdRef.current = null;
+      updateTooltipDOM(null);
+    }
+  };
+  evaluateHoverAtRef.current = evaluateHoverAt;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     recordPointerDown(pointerTapRef.current, {
@@ -2569,6 +2599,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         onMouseMove={handlePointerMove}
         onMouseLeave={() => {
           pointerInsideRef.current = false;
+          lastHoverPosRef.current = null;
+          lastTooltipDayRef.current = -1;
           lastCenterCoordKeyRef.current = '';
           if (hoverRafRef.current) {
             cancelAnimationFrame(hoverRafRef.current);

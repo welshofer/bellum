@@ -245,3 +245,22 @@ export function resolveHistoricalPickPriority(
   if (prePolPartition && inPol1938) return '616';
   return null;
 }
+
+/**
+ * Determines whether a stationary hovered tooltip should re-evaluate on an integer-day
+ * transition during timeline playback/scrubbing, avoiding redundant per-frame lookups
+ * when the date is unchanged or the user is panning, flying, or using a map tool.
+ */
+export function shouldRefreshHoveredTooltip(params: {
+  pointerInside: boolean;
+  hasHoverPos: boolean;
+  isToolMode: boolean;
+  isFlying: boolean;
+  lastTooltipDay: number;
+  currentIntDay: number;
+}): boolean {
+  if (!params.pointerInside || !params.hasHoverPos) return false;
+  if (params.isToolMode || params.isFlying) return false;
+  if (!Number.isFinite(params.currentIntDay)) return false;
+  return params.lastTooltipDay !== params.currentIntDay;
+}
