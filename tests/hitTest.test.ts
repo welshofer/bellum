@@ -422,4 +422,47 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.match(overlaysSrc, /kind: 'arrow'/);
     assert.match(overlaysSrc, /kind: 'pocket'/);
   });
+
+  it('evaluates worldPolyline and worldPolygon lazily without per-frame screen array allocations (Loop 176)', () => {
+    const worldTransform = { tx: 100, ty: 50, k: 2, shift: 10 };
+    // World point (20, 30) maps to screen ((20+10)*2+100, 30*2+50) = (160, 110)
+    // World point (50, 30) maps to screen ((50+10)*2+100, 30*2+50) = (220, 110)
+    const fort: HitTarget = {
+      kind: 'fortification',
+      x: 190,
+      y: 110,
+      r: 12,
+      label: 'Atlantic Wall',
+      sub: 'Coastal fortress',
+      entity: null,
+      worldPolyline: [
+        [20, 30],
+        [50, 30],
+      ],
+      worldTransform,
+    };
+    assert.equal(pickBestHitTarget([fort], 190, 116)?.kind, 'fortification');
+    // Negative control: 20px away exceeds r=12
+    assert.equal(pickBestHitTarget([fort], 190, 132), null);
+
+    // World polygon box [10..30, 10..30] maps to screen [140..180, 70..110]
+    const uboat: HitTarget = {
+      kind: 'naval',
+      x: 160,
+      y: 90,
+      r: 14,
+      label: 'Black Pit',
+      sub: 'U-Boat Zone',
+      entity: null,
+      worldPolygon: [
+        [10, 10],
+        [30, 10],
+        [30, 30],
+        [10, 30],
+      ],
+      worldTransform,
+    };
+    assert.equal(pickBestHitTarget([uboat], 160, 90)?.kind, 'naval');
+    assert.equal(pickBestHitTarget([uboat], 260, 90), null);
+  });
 });

@@ -68,7 +68,27 @@ export function pickBestHitTarget(
     const h = targets[i];
     let normDist = Infinity;
 
-    if (h.polygon && h.polygon.length >= 3) {
+    if (h.worldPolygon && h.worldPolygon.length >= 3 && h.worldTransform && h.worldTransform.k > 0) {
+      const { tx, ty, k, shift } = h.worldTransform;
+      const wx = (x - tx) / k - shift;
+      const wy = (y - ty) / k;
+      if (pointInRing([wx, wy], h.worldPolygon)) {
+        normDist = 0.55;
+      } else {
+        const edgeDist = minDistToScreenPolyline(wx, wy, h.worldPolygon, true) * k;
+        if (edgeDist <= h.r) {
+          normDist = edgeDist / Math.max(1, h.r);
+        }
+      }
+    } else if (h.worldPolyline && h.worldPolyline.length >= 2 && h.worldTransform && h.worldTransform.k > 0) {
+      const { tx, ty, k, shift } = h.worldTransform;
+      const wx = (x - tx) / k - shift;
+      const wy = (y - ty) / k;
+      const segDist = minDistToScreenPolyline(wx, wy, h.worldPolyline, false) * k;
+      if (segDist <= h.r) {
+        normDist = segDist / Math.max(1, h.r);
+      }
+    } else if (h.polygon && h.polygon.length >= 3) {
       if (pointInRing([x, y], h.polygon)) {
         normDist = 0.55;
       } else {

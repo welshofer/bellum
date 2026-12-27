@@ -287,7 +287,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   const lastSpringDayRef = useRef<number>(initialDay);
   const unitSampleCacheRef = useRef<{
     key: string;
-    units: { su: SampledUnitState; worldPt: [number, number]; worldTrail: [number, number][] }[];
+    units: {
+      su: SampledUnitState;
+      worldPt: [number, number];
+      worldTrail: [number, number][];
+      worldDropOrigin: [number, number] | null;
+    }[];
   }>({ key: '', units: [] });
   const lastStaticSigRef = useRef<string>('');
   const lastFrameHasAnimationsRef = useRef<boolean>(true);
@@ -1865,7 +1870,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       let allSpringsSettled = true;
       if (ly.units) {
         const uCacheKey = buildUnitSampleCacheKey(day, ly);
-        let activeUnits: { su: SampledUnitState; worldPt: [number, number]; worldTrail: [number, number][] }[];
+        let activeUnits: {
+          su: SampledUnitState;
+          worldPt: [number, number];
+          worldTrail: [number, number][];
+          worldDropOrigin: [number, number] | null;
+        }[];
         if (unitSampleCacheRef.current.key === uCacheKey) {
           activeUnits = unitSampleCacheRef.current.units;
         } else {
@@ -1887,7 +1897,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                 sampled.isMoving && sampled.trail.length >= 2
                   ? sampled.trail.map(([lo, la]) => projectGlobal(lo, la))
                   : [];
-              activeUnits.push({ su: sampled, worldPt, worldTrail });
+              const worldDropOrigin = sampled.dropOrigin
+                ? projectGlobal(sampled.dropOrigin[0], sampled.dropOrigin[1])
+                : null;
+              activeUnits.push({ su: sampled, worldPt, worldTrail, worldDropOrigin });
             }
           }
           unitSampleCacheRef.current = { key: uCacheKey, units: activeUnits };
@@ -1897,6 +1910,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         const positioned: {
           su: SampledUnitState;
           worldTrail: [number, number][];
+          worldDropOrigin: [number, number] | null;
           x: number;
           y: number;
           ox: number;
@@ -1904,12 +1918,21 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           shift: number;
         }[] = [];
         for (let ui = 0; ui < activeUnits.length; ui++) {
-          const { su, worldPt, worldTrail } = activeUnits[ui];
+          const { su, worldPt, worldTrail, worldDropOrigin } = activeUnits[ui];
           const sy = worldPt[1] * k + t.y;
           if (sy < -45 || sy > sz.height + 45) continue;
           const best = pickClosestVisibleShift(worldPt[0], overlayTileShifts, t.x, k, sz.width, 45);
           if (best) {
-            positioned.push({ su, worldTrail, x: best.sx, y: sy, ox: best.sx, oy: sy, shift: best.shift });
+            positioned.push({
+              su,
+              worldTrail,
+              worldDropOrigin,
+              x: best.sx,
+              y: sy,
+              ox: best.sx,
+              oy: sy,
+              shift: best.shift,
+            });
           }
         }
 
@@ -2025,9 +2048,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           ctx.save();
           ctx.globalAlpha = su.opacity * spotAlpha;
 
-          if (su.status === 'airborne_drop' && su.dropOrigin) {
+          if (su.status === 'airborne_drop' && item.worldDropOrigin) {
             frameHasAnimations = true;
-            const orig = toScreenShift(projectGlobal(su.dropOrigin[0], su.dropOrigin[1]), shift);
+            const orig = toScreenShift(item.worldDropOrigin, shift);
             ctx.save();
             ctx.beginPath();
             ctx.moveTo(orig[0], orig[1]);

@@ -19,6 +19,8 @@ import {
   shouldSkipStaticCanvasFrame,
 } from '../src/utils/perfUtils';
 import { buildRulerPointsKey, getCachedRulerGeometry } from '../src/map/drawRuler';
+import { getCachedAnnotationWorldPts } from '../src/map/drawAnnotations';
+import { createAnnotation } from '../src/utils/annotations';
 import { LayerVisibility } from '../src/types/ww2';
 
 const BASE_LAYERS: LayerVisibility = {
@@ -428,5 +430,19 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(mapSrc, /bboxesIntersect\(bk\.ironCurtainBBox, tileViewBox\)/);
     assert.match(mapSrc, /bboxesIntersect\(bk\.korea38BBox, tileViewBox\)/);
     assert.match(mapSrc, /bboxesIntersect\(river\.bbox, tileViewBox\)/);
+  });
+
+  it('memoizes annotation world projections and airborne drop origins without per-frame allocations (Loop 176)', () => {
+    const pins = [createAnnotation({ lon: 2.35, lat: 48.86, label: 'Paris', dateISO: '1944-06-06', index: 1 })];
+    const pts1 = getCachedAnnotationWorldPts(pins);
+    const pts2 = getCachedAnnotationWorldPts(pins);
+    assert.equal(pts1, pts2, 'Unchanged annotations array must return identical cached worldPts reference');
+    const nextPins = [...pins];
+    assert.notEqual(getCachedAnnotationWorldPts(nextPins), pts1, 'New annotations array invalidates worldPts cache');
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(mapSrc, /item\.worldDropOrigin/);
+    assert.doesNotMatch(ovSrc, /pts\.map\(\(p\) => toScreenShift\(p, shift\)\)/);
   });
 });
