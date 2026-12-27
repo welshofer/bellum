@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   Compass,
+  Copy,
   Crosshair,
   Flame,
   GraduationCap,
@@ -179,6 +180,109 @@ export function resolveInspectorDay(currentDay: number, isOpen: boolean): number
   return isOpen ? currentDay : 0;
 }
 
+const ATLAS_CITATION_SOURCE = 'Source: BELLUM — Global Interactive Atlas of World War II (1931–1946)';
+
+/**
+ * Formats a clean plain-text study summary and citation for any selected dossier entity.
+ * Returns an empty string when no entity is selected.
+ */
+export function formatDossierCitation(selected: SelectedEntity, currentDay: number): string {
+  if (!selected) return '';
+  const dateLabel = formatDayShort(currentDay);
+  switch (selected.kind) {
+    case 'country': {
+      const c = selected.data;
+      const ph = getCountryPhaseAtDay(c, currentDay);
+      return [
+        `${c.name} (${ph.officialName}) — ${dateLabel}`,
+        `Status: ${ph.statusLabel} (${ALIGNMENT_LABEL[ph.alignment]}) · Leadership: ${ph.leader}`,
+        ph.summary,
+        `Key Takeaway: ${ph.keyFact}`,
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    case 'unit': {
+      const u = selected.data;
+      const sampled = sampleUnitAtDay(u, currentDay);
+      const posture = sampled ? ` · Posture (${dateLabel}): ${sampled.status.replace('_', ' ')}` : '';
+      return [
+        `${u.name} [${u.shortCode} · ${u.echelon}] (${u.startDate} → ${u.endDate})`,
+        `Commander: ${u.commander} · Strength: ${u.strength}${posture}`,
+        u.description,
+        `Classroom Note: ${u.classroomNote}`,
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    case 'battle': {
+      const b = selected.data;
+      const lines = [
+        `${b.name} (${b.date} → ${b.endDate} · ${b.theater})`,
+        `Commanders: ${b.commanders}`,
+      ];
+      if (b.casualties) lines.push(`Scale / Casualties: ${b.casualties}`);
+      lines.push(b.summary, `Why It Matters: ${b.whyItMatters}`, ATLAS_CITATION_SOURCE);
+      return lines.join('\n');
+    }
+    case 'fortification': {
+      const f = selected.data;
+      const breach = f.breachedDate ? ` · ${f.milestoneLabel || 'Breached'}: ${f.breachedDate}` : '';
+      return [
+        `${f.name} — ${f.subtitle} (${f.startDate} → ${f.endDate}${breach})`,
+        f.description,
+        `Classroom Insight: ${f.classroomNote}`,
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    case 'air': {
+      const a = selected.data;
+      return [
+        `${a.name} (${a.startDate} → ${a.endDate})`,
+        `Command: ${a.commander} · Aircraft/Weapons: ${a.aircraft}`,
+        a.description,
+        `Classroom Takeaway: ${a.classroomNote}`,
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    case 'naval': {
+      const n = selected.data;
+      return [
+        `${n.name} (${n.startDate} → ${n.endDate})`,
+        n.description,
+        `Sea Power Takeaway: ${n.classroomNote}`,
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    case 'postwar_zone': {
+      const z = selected.data;
+      return [
+        `${z.name}`,
+        z.description,
+        getPostWarZoneHistoryNote(z),
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    case 'island': {
+      const isl = selected.data;
+      const st = getIslandStateAtDay(isl, currentDay);
+      return [
+        `${isl.name} — ${isl.strategicRole}`,
+        `Status (${dateLabel}): ${st.owner.toUpperCase()} — ${st.note}`,
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    case 'landmark': {
+      const lm = selected.data;
+      return [
+        `${lm.name} (${lm.startDate} → ${lm.endDate})`,
+        lm.subtitle,
+        ATLAS_CITATION_SOURCE,
+      ].join('\n');
+    }
+    default:
+      return '';
+  }
+}
+
 interface InspectorPanelProps {
   currentDay: number;
   selected: SelectedEntity;
@@ -213,11 +317,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const viewKey = getInspectorViewKey(selected);
   const [handoutNotice, setHandoutNotice] = useState<{ text: string; isError: boolean } | null>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'unavailable'>('idle');
   const handoutNoticeTimerRef = useRef<number>(0);
+  const copyTimerRef = useRef<number>(0);
+  const isMountedRef = useRef<boolean>(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       window.clearTimeout(handoutNoticeTimerRef.current);
+      window.clearTimeout(copyTimerRef.current);
     };
   }, []);
 
@@ -226,6 +336,33 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
       bodyScrollRef.current.scrollTop = 0;
     }
   }, [viewKey]);
+
+  useEffect(() => {
+    setCopyState('idle');
+  }, [viewKey]);
+
+  const handleCopyCitation = () => {
+    const text = formatDossierCitation(selected, currentDay);
+    if (!text) return;
+    const setTransient = (next: 'copied' | 'unavailable') => {
+      if (!isMountedRef.current) return;
+      setCopyState(next);
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = 0;
+        if (isMountedRef.current) setCopyState('idle');
+      }, 2000);
+    };
+    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+    if (!clipboard || typeof clipboard.writeText !== 'function') {
+      setTransient('unavailable');
+      return;
+    }
+    void clipboard.writeText(text).then(
+      () => setTransient('copied'),
+      () => setTransient('unavailable')
+    );
+  };
 
   const statusColors = useMemo(() => getStatusMeterColors(palette), [palette]);
   const powerShading = useMemo(() => getPowerShading(palette), [palette]);
@@ -327,12 +464,40 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         </div>
         <div className="flex items-center gap-1">
           {selected && (
-            <button
-              onClick={() => onSelect(null)}
-              className="px-2 py-0.5 rounded text-[10px] font-mono-tech text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5 transition cursor-pointer"
-            >
-              Briefing
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleCopyCitation}
+                aria-label="Copy dossier facts and citation"
+                title="Copy plain-text study facts & citation to clipboard"
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono-tech transition cursor-pointer ${
+                  copyState === 'copied'
+                    ? 'bg-[#2a6046]/45 text-[#86f2c2]'
+                    : copyState === 'unavailable'
+                    ? 'bg-[#7f1d20]/45 text-[#ffb4b6]'
+                    : 'text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5'
+                }`}
+              >
+                {copyState === 'copied' ? (
+                  <Check className="w-3 h-3" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>
+                  {copyState === 'copied'
+                    ? 'Copied'
+                    : copyState === 'unavailable'
+                    ? 'No Clip'
+                    : 'Copy'}
+                </span>
+              </button>
+              <button
+                onClick={() => onSelect(null)}
+                className="px-2 py-0.5 rounded text-[10px] font-mono-tech text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5 transition cursor-pointer"
+              >
+                Briefing
+              </button>
+            </>
           )}
           <button
             onClick={onClose}
@@ -437,7 +602,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                             width: `${widthPct}%`,
                             backgroundColor: segColor,
                           }}
-                          className={`absolute top-0 bottom-0 border-r border-black/45 transition-opacity cursor-pointer ${
+                          className={`absolute top-0 bottom-0 border-r border-black/45 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffe082] focus-visible:z-20 ${
                             isCur ? 'opacity-100 ring-1 ring-inset ring-[#ffe082]' : 'opacity-75 hover:opacity-100'
                           }`}
                         />
@@ -449,12 +614,35 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                     className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#ffe082] shadow-[0_0_6px_#ffe082] z-10"
                   />
                 </div>
-                <div className="flex justify-between font-mono-tech text-[10px] text-[#8d9bad] -mt-1.5 mb-2">
+                <div className="flex justify-between font-mono-tech text-[10px] text-[#8d9bad] -mt-1.5 mb-1.5">
                   <span>1931</span>
                   <span>1939</span>
                   <span>1942</span>
                   <span>1946</span>
                 </div>
+                {(() => {
+                  const activePhaseIdx = Math.max(
+                    0,
+                    c.phases.findIndex(
+                      (ph) =>
+                        currentDay >= parseDateToDay(ph.start) &&
+                        currentDay <= parseDateToDay(ph.end)
+                    )
+                  );
+                  return (
+                    <div
+                      aria-live="polite"
+                      className="mb-2 rounded-md bg-[#0f1724] border border-white/8 px-2 py-1 font-mono-tech text-[10px] text-[#cfd8e3] flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">
+                        Phase {activePhaseIdx + 1} of {c.phases.length} · {phase.statusLabel}
+                      </span>
+                      <span className="shrink-0 text-[#d4a857]">
+                        {phase.start.slice(0, 7)} → {phase.end.slice(0, 7)}
+                      </span>
+                    </div>
+                  );
+                })()}
                 <div className="space-y-1.5">
                   {c.phases.map((ph, idx) => {
                     const isCur =

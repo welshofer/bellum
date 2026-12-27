@@ -14,13 +14,22 @@ import {
   resolveSearchModalKeyAction,
   stepSearchActiveIndex,
 } from '../src/components/SearchModal';
-import { computePhaseBarLayout, getInspectorViewKey } from '../src/components/InspectorPanel';
+import {
+  computePhaseBarLayout,
+  formatDossierCitation,
+  getInspectorViewKey,
+} from '../src/components/InspectorPanel';
 import { stepMinimapKeyboardPan } from '../src/components/TacticalMinimap';
 import { WORLD_H, WORLD_W, projectGlobal } from '../src/map/projection';
 import { COUNTRIES } from '../src/data/countries';
+import { FORTIFICATIONS } from '../src/data/fortifications';
+import { POSTWAR_ZONES } from '../src/data/frontlines';
 import { resolveMenuFocusIndex } from '../src/components/TopBar';
-import { BATTLE_EVENTS } from '../src/data/operations';
+import { AIR_OPERATIONS, BATTLE_EVENTS, NAVAL_ROUTES } from '../src/data/operations';
+import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
+import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 import { MILITARY_UNITS } from '../src/data/units';
+import { parseDateToDay } from '../src/utils/time';
 
 describe('ClassroomSidebar WAI-ARIA tablist & empty states (USE-4)', () => {
   it('wraps ArrowLeft/ArrowRight and jumps Home/End across all 5 sidebar tabs', () => {
@@ -485,5 +494,36 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
 
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /selectedUnitId=\{selected\?\.kind === 'unit' \? selected\.data\.id : null\}/);
+  });
+
+  it('formats study citations for all 9 dossier kinds and renders accessible Fate Bar phase summary (Loop 246)', () => {
+    const dday = parseDateToDay('1944-06-06');
+    // Negative control: null selection returns empty string cleanly
+    assert.equal(formatDossierCitation(null, dday), '');
+
+    const allNine = [
+      { kind: 'country' as const, data: COUNTRIES[0] },
+      { kind: 'unit' as const, data: MILITARY_UNITS[0] },
+      { kind: 'battle' as const, data: BATTLE_EVENTS.find((b) => !b.casualties) ?? BATTLE_EVENTS[0] },
+      { kind: 'fortification' as const, data: FORTIFICATIONS[0] },
+      { kind: 'air' as const, data: AIR_OPERATIONS[0] },
+      { kind: 'naval' as const, data: NAVAL_ROUTES[0] },
+      { kind: 'postwar_zone' as const, data: POSTWAR_ZONES[0] },
+      { kind: 'island' as const, data: PACIFIC_ISLAND_NODES[0] },
+      { kind: 'landmark' as const, data: TACTICAL_LANDMARKS[0] },
+    ];
+    for (const entity of allNine) {
+      const citation = formatDossierCitation(entity, dday);
+      assert.ok(citation.length > 40, `Expected non-empty citation for ${entity.kind}`);
+      assert.match(citation, /Source: BELLUM/, `Citation for ${entity.kind} must include BELLUM attribution`);
+    }
+
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    assert.match(inspectorSrc, /aria-label="Copy dossier facts and citation"/);
+    assert.match(inspectorSrc, /Phase \{activePhaseIdx \+ 1\} of \{c\.phases\.length\}/);
+    assert.match(inspectorSrc, /focus-visible:ring-2 focus-visible:ring-\[#ffe082\]/);
   });
 });
