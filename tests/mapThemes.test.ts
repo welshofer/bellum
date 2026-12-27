@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP_THEME_LIST, getMapTheme, isValidMapTheme } from '../src/utils/mapThemes';
+import { buildPriorityReservedLabelBoxes } from '../src/map/drawOverlays';
+import { tryPlaceScreenLabelBox } from '../src/map/geometry';
 
 describe('cartographic map surface themes', () => {
   it('provides 3 distinct validated cartographic themes (Obsidian, Archival, Projector)', () => {
@@ -36,5 +38,50 @@ describe('cartographic map surface themes', () => {
 
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /data-reduced-motion=\{reducedMotion \? 'true' : undefined\}/);
+  });
+
+  it('pre-reserves battle & classroom pin boxes ahead of city labels, adds terrain label halos, and applies theme strokeBoost in drawWorldMilitaryOverlays (Loop 257)', () => {
+    const obs = getMapTheme('obsidian');
+    const proj = getMapTheme('projector');
+    assert.equal(obs.strokeBoost, 1.0, 'Obsidian default strokeBoost must stay 1.0');
+    assert.equal(obs.labelFontScale, 1.0, 'Obsidian default labelFontScale must stay 1.0');
+    assert.ok(proj.strokeBoost > 1.0 && proj.labelFontScale > 1.0);
+
+    // Priority reservation reserves active importance>=2/selected battles + pins, skipping unselected importance=1 battles
+    const res = buildPriorityReservedLabelBoxes(
+      [
+        { x: 400, y: 300, importance: 3, textWidth: 62 },
+        { x: 520, y: 300, importance: 1, textWidth: 44, selected: false },
+        { x: 640, y: 300, importance: 1, textWidth: 48, selected: true },
+      ],
+      [{ x: 250, y: 200, textWidth: 70 }],
+      proj.labelFontScale
+    );
+    assert.equal(res.pinCount, 1);
+    assert.equal(res.battleCount, 2, 'Should reserve Tier-3 + selected battle, skipping unselected Tier-1');
+    assert.equal(res.boxes.length, 3);
+
+    // Lower-priority city label colliding with reserved Tier-3 battle pill is cleanly rejected
+    const battleBox = res.boxes[1];
+    const overlappingCity = { x: battleBox.x + 2, y: battleBox.y + 1, w: 40, h: 11 };
+    assert.equal(
+      tryPlaceScreenLabelBox(overlappingCity, [...res.boxes], 2),
+      false,
+      'City label overlapping a reserved Tier-3 battle pill must yield'
+    );
+
+    // Source wiring verification across drawOverlays.ts and EuropeMap.tsx
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(overlaysSrc, /mapTheme\?: MapThemeId;/);
+    assert.match(overlaysSrc, /const strokeBoost = theme\.strokeBoost;/);
+    assert.ok((overlaysSrc.match(/\* strokeBoost/g) || []).length >= 10, 'strokeBoost must scale fortifications, naval, arrows, air, ghost & pockets');
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /mapTheme:\s*activeTheme,/);
+    assert.match(mapSrc, /buildPriorityReservedLabelBoxes\(/);
+    assert.match(mapSrc, /placedLabels\.splice\(reservedPriority\.pinCount, reservedPriority\.battleCount\)/);
+    assert.match(mapSrc, /placedLabels\.splice\(0, reservedPriority\.pinCount\)/);
+    assert.match(mapSrc, /ctx\.strokeText\(item\.tz\.name, sp\[0\], sp\[1\]\)/);
+    assert.match(mapSrc, /ctx\.strokeStyle = themeSpec\.cityHalo;/);
   });
 });

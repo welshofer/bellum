@@ -137,6 +137,64 @@ export interface HitTarget {
   priorityBias?: number;
 }
 
+export interface PriorityBattlePillSpec {
+  x: number;
+  y: number;
+  importance: 1 | 2 | 3;
+  textWidth: number;
+  selected?: boolean;
+}
+
+export interface PriorityPinLabelSpec {
+  x: number;
+  y: number;
+  textWidth: number;
+}
+
+/**
+ * Pre-computes screen-space bounding boxes for high-priority active turning-point battle pills
+ * (importance >= 2 or selected) and teacher classroom map pins so lower-priority city/zone/fort
+ * labels yield cleanly without suppressing battle or pin callouts.
+ * Returns pin boxes first followed by battle boxes (`pinCount`, `battleCount`) so callers can
+ * release each tier's temporary placeholders right before its dedicated render pass.
+ */
+export function buildPriorityReservedLabelBoxes(
+  battles: readonly PriorityBattlePillSpec[],
+  pins: readonly PriorityPinLabelSpec[],
+  labelFontScale = 1.0
+): { boxes: ScreenLabelBox[]; pinCount: number; battleCount: number } {
+  const scale = Number.isFinite(labelFontScale) && labelFontScale > 0 ? labelFontScale : 1.0;
+  const boxes: ScreenLabelBox[] = [];
+  const pinPillH = Math.round(18 * scale);
+  for (let i = 0; i < pins.length; i++) {
+    const p = pins[i];
+    const pw = p.textWidth + 12;
+    boxes.push({
+      x: p.x - pw * 0.5,
+      y: p.y - 26 - pinPillH,
+      w: pw,
+      h: pinPillH,
+    });
+  }
+  const pinCount = boxes.length;
+
+  const battlePillH = Math.round(14 * scale);
+  for (let i = 0; i < battles.length; i++) {
+    const b = battles[i];
+    if (!b.selected && b.importance < 2) continue;
+    const r = b.importance === 3 ? 8.5 : 6.8;
+    const tw = b.textWidth + 10;
+    boxes.push({
+      x: b.x - tw * 0.5,
+      y: b.y - r - (battlePillH + 3),
+      w: tw,
+      h: battlePillH,
+    });
+  }
+  const battleCount = boxes.length - pinCount;
+  return { boxes, pinCount, battleCount };
+}
+
 export interface DrawWorldOverlaysParams {
   ctx: CanvasRenderingContext2D;
   baked: BakedGlobalAtlas;
@@ -156,6 +214,7 @@ export interface DrawWorldOverlaysParams {
   showAxisPeak: boolean;
   ghostBenchmark: GhostBenchmarkId;
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
   factionSpotlight?: FactionSpotlight;
   blackPitPattern: CanvasPattern | null;
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
@@ -188,6 +247,7 @@ export function drawWorldMilitaryOverlays({
   showAxisPeak,
   ghostBenchmark,
   palette = 'classic',
+  mapTheme = 'obsidian',
   factionSpotlight = 'all',
   blackPitPattern,
   toScreenShift,
@@ -195,6 +255,8 @@ export function drawWorldMilitaryOverlays({
   hits,
 }: DrawWorldOverlaysParams): boolean {
   let drewAnimated = false;
+  const theme = getMapTheme(mapTheme);
+  const strokeBoost = theme.strokeBoost;
   const factionColors = getFactionColors(palette);
   const overlayAccents = getOverlayAccentColors(palette);
   const intDay = Math.floor(day);
@@ -278,13 +340,13 @@ export function drawWorldMilitaryOverlays({
       if (hoverCountryId && hoverCountryId !== selectedCountryId) {
         ctx.fillStyle = 'rgba(245, 215, 145, 0.06)';
         ctx.strokeStyle = 'rgba(245, 215, 145, 0.85)';
-        ctx.lineWidth = 1.4 / k;
+        ctx.lineWidth = (1.4 * strokeBoost) / k;
         drawCountryHighlight(hoverCountryId);
       }
       if (selectedCountryId) {
         ctx.fillStyle = 'rgba(245, 204, 116, 0.13)';
         ctx.strokeStyle = '#f5cc74';
-        ctx.lineWidth = 2.2 / k;
+        ctx.lineWidth = (2.2 * strokeBoost) / k;
         drawCountryHighlight(selectedCountryId);
       }
     }
@@ -301,7 +363,7 @@ export function drawWorldMilitaryOverlays({
         ctx.save();
         if (fort.style === 'maginot') {
           ctx.strokeStyle = isSel ? '#ffe082' : breached ? 'rgba(130, 190, 255, 0.45)' : '#63b7ff';
-          ctx.lineWidth = (isSel ? 4.0 : 2.8) / k;
+          ctx.lineWidth = ((isSel ? 4.0 : 2.8) * strokeBoost) / k;
           if (breached) ctx.setLineDash([4 / k, 4 / k]);
           ctx.stroke(linePath);
           ctx.setLineDash([]);
@@ -319,7 +381,7 @@ export function drawWorldMilitaryOverlays({
           }
         } else if (fort.style === 'siegfried') {
           ctx.strokeStyle = isSel ? '#ffe082' : breached ? 'rgba(255, 160, 120, 0.45)' : '#f59f45';
-          ctx.lineWidth = (isSel ? 3.8 : 2.6) / k;
+          ctx.lineWidth = ((isSel ? 3.8 : 2.6) * strokeBoost) / k;
           if (breached) ctx.setLineDash([4 / k, 4 / k]);
           ctx.stroke(linePath);
           ctx.setLineDash([]);
@@ -342,12 +404,12 @@ export function drawWorldMilitaryOverlays({
           }
         } else if (fort.style === 'atlantic_wall') {
           ctx.strokeStyle = isSel ? '#ffe082' : overlayAccents.atlanticWallStroke;
-          ctx.lineWidth = (isSel ? 3.2 : 2.0) / k;
+          ctx.lineWidth = ((isSel ? 3.2 : 2.0) * strokeBoost) / k;
           ctx.setLineDash([5 / k, 3 / k]);
           ctx.stroke(linePath);
         } else {
           ctx.strokeStyle = isSel ? '#ffe082' : breached ? 'rgba(220, 210, 180, 0.35)' : '#e6cf8b';
-          ctx.lineWidth = (isSel ? 3.2 : 2.2) / k;
+          ctx.lineWidth = ((isSel ? 3.2 : 2.2) * strokeBoost) / k;
           ctx.setLineDash([5 / k, 3 / k]);
           ctx.stroke(linePath);
         }
@@ -401,7 +463,7 @@ export function drawWorldMilitaryOverlays({
             ctx.fill(path2D);
           }
           ctx.strokeStyle = isNavalSel ? '#ffe082' : overlayAccents.uboatStroke;
-          ctx.lineWidth = (isNavalSel ? 2.8 : 1.6) / k;
+          ctx.lineWidth = ((isNavalSel ? 2.8 : 1.6) * strokeBoost) / k;
           ctx.setLineDash(isNavalSel ? [] : [6 / k, 4 / k]);
           ctx.stroke(path2D);
         } else {
@@ -421,7 +483,7 @@ export function drawWorldMilitaryOverlays({
             ? 'rgba(98, 202, 255, 0.70)'
             : 'rgba(110, 185, 235, 0.56)';
           const baseWidth = isAmphib ? 2.4 : isTroopship || isPacific ? 2.0 : 1.6;
-          ctx.lineWidth = (isNavalSel ? baseWidth + 1.4 : baseWidth) / k;
+          ctx.lineWidth = ((isNavalSel ? baseWidth + 1.4 : baseWidth) * strokeBoost) / k;
           ctx.setLineDash([7 / k, 5 / k]);
           ctx.lineDashOffset = -(animSec * 22) / k;
           ctx.stroke(path2D);
@@ -583,12 +645,12 @@ export function drawWorldMilitaryOverlays({
         ctx.lineTo(tip[0], tip[1]);
 
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-        ctx.lineWidth = 5.6 / k;
+        ctx.lineWidth = (5.6 * strokeBoost) / k;
         ctx.lineCap = 'round';
         ctx.stroke();
 
         ctx.strokeStyle = fCol;
-        ctx.lineWidth = 3.3 / k;
+        ctx.lineWidth = (3.3 * strokeBoost) / k;
         if (arrow.kind === 'airborne' || arrow.kind === 'amphibious' || arrow.kind === 'island_hop') {
           drewAnimated = true;
           ctx.setLineDash([7 / k, 4 / k]);
@@ -678,7 +740,7 @@ export function drawWorldMilitaryOverlays({
           ctx.quadraticCurveTo(cx, cy, tPt[0], tPt[1]);
           ctx.strokeStyle = strokeCol;
           ctx.globalAlpha = (isAirSel ? 0.96 : isAtomic ? 0.8 : 0.52) * airSpotAlpha;
-          ctx.lineWidth = ((isAtomic ? 2.3 : isVWeapon ? 1.8 : 1.45) + (isAirSel ? 1.1 : 0)) / k;
+          ctx.lineWidth = (((isAtomic ? 2.3 : isVWeapon ? 1.8 : 1.45) + (isAirSel ? 1.1 : 0)) * strokeBoost) / k;
           ctx.setLineDash([4 / k, 4 / k]);
           ctx.lineDashOffset = -(animSec * (isVWeapon ? 42 : 20)) / k;
           ctx.stroke();
@@ -762,12 +824,12 @@ export function drawWorldMilitaryOverlays({
         if (!bboxesIntersect(pk.bbox, tileViewBox)) continue;
         traceSmoothClosedSpline(ctx, pk.pts, 0.42);
         ctx.strokeStyle = 'rgba(8, 12, 18, 0.65)';
-        ctx.lineWidth = 4.0 / k;
+        ctx.lineWidth = (4.0 * strokeBoost) / k;
         ctx.setLineDash([9 / k, 5 / k]);
         ctx.stroke();
 
         ctx.strokeStyle = getGhostOutlineColor(pk.controller, palette);
-        ctx.lineWidth = 2.0 / k;
+        ctx.lineWidth = (2.0 * strokeBoost) / k;
         ctx.setLineDash([9 / k, 5 / k]);
         ctx.stroke();
       }
@@ -788,7 +850,7 @@ export function drawWorldMilitaryOverlays({
         ctx.fillStyle = `rgba(255, 196, 61, ${0.14 * pulse})`;
         ctx.fill();
         ctx.strokeStyle = `rgba(255, 185, 55, ${0.85 * pulse})`;
-        ctx.lineWidth = 2.0 / k;
+        ctx.lineWidth = (2.0 * strokeBoost) / k;
         ctx.setLineDash([4 / k, 3 / k]);
         ctx.stroke();
         ctx.restore();
