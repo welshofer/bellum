@@ -203,3 +203,23 @@ export function resetCanvasCacheKeys(refs: CanvasCacheKeyRefs): void {
   refs.frontHasContent.current = false;
   refs.lastStaticSig.current = '';
 }
+
+/**
+ * Determines whether a render frame can safely skip full-canvas redraw when
+ * camera/date/UI state is unchanged and either reducedMotion is enabled or the
+ * previous frame drew zero live animated overlays.
+ */
+export function shouldSkipStaticCanvasFrame(params: {
+  reducedMotion: boolean;
+  hasActiveAnimations: boolean;
+  isFlying: boolean;
+  trackingMoved: boolean;
+  springsSettled: boolean;
+  staticSig: string;
+  lastStaticSig: string;
+}): boolean {
+  if (params.isFlying || params.trackingMoved || !params.springsSettled) return false;
+  if (!params.reducedMotion && params.hasActiveAnimations) return false;
+  if (!params.lastStaticSig) return false;
+  return params.staticSig === params.lastStaticSig;
+}

@@ -179,7 +179,8 @@ export function drawWorldMilitaryOverlays({
   toScreenShift,
   onScreen,
   hits,
-}: DrawWorldOverlaysParams): void {
+}: DrawWorldOverlaysParams): boolean {
+  let drewAnimated = false;
   const factionColors = getFactionColors(palette);
   const intDay = Math.floor(day);
   const padWorld = 32 / Math.max(0.45, k) + 18;
@@ -350,6 +351,7 @@ export function drawWorldMilitaryOverlays({
       for (const item of bk.navalRoutes) {
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
+        drewAnimated = true;
         const { route, pts, path2D, midPt } = item;
         const isNavalSel = sel?.kind === 'naval' && sel.data.id === route.id;
         const spotAlpha = isNavalSel
@@ -459,6 +461,7 @@ export function drawWorldMilitaryOverlays({
       isDayInInclusiveRange(day, BOB_START, BOB_END) &&
       isPointInBBox(bk.radarPt, tileViewBox, 60 / k)
     ) {
+      drewAnimated = true;
       ctx.save();
       for (let w = 0; w < 3; w++) {
         const phase = (animSec * 0.65 + w / 3) % 1;
@@ -479,6 +482,7 @@ export function drawWorldMilitaryOverlays({
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         const rad = (item.site.kind === 'airfield_cluster' ? 13 : 10) / k;
         if (!isPointInBBox(item.pt, tileViewBox, rad + 4)) continue;
+        drewAnimated = true;
         ctx.save();
         ctx.beginPath();
         ctx.arc(item.pt[0], item.pt[1], rad, 0, Math.PI * 2);
@@ -562,6 +566,7 @@ export function drawWorldMilitaryOverlays({
         ctx.strokeStyle = fCol;
         ctx.lineWidth = 3.3 / k;
         if (arrow.kind === 'airborne' || arrow.kind === 'amphibious' || arrow.kind === 'island_hop') {
+          drewAnimated = true;
           ctx.setLineDash([7 / k, 4 / k]);
           ctx.lineDashOffset = -(animSec * 24) / k;
         }
@@ -603,6 +608,7 @@ export function drawWorldMilitaryOverlays({
       for (const item of bk.airOps) {
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         if (!bboxesIntersect(item.bbox, tileViewBox)) continue;
+        drewAnimated = true;
         const { op, originPt: oPt, targets } = item;
         const isAirSel = sel?.kind === 'air' && sel.data.id === op.id;
         const airSpotAlpha = isAirSel
@@ -750,6 +756,7 @@ export function drawWorldMilitaryOverlays({
         if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
         const rad = Math.max(8 / k, item.pocket.radiusDeg * 5.2);
         if (!isPointInBBox(item.pt, tileViewBox, rad + 4)) continue;
+        drewAnimated = true;
         ctx.save();
         ctx.beginPath();
         ctx.arc(item.pt[0], item.pt[1], rad, 0, Math.PI * 2);
@@ -778,4 +785,5 @@ export function drawWorldMilitaryOverlays({
 
     ctx.restore();
   }
+  return drewAnimated;
 }

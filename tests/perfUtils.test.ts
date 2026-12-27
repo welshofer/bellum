@@ -15,6 +15,7 @@ import {
   pruneSpringOffsets,
   resetCanvasCacheKeys,
   resetPerfCounters,
+  shouldSkipStaticCanvasFrame,
 } from '../src/utils/perfUtils';
 import { buildRulerPointsKey, getCachedRulerGeometry } from '../src/map/drawRuler';
 import { LayerVisibility } from '../src/types/ww2';
@@ -306,5 +307,75 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
       mapSrc,
       /useEffect\(\(\) => \{\s*if \(!zoomControlRef\) return;\s*zoomControlRef\.current = \{ zoomBy: handleZoomBy \};/
     );
+  });
+
+  it('skips redundant 60fps redraws in normal mode when calm static frames have zero visible animations (Loop 172)', () => {
+    // Calm static frame in normal mode skips redraw
+    assert.equal(
+      shouldSkipStaticCanvasFrame({
+        reducedMotion: false,
+        hasActiveAnimations: false,
+        isFlying: false,
+        trackingMoved: false,
+        springsSettled: true,
+        staticSig: 'sig-1',
+        lastStaticSig: 'sig-1',
+      }),
+      true
+    );
+    // Negative controls: active animations in normal mode, flyTo, tracking, unsettled springs, or changed sig must redraw
+    assert.equal(
+      shouldSkipStaticCanvasFrame({
+        reducedMotion: false,
+        hasActiveAnimations: true,
+        isFlying: false,
+        trackingMoved: false,
+        springsSettled: true,
+        staticSig: 'sig-1',
+        lastStaticSig: 'sig-1',
+      }),
+      false
+    );
+    assert.equal(
+      shouldSkipStaticCanvasFrame({
+        reducedMotion: true,
+        hasActiveAnimations: true,
+        isFlying: false,
+        trackingMoved: false,
+        springsSettled: true,
+        staticSig: 'sig-1',
+        lastStaticSig: 'sig-1',
+      }),
+      true,
+      'Reduced motion still skips static frames even when animations exist'
+    );
+    assert.equal(
+      shouldSkipStaticCanvasFrame({
+        reducedMotion: false,
+        hasActiveAnimations: false,
+        isFlying: true,
+        trackingMoved: false,
+        springsSettled: true,
+        staticSig: 'sig-1',
+        lastStaticSig: 'sig-1',
+      }),
+      false
+    );
+    assert.equal(
+      shouldSkipStaticCanvasFrame({
+        reducedMotion: false,
+        hasActiveAnimations: false,
+        isFlying: false,
+        trackingMoved: false,
+        springsSettled: true,
+        staticSig: 'sig-2',
+        lastStaticSig: 'sig-1',
+      }),
+      false
+    );
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /shouldSkipStaticCanvasFrame\(/);
+    assert.match(mapSrc, /lastFrameHasAnimationsRef\.current = frameHasAnimations;/);
   });
 });

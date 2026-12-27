@@ -83,6 +83,7 @@ import {
   pruneSpringOffsets,
   resetCanvasCacheKeys,
   resetPerfCounters,
+  shouldSkipStaticCanvasFrame,
 } from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
@@ -289,6 +290,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     units: { su: SampledUnitState; worldPt: [number, number]; worldTrail: [number, number][] }[];
   }>({ key: '', units: [] });
   const lastStaticSigRef = useRef<string>('');
+  const lastFrameHasAnimationsRef = useRef<boolean>(true);
   const springsSettledRef = useRef<boolean>(false);
 
   const annotationsSignature = useMemo(() => buildAnnotationsSignature(annotations), [annotations]);
@@ -733,8 +735,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       const powerShading = getPowerShading(activePalette);
       const animSec = isReducedMotion ? 0.35 : nowMs * 0.001;
 
-      // Adaptive zero-work idle skip in reduced-motion mode when frame state, transitions, & springs are settled
-      if (isReducedMotion && !isFlyingRef.current && !trackingMoved) {
+      // Adaptive zero-work idle skip in both reduced-motion and calm static normal-motion frames
+      if (!isFlyingRef.current && !trackingMoved) {
         const staticSig = buildStaticFrameSignature({
           day,
           tx: t.x,
@@ -759,10 +761,21 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           annotationsSignature: stateRef.current.annotationsSignature,
           winterPillTopPx: stateRef.current.winterPillTopPx,
         });
-        if (staticSig === lastStaticSigRef.current && springsSettledRef.current) {
+        if (
+          shouldSkipStaticCanvasFrame({
+            reducedMotion: isReducedMotion,
+            hasActiveAnimations: lastFrameHasAnimationsRef.current,
+            isFlying: isFlyingRef.current,
+            trackingMoved,
+            springsSettled: springsSettledRef.current,
+            staticSig,
+            lastStaticSig: lastStaticSigRef.current,
+          })
+        ) {
           if (stateRef.current.showPerfHud && perfHudRef.current) {
+            const idleLabel = isReducedMotion ? 'IDLE (REDUCED MOTION)' : 'IDLE (STATIC)';
             perfHudRef.current.textContent =
-              `PERF  IDLE (REDUCED MOTION)  ·  HITS ${hitTargetsRef.current.length}  ·  ZOOM ${k.toFixed(2)}×`;
+              `PERF  ${idleLabel}  ·  HITS ${hitTargetsRef.current.length}  ·  ZOOM ${k.toFixed(2)}×`;
           }
           rafId = requestAnimationFrame(render);
           return;
@@ -771,6 +784,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       } else {
         lastStaticSigRef.current = '';
       }
+
+      let frameHasAnimations = false;
 
       // Sync live viewport bounds for TacticalMinimap & dynamic Latitude-Accurate Scale Bar (zero React renders!)
       const vpWx = -t.x / k;
@@ -1384,31 +1399,35 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         sx >= -pad && sx <= sz.width + pad && sy >= -pad && sy <= sz.height + pad;
 
       // World-Space Vector Animations per visible tile shift (includes minTile-1 for >180° unwrapped Pacific!)
-      drawWorldMilitaryOverlays({
-        ctx,
-        baked: bk,
-        layers: ly,
-        selected: sel,
-        hoverCountryId: hoverCountryIdRef.current,
-        day,
-        animSec,
-        dpr,
-        tx: t.x,
-        ty: t.y,
-        k,
-        viewportWidth: sz.width,
-        viewportHeight: sz.height,
-        overlayTileShifts,
-        isPostWarEurope,
-        showAxisPeak: stateRef.current.showAxisPeak,
-        ghostBenchmark: stateRef.current.ghostBenchmark,
-        palette: activePalette,
-        factionSpotlight: stateRef.current.factionSpotlight,
-        blackPitPattern: patternsRef.current.blackPit || null,
-        toScreenShift,
-        onScreen,
-        hits,
-      });
+      if (
+        drawWorldMilitaryOverlays({
+          ctx,
+          baked: bk,
+          layers: ly,
+          selected: sel,
+          hoverCountryId: hoverCountryIdRef.current,
+          day,
+          animSec,
+          dpr,
+          tx: t.x,
+          ty: t.y,
+          k,
+          viewportWidth: sz.width,
+          viewportHeight: sz.height,
+          overlayTileShifts,
+          isPostWarEurope,
+          showAxisPeak: stateRef.current.showAxisPeak,
+          ghostBenchmark: stateRef.current.ghostBenchmark,
+          palette: activePalette,
+          factionSpotlight: stateRef.current.factionSpotlight,
+          blackPitPattern: patternsRef.current.blackPit || null,
+          toScreenShift,
+          onScreen,
+          hits,
+        })
+      ) {
+        frameHasAnimations = true;
+      }
 
       // ------------------------------------------------------------------
       // SCREEN-SPACE LABELS, GLOBAL UNITS & BATTLE EMBLEMS (Priority Zero-Overlap Solver!)
@@ -1817,20 +1836,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       }
       // ------------------------------------------------------------------
       if (ly.frontlines && intDay >= PACIFIC_NODES_START) {
-        drawPacificIslandNodes({
-          ctx,
-          baked: bk,
-          selected: sel,
-          day,
-          animSec,
-          k,
-          palette: activePalette,
-          factionSpotlight: stateRef.current.factionSpotlight,
-          overlayTileShifts,
-          toScreenShift,
-          onScreen,
-          hits,
-        });
+        if (
+          drawPacificIslandNodes({
+            ctx,
+            baked: bk,
+            selected: sel,
+            day,
+            animSec,
+            k,
+            palette: activePalette,
+            factionSpotlight: stateRef.current.factionSpotlight,
+            overlayTileShifts,
+            toScreenShift,
+            onScreen,
+            hits,
+          })
+        ) {
+          frameHasAnimations = true;
+        }
       }
 
       // ------------------------------------------------------------------
@@ -2000,6 +2023,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           ctx.globalAlpha = su.opacity * spotAlpha;
 
           if (su.status === 'airborne_drop' && su.dropOrigin) {
+            frameHasAnimations = true;
             const orig = toScreenShift(projectGlobal(su.dropOrigin[0], su.dropOrigin[1]), shift);
             ctx.save();
             ctx.beginPath();
@@ -2032,6 +2056,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           }
 
           if (su.status === 'attacking' || su.status === 'encircled') {
+            frameHasAnimations = true;
             const pPhase = (animSec * (su.status === 'encircled' ? 2.4 : 1.5)) % 1;
             ctx.beginPath();
             ctx.arc(x, y, 12 + pPhase * 11, 0, Math.PI * 2);
@@ -2074,19 +2099,23 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       // GLOBAL BATTLE & TURNING-POINT MARKERS
       // ------------------------------------------------------------------
       if (ly.battles) {
-        drawBattleMarkers({
-          ctx,
-          baked: bk,
-          selected: sel,
-          day,
-          animSec,
-          palette: activePalette,
-          overlayTileShifts,
-          toScreenShift,
-          onScreen,
-          measureCached,
-          hits,
-        });
+        if (
+          drawBattleMarkers({
+            ctx,
+            baked: bk,
+            selected: sel,
+            day,
+            animSec,
+            palette: activePalette,
+            overlayTileShifts,
+            toScreenShift,
+            onScreen,
+            measureCached,
+            hits,
+          })
+        ) {
+          frameHasAnimations = true;
+        }
       }
 
       // ------------------------------------------------------------------
@@ -2120,6 +2149,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
       ctx.restore();
       hitTargetsRef.current = hits;
+      lastFrameHasAnimationsRef.current = frameHasAnimations;
 
       if (
         shouldRefreshHoveredTooltip({
