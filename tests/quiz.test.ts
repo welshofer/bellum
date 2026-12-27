@@ -250,4 +250,37 @@ describe('classroom WWII strategy quiz dataset', () => {
     const innerBtn = mkNode({ parent: innerModal });
     assert.equal(isElementFocusableInTree(innerBtn, innerModal), true);
   });
+
+  it('keeps QuizModal mounted and suspended behind Search/Bookmarks/Help overlays and pauses playback on modal open (Loop 184)', () => {
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const modalHandlers = [
+      'handleOpenSearch',
+      'handleToggleSearch',
+      'handleOpenBookmarks',
+      'handleToggleBookmarks',
+      'handleOpenHelp',
+      'handleToggleHelp',
+    ];
+    for (const fnName of modalHandlers) {
+      const m = appSrc.match(new RegExp(`const ${fnName} = useCallback\\([\\s\\S]*?\\n  \\);`));
+      assert.ok(m, `Expected ${fnName} in App.tsx`);
+      assert.doesNotMatch(
+        m[0],
+        /setQuizOpen\(false\)/,
+        `${fnName} must not unmount QuizModal; QuizModal suspends cleanly via suspended prop`
+      );
+      assert.match(m[0], /setIsPlaying\(false\)/, `${fnName} must pause timeline playback when opening modal`);
+    }
+
+    // Negative control: handleToggleQuiz still closes blocking overlays cleanly
+    const quizToggle = appSrc.match(/const handleToggleQuiz = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(quizToggle);
+    assert.match(quizToggle[0], /setSearchOpen\(false\)/);
+    assert.match(quizToggle[0], /setBookmarksOpen\(false\)/);
+    assert.match(quizToggle[0], /setHelpOpen\(false\)/);
+
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
+    assert.match(quizSrc, /aria-hidden=\{suspended \|\| undefined\}/);
+    assert.match(quizSrc, /suspended \? ' invisible pointer-events-none' : ''/);
+  });
 });

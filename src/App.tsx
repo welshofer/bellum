@@ -1008,48 +1008,48 @@ export function App() {
   const handleCloseTelemetry = useCallback(() => setShowTelemetry(false), []);
   const handleToggleLoopChapter = useCallback(() => setLoopChapter((v) => !v), []);
   const handleOpenSearch = useCallback(() => {
+    setIsPlaying(false);
     setSearchOpen(true);
     setBookmarksOpen(false);
-    setQuizOpen(false);
     setHelpOpen(false);
   }, []);
   const handleToggleSearch = useCallback(() => {
     const next = !searchOpen;
     setSearchOpen(next);
     if (next) {
+      setIsPlaying(false);
       setBookmarksOpen(false);
-      setQuizOpen(false);
       setHelpOpen(false);
     }
   }, [searchOpen]);
   const handleOpenBookmarks = useCallback(() => {
+    setIsPlaying(false);
     setBookmarksOpen(true);
     setSearchOpen(false);
-    setQuizOpen(false);
     setHelpOpen(false);
   }, []);
   const handleToggleBookmarks = useCallback(() => {
     const next = !bookmarksOpen;
     setBookmarksOpen(next);
     if (next) {
+      setIsPlaying(false);
       setSearchOpen(false);
-      setQuizOpen(false);
       setHelpOpen(false);
     }
   }, [bookmarksOpen]);
   const handleOpenHelp = useCallback(() => {
+    setIsPlaying(false);
     setHelpOpen(true);
     setSearchOpen(false);
     setBookmarksOpen(false);
-    setQuizOpen(false);
   }, []);
   const handleToggleHelp = useCallback(() => {
     const next = !helpOpen;
     setHelpOpen(next);
     if (next) {
+      setIsPlaying(false);
       setSearchOpen(false);
       setBookmarksOpen(false);
-      setQuizOpen(false);
     }
   }, [helpOpen]);
   const handleToggleQuiz = useCallback(() => {
@@ -1600,6 +1600,7 @@ export function App() {
               }}
               onTrySearch={() => {
                 handleDismissTour();
+                setIsPlaying(false);
                 setSearchOpen(true);
               }}
               onTryCompareStats={() => {
