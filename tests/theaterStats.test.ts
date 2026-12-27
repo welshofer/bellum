@@ -6,6 +6,7 @@ import {
   computeGlobalWarSnapshot,
   computeStrategicDelta,
   formatSignedDelta,
+  resolveOccupationStatDisplay,
 } from '../src/utils/theaterStats';
 import { parseDateToDay } from '../src/utils/time';
 
@@ -141,5 +142,33 @@ describe('global theater balance & territory control estimator', () => {
     // Negative control: D-Day still counts active military engagements
     const dday = computeGlobalWarSnapshot(parseDateToDay('1944-06-06'));
     assert.ok(dday.activeBattles >= 1);
+  });
+
+  it('separates vichyCount from direct axisOccupiedCount and provides era-aware occupation labels (Loop 232)', () => {
+    const jun41Day = parseDateToDay('1941-06-01');
+    const jun41 = computeGlobalWarSnapshot(jun41Day);
+    assert.ok(jun41.vichyCount >= 4, `Expected >=4 Vichy territories in June 1941, got ${jun41.vichyCount}`);
+    assert.ok(jun41.axisOccupiedCount > 0);
+    assert.ok(jun41.occupiedCount >= jun41.axisOccupiedCount + jun41.vichyCount);
+
+    const jun41Meta = resolveOccupationStatDisplay(jun41, jun41Day);
+    assert.equal(jun41Meta.label, 'Axis Occ.');
+    assert.match(jun41Meta.tooltip, /Vichy collaborationist/i);
+
+    // Pre-1939 interwar context
+    const day36 = parseDateToDay('1936-06-01');
+    const snap36 = computeGlobalWarSnapshot(day36);
+    const meta36 = resolveOccupationStatDisplay(snap36, day36);
+    assert.equal(meta36.label, 'Pre-War Occ.');
+
+    // Post-war 1946 zones
+    const day46 = parseDateToDay('1946-01-15');
+    const snap46 = computeGlobalWarSnapshot(day46);
+    const meta46 = resolveOccupationStatDisplay(snap46, day46);
+    assert.equal(meta46.label, 'Post-War Zones');
+
+    // Negative control: after Operation Torch & Case Anton (Nov 18, 1942), vichyCount === 0
+    const peak42 = computeGlobalWarSnapshot(parseDateToDay('1942-11-18'));
+    assert.equal(peak42.vichyCount, 0);
   });
 });

@@ -68,6 +68,7 @@ export interface GlobalWarSnapshot {
   neutral: number;
   occupiedCount: number;
   axisOccupiedCount: number;
+  vichyCount: number;
   totalNations: number;
   axisUnits: number;
   alliedUnits: number;
@@ -80,14 +81,65 @@ export interface GlobalWarSnapshot {
   activeBattles: number;
 }
 
+const EURO_WAR_START_DAY = parseDateToDay('1939-09-01');
+
 function isAxisMilitaryOccupier(occupier: Occupier): boolean {
   return (
     occupier === 'germany' ||
     occupier === 'japan' ||
     occupier === 'italy' ||
-    occupier === 'axis_minor' ||
-    occupier === 'vichy'
+    occupier === 'axis_minor'
   );
+}
+
+export interface OccupationStatDisplay {
+  count: number;
+  label: string;
+  tone: 'axis' | 'postwar';
+  tooltip: string;
+}
+
+/**
+ * Resolves the era-appropriate occupation stat headline and tooltip for InspectorPanel,
+ * distinguishing pre-Sept 1939 colonial/interwar annexations, wartime direct Axis military
+ * occupation (with separate Vichy collaborationist count), and post-war Allied/Soviet zones.
+ */
+export function resolveOccupationStatDisplay(
+  snapshot: Pick<GlobalWarSnapshot, 'axisOccupiedCount' | 'vichyCount' | 'occupiedCount'>,
+  day: number
+): OccupationStatDisplay {
+  if (snapshot.axisOccupiedCount > 0) {
+    if (day < EURO_WAR_START_DAY) {
+      return {
+        count: snapshot.axisOccupiedCount,
+        label: 'Pre-War Occ.',
+        tone: 'axis',
+        tooltip: `${snapshot.axisOccupiedCount} territories under pre-war Japanese, Italian, or German occupation/annexation`,
+      };
+    }
+    const vichyNote =
+      snapshot.vichyCount > 0 ? ` (+${snapshot.vichyCount} Vichy collaborationist)` : '';
+    return {
+      count: snapshot.axisOccupiedCount,
+      label: 'Axis Occ.',
+      tone: 'axis',
+      tooltip: `${snapshot.axisOccupiedCount} territories under direct Axis military occupation${vichyNote}`,
+    };
+  }
+  if (snapshot.occupiedCount > 0) {
+    return {
+      count: snapshot.occupiedCount,
+      label: 'Post-War Zones',
+      tone: 'postwar',
+      tooltip: `${snapshot.occupiedCount} territories under Allied or Soviet occupation administration`,
+    };
+  }
+  return {
+    count: 0,
+    label: day < EURO_WAR_START_DAY ? 'Pre-War Occ.' : 'Axis Occ.',
+    tone: 'postwar',
+    tooltip: 'No territories currently under military occupation',
+  };
 }
 
 /**
@@ -105,6 +157,7 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
   let neutral = 0;
   let occupiedCount = 0;
   let axisOccupiedCount = 0;
+  let vichyCount = 0;
 
   for (const c of ELIGIBLE_COUNTRIES) {
     // Deduplicate territories prior to historical partition
@@ -113,12 +166,14 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
 
     const ph = getCountryPhaseAtDay(c, keyDay);
     const axisOcc = isAxisMilitaryOccupier(ph.occupier);
+    const isVichy = ph.occupier === 'vichy';
     if (ph.occupier) occupiedCount++;
     if (axisOcc) axisOccupiedCount++;
+    if (isVichy) vichyCount++;
 
     if (ph.alignment === 'allied') {
       allied++;
-    } else if (axisOcc || ph.alignment === 'axis' || ph.alignment === 'axis_cobelligerent') {
+    } else if (axisOcc || isVichy || ph.alignment === 'axis' || ph.alignment === 'axis_cobelligerent') {
       axis++;
     } else if (c.id === '643' || ph.alignment === 'soviet' || ph.occupier === 'ussr') {
       soviet++;
@@ -168,6 +223,7 @@ export function computeGlobalWarSnapshot(day: number): GlobalWarSnapshot {
     neutral,
     occupiedCount,
     axisOccupiedCount,
+    vichyCount,
     totalNations: Math.max(1, allied + axis + soviet + neutral),
     axisUnits,
     alliedUnits,
