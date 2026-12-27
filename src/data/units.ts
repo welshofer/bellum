@@ -532,7 +532,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
     description: 'Launched Operation Dragoon in southern France (Aug 15, 1944), liberating Marseille, Toulon, Lyon, and Alsace before crossing the Rhine into southern Germany and Austria.',
     classroomNote: 'Operation Dragoon captured the giant ports of Marseille and Toulon—which soon supplied a third of all Allied fuel and ammo in France!',
     waypoints: [
-      { date: '1944-07-15', lon: 11.5, lat: 40.5, status: 'staging', note: 'Staging in Corsica & Naples for Southern France' },
+      { date: '1944-07-15', lon: 9.0, lat: 42.1, status: 'staging', note: 'Staging in Corsica & Naples for Southern France' },
       { date: '1944-08-15', lon: 6.50, lat: 43.30, status: 'attacking', note: 'OPERATION DRAGOON amphibious landings on French Riviera!' },
       { date: '1944-09-03', lon: 4.83, lat: 45.76, status: 'attacking', note: 'Liberates Lyon — racing up Rhône Valley' },
       { date: '1944-11-23', lon: 7.75, lat: 48.58, status: 'attacking', note: 'Free French liberate Strasbourg on the Rhine!' },

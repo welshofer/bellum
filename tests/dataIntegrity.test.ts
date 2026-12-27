@@ -860,4 +860,29 @@ describe('historical dataset integrity', () => {
     assert.match(src, /51st original founding member/);
     assert.match(src, /October 24, 1945/);
   });
+
+  it('geolocates split post-war events accurately and fixes Trinity, Iron Curtain, Dragoon, and Spain arrow (Loop 227)', () => {
+    // Negative control: composite post-war pins are replaced by 4 distinct geolocated events
+    assert.equal(BATTLE_EVENTS.find((b) => b.id === 'ev-indonesia-vietnam-1945'), undefined);
+    assert.equal(BATTLE_EVENTS.find((b) => b.id === 'ev-tokyo-trials-korea'), undefined);
+
+    const indo = BATTLE_EVENTS.find((b) => b.id === 'ev-indonesia-independence-1945')!;
+    const viet = BATTLE_EVENTS.find((b) => b.id === 'ev-vietnam-independence-1945')!;
+    const korea = BATTLE_EVENTS.find((b) => b.id === 'ev-korea-38th-parallel-1945')!;
+    const tokyo = BATTLE_EVENTS.find((b) => b.id === 'ev-tokyo-trials-1946')!;
+    assert.ok(indo && viet && korea && tokyo);
+    assert.ok(indo.lat < 0, 'Indonesia pin must be at Jakarta in Southern Hemisphere');
+    assert.ok(viet.lat > 20, 'Vietnam pin must be at Hanoi (>20°N)');
+    assert.equal(korea.lat, 38.0);
+    assert.ok(tokyo.lon > 139 && tokyo.lat > 35, 'Tokyo Trials pin must be geolocated in Tokyo');
+
+    assert.equal(BATTLE_EVENTS.find((b) => b.id === 'ev-trinity-test-1945')!.endDate, '1945-07-24');
+    assert.match(BATTLE_EVENTS.find((b) => b.id === 'ev-iron-curtain')!.summary, /Fulton, Missouri/i);
+
+    const dragoon = MILITARY_UNITS.find((u) => u.id === 'us-7-fr-1-dragoon')!;
+    assert.deepEqual([dragoon.waypoints[0].lon, dragoon.waypoints[0].lat], [9.0, 42.1]);
+
+    const spain = FORCE_ARROWS.find((a) => a.id === 'arrow-spain-1936')!;
+    assert.match(spain.description, /Barcelona.*Jan 1939.*Madrid.*Mar 1939/i);
+  });
 });
