@@ -403,8 +403,36 @@ export function resolveBattleMarkerStyle(
 }
 
 /**
- * Draws global battle & turning-point starbursts, political diamonds, atomic glows, and deconflicted labels
- * in 3-tier z-order: faded recent -> active -> selected.
+ * Traces either a 45°-rotated diplomatic diamond for political summits/treaties
+ * or a 16-vertex starburst for military, naval, air, and atomic battles.
+ */
+export function traceBattleMarkerShape(
+  ctx: Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'closePath'>,
+  type: BattleEvent['type'],
+  r: number
+): void {
+  ctx.beginPath();
+  if (type === 'political') {
+    const d = r * 1.18;
+    ctx.moveTo(0, -d);
+    ctx.lineTo(d, 0);
+    ctx.lineTo(0, d);
+    ctx.lineTo(-d, 0);
+    ctx.closePath();
+    return;
+  }
+  for (let i = 0; i < 16; i++) {
+    const rad = i % 2 === 0 ? r * 1.25 : r * 0.58;
+    const a = (i * Math.PI) / 8;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Draws global battle & turning-point starbursts, 45°-rotated diplomatic diamonds, atomic glows,
+ * elevation drop shadows, and deconflicted labels in 3-tier z-order: faded recent -> active -> selected.
  */
 export function drawBattleMarkers({
   ctx,
@@ -501,24 +529,33 @@ export function drawBattleMarkers({
     }
 
     const r = ev.importance === 3 ? 8.5 : 6.8;
-    ctx.beginPath();
-    if (ev.type === 'political') {
-      ctx.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-    } else {
-      for (let i = 0; i < 16; i++) {
-        const rad = i % 2 === 0 ? r * 1.25 : r * 0.58;
-        const a = (i * Math.PI) / 8;
-        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      }
-      ctx.closePath();
-    }
+    // Soft elevation drop shadow lifts markers cleanly off busy frontlines and terrain relief
+    ctx.save();
+    ctx.translate(1.2, 1.6);
+    traceBattleMarkerShape(ctx, ev.type, r);
+    ctx.fillStyle = 'rgba(5, 9, 15, 0.55)';
+    ctx.fill();
+    ctx.restore();
 
+    traceBattleMarkerShape(ctx, ev.type, r);
     ctx.fillStyle = style.fill;
     ctx.fill();
     ctx.strokeStyle = isSelected ? '#ffffff' : '#0b1017';
     ctx.lineWidth = isSelected ? 2.2 : 1.3;
     ctx.stroke();
+
+    if (ev.type === 'political') {
+      const innerD = r * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(0, -innerD);
+      ctx.lineTo(innerD, 0);
+      ctx.lineTo(0, innerD);
+      ctx.lineTo(-innerD, 0);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(255, 246, 206, 0.85)';
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+    }
 
     if (active && showPill[idx]) {
       ctx.font = '700 9.5px "Inter", sans-serif';
