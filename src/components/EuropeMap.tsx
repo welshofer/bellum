@@ -1432,7 +1432,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       // LAYER C: CRISP VECTOR POST-WAR ZONES, BORDERS, RIVERS, IRON CURTAIN & 38TH PARALLEL
       // (Always razor-sharp vector strokes at ANY zoom level!)
       // ------------------------------------------------------------------
-      const winterSeason = ly.seasons ? getNorthernWinterIntensity(day) : null;
+      const [viewCenterLon, viewCenterLat] = invertGlobal(
+        (sz.width / 2 - t.x) / k,
+        (sz.height / 2 - t.y) / k
+      );
+      const winterSeason = ly.seasons
+        ? getNorthernWinterIntensity(day, viewCenterLon, viewCenterLat)
+        : null;
       const winterSnowBand =
         winterSeason && winterSeason.intensity > 0.03
           ? (() => {
@@ -2015,7 +2021,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         const winter = winterSeason;
         {
           ctx.save();
-          ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+          ctx.font = '600 10px "IBM Plex Mono", monospace';
           const pillTxt = `❄ ${winter.label}`;
           const tw = measureCached(ctx, pillTxt) + 18;
           const px = sz.width / 2 - tw / 2;
