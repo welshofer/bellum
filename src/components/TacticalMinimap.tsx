@@ -19,6 +19,7 @@ interface TacticalMinimapProps {
   viewportNotifyRef?: React.MutableRefObject<(() => void) | null>;
   onNavigateToLonLat: (lon: number, lat: number) => void;
   leftSidebarOpen: boolean;
+  leftPx?: number;
   telemetryOpen: boolean;
   telemetryHeight?: number;
   bottomClearancePx?: number;
@@ -83,6 +84,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   viewportNotifyRef,
   onNavigateToLonLat,
   leftSidebarOpen,
+  leftPx,
   telemetryOpen,
   telemetryHeight = 0,
   bottomClearancePx = 128,
@@ -249,7 +251,12 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   const bottomPx = telemetryOpen
     ? bottomClearancePx + Math.max(122, telemetryHeight) + 12
     : bottomClearancePx;
-  const leftStyle = leftSidebarOpen ? '326px' : '12px';
+  const leftStyle =
+    typeof leftPx === 'number' && Number.isFinite(leftPx)
+      ? `${leftPx}px`
+      : leftSidebarOpen
+      ? '326px'
+      : '12px';
 
   return (
     <div

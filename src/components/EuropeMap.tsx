@@ -57,6 +57,7 @@ import {
 
 const MAX_RULER_POINTS = 25;
 import { HitTarget, drawWorldMilitaryOverlays } from '../map/drawOverlays';
+import { computeMapChromeLayout } from '../utils/hudLayout';
 import {
   clampTooltipPosition,
   consumePointerClick,
@@ -315,6 +316,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     rightPanelVisible,
     telemetryOpen,
     telemetryHeight,
+    bottomClearancePx,
     showAxisPeak,
     ghostBenchmark,
     trackedUnitId,
@@ -346,6 +348,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     rightPanelVisible,
     telemetryOpen,
     telemetryHeight,
+    bottomClearancePx,
     showAxisPeak,
     ghostBenchmark,
     trackedUnitId,
@@ -369,6 +372,29 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
+  const chromeLayout = useMemo(
+    () =>
+      computeMapChromeLayout({
+        viewportWidth: size.width,
+        leftPanelVisible,
+        rightPanelVisible,
+        presentationMode,
+        telemetryOpen,
+        telemetryHeight,
+        bottomClearancePx,
+        winterPillTopPx,
+      }),
+    [
+      size.width,
+      leftPanelVisible,
+      rightPanelVisible,
+      presentationMode,
+      telemetryOpen,
+      telemetryHeight,
+      bottomClearancePx,
+      winterPillTopPx,
+    ]
+  );
 
   useEffect(() => {
     if (!rulerActive) setRulerPoints([]);
@@ -2433,16 +2459,21 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     el.style.display = 'block';
     const liveW = el.offsetWidth > 0 ? el.offsetWidth : 276;
     const liveH = el.offsetHeight > 0 ? el.offsetHeight : 104;
-    const desktopHud = sz.width >= 1024;
+    const tooltipChrome = computeMapChromeLayout({
+      viewportWidth: sz.width,
+      leftPanelVisible: st.leftPanelVisible,
+      rightPanelVisible: st.rightPanelVisible,
+      presentationMode: st.presentationMode,
+      telemetryOpen: st.telemetryOpen,
+      telemetryHeight: st.telemetryHeight,
+      bottomClearancePx: st.bottomClearancePx,
+      winterPillTopPx: st.winterPillTopPx,
+    });
     const insets = {
       top: 60,
-      left: desktopHud && st.leftPanelVisible && !st.presentationMode ? 324 : 12,
-      right: desktopHud && st.rightPanelVisible ? 364 : 12,
-      bottom: st.presentationMode
-        ? 124
-        : st.telemetryOpen
-        ? 126 + Math.max(122, st.telemetryHeight) + 12
-        : 124,
+      left: tooltipChrome.isDesktopHud && st.leftPanelVisible && !st.presentationMode ? 324 : 12,
+      right: tooltipChrome.isDesktopHud && st.rightPanelVisible ? 364 : 12,
+      bottom: tooltipChrome.tooltipBottomPx,
     };
     const { tx, ty } = clampTooltipPosition(info.x, info.y, sz.width, sz.height, liveW, liveH, insets);
     el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
@@ -2779,9 +2810,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       {/* Interactive Geodesic Ruler & WWII Operational Range Readout */}
       {rulerActive && (
         <div
-          className={`war-panel absolute top-16 z-30 w-[290px] rounded-xl p-3 border border-[#ffd666]/50 space-y-2 transition-all ${
-            rightPanelVisible ? 'right-[366px]' : 'right-4'
-          }`}
+          style={{ right: `${chromeLayout.toolHudRightPx}px` }}
+          className="war-panel absolute top-16 z-30 w-[290px] max-w-[calc(100vw-24px)] rounded-xl p-3 border border-[#ffd666]/50 space-y-2 transition-all"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -2882,9 +2912,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       {/* Classroom Map Pin Annotation Studio */}
       {annotateActive && !rulerActive && (
         <div
-          className={`war-panel absolute top-16 z-30 w-[290px] rounded-xl p-3 border border-[#d4a857]/55 space-y-2.5 transition-all ${
-            rightPanelVisible ? 'right-[366px]' : 'right-4'
-          }`}
+          style={{ right: `${chromeLayout.toolHudRightPx}px` }}
+          className="war-panel absolute top-16 z-30 w-[290px] max-w-[calc(100vw-24px)] rounded-xl p-3 border border-[#d4a857]/55 space-y-2.5 transition-all"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -3145,10 +3174,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         <div
           ref={perfHudRef}
           aria-live="off"
-          style={{ left: leftPanelVisible && !presentationMode ? '328px' : '12px' }}
-          className={`pointer-events-none absolute ${
-            showAxisPeak ? 'top-[126px]' : trackedUnitId || presentationMode ? 'top-[104px]' : 'top-16'
-          } z-30 rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/92 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md transition-all`}
+          style={{
+            left: `${chromeLayout.perfHudLeftPx}px`,
+            top: `${chromeLayout.perfHudTopPx}px`,
+          }}
+          className="pointer-events-none absolute z-30 max-w-[calc(100vw-24px)] truncate rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/92 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md transition-all"
         >
           PERF · MEASURING ENGINE...
         </div>
@@ -3161,6 +3191,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         viewportNotifyRef={minimapNotifyRef}
         onNavigateToLonLat={handlePanToLonLat}
         leftSidebarOpen={leftPanelVisible && !presentationMode}
+        leftPx={chromeLayout.minimapLeftPx}
         telemetryOpen={telemetryOpen}
         telemetryHeight={telemetryHeight}
         bottomClearancePx={bottomClearancePx}
@@ -3169,57 +3200,57 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       />
 
       {/* Dynamic Cartographic Scale Bar, Compass Rose & Cursor Lat/Lon Readout */}
-      <div
-        style={{
-          bottom: `${presentationMode ? bottomClearancePx : telemetryOpen ? bottomClearancePx + Math.max(122, telemetryHeight) + 12 : bottomClearancePx}px`,
-        }}
-        className={`hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200 ${
-          rightPanelVisible ? 'right-[412px]' : 'right-16'
-        }`}
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          className="text-[#d4a857] shrink-0"
+      {chromeLayout.showScaleBar && (
+        <div
+          style={{
+            bottom: `${chromeLayout.controlsBottomPx}px`,
+            right: `${chromeLayout.scaleBarRightPx}px`,
+          }}
+          className="hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200"
         >
-          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
-          <polygon points="12,3 14.3,12 12,10.5 9.7,12" fill="#f3d28e" />
-          <polygon points="12,21 14.3,12 12,13.5 9.7,12" fill="currentColor" fillOpacity="0.45" />
-          <text x="12" y="2.4" textAnchor="middle" fontSize="4.2" fill="#f3d28e" fontFamily="monospace">N</text>
-        </svg>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="text-[#d4a857] shrink-0"
+          >
+            <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+            <polygon points="12,3 14.3,12 12,10.5 9.7,12" fill="#f3d28e" />
+            <polygon points="12,21 14.3,12 12,13.5 9.7,12" fill="currentColor" fillOpacity="0.45" />
+            <text x="12" y="2.4" textAnchor="middle" fontSize="4.2" fill="#f3d28e" fontFamily="monospace">N</text>
+          </svg>
 
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-1.5">
-            <div
-              ref={scaleBarLineRef}
-              style={{ width: '76px' }}
-              className="h-1.5 border-x border-b border-[#e8c67a] bg-gradient-to-r from-[#d4a857]/40 to-transparent"
-            />
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-1.5">
+              <div
+                ref={scaleBarLineRef}
+                style={{ width: '76px' }}
+                className="h-1.5 border-x border-b border-[#e8c67a] bg-gradient-to-r from-[#d4a857]/40 to-transparent"
+              />
+              <span
+                ref={scaleBarTextRef}
+                className="font-mono-tech text-[9.5px] text-[#e8dfcd] whitespace-nowrap"
+              >
+                1,000 km · 621 mi
+              </span>
+            </div>
             <span
-              ref={scaleBarTextRef}
-              className="font-mono-tech text-[9.5px] text-[#e8dfcd] whitespace-nowrap"
+              ref={coordReadoutRef}
+              className="font-mono-tech text-[9px] text-[#8ea0b5] tracking-wide"
             >
-              1,000 km · 621 mi
+              48.86°N  2.35°E
             </span>
           </div>
-          <span
-            ref={coordReadoutRef}
-            className="font-mono-tech text-[9px] text-[#8ea0b5] tracking-wide"
-          >
-            48.86°N  2.35°E
-          </span>
         </div>
-      </div>
+      )}
 
       <div
         style={{
-          bottom: `${presentationMode ? bottomClearancePx : telemetryOpen ? bottomClearancePx + Math.max(122, telemetryHeight) + 12 : bottomClearancePx}px`,
+          bottom: `${chromeLayout.controlsBottomPx}px`,
+          right: `${chromeLayout.zoomRightPx}px`,
         }}
-        className={`absolute z-20 flex flex-col gap-1.5 transition-all duration-200 ${
-          rightPanelVisible ? 'right-[364px]' : 'right-4'
-        }`}
+        className="absolute z-20 flex flex-col gap-1.5 transition-all duration-200"
       >
         {onToggleAnnotate && (
           <button

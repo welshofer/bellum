@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   TopHudState,
   computeBottomDockOffsets,
+  computeMapChromeLayout,
   computeSlidePresenterInsets,
   computeStoryCardInsets,
   computeTopHudOffsets,
@@ -646,4 +647,97 @@ test('uses 100dvh viewport sizing with 100vh fallback, TimelineBar safe-area-ins
   );
   assert.match(ebSrc, /min-h-viewport[\s\S]*?overflow-y-auto/);
   assert.doesNotMatch(ebSrc, /className="w-screen h-screen bg-\[#0a1017\]/);
+});
+
+test('computes collision-free responsive map chrome across 390px-1440px, tracks winterPillTopPx, and wires bottomClearancePx to tooltip clamping (Loop 202)', () => {
+  // Mobile (390px): compact margins, Scale Bar hidden, overlay sidebars do not shove controls
+  const mobile = computeMapChromeLayout({
+    viewportWidth: 390,
+    leftPanelVisible: true,
+    rightPanelVisible: true,
+    presentationMode: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    bottomClearancePx: 148,
+    winterPillTopPx: 112,
+  });
+  assert.equal(mobile.isDesktopHud, false);
+  assert.equal(mobile.toolHudRightPx, 16);
+  assert.equal(mobile.zoomRightPx, 16);
+  assert.equal(mobile.perfHudLeftPx, 12);
+  assert.equal(mobile.perfHudTopPx, 112);
+  assert.equal(mobile.showScaleBar, false);
+  assert.equal(mobile.tooltipBottomPx, 148);
+
+  // Tablet (768px) with overlay right sidebar open: minimap stays at 12px, right chrome stays at 16px/64px, scale bar clears minimap
+  const tablet = computeMapChromeLayout({
+    viewportWidth: 768,
+    leftPanelVisible: false,
+    rightPanelVisible: true,
+    presentationMode: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    bottomClearancePx: 164,
+    winterPillTopPx: 140,
+  });
+  assert.equal(tablet.isDesktopHud, false);
+  assert.equal(tablet.minimapLeftPx, 12);
+  assert.equal(tablet.zoomRightPx, 16);
+  assert.equal(tablet.toolHudRightPx, 16);
+  assert.equal(tablet.showScaleBar, true);
+  assert.equal(tablet.tooltipBottomPx, 164);
+
+  // Compact laptop (1024px & 1100px) with BOTH sidebars open: hides Scale Bar to prevent overlapping TacticalMinimap
+  const laptop1024 = computeMapChromeLayout({
+    viewportWidth: 1024,
+    leftPanelVisible: true,
+    rightPanelVisible: true,
+    presentationMode: false,
+    telemetryOpen: true,
+    telemetryHeight: 150,
+    bottomClearancePx: 140,
+    winterPillTopPx: 186,
+  });
+  assert.equal(laptop1024.isDesktopHud, true);
+  assert.equal(laptop1024.minimapLeftPx, 326);
+  assert.equal(laptop1024.scaleBarRightPx, 412);
+  assert.equal(laptop1024.showScaleBar, false, '1024px with both sidebars must suppress Scale Bar rather than overlap Minimap');
+  assert.equal(laptop1024.perfHudTopPx, 186);
+  assert.equal(laptop1024.tooltipBottomPx, 140 + 150 + 12);
+
+  const laptop1100 = computeMapChromeLayout({
+    viewportWidth: 1100,
+    leftPanelVisible: true,
+    rightPanelVisible: true,
+    presentationMode: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    bottomClearancePx: 128,
+  });
+  assert.equal(laptop1100.showScaleBar, false);
+
+  // Desktop (1440px) with both sidebars open: full chrome visible without collision
+  const desktop = computeMapChromeLayout({
+    viewportWidth: 1440,
+    leftPanelVisible: true,
+    rightPanelVisible: true,
+    presentationMode: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    bottomClearancePx: 128,
+  });
+  assert.equal(desktop.showScaleBar, true);
+  assert.equal(desktop.minimapLeftPx, 326);
+  assert.equal(desktop.toolHudRightPx, 366);
+  assert.equal(desktop.zoomRightPx, 364);
+  assert.equal(desktop.scaleBarRightPx, 412);
+
+  const mapSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'),
+    'utf8'
+  );
+  assert.match(mapSrc, /computeMapChromeLayout\(/);
+  assert.match(mapSrc, /top:\s*`\$\{chromeLayout\.perfHudTopPx\}px`/);
+  assert.match(mapSrc, /bottom:\s*tooltipChrome\.tooltipBottomPx/);
+  assert.match(mapSrc, /leftPx=\{chromeLayout\.minimapLeftPx\}/);
 });

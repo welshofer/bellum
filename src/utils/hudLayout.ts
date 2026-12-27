@@ -53,6 +53,30 @@ export interface BottomDockOffsets {
   sidebarBottomPx: number;
 }
 
+export interface MapChromeLayoutInput {
+  viewportWidth: number;
+  leftPanelVisible: boolean;
+  rightPanelVisible: boolean;
+  presentationMode: boolean;
+  telemetryOpen: boolean;
+  telemetryHeight: number;
+  bottomClearancePx: number;
+  winterPillTopPx?: number;
+}
+
+export interface MapChromeLayout {
+  isDesktopHud: boolean;
+  minimapLeftPx: number;
+  perfHudLeftPx: number;
+  perfHudTopPx: number;
+  toolHudRightPx: number;
+  zoomRightPx: number;
+  scaleBarRightPx: number;
+  showScaleBar: boolean;
+  controlsBottomPx: number;
+  tooltipBottomPx: number;
+}
+
 export interface StoryCardInsets {
   leftPx: number;
   rightPx: number;
@@ -136,6 +160,64 @@ export function computeBottomDockOffsets(input: BottomDockOffsetInput): BottomDo
     mapControlBottomPx,
     storyCardBottomPx,
     sidebarBottomPx,
+  };
+}
+
+/**
+ * Computes collision-free horizontal/vertical positions and Scale Bar visibility for
+ * EuropeMap HUD chrome across phone, tablet (768-1023px), compact laptop (1024-1149px),
+ * and desktop (1150px+) viewports, including live TimelineBar clearance and winterPillTopPx.
+ */
+export function computeMapChromeLayout(input: MapChromeLayoutInput): MapChromeLayout {
+  const safeW =
+    Number.isFinite(input.viewportWidth) && input.viewportWidth > 0 ? input.viewportWidth : 1280;
+  const isDesktopHud = safeW >= 1024;
+  const effectiveLeft = isDesktopHud && input.leftPanelVisible && !input.presentationMode;
+  const effectiveRight = isDesktopHud && input.rightPanelVisible;
+
+  const baseBottom =
+    Number.isFinite(input.bottomClearancePx) && input.bottomClearancePx > 0
+      ? Math.max(124, Math.ceil(input.bottomClearancePx))
+      : 128;
+  const safeTelemetryH =
+    Number.isFinite(input.telemetryHeight) && input.telemetryHeight > 0
+      ? Math.ceil(input.telemetryHeight)
+      : 0;
+  const controlsBottomPx = input.presentationMode
+    ? baseBottom
+    : input.telemetryOpen
+    ? baseBottom + Math.max(122, safeTelemetryH) + 12
+    : baseBottom;
+
+  const minimapLeftPx = effectiveLeft ? 326 : 12;
+  const perfHudLeftPx = effectiveLeft ? 328 : 12;
+  const perfHudTopPx =
+    typeof input.winterPillTopPx === 'number' && Number.isFinite(input.winterPillTopPx)
+      ? Math.max(64, Math.round(input.winterPillTopPx))
+      : 64;
+
+  const zoomRightPx = effectiveRight ? 364 : 16;
+  const toolHudRightPx = effectiveRight ? 366 : 16;
+  const scaleBarRightPx = effectiveRight ? 412 : 64;
+
+  // Minimap renders at >=768px outside presentation mode (~180px wide + 10px margin).
+  // Require >=188px clear corridor between minimap right edge and scale bar anchor to prevent overlap.
+  const minimapVisible = safeW >= 768 && !input.presentationMode;
+  const leftOccupied = minimapVisible ? minimapLeftPx + 190 : 12;
+  const availableForScaleBar = safeW - leftOccupied - scaleBarRightPx;
+  const showScaleBar = safeW >= 640 && availableForScaleBar >= 188;
+
+  return {
+    isDesktopHud,
+    minimapLeftPx,
+    perfHudLeftPx,
+    perfHudTopPx,
+    toolHudRightPx,
+    zoomRightPx,
+    scaleBarRightPx,
+    showScaleBar,
+    controlsBottomPx,
+    tooltipBottomPx: controlsBottomPx,
   };
 }
 
