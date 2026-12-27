@@ -239,7 +239,7 @@ describe('historical entity cross-link relations', () => {
 
     // Mexico & South Africa surface key Allied campaigns; Brazil/Canada/Germany no longer pull false-positive battles
     const mexico = COUNTRIES.find((c) => c.id === '484')!;
-    assert.ok(getRelatedBattlesForCountry(mexico, 5).some((l) => l.id === 'b:ev-leyte-gulf'));
+    assert.ok(getRelatedBattlesForCountry(mexico, 5).some((l) => l.id === 'b:ev-manila-1945'));
     const southAfrica = COUNTRIES.find((c) => c.id === '710')!;
     assert.ok(getRelatedBattlesForCountry(southAfrica, 5).some((l) => l.id === 'b:ev-el-alamein'));
     const brazil = COUNTRIES.find((c) => c.id === '076')!;
@@ -278,5 +278,33 @@ describe('historical entity cross-link relations', () => {
       chinaLinks.some((l) => l.id === 'b:ev-ichigo-1944'),
       `Expected China to link to ev-ichigo-1944, got ${chinaLinks.map((l) => l.id).join(', ')}`
     );
+  });
+
+  it('fixes ahistorical Brazil/Mexico cross-links and links global strategic nations accurately (Loop 241)', () => {
+    // Brazil (FEB arrived Italy July 1944) links to Gothic Line & Battle of the Atlantic, NOT Monte Cassino (ended May 1944)
+    const brazil = COUNTRIES.find((c) => c.id === '076')!;
+    const brazilLinks = getRelatedBattlesForCountry(brazil, 10);
+    assert.ok(brazilLinks.some((l) => l.id === 'b:ev-gothic-line-1944'));
+    assert.ok(brazilLinks.some((l) => l.id === 'b:ev-black-may'));
+    assert.ok(!brazilLinks.some((l) => l.id === 'b:ev-cassino'), 'Brazil must not link to Monte Cassino');
+
+    // Mexico (201st Fighter Squadron fought Luzon/Manila 1945) links to Manila & Atlantic, NOT Leyte Gulf / Bataan
+    const mexico = COUNTRIES.find((c) => c.id === '484')!;
+    const mexicoLinks = getRelatedBattlesForCountry(mexico, 10);
+    assert.ok(mexicoLinks.some((l) => l.id === 'b:ev-manila-1945'));
+    assert.ok(mexicoLinks.some((l) => l.id === 'b:ev-black-may'));
+    assert.ok(!mexicoLinks.some((l) => l.id === 'b:ev-leyte-gulf'), 'Mexico must not link to Leyte Gulf');
+    assert.ok(!mexicoLinks.some((l) => l.id === 'b:ev-bataan-corregidor'), 'Mexico must not link to 1942 Bataan');
+
+    // Strategic global nations all resolve >=2 historically relevant events
+    for (const id of ['352', '304', '540', '148', '180', '862', '368', '760', '626', '591', '450', '642', '348', '688']) {
+      const c = COUNTRIES.find((x) => x.id === id)!;
+      const links = getRelatedBattlesForCountry(c, 5);
+      assert.ok(links.length >= 2, `Expected >=2 events for ${c.name} (${id}), got ${links.length}`);
+    }
+
+    // Negative controls: strict neutrals remain free of false-positive radius pulls
+    assert.equal(getRelatedBattlesForCountry(COUNTRIES.find((c) => c.id === '756')!, 5).length, 0);
+    assert.equal(getRelatedBattlesForCountry(COUNTRIES.find((c) => c.id === '792')!, 5).length, 0);
   });
 });
