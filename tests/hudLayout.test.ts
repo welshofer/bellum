@@ -855,3 +855,44 @@ test('computes container-width-aware TelemetryBar grid columns to prevent card h
   assert.match(tmSrc, /shrink-0 whitespace-nowrap/);
   assert.match(tmSrc, /PACIFIC CARRIERS/);
 });
+
+test('hides sidebars, TimelineBar footer landmark, TelemetryBar, minimap, and floating chrome under @media print while keeping canvas visible (Loop 205)', () => {
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+  const printIdx = cssSrc.indexOf('@media print');
+  assert.ok(printIdx > 0, 'index.css must define @media print');
+  const printBlock = cssSrc.slice(printIdx);
+  assert.match(printBlock, /\baside,/);
+  assert.match(printBlock, /\bfooter,/);
+  assert.match(printBlock, /\.no-print,/);
+  assert.match(printBlock, /print-color-adjust:\s*exact/);
+  assert.doesNotMatch(printBlock, /\bcanvas\b/);
+  assert.doesNotMatch(printBlock, /role="img"/);
+
+  const timelineSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  assert.match(timelineSrc, /<footer\s+ref=\{dockRef\}\s+aria-label="War timeline controls"/);
+  assert.match(timelineSrc, /no-print war-panel/);
+
+  const tmSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'),
+    'utf8'
+  );
+  assert.match(tmSrc, /className="no-print war-panel/);
+
+  const miniSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'),
+    'utf8'
+  );
+  assert.match(miniSrc, /className="no-print hidden md:block/);
+
+  const mapSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'),
+    'utf8'
+  );
+  assert.ok((mapSrc.match(/\bno-print\b/g) || []).length >= 6);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.ok((appSrc.match(/\bno-print\b/g) || []).length >= 6);
+});

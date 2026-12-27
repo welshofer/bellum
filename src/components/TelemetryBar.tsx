@@ -291,7 +291,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         right: !isCompact && rightSidebarOpen ? '366px' : '12px',
         bottom: `${bottomPx}px`,
       }}
-      className="war-panel absolute z-20 max-h-[45vh] overflow-y-auto rounded-xl px-3.5 py-2.5 transition-all"
+      className="no-print war-panel absolute z-20 max-h-[45vh] overflow-y-auto rounded-xl px-3.5 py-2.5 transition-all"
     >
       <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0 overflow-hidden">

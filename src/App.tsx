@@ -1439,7 +1439,7 @@ export function App() {
           role={shareToast.tone === 'error' ? 'alert' : 'status'}
           aria-live={shareToast.tone === 'error' ? 'assertive' : 'polite'}
           style={{ top: `${topHud.shareToastTopPx}px` }}
-          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-[45] max-w-[calc(100vw-24px)] truncate rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md transition-all ${
+          className={`no-print pointer-events-none absolute left-1/2 -translate-x-1/2 z-[45] max-w-[calc(100vw-24px)] truncate rounded-full border px-4 py-1.5 font-mono-tech text-[11px] shadow-2xl backdrop-blur-md transition-all ${
             shareToast.tone === 'error'
               ? 'border-[#ff7878]/65 bg-[#2a0f14]/94 text-[#ffd4d4]'
               : shareToast.tone === 'warn'
@@ -1455,7 +1455,7 @@ export function App() {
       {hasSpotlightBanner && (
         <div
           style={{ top: `${topHud.spotlightTopPx}px` }}
-          className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl transition-all"
+          className="no-print absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#d4a857]/55 bg-[#0e1726]/92 px-3 py-1 backdrop-blur-md shadow-xl transition-all"
         >
           <span className="font-mono-tech text-[10px] font-semibold text-[#f8db93] uppercase truncate">
             Spotlight: {FACTION_SPOTLIGHTS.find((f) => f.id === factionSpotlight)?.label}
@@ -1473,7 +1473,7 @@ export function App() {
       {hasTrackedUnitBanner && trackedUnit && (
         <div
           style={{ top: `${topHud.trackedUnitTopPx}px` }}
-          className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl transition-all"
+          className="no-print absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex items-center gap-2 rounded-full border border-[#78c4ff]/55 bg-[#0c1828]/92 px-3.5 py-1.5 backdrop-blur-md shadow-xl transition-all"
         >
           <Navigation className="w-3.5 h-3.5 text-[#78c4ff] animate-pulse shrink-0" />
           <span className="font-mono-tech text-[10.5px] font-semibold text-[#d8efff] truncate">
@@ -1494,7 +1494,7 @@ export function App() {
         return (
           <div
             style={{ top: `${topHud.ghostCompareTopPx}px` }}
-            className={`absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex flex-col items-center gap-1 rounded-2xl px-3 py-1.5 backdrop-blur-md shadow-xl transition-all border ${
+            className={`no-print absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex flex-col items-center gap-1 rounded-2xl px-3 py-1.5 backdrop-blur-md shadow-xl transition-all border ${
               isCb
                 ? 'border-[#ff9652]/55 bg-[#1e120a]/94'
                 : 'border-[#ff7a7d]/45 bg-[#1d0d12]/92'
@@ -1608,7 +1608,7 @@ export function App() {
       {hasPresentationBanner && (
         <div
           style={{ top: `${topHud.presentationTopPx}px` }}
-          className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-24px)] truncate rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl"
+          className="no-print pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-24px)] truncate rounded-full border border-[#d4a857]/40 bg-[#0c131d]/85 px-4 py-1.5 backdrop-blur-md shadow-xl"
         >
           <span className="font-mono-tech text-[10px] text-[#d4a857] uppercase tracking-wider mr-2">
             Ch. {activeChapter.number}
@@ -1646,7 +1646,7 @@ export function App() {
         return (
           <div
             style={{ top: `${topPx}px`, left: `${leftPx}px`, right: `${rightPx}px` }}
-            className="pointer-events-none absolute z-30 flex justify-center transition-all"
+            className="no-print pointer-events-none absolute z-30 flex justify-center transition-all"
           >
             <div
               role="region"
