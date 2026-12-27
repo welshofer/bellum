@@ -347,7 +347,7 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
   it('fixes TopBar overflow menu Tab close, ArrowUp last-item focus, modal focus handoff, and 2xl resize auto-close (USE-14)', () => {
     const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
     assert.match(topBarSrc, /menuInitialFocusRef\.current = e\.key === 'ArrowUp' \? 'last' : 'first'/);
-    assert.match(topBarSrc, /if \(e\.key === 'Tab'\)\s*\{\s*setToolsMenuOpen\(false\);\s*return;\s*\}/);
+    assert.match(topBarSrc, /if \(e\.key === 'Tab'\)\s*\{\s*toolsTriggerRef\.current\?\.focus\(\);\s*setToolsMenuOpen\(false\);\s*return;\s*\}/);
     assert.match(topBarSrc, /closeToolsMenu = useCallback\(\(returnFocusToTrigger = true\)/);
     assert.match(topBarSrc, /onToggleQuiz\(\);\s*closeToolsMenu\(false\);/);
     assert.match(topBarSrc, /if \(window\.innerWidth >= 1536\)\s*\{\s*setToolsMenuOpen\(false\);/);
@@ -561,5 +561,24 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     );
     assert.match(sidebarSrc, /\{cat\.label\} \(\{glossaryCounts\[cat\.id\]\}\)/);
     assert.match(sidebarSrc, /Jump to Ch\. \{linkedCh\.number\} →/);
+  });
+
+  it('hands focus synchronously to toolsTriggerRef before Quiz/Help/Tab close and traps Escape + focus inside Map Pin inline editor (Loop 255)', () => {
+    const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+    // Synchronous focus handback before opening Quiz/Help or Tab-closing so useFocusTrap never captures document.body
+    assert.match(topBarSrc, /toolsTriggerRef\.current\?\.focus\(\);\s*onToggleQuiz\(\);\s*closeToolsMenu\(false\);/);
+    assert.match(topBarSrc, /toolsTriggerRef\.current\?\.focus\(\);\s*onOpenHelp\(\);\s*closeToolsMenu\(false\);/);
+    assert.match(topBarSrc, /if \(e\.key === 'Tab'\)\s*\{\s*toolsTriggerRef\.current\?\.focus\(\);\s*setToolsMenuOpen\(false\);/);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    // Wrapper-level Escape trap with preventDefault + stopPropagation + closePinEditor focus restoration
+    assert.match(
+      mapSrc,
+      /onKeyDown=\{\(e\) => \{\s*if \(e\.key === 'Escape'\) \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*closePinEditor\(pin\.id\);/
+    );
+    assert.match(mapSrc, /editPinInputRef\.current\?\.focus\(\)/);
+    assert.match(mapSrc, /editPinBtnRefs\.current\[pinId\]\?\.focus\(\)/);
+    assert.match(mapSrc, /ref=\{editPinInputRef\}/);
+    assert.match(mapSrc, /editPinBtnRefs\.current\[pin\.id\] = el/);
   });
 });
