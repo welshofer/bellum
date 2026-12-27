@@ -218,8 +218,8 @@ describe('historical entity cross-link relations', () => {
     const northKorea = COUNTRIES.find((c) => c.id === '408')!;
     const nkLinks = getRelatedBattlesForCountry(northKorea, 5);
     assert.ok(
-      nkLinks.some((l) => l.id === 'b:ev-tokyo-trials-korea'),
-      `Expected Korea (North) to match ev-tokyo-trials-korea, got ${nkLinks.map((l) => l.id).join(', ')}`
+      nkLinks.some((l) => l.id === 'b:ev-korea-38th-parallel-1945'),
+      `Expected Korea (North) to match ev-korea-38th-parallel-1945, got ${nkLinks.map((l) => l.id).join(', ')}`
     );
     assert.ok(
       !nkLinks.some((l) => l.label.toLowerCase().includes('north africa')),

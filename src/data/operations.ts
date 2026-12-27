@@ -1286,7 +1286,7 @@ const EUROPEAN_BATTLE_EVENTS: BattleEvent[] = [
     importance: 3,
     theater: 'Post-War',
     commanders: 'Western Allies vs Soviet Bloc',
-    summary: 'As Soviet-backed regimes consolidate control across Eastern Europe and Germany remains partitioned into four zones, Winston Churchill warns that "an Iron Curtain has descended across the Continent."',
+    summary: 'Speaking at Westminster College in Fulton, Missouri on March 5, 1946—pointing to the hardened East–West divide running from Stettin on the Baltic to Trieste on the Adriatic—Winston Churchill warns that "an Iron Curtain has descended across the Continent."',
     whyItMatters: 'Connects the end of World War II directly to the 45-year Cold War that shaped the modern world.',
   },
 ];
