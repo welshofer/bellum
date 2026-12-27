@@ -12,6 +12,7 @@ import {
   recordPointerDown,
   recordPointerUp,
   resolveHistoricalPickPriority,
+  shouldRefreshHoveredTooltip,
 } from '../src/map/hitTest';
 import { HitTarget } from '../src/map/drawOverlays';
 import { PACIFIC_ISLAND_HIT_MIN_ZOOM } from '../src/map/drawEntities';
@@ -307,5 +308,68 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.match(mapSrc, /inAustria/);
     assert.match(overlaysSrc, /if \(!isPostWarEurope && countryId === '276' && bk\.ger1938Path\)/);
     assert.match(overlaysSrc, /if \(!isPostWarEurope && prePolPartition && countryId === '616' && bk\.pol1938Path\)/);
+  });
+
+  it('refreshes stationary hovered tooltips once per integer day during playback and suppresses during tools/flying (Loop 168)', () => {
+    assert.equal(
+      shouldRefreshHoveredTooltip({
+        pointerInside: true,
+        hasHoverPos: true,
+        isToolMode: false,
+        isFlying: false,
+        lastTooltipDay: 3200,
+        currentIntDay: 3201,
+      }),
+      true
+    );
+    // Negative controls: same day, outside canvas, tool mode, or active flyTo must skip refresh
+    assert.equal(
+      shouldRefreshHoveredTooltip({
+        pointerInside: true,
+        hasHoverPos: true,
+        isToolMode: false,
+        isFlying: false,
+        lastTooltipDay: 3201,
+        currentIntDay: 3201,
+      }),
+      false
+    );
+    assert.equal(
+      shouldRefreshHoveredTooltip({
+        pointerInside: false,
+        hasHoverPos: true,
+        isToolMode: false,
+        isFlying: false,
+        lastTooltipDay: 3200,
+        currentIntDay: 3201,
+      }),
+      false
+    );
+    assert.equal(
+      shouldRefreshHoveredTooltip({
+        pointerInside: true,
+        hasHoverPos: true,
+        isToolMode: true,
+        isFlying: false,
+        lastTooltipDay: 3200,
+        currentIntDay: 3201,
+      }),
+      false
+    );
+    assert.equal(
+      shouldRefreshHoveredTooltip({
+        pointerInside: true,
+        hasHoverPos: true,
+        isToolMode: false,
+        isFlying: true,
+        lastTooltipDay: 3200,
+        currentIntDay: 3201,
+      }),
+      false
+    );
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /shouldRefreshHoveredTooltip\(/);
+    assert.match(mapSrc, /evaluateHoverAtRef\.current\?\.\(/);
   });
 });
