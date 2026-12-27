@@ -204,6 +204,23 @@ export function resolvePresentationToggle(
 }
 
 /**
+ * Resolves the post-exit autoFollow and presentationMode state when leaving Story Mode.
+ * Preserves the caller's prior presentationMode when `restorePresentation` is true
+ * (e.g. a presenter who launched Story Mode from Presentation Mode returns to Presentation Mode).
+ */
+export function resolveStoryModeExitState(
+  prevAutoFollow: boolean,
+  prevPresentation: boolean,
+  currentPresentation: boolean,
+  restorePresentation: boolean
+): { nextAutoFollow: boolean; nextPresentationMode: boolean } {
+  return {
+    nextAutoFollow: prevAutoFollow,
+    nextPresentationMode: restorePresentation ? prevPresentation : currentPresentation,
+  };
+}
+
+/**
  * Formats polite screen-reader status announcements without flooding assistive tech at 15 Hz.
  * While playback is running, announces only chapter transitions; when paused, includes the exact date.
  */

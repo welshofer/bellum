@@ -45,6 +45,7 @@ import {
   formatLiveRegionAnnouncement,
   reconcileSidebarsForWidth,
   resolvePresentationToggle,
+  resolveStoryModeExitState,
   shouldAutoFollowChapter,
 } from './utils/hudLayout';
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
@@ -464,13 +465,22 @@ export function App() {
   );
 
   const prevAutoFollowBeforeStoryRef = useRef<boolean>(false);
+  const prevPresentationBeforeStoryRef = useRef<boolean>(false);
 
   const exitStoryMode = useCallback((alsoExitPresentation = true) => {
     setStoryMode(false);
     setIsPlaying(false);
-    setAutoFollow(prevAutoFollowBeforeStoryRef.current);
     if (alsoExitPresentation) {
-      setPresentationMode(false);
+      const restored = resolveStoryModeExitState(
+        prevAutoFollowBeforeStoryRef.current,
+        prevPresentationBeforeStoryRef.current,
+        false,
+        true
+      );
+      setAutoFollow(restored.nextAutoFollow);
+      setPresentationMode(restored.nextPresentationMode);
+    } else {
+      setAutoFollow(prevAutoFollowBeforeStoryRef.current);
     }
   }, []);
 
@@ -938,6 +948,7 @@ export function App() {
       return;
     }
     prevAutoFollowBeforeStoryRef.current = autoFollow;
+    prevPresentationBeforeStoryRef.current = presentationMode;
     const restartDay = resolvePlayStartDay(dayRef.current, false, activeChapter);
     if (restartDay !== null) {
       setDayBoth(restartDay);
@@ -954,13 +965,15 @@ export function App() {
     setSelected(null);
     setTrackedUnitId(null);
     setPresentingDeck(false);
+    setRulerActive(false);
+    setAnnotateActive(false);
     setQuizOpen(false);
     setTourOpen(false);
     setSpeedDaysPerSec(targetChapter.suggestedSpeed);
     flyTo(targetChapter.camera.center, targetChapter.camera.zoom, 'auto');
     setIsPlaying(true);
     playChapterChime();
-  }, [activeChapter, autoFollow, clearActiveDispatch, exitStoryMode, flyTo, setDayBoth, storyMode]);
+  }, [activeChapter, autoFollow, clearActiveDispatch, exitStoryMode, flyTo, presentationMode, setDayBoth, storyMode]);
 
   const handleTogglePlay = useCallback(() => {
     if (!isPlaying) {
