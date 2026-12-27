@@ -333,11 +333,12 @@ export const GLOBAL_MILITARY_UNITS: MilitaryUnit[] = [
     commander: 'Adm. Isoroku Yamamoto -> Takeo Kurita',
     strength: '72,000-ton Super-Battleship (World’s Largest — 18.1-inch guns)',
     theater: 'pacific',
-    startDate: '1942-06-01',
+    startDate: '1942-05-29',
     endDate: '1945-04-08',
     description: 'The heaviest, most powerfully armed battleship ever built—symbol of Imperial Japan’s naval pride. Fought at Leyte Gulf, then sent on a one-way suicide mission toward Okinawa without air cover and sunk by 386 U.S. carrier aircraft on April 7, 1945!',
     classroomNote: 'Yamato’s sinking proved forever that aircraft carriers—not giant battleships—ruled modern oceans.',
     waypoints: [
+      { date: '1942-05-29', lon: 132.4, lat: 34.0, status: 'moving', note: 'Departs Hashirajima anchorage with Main Body for Operation MI (Midway)' },
       { date: '1942-06-04', lon: 174.0, lat: 31.0, status: 'moving', note: 'Yamamoto’s flagship trailing Midway battle' },
       { date: '1943-02-01', lon: 151.8, lat: 7.4, status: 'staging', note: 'Truk Lagoon ("Gibraltar of the Pacific")' },
       { date: '1944-06-19', lon: 138.0, lat: 14.5, status: 'attacking', note: 'Battle of the Philippine Sea ("Great Marianas Turkey Shoot")' },
