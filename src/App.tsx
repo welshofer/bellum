@@ -602,6 +602,14 @@ export function App() {
     [openRightInspector]
   );
 
+  // When navigating to related entities inside InspectorPanel, ensure their map layer is visible
+  const handleSelectFromInspector = useCallback((entity: SelectedEntity) => {
+    setSelected(entity);
+    if (entity) {
+      setLayers((prev) => ensureLayerForEntity(prev, entity));
+    }
+  }, []);
+
   const handleSelectChapter = useCallback(
     (ch: ClassroomChapter) => {
       lastChapterIdRef.current = ch.id;
@@ -623,6 +631,7 @@ export function App() {
 
   const handleJumpToDate = useCallback(
     (dateStr: string, coords?: [number, number], zoom?: number) => {
+      setIsPlaying(false);
       if (dateStr) setDayBoth(parseDateToDay(dateStr));
       if (coords) {
         flyTo(coords, zoom ?? 2.8, 'custom');
@@ -698,6 +707,9 @@ export function App() {
 
   const handleInspectUnitFromOOB = useCallback(
     (u: MilitaryUnit, track = false) => {
+      if (!track) {
+        setIsPlaying(false);
+      }
       const live = sampleUnitAtDay(u, dayRef.current);
       if (live) {
         flyTo([live.lon, live.lat], 3.1, 'custom', track);
@@ -1273,7 +1285,7 @@ export function App() {
       <InspectorPanel
         currentDay={resolveInspectorDay(currentDay, rightPanelVisible)}
         selected={selected}
-        onSelect={setSelected}
+        onSelect={handleSelectFromInspector}
         activeChapter={activeChapter}
         onJumpToDate={handleJumpToDate}
         palette={palette}
