@@ -225,6 +225,31 @@ export function computeMapChromeLayout(input: MapChromeLayoutInput): MapChromeLa
   };
 }
 
+export interface TelemetryGridColsInput {
+  viewportWidth: number;
+  leftSidebarOpen: boolean;
+  rightSidebarOpen: boolean;
+  showCasualties: boolean;
+}
+
+/**
+ * Computes the sparkline grid column count for TelemetryBar from actual available width
+ * between open desktop sidebars rather than raw viewport breakpoints, preventing card
+ * header crush/overflow at 1024px-1199px when both sidebars are open.
+ */
+export function computeTelemetryGridCols(input: TelemetryGridColsInput): 1 | 2 | 3 | 4 {
+  const safeW =
+    Number.isFinite(input.viewportWidth) && input.viewportWidth > 0 ? input.viewportWidth : 1280;
+  const isCompact = safeW < 1024;
+  const leftInset = !isCompact && input.leftSidebarOpen ? 326 : 12;
+  const rightInset = !isCompact && input.rightSidebarOpen ? 366 : 12;
+  const availableWidth = Math.max(0, safeW - leftInset - rightInset);
+
+  if (availableWidth < 460) return 1;
+  if (availableWidth < 760) return 2;
+  return input.showCasualties ? 4 : 3;
+}
+
 /**
  * Computes viewport insets for StoryCaptionCard so it never collides with open
  * sidebars, a wrapped TimelineBar, or an expanded TelemetryBar, and clamps to
