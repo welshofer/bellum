@@ -23,7 +23,13 @@ import {
 import { resolveChapterForDay } from '../src/data/globalOperations';
 import { FORTIFICATIONS, KEY_CITIES, MAJOR_RIVERS, TERRAIN_ZONES } from '../src/data/fortifications';
 import { PACIFIC_ISLAND_NODES, getIslandStateAtDay } from '../src/data/pacificIslands';
-import { RELIEF_FEATURES, TACTICAL_LANDMARKS, getNorthernWinterIntensity } from '../src/data/terrainAndTactical';
+import {
+  RELIEF_FEATURES,
+  TACTICAL_ISLAND_CO_LOCATION_MIN_ZOOM,
+  TACTICAL_LANDMARKS,
+  getNorthernWinterIntensity,
+  shouldRenderTacticalLandmark,
+} from '../src/data/terrainAndTactical';
 import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../src/data/telemetry';
 import {
   GHOST_TRACK_IDS_BY_BENCHMARK,
@@ -932,5 +938,38 @@ describe('historical dataset integrity', () => {
     // 1943-44 & Feb 1945 European contexts
     assert.match(getNorthernWinterIntensity(parseDateToDay('1944-01-15'), 14.0, 42.0).label ?? '', /ITALY & DNIEPER/);
     assert.match(getNorthernWinterIntensity(parseDateToDay('1945-02-10'), 12.0, 51.0).label ?? '', /ODER & RHINELAND/);
+  });
+
+  it('separates co-located Pacific tactical landmarks from Pacific island nodes by requiring minZoom >= 5.0 (Loop 230)', () => {
+    let colocatedCount = 0;
+    for (const lm of TACTICAL_LANDMARKS) {
+      for (const isl of PACIFIC_ISLAND_NODES) {
+        const dLon = Math.abs((((lm.lon - isl.lon + 180) % 360) + 360) % 360 - 180);
+        const dLat = Math.abs(lm.lat - isl.lat);
+        if (Math.hypot(dLon, dLat) <= 0.25) {
+          colocatedCount++;
+          assert.ok(
+            lm.minZoom >= TACTICAL_ISLAND_CO_LOCATION_MIN_ZOOM,
+            `Co-located landmark ${lm.id} near ${isl.id} has minZoom=${lm.minZoom} < ${TACTICAL_ISLAND_CO_LOCATION_MIN_ZOOM}`
+          );
+        }
+      }
+    }
+    assert.ok(colocatedCount >= 6, `Expected >=6 co-located Pacific tactical landmark pairs, got ${colocatedCount}`);
+    // Negative control: non-co-located regional landmarks keep lower minZoom
+    const kohima = TACTICAL_LANDMARKS.find((l) => l.id === 'tac-kohima-court')!;
+    assert.ok(kohima.minZoom < TACTICAL_ISLAND_CO_LOCATION_MIN_ZOOM);
+
+    // Selected-entity exemption: unselected co-located Pacific landmarks stay hidden below minZoom,
+    // while actively selected landmarks still render at 1280px (k=5.075), 1024px (k=4.06), and 390px (k=1.60)
+    assert.equal(shouldRenderTacticalLandmark(3.6, 5.2, false), false);
+    assert.equal(shouldRenderTacticalLandmark(5.075, 5.2, false), false);
+    assert.equal(shouldRenderTacticalLandmark(5.2, 5.2, false), true);
+    assert.equal(shouldRenderTacticalLandmark(5.075, 5.2, true), true);
+    assert.equal(shouldRenderTacticalLandmark(4.06, 5.2, true), true);
+    assert.equal(shouldRenderTacticalLandmark(1.6, 5.2, true), true);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /if\s*\(!shouldRenderTacticalLandmark\(k,\s*item\.lm\.minZoom,\s*isLmSelected\)\)\s*continue;/);
   });
 });

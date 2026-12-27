@@ -126,6 +126,27 @@ export const RELIEF_FEATURES: ReliefFeature[] = [
   },
 ];
 
+/**
+ * Minimum zoom threshold enforced for tactical landmarks co-located within 0.25°
+ * of a Pacific island node so regional Pacific markers remain cleanly clickable
+ * without overlap until the user zooms into tactical island scale.
+ */
+export const TACTICAL_ISLAND_CO_LOCATION_MIN_ZOOM = 5.0;
+
+/**
+ * Determines whether a tactical landmark should render at the current canvas scale `k`.
+ * Unselected landmarks respect `minZoom` (preventing regional Pacific icon overlap),
+ * while an actively selected landmark (e.g., jumped to from Search, Inspector Relations,
+ * or a deep-link URL on <=1280px viewports) always renders its pin, halo, and pill.
+ */
+export function shouldRenderTacticalLandmark(
+  k: number,
+  minZoom: number,
+  isSelected: boolean
+): boolean {
+  return isSelected || k >= minZoom;
+}
+
 // Multi-Scale Tactical Zoom-In Landmarks (auto-fade in smoothly when zooming past zoom >= 4.4!)
 export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
   // NORMANDY (June–August 1944)
@@ -168,12 +189,12 @@ export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
 
   // BURMA-INDIA & PACIFIC ICONIC TACTICAL SITES
   { id: 'tac-kohima-court', name: 'Kohima Tennis Court', subtitle: 'Hand-to-hand mountain siege halting Japan’s invasion of India', lon: 94.10, lat: 25.67, startDate: '1944-04-04', endDate: '1944-06-25', minZoom: 3.5, kind: 'ridge' },
-  { id: 'tac-corregidor', name: 'Corregidor ("The Rock")', subtitle: 'Malinta Tunnel island fortress guarding Manila Bay', lon: 120.58, lat: 14.39, startDate: '1941-12-20', endDate: '1942-05-10', minZoom: 3.8, kind: 'fortress' },
-  { id: 'tac-henderson-field', name: 'Henderson Field (Guadalcanal)', subtitle: 'Cactus Air Force dirt strip anchoring the Australia lifeline', lon: 160.05, lat: -9.43, startDate: '1942-08-07', endDate: '1943-02-15', minZoom: 3.4, kind: 'dropzone' },
-  { id: 'tac-tinian-north', name: 'Tinian North Field', subtitle: '4 B-29 runways — busiest airfield on Earth & Enola Gay launch', lon: 145.63, lat: 15.07, startDate: '1944-08-15', endDate: '1945-09-02', minZoom: 3.5, kind: 'dropzone' },
-  { id: 'tac-battleship-row', name: 'Battleship Row / Ford Is.', subtitle: 'USS Arizona, Oklahoma & Pacific Fleet moorings', lon: 202.05, lat: 21.36, startDate: '1941-12-01', endDate: '1942-01-15', minZoom: 3.5, kind: 'harbor' },
-  { id: 'tac-suribachi', name: 'Mt. Suribachi', subtitle: 'U.S. Marines capture volcano & raise iconic flag Feb 23, 1945', lon: 141.29, lat: 24.75, startDate: '1945-02-19', endDate: '1945-03-26', minZoom: 3.5, kind: 'ridge' },
-  { id: 'tac-shuri-line', name: 'Shuri Defense Line', subtitle: 'Deep Okinawan tunnel fortress & Kamikaze defense', lon: 127.72, lat: 26.22, startDate: '1945-04-01', endDate: '1945-06-25', minZoom: 3.5, kind: 'fortress' },
+  { id: 'tac-corregidor', name: 'Corregidor ("The Rock")', subtitle: 'Malinta Tunnel island fortress guarding Manila Bay', lon: 120.58, lat: 14.39, startDate: '1941-12-20', endDate: '1942-05-10', minZoom: 5.2, kind: 'fortress' },
+  { id: 'tac-henderson-field', name: 'Henderson Field (Guadalcanal)', subtitle: 'Cactus Air Force dirt strip anchoring the Australia lifeline', lon: 160.05, lat: -9.43, startDate: '1942-08-07', endDate: '1943-02-15', minZoom: 5.2, kind: 'dropzone' },
+  { id: 'tac-tinian-north', name: 'Tinian North Field', subtitle: '4 B-29 runways — busiest airfield on Earth & Enola Gay launch', lon: 145.63, lat: 15.07, startDate: '1944-08-15', endDate: '1945-09-02', minZoom: 5.2, kind: 'dropzone' },
+  { id: 'tac-battleship-row', name: 'Battleship Row / Ford Is.', subtitle: 'USS Arizona, Oklahoma & Pacific Fleet moorings', lon: 202.05, lat: 21.36, startDate: '1941-12-01', endDate: '1942-01-15', minZoom: 5.2, kind: 'harbor' },
+  { id: 'tac-suribachi', name: 'Mt. Suribachi', subtitle: 'U.S. Marines capture volcano & raise iconic flag Feb 23, 1945', lon: 141.29, lat: 24.75, startDate: '1945-02-19', endDate: '1945-03-26', minZoom: 5.2, kind: 'ridge' },
+  { id: 'tac-shuri-line', name: 'Shuri Defense Line', subtitle: 'Deep Okinawan tunnel fortress & Kamikaze defense', lon: 127.72, lat: 26.22, startDate: '1945-04-01', endDate: '1945-06-25', minZoom: 5.2, kind: 'fortress' },
 ];
 
 export const PARSED_TACTICAL_LANDMARKS = TACTICAL_LANDMARKS.map((lm) => ({
