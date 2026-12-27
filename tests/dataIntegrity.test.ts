@@ -1067,4 +1067,25 @@ describe('historical dataset integrity', () => {
       assert.equal(sampleUnitAtDay(u, parseDateToDay('1944-06-06')), null, `${id} must be inactive on 1944-06-06`);
     }
   });
+
+  it('includes CCP 8th Route Army, 4th Indian Division, and Japanese Philippines/Okinawa/Iwo Jima armies (Loop 237)', () => {
+    const cases: [string, string, string][] = [
+      ['chn-8-route-army', 'china', '1940-08-20'],
+      ['ind-4-division-red-eagle', 'uk', '1941-03-27'],
+      ['jpn-14-area-army-philippines', 'japan', '1944-10-20'],
+      ['jpn-32-army-okinawa', 'japan', '1945-05-01'],
+      ['jpn-109-div-iwo-jima', 'japan', '1945-02-23'],
+    ];
+    for (const [id, faction, sampleDate] of cases) {
+      const u = MILITARY_UNITS.find((x) => x.id === id);
+      assert.ok(u, `Missing unit ${id}`);
+      assert.equal(u.faction, faction);
+      assert.ok(sampleUnitAtDay(u, parseDateToDay(sampleDate)), `${id} must be active on ${sampleDate}`);
+    }
+    // Negative controls: island garrison formations are inactive after their final surrender/destruction dates
+    const iwoUnit = MILITARY_UNITS.find((x) => x.id === 'jpn-109-div-iwo-jima')!;
+    const okinawaUnit = MILITARY_UNITS.find((x) => x.id === 'jpn-32-army-okinawa')!;
+    assert.equal(sampleUnitAtDay(iwoUnit, parseDateToDay('1945-03-27')), null);
+    assert.equal(sampleUnitAtDay(okinawaUnit, parseDateToDay('1945-06-23')), null);
+  });
 });
