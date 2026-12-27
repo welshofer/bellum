@@ -80,11 +80,11 @@ export const CHAPTER_PRIMARY_SOURCES: Record<string, PrimarySourceQuote> = {
   },
   'ch-09-kursk-italy-tarawa': {
     chapterId: 'ch-09-kursk-italy-tarawa',
-    quote: 'The Battle of Kursk broke the backbone of Hitler’s armored forces; from that point onward, the strategic initiative stayed firmly in Allied hands.',
-    speaker: 'Marshal Georgy Zhukov',
-    role: 'Deputy Supreme Commander, Red Army',
-    date: '1969 (Reflecting on Summer 1943)',
-    source: 'Reminiscences & Reflections on Kursk',
+    quote: 'We came here with hope and determination. We leave here, friends in fact, in spirit and in purpose.',
+    speaker: 'Franklin D. Roosevelt, Joseph Stalin & Winston S. Churchill',
+    role: 'Leaders of the Allied "Big Three"',
+    date: 'December 1, 1943',
+    source: 'Declaration of the Three Powers (Tehran Conference)',
   },
   'ch-10-imphal-saipan-dday': {
     chapterId: 'ch-10-imphal-saipan-dday',
@@ -211,7 +211,7 @@ export const WWII_GLOSSARY: GlossaryEntry[] = [
   {
     term: 'Potsdam Declaration',
     category: 'diplomacy',
-    definition: 'July 26, 1945 ultimatum issued by the U.S., UK, and China demanding Imperial Japan’s unconditional surrender or facing "prompt and utter destruction."',
+    definition: 'July 26, 1945 ultimatum issued by the U.S., UK, and China (later joined by the USSR on Aug 8) demanding the unconditional surrender of all Japanese armed forces or facing "prompt and utter destruction."',
   },
   {
     term: 'Manhattan Project',
@@ -246,7 +246,7 @@ export const WWII_GLOSSARY: GlossaryEntry[] = [
   {
     term: 'United Nations',
     category: 'postwar',
-    definition: 'Global intergovernmental organization chartered by 50 nations in San Francisco (June 1945) to replace the League of Nations and prevent future world wars through collective security.',
+    definition: 'Global intergovernmental organization chartered by 50 nations in San Francisco on June 26, 1945 (with Poland signing later as the 51st original founding member; entered into force October 24, 1945) to replace the League of Nations and uphold collective security.',
   },
   {
     term: 'Marshall Plan',

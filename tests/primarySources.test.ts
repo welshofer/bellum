@@ -18,8 +18,8 @@ describe('primary source historical quotes and WWII glossary', () => {
     }
     assert.equal(getPrimarySourceForChapter('non-existent'), null);
     const ch9Quote = getPrimarySourceForChapter('ch-09-kursk-italy-tarawa')!;
-    assert.match(ch9Quote.date, /1969/, 'Zhukov memoir quote must transparently disclose 1969 publication');
-    assert.match(ch9Quote.date, /Summer 1943/i);
+    assert.match(ch9Quote.date, /December 1, 1943/, 'Chapter 9 must use a contemporary 1943 primary source');
+    assert.match(ch9Quote.source, /Tehran Conference/i);
   });
 
   it('contains >=24 unique classroom-ready WWII glossary terms across all 5 categories with filter support (ATTR-13)', () => {

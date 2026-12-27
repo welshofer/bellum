@@ -848,4 +848,16 @@ describe('historical dataset integrity', () => {
     assert.match(sampleTelemetryAtDay(parseDateToDay('1944-06-18')).eraSummary, /15 fast carriers/i);
     assert.match(sampleTelemetryAtDay(parseDateToDay('1945-05-08')).eraSummary, /across the Pacific/i);
   });
+
+  it('uses a verified 1943 primary source for Chapter 9 and accurate Potsdam/UN glossary terms (Loop 226)', () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/data/primarySources.ts'), 'utf8');
+    // Chapter 9 must use verbatim Dec 1, 1943 Tehran Declaration (not 1969 memoir paraphrase)
+    assert.match(src, /We came here with hope and determination\. We leave here, friends in fact, in spirit and in purpose\./);
+    assert.match(src, /December 1, 1943/);
+    assert.doesNotMatch(src, /1969 \(Reflecting on Summer 1943\)/);
+    // Potsdam specifies Japanese armed forces & USSR adherence; UN notes 51st founding member Poland & Oct 24, 1945
+    assert.match(src, /unconditional surrender of all Japanese armed forces/);
+    assert.match(src, /51st original founding member/);
+    assert.match(src, /October 24, 1945/);
+  });
 });
