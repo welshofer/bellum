@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   ChevronLeft,
@@ -29,6 +29,15 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
   onTryQuiz,
 }) => {
   const [step, setStep] = useState(0);
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const rafId = window.requestAnimationFrame(() => {
+      dialogRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -75,11 +84,14 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
 
   return (
     <aside
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
+      aria-labelledby="quick-start-tour-title"
       aria-label="BELLUM Quick-Start Interactive Tour"
-      className="war-panel war-fade-in absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[410px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden"
+      className="war-panel war-fade-in absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[410px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-140px)] flex flex-col rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden focus:outline-none"
     >
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
+      <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
         <div className="flex items-center gap-2">
           <Sparkles className="w-3.5 h-3.5 text-[#f5cc74]" />
           <span className="font-mono-tech text-[10px] font-bold tracking-widest uppercase text-[#f5cc74]">
@@ -95,10 +107,10 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
         </button>
       </div>
 
-      <div className="p-4 space-y-3">
+      <div className="p-4 space-y-3 overflow-y-auto">
         <div className="flex items-center gap-2">
           {active.icon}
-          <h3 className="font-display text-sm font-bold text-[#f7f2e7]">
+          <h3 id="quick-start-tour-title" className="font-display text-sm font-bold text-[#f7f2e7]">
             {active.title}
           </h3>
         </div>

@@ -604,3 +604,18 @@ test('filters ModalErrorBoundary focusables via isElementFocusableInTree and res
   assert.match(ebSrc, /window\.cancelAnimationFrame\(this\.focusRafId\)/);
   assert.match(ebSrc, /componentWillUnmount\(\):\s*void\s*\{\s*this\.restorePreviousFocus\(\);/);
 });
+
+test('bounds QuickStartTour scroll height, focuses card on open/replay, and preserves step across temporary overlays (Loop 198)', () => {
+  const tourSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/QuickStartTour.tsx'),
+    'utf8'
+  );
+  assert.match(tourSrc, /max-h-\[calc\(100dvh-140px\)\]/);
+  assert.match(tourSrc, /overflow-y-auto/);
+  assert.match(tourSrc, /dialogRef\.current\?\.focus\(\)/);
+  assert.match(tourSrc, /aria-labelledby="quick-start-tour-title"/);
+  assert.match(tourSrc, /if \(!isOpen\) return null;/);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /\{tourOpen && \([\s\S]*?<LazyQuickStartTour[\s\S]*?isOpen=\{isTourVisible\}/);
+});

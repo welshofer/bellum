@@ -1696,8 +1696,8 @@ export function App() {
         </ModalErrorBoundary>
       )}
 
-      {/* Interactive First-Time Quick-Start Tour (Lazy Chunk) */}
-      {isTourVisible && (
+      {/* Interactive First-Time Quick-Start Tour (Lazy Chunk — stays mounted while tourOpen so step survives overlays) */}
+      {tourOpen && (
         <ModalErrorBoundary
           modalName="Quick-Start Tour"
           onClose={handleDismissTour}
@@ -1707,7 +1707,7 @@ export function App() {
           <Suspense fallback={null}>
             <LazyQuickStartTour
               key={modalRetryNonce.tour}
-              isOpen={true}
+              isOpen={isTourVisible}
               onDismiss={handleDismissTour}
               onTryDDay={() => {
                 setIsPlaying(false);
