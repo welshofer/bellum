@@ -5,7 +5,9 @@ import path from 'node:path';
 import { CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { resolveChapterForDay } from '../src/data/globalOperations';
 import {
+  TIMELINE_YEAR_TICKS,
   findAdjacentBattleEvent,
+  isMobileAnchorYear,
   resolveActiveSpeedOption,
   resolvePinTooltipAlign,
 } from '../src/components/TimelineBar';
@@ -239,4 +241,27 @@ test('clears stale War Dispatch toasts and dispatchPaused across manual jumps, s
     assert.ok(startIdx > 0, `Expected ${fnName} in App.tsx`);
     assert.match(appSrc.slice(startIdx, startIdx + 320), /clearActiveDispatch\(\)/, `${fnName} must clear activeDispatch and dispatchPaused`);
   }
+});
+
+test('includes 1937 on TimelineBar year ticks, preserves iconic mobile WWII anchor years, and enlarges pin hit targets (Loop 206)', () => {
+  assert.ok(
+    TIMELINE_YEAR_TICKS.includes(1937),
+    'Desktop year ticks must include 1937 (Second Sino-Japanese War)'
+  );
+  const mobileShown = TIMELINE_YEAR_TICKS.filter((yr) => isMobileAnchorYear(yr));
+  assert.deepEqual(
+    mobileShown,
+    [1939, 1941, 1943, 1945],
+    'Mobile timeline must explicitly display iconic WWII anchor years (alongside pinned 1931)'
+  );
+  // Negative control: intermediate years stay hidden below sm so mobile labels never overlap
+  for (const yr of [1934, 1936, 1937, 1938, 1940, 1942, 1944, 1946]) {
+    assert.equal(isMobileAnchorYear(yr), false, `${yr} should stay hidden on <640px mobile`);
+  }
+
+  const timelineSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  assert.match(timelineSrc, /min-w-\[20px\] min-h-\[20px\]/);
 });
