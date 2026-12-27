@@ -1049,4 +1049,22 @@ describe('historical dataset integrity', () => {
     assert.equal(MILITARY_UNITS.find((x) => x.id === 'allied-fusag-fortitude')!.theater, 'uk');
     assert.equal(MILITARY_UNITS.find((x) => x.id === 'uk-raf-fighter-cmd')!.theater, 'uk');
   });
+
+  it('includes 4 canonical WWII Italian military formations with accurate active windows (Loop 236)', () => {
+    const expected: [string, string, string][] = [
+      ['ita-10-army-libya', '1940-09-16', '1941-02-07'],
+      ['ita-132-ariete-armored', '1941-11-19', '1942-11-04'],
+      ['ita-8-army-armir', '1942-08-20', '1943-01-26'],
+      ['ita-regia-marina', '1940-11-11', '1943-09-10'],
+    ];
+    for (const [id, activeDate, lateDate] of expected) {
+      const u = MILITARY_UNITS.find((x) => x.id === id);
+      assert.ok(u, `Missing Italian formation ${id}`);
+      assert.equal(u.faction, 'italy');
+      assert.ok(sampleUnitAtDay(u, parseDateToDay(activeDate)), `${id} must be active on ${activeDate}`);
+      assert.ok(sampleUnitAtDay(u, parseDateToDay(lateDate)), `${id} must be active on ${lateDate}`);
+      // Negative control: wartime Axis Italian formations are inactive on D-Day (1944-06-06)
+      assert.equal(sampleUnitAtDay(u, parseDateToDay('1944-06-06')), null, `${id} must be inactive on 1944-06-06`);
+    }
+  });
 });
