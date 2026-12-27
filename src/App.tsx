@@ -100,6 +100,31 @@ const DEFAULT_LAYERS: LayerVisibility = {
 
 const CHAPTER_START_DAYS = CLASSROOM_CHAPTERS.map((ch) => parseDateToDay(ch.startDate));
 
+export interface BookmarkVisualPatch {
+  layers: LayerVisibility;
+  factionSpotlight: FactionSpotlight;
+  mapTheme: MapThemeId | undefined;
+  palette: CartographicPalette | undefined;
+}
+
+/**
+ * Resolves visual layer/spotlight/theme/palette state when applying a bookmark slide.
+ * Slides omitting `layers` or `factionSpotlight` (such as STARTER_LECTURE_DECK) reset
+ * cleanly to defaults instead of leaking a prior filter/spotlight, while omitting
+ * `mapTheme`/`palette` preserves the user's active theme/accessibility palette.
+ */
+export function resolveBookmarkVisualPatch(
+  bm: Pick<LessonBookmark, 'layers' | 'factionSpotlight' | 'mapTheme' | 'palette'>,
+  defaultLayers: LayerVisibility = DEFAULT_LAYERS
+): BookmarkVisualPatch {
+  return {
+    layers: bm.layers ? { ...bm.layers } : { ...defaultLayers },
+    factionSpotlight: bm.factionSpotlight ?? 'all',
+    mapTheme: bm.mapTheme,
+    palette: bm.palette,
+  };
+}
+
 export interface UnitTrackTogglePlan {
   nextTrackedId: string | null;
   targetCenter: [number, number] | null;
@@ -1015,17 +1040,14 @@ export function App() {
       setShowAxisPeak(bm.showAxisPeak);
       setGhostBenchmark(bm.ghostBenchmark);
       setShowTelemetry(bm.showTelemetry);
-      if (bm.layers) {
-        setLayers({ ...bm.layers });
+      const visualPatch = resolveBookmarkVisualPatch(bm, DEFAULT_LAYERS);
+      setLayers(visualPatch.layers);
+      setFactionSpotlight(visualPatch.factionSpotlight);
+      if (visualPatch.mapTheme) {
+        setMapTheme(visualPatch.mapTheme);
       }
-      if (bm.factionSpotlight) {
-        setFactionSpotlight(bm.factionSpotlight);
-      }
-      if (bm.mapTheme) {
-        setMapTheme(bm.mapTheme);
-      }
-      if (bm.palette) {
-        setPalette(bm.palette);
+      if (visualPatch.palette) {
+        setPalette(visualPatch.palette);
       }
     },
     [flyTo, setDayBoth]

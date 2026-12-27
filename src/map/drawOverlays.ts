@@ -221,8 +221,16 @@ export function drawWorldMilitaryOverlays({
       const { prePolPartition } = eraFlags;
       const drawCountryHighlight = (countryId: string) => {
         if (!isPostWarEurope && countryId === '276' && bk.ger1938Path) {
-          ctx.fill(bk.ger1938Path);
-          ctx.stroke(bk.ger1938Path);
+          if (bk.excludeAustriaClipPath) {
+            ctx.save();
+            ctx.clip(bk.excludeAustriaClipPath, 'evenodd');
+            ctx.fill(bk.ger1938Path);
+            ctx.stroke(bk.ger1938Path);
+            ctx.restore();
+          } else {
+            ctx.fill(bk.ger1938Path);
+            ctx.stroke(bk.ger1938Path);
+          }
           return;
         }
         if (!isPostWarEurope && prePolPartition && countryId === '616' && bk.pol1938Path) {

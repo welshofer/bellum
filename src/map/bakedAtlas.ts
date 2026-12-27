@@ -31,7 +31,7 @@ import {
 import { resolveCountryBaseFill } from '../utils/colors';
 import { createLazyEraCache } from '../utils/perfUtils';
 import { parseDateToDay } from '../utils/time';
-import { GLOBAL_D3_PROJ, projectGlobal } from './projection';
+import { GLOBAL_D3_PROJ, WORLD_H, WORLD_W, projectGlobal } from './projection';
 import { DDAY_BEACHES, HistoricalBorderEra, OCEAN_LABELS, resolveCanonicalTopoId } from './constants';
 import {
   buildGhostOutlinesByBenchmark,
@@ -181,6 +181,13 @@ export function buildBakedGlobalAtlas() {
 
   const germanyPath = countries.find((c) => c.id === '276')?.path2D || null;
   const austriaPath = countries.find((c) => c.id === '040')?.path2D || null;
+  let excludeAustriaClipPath: Path2D | null = null;
+  if (austriaPath) {
+    const clip = new Path2D();
+    clip.rect(0, 0, WORLD_W, WORLD_H);
+    clip.addPath(austriaPath);
+    excludeAustriaClipPath = clip;
+  }
   const switzerlandPath = countries.find((c) => c.id === '756')?.path2D || null;
   const italyPath = countries.find((c) => c.id === '380')?.path2D || null;
   const hungaryPath = countries.find((c) => c.id === '348')?.path2D || null;
@@ -412,6 +419,7 @@ export function buildBakedGlobalAtlas() {
     countriesByProfileId,
     germanyPath,
     austriaPath,
+    excludeAustriaClipPath,
     switzerlandPath,
     italyPath,
     hungaryPath,

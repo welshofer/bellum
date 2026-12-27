@@ -503,4 +503,20 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.match(mapSrc, /window\.addEventListener\('blur', onWindowBlur\)/);
     assert.match(mapSrc, /resetPointerTapState\(pointerTapRef\.current\)/);
   });
+
+  it('pre-bakes excludeAustriaClipPath and clips pre-V-E Germany highlight with evenodd rule so independent Austria is never painted over (Loop 254)', () => {
+    const atlasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+
+    // bakedAtlas constructs evenodd hole clip with outer world rect + austriaPath
+    assert.match(atlasSrc, /excludeAustriaClipPath:\s*Path2D\s*\|\s*null\s*=\s*null/);
+    assert.match(atlasSrc, /clip\.rect\(0, 0, WORLD_W, WORLD_H\);\s*clip\.addPath\(austriaPath\);/);
+    assert.match(atlasSrc, /austriaPath,\s*excludeAustriaClipPath,/);
+
+    // drawOverlays applies evenodd clip around ger1938Path fill & stroke inside save/restore
+    assert.match(
+      overlaysSrc,
+      /if \(!isPostWarEurope && countryId === '276' && bk\.ger1938Path\) \{\s*if \(bk\.excludeAustriaClipPath\) \{\s*ctx\.save\(\);\s*ctx\.clip\(bk\.excludeAustriaClipPath, 'evenodd'\);\s*ctx\.fill\(bk\.ger1938Path\);\s*ctx\.stroke\(bk\.ger1938Path\);\s*ctx\.restore\(\);/
+    );
+  });
 });

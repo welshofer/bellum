@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import {
   BOOKMARK_NOTE_MAX_LEN,
   LessonBookmark,
@@ -569,9 +570,79 @@ describe('lesson bookmarks & slide deck schema validation', () => {
 
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /layers:\s*\{\s*\.\.\.layers\s*\}/);
-    assert.match(appSrc, /if \(bm\.layers\)\s*\{\s*setLayers\(\{\s*\.\.\.bm\.layers\s*\}\);/);
-    assert.match(appSrc, /if \(bm\.factionSpotlight\)\s*\{\s*setFactionSpotlight\(bm\.factionSpotlight\);/);
-    assert.match(appSrc, /if \(bm\.mapTheme\)\s*\{\s*setMapTheme\(bm\.mapTheme\);/);
-    assert.match(appSrc, /if \(bm\.palette\)\s*\{\s*setPalette\(bm\.palette\);/);
+    assert.match(appSrc, /resolveBookmarkVisualPatch\(bm, DEFAULT_LAYERS\)/);
+    assert.match(appSrc, /setLayers\(visualPatch\.layers\);/);
+    assert.match(appSrc, /setFactionSpotlight\(visualPatch\.factionSpotlight\);/);
+    assert.match(appSrc, /if \(visualPatch\.mapTheme\)\s*\{\s*setMapTheme\(visualPatch\.mapTheme\);/);
+    assert.match(appSrc, /if \(visualPatch\.palette\)\s*\{\s*setPalette\(visualPatch\.palette\);/);
+  });
+
+  it('resets stale layers and factionSpotlight on starter slides while preserving saved visual fields in resolveBookmarkVisualPatch (Loop 254)', () => {
+    const req = createRequire(import.meta.url);
+    const esbuild = req('esbuild') as {
+      transformSync: (input: string, opts: { loader: string; format: string }) => { code: string };
+      stop?: () => Promise<void>;
+    };
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const match = appSrc.match(/export function resolveBookmarkVisualPatch\([\s\S]*?\n\}/);
+    assert.ok(match, 'Expected exported resolveBookmarkVisualPatch helper in src/App.tsx');
+    const js = esbuild.transformSync(match[0].replace(/^export\s+/, ''), {
+      loader: 'ts',
+      format: 'esm',
+    }).code;
+    esbuild.stop?.().catch(() => {});
+    const defaultLayers = {
+      political: true,
+      occupationShading: true,
+      frontlines: true,
+      units: true,
+      arrows: true,
+      fortifications: true,
+      airWar: true,
+      navalWar: true,
+      battles: true,
+      ukBuildup: true,
+      geography: true,
+      seasons: true,
+      labels: true,
+    };
+    const resolveBookmarkVisualPatch = new Function(
+      'DEFAULT_LAYERS',
+      `${js}\nreturn resolveBookmarkVisualPatch;`
+    )(defaultLayers) as (
+      bm: Pick<LessonBookmark, 'layers' | 'factionSpotlight' | 'mapTheme' | 'palette'>,
+      defs?: typeof defaultLayers
+    ) => {
+      layers: typeof defaultLayers;
+      factionSpotlight: string;
+      mapTheme?: string;
+      palette?: string;
+    };
+
+    // Starter lecture deck slide (omits layers/factionSpotlight/mapTheme/palette):
+    // resets layers to defaults & spotlight to 'all' without clobbering theme/palette
+    const starterPatch = resolveBookmarkVisualPatch(STARTER_LECTURE_DECK[0], defaultLayers);
+    assert.deepEqual(starterPatch.layers, defaultLayers);
+    assert.notEqual(starterPatch.layers, defaultLayers, 'Returned default layers must be freshly cloned');
+    assert.equal(starterPatch.factionSpotlight, 'all');
+    assert.equal(starterPatch.mapTheme, undefined);
+    assert.equal(starterPatch.palette, undefined);
+
+    // Negative control: bookmark with explicit visual state restores every saved field verbatim
+    const customLayers = { ...defaultLayers, airWar: false, navalWar: false };
+    const customPatch = resolveBookmarkVisualPatch(
+      {
+        layers: customLayers,
+        factionSpotlight: 'japan',
+        mapTheme: 'projector',
+        palette: 'colorblind',
+      },
+      defaultLayers
+    );
+    assert.deepEqual(customPatch.layers, customLayers);
+    assert.notEqual(customPatch.layers, customLayers);
+    assert.equal(customPatch.factionSpotlight, 'japan');
+    assert.equal(customPatch.mapTheme, 'projector');
+    assert.equal(customPatch.palette, 'colorblind');
   });
 });
