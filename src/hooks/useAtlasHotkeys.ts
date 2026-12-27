@@ -229,8 +229,26 @@ function classifyUnfilteredHotkeyAction(
   // Never intercept typing inside text inputs, textareas, selects, or contentEditable regions
   if (isEditableTarget(e.target)) return { type: 'none' };
 
-  // Suppress background atlas shortcuts while blocking modals are open
-  if (ctx.searchOpen || ctx.bookmarksOpen || ctx.helpOpen || ctx.quizOpen) return { type: 'none' };
+  // Suppress background atlas shortcuts while blocking modals are open,
+  // while still letting ?, B, and Q toggle-close their own active foreground dialog.
+  if (ctx.searchOpen || ctx.bookmarksOpen || ctx.helpOpen || ctx.quizOpen) {
+    if (ctx.helpOpen && !ctx.searchOpen && !ctx.bookmarksOpen && e.key === '?') {
+      return { type: 'toggle_help', preventDefault: true };
+    }
+    if (ctx.bookmarksOpen && !ctx.searchOpen && !ctx.helpOpen && e.key.toLowerCase() === 'b') {
+      return { type: 'toggle_bookmarks' };
+    }
+    if (
+      ctx.quizOpen &&
+      !ctx.searchOpen &&
+      !ctx.bookmarksOpen &&
+      !ctx.helpOpen &&
+      e.key.toLowerCase() === 'q'
+    ) {
+      return { type: 'toggle_quiz' };
+    }
+    return { type: 'none' };
+  }
 
   if (e.key === '/') {
     return { type: 'open_search', preventDefault: true };

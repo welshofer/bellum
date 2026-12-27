@@ -412,3 +412,50 @@ test('orders Escape innermost-first: z-50 Help over suspended z-40 Quiz, and act
     { type: 'escape', target: 'tracking' }
   );
 });
+
+test('allows ?, B, and Q toggle shortcuts to close their own active foreground modal outside editable inputs (Loop 193)', () => {
+  // Foreground modal closes on its own toggle shortcut
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: '?' }), { ...BASE_CTX, helpOpen: true }),
+    { type: 'toggle_help', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'b' }), { ...BASE_CTX, bookmarksOpen: true }),
+    { type: 'toggle_bookmarks' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'q' }), { ...BASE_CTX, quizOpen: true }),
+    { type: 'toggle_quiz' }
+  );
+
+  // Foreground z-50 Help over suspended z-40 Quiz allows ? to close Help, while Q stays suppressed
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: '?' }), { ...BASE_CTX, helpOpen: true, quizOpen: true }),
+    { type: 'toggle_help', preventDefault: true }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'q' }), { ...BASE_CTX, helpOpen: true, quizOpen: true }),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'q' }), { ...BASE_CTX, bookmarksOpen: true, quizOpen: true }),
+    { type: 'none' }
+  );
+
+  // Negative controls: editable inputs inside Bookmarks/Search suppress b/q/?, and other background keys stay blocked
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(
+      makeKey({ key: 'b', target: { tagName: 'INPUT', inputType: 'text' } }),
+      { ...BASE_CTX, bookmarksOpen: true }
+    ),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'f' }), { ...BASE_CTX, helpOpen: true }),
+    { type: 'none' }
+  );
+  assert.deepEqual(
+    resolveAtlasHotkeyAction(makeKey({ key: 'b' }), { ...BASE_CTX, quizOpen: true }),
+    { type: 'none' }
+  );
+});
