@@ -1,6 +1,10 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw, X } from 'lucide-react';
-import { FOCUSABLE_SELECTOR, resolveFocusTrapWrapTarget } from '../hooks/useFocusTrap';
+import {
+  FOCUSABLE_SELECTOR,
+  isElementFocusableInTree,
+  resolveFocusTrapWrapTarget,
+} from '../hooks/useFocusTrap';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -182,6 +186,8 @@ export class ModalErrorBoundary extends React.Component<
 > {
   private panelRef = React.createRef<HTMLDivElement>();
   private retryBtnRef = React.createRef<HTMLButtonElement>();
+  private previouslyFocused: HTMLElement | null = null;
+  private focusRafId = 0;
 
   constructor(props: ModalErrorBoundaryProps) {
     super(props);
@@ -200,20 +206,46 @@ export class ModalErrorBoundary extends React.Component<
     this.props.onErrorToast?.(`${this.props.modalName} failed to load — atlas session preserved`);
   }
 
+  private restorePreviousFocus = () => {
+    if (this.focusRafId) {
+      window.cancelAnimationFrame(this.focusRafId);
+      this.focusRafId = 0;
+    }
+    const prev = this.previouslyFocused;
+    this.previouslyFocused = null;
+    if (prev && prev.isConnected && typeof prev.focus === 'function') {
+      prev.focus();
+    }
+  };
+
   componentDidUpdate(_prevProps: ModalErrorBoundaryProps, prevState: ErrorBoundaryState): void {
     if (!prevState.hasError && this.state.hasError) {
-      window.requestAnimationFrame(() => {
+      this.previouslyFocused =
+        typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      this.focusRafId = window.requestAnimationFrame(() => {
+        this.focusRafId = 0;
         this.retryBtnRef.current?.focus();
       });
     }
   }
 
+  componentWillUnmount(): void {
+    this.restorePreviousFocus();
+  }
+
   handleRetry = () => {
+    if (this.focusRafId) {
+      window.cancelAnimationFrame(this.focusRafId);
+      this.focusRafId = 0;
+    }
     this.props.onRetry?.();
     this.setState({ hasError: false, errorMessage: '' });
   };
 
   handleClose = () => {
+    this.restorePreviousFocus();
     this.setState({ hasError: false, errorMessage: '' });
     this.props.onClose();
   };
@@ -228,7 +260,9 @@ export class ModalErrorBoundary extends React.Component<
     if (e.key === 'Tab') {
       const container = this.panelRef.current;
       if (!container) return;
-      const focusables = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      ).filter((el) => isElementFocusableInTree(el, container));
       if (focusables.length === 0) return;
       const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       const currentIdx = activeEl ? focusables.indexOf(activeEl) : -1;
