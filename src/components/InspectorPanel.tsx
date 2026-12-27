@@ -304,7 +304,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   return (
     <aside
       style={{ bottom: `${bottomClearancePx}px` }}
-      className="war-panel absolute top-16 right-3 z-20 w-[345px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden"
+      className="war-panel war-fade-in absolute top-16 right-3 z-20 w-[345px] max-w-[calc(100vw-24px)] rounded-xl flex flex-col overflow-hidden"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-[#d4a857]/20 bg-[#0d141f]/90">
