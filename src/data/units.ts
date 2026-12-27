@@ -1485,6 +1485,7 @@ export function computeProjectedHeadingDeg(dLon: number, dLat: number, latDeg: n
 }
 
 export function sampleUnitAtDay(unit: MilitaryUnit, day: number): SampledUnitState | null {
+  if (!Number.isFinite(day)) return null;
   const cached = UNIT_DAY_CACHE.get(unit.id);
   if (!cached) return null;
   if (day < cached.startDay || day > cached.endDay) return null;
