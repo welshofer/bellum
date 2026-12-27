@@ -87,7 +87,13 @@ import {
   shouldSkipStaticCanvasFrame,
 } from '../utils/perfUtils';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
-import { MapThemeId, getMapTheme } from '../utils/mapThemes';
+import {
+  GRATICULE_LAT_TICKS,
+  GRATICULE_LON_TICKS,
+  MapThemeId,
+  formatGraticuleDegree,
+  getMapTheme,
+} from '../utils/mapThemes';
 import { TacticalMinimap } from './TacticalMinimap';
 import {
   BLACK_PIT_END,
@@ -990,10 +996,22 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         ctx.translate(t.x + shift * k, t.y);
         ctx.scale(k, k);
 
-        // Graticule lines
+        // Graticule hierarchy: standard 20° mesh + accented Equator & Prime Meridian + dashed 180° Date Line
         ctx.strokeStyle = themeSpec.graticule;
-        ctx.lineWidth = 0.7 / k;
+        ctx.lineWidth = (0.7 * themeSpec.strokeBoost) / k;
         ctx.stroke(bk.graticulePath);
+
+        ctx.strokeStyle = themeSpec.graticuleMajor;
+        ctx.lineWidth = (1.05 * themeSpec.strokeBoost) / k;
+        ctx.stroke(bk.equatorPath);
+        ctx.stroke(bk.primeMeridianPath);
+
+        ctx.save();
+        ctx.strokeStyle = themeSpec.graticuleDateLine;
+        ctx.lineWidth = (1.15 * themeSpec.strokeBoost) / k;
+        ctx.setLineDash([5 / k, 4 / k]);
+        ctx.stroke(bk.dateLinePath);
+        ctx.restore();
 
         // GPU-accelerated world-space political base blit
         ctx.drawImage(worldBaseCanvasRef.current, 0, 0, WORLD_W, WORLD_H);
@@ -2210,6 +2228,66 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         ) {
           frameHasAnimations = true;
         }
+      }
+
+      // Subtle viewport-edge geographic degree ticks along open margins
+      if (!stateRef.current.presentationMode && sz.width >= 640) {
+        const tickLeftX =
+          sz.width >= 1024 && stateRef.current.leftPanelVisible ? 326 : 8;
+        const tickRightEdge =
+          sz.width >= 1024 && stateRef.current.rightPanelVisible ? sz.width - 364 : sz.width - 12;
+        const tickTopY = 58;
+        const tickBottomEdge = sz.height - Math.max(126, stateRef.current.bottomClearancePx) - 10;
+
+        ctx.save();
+        ctx.font = '500 8.5px "IBM Plex Mono", monospace';
+        ctx.fillStyle = themeSpec.graticuleTickText;
+        ctx.strokeStyle = themeSpec.graticuleTickText;
+        ctx.lineWidth = 0.75;
+
+        // Latitude ticks on left open margin
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        for (let li = 0; li < GRATICULE_LAT_TICKS.length; li++) {
+          const latDeg = GRATICULE_LAT_TICKS[li];
+          const [, wy] = projectGlobal(0, latDeg);
+          const sy = wy * k + t.y;
+          if (sy < tickTopY + 18 || sy > tickBottomEdge - 14) continue;
+          ctx.beginPath();
+          ctx.moveTo(tickLeftX, sy);
+          ctx.lineTo(tickLeftX + 4, sy);
+          ctx.stroke();
+          ctx.fillText(formatGraticuleDegree(latDeg, 'lat'), tickLeftX + 6, sy);
+        }
+
+        // Longitude ticks along top open margin (deduplicated across horizontal world tiles)
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const drawnLonXs: number[] = [];
+        for (let ti = 0; ti < tileShifts.length; ti++) {
+          const shift = tileShifts[ti];
+          for (let lo = 0; lo < GRATICULE_LON_TICKS.length; lo++) {
+            const lonDeg = GRATICULE_LON_TICKS[lo];
+            const [wx] = projectGlobal(lonDeg, 0);
+            const sx = (wx + shift) * k + t.x;
+            if (sx < tickLeftX + 34 || sx > tickRightEdge - 28) continue;
+            let tooClose = false;
+            for (let di = 0; di < drawnLonXs.length; di++) {
+              if (Math.abs(drawnLonXs[di] - sx) < 42) {
+                tooClose = true;
+                break;
+              }
+            }
+            if (tooClose) continue;
+            drawnLonXs.push(sx);
+            ctx.beginPath();
+            ctx.moveTo(sx, tickTopY);
+            ctx.lineTo(sx, tickTopY + 4);
+            ctx.stroke();
+            ctx.fillText(formatGraticuleDegree(lonDeg, 'lon'), sx, tickTopY + 5);
+          }
+        }
+        ctx.restore();
       }
 
       // ------------------------------------------------------------------

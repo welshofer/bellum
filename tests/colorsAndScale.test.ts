@@ -17,7 +17,7 @@ import {
 } from '../src/utils/colors';
 import { getAnnotationColors } from '../src/utils/annotations';
 import { resolveBattleMarkerStyle, traceBattleMarkerShape } from '../src/map/drawEntities';
-import { getMapTheme } from '../src/utils/mapThemes';
+import { formatGraticuleDegree, getMapTheme } from '../src/utils/mapThemes';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { getCountryById } from '../src/data/countries';
@@ -451,5 +451,34 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
       const s = fs.readFileSync(path.resolve(process.cwd(), file), 'utf8');
       assert.match(s, /getMapTheme\(mapTheme\)/, `${file} must consume getMapTheme(mapTheme)`);
     }
+  });
+
+  it('adds Equator, Prime Meridian, dashed 180° International Date Line hierarchy and viewport-edge degree ticks (Loop 214)', () => {
+    assert.equal(formatGraticuleDegree(0, 'lat'), 'EQ');
+    assert.equal(formatGraticuleDegree(40, 'lat'), '40°N');
+    assert.equal(formatGraticuleDegree(-20, 'lat'), '20°S');
+    assert.equal(formatGraticuleDegree(0, 'lon'), '0°');
+    assert.equal(formatGraticuleDegree(180, 'lon'), '180°');
+    assert.equal(formatGraticuleDegree(-180, 'lon'), '180°');
+    assert.equal(formatGraticuleDegree(120, 'lon'), '120°E');
+    assert.equal(formatGraticuleDegree(-120, 'lon'), '120°W');
+
+    for (const id of ['obsidian', 'parchment', 'projector'] as const) {
+      const th = getMapTheme(id);
+      assert.ok(th.graticuleMajor && th.graticuleDateLine && th.graticuleTickText);
+      assert.notEqual(th.graticuleMajor, th.graticule);
+    }
+
+    const atlasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    assert.match(atlasSrc, /const equatorPath = new Path2D\(\);/);
+    assert.match(atlasSrc, /const primeMeridianPath = new Path2D\(\);/);
+    assert.match(atlasSrc, /const dateLinePath = new Path2D\(\);/);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /ctx\.stroke\(bk\.equatorPath\);/);
+    assert.match(mapSrc, /ctx\.stroke\(bk\.primeMeridianPath\);/);
+    assert.match(mapSrc, /ctx\.stroke\(bk\.dateLinePath\);/);
+    assert.match(mapSrc, /formatGraticuleDegree\(latDeg, 'lat'\)/);
+    assert.match(mapSrc, /formatGraticuleDegree\(lonDeg, 'lon'\)/);
   });
 });

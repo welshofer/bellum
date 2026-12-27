@@ -24,6 +24,9 @@ export interface MapThemeSpec {
   landBase: string;
   nonPoliticalLand: string;
   graticule: string;
+  graticuleMajor: string;
+  graticuleDateLine: string;
+  graticuleTickText: string;
   oceanLabel: string;
   containerBg: string;
   borderStroke: string;
@@ -60,6 +63,9 @@ export const MAP_THEMES: Record<MapThemeId, MapThemeSpec> = {
     landBase: '#182430',
     nonPoliticalLand: '#252f3a',
     graticule: 'rgba(150, 185, 220, 0.075)',
+    graticuleMajor: 'rgba(182, 212, 242, 0.19)',
+    graticuleDateLine: 'rgba(218, 184, 114, 0.28)',
+    graticuleTickText: 'rgba(165, 194, 222, 0.44)',
     oceanLabel: 'rgba(130, 175, 215, 0.28)',
     containerBg: '#08121d',
     borderStroke: 'rgba(232, 224, 206, 0.30)',
@@ -103,6 +109,9 @@ export const MAP_THEMES: Record<MapThemeId, MapThemeSpec> = {
     landBase: '#2a241b',
     nonPoliticalLand: '#383126',
     graticule: 'rgba(228, 198, 142, 0.09)',
+    graticuleMajor: 'rgba(238, 208, 148, 0.22)',
+    graticuleDateLine: 'rgba(238, 188, 116, 0.34)',
+    graticuleTickText: 'rgba(226, 198, 146, 0.48)',
     oceanLabel: 'rgba(226, 200, 150, 0.30)',
     containerBg: '#14100b',
     borderStroke: 'rgba(238, 214, 164, 0.34)',
@@ -146,6 +155,9 @@ export const MAP_THEMES: Record<MapThemeId, MapThemeSpec> = {
     landBase: '#203142',
     nonPoliticalLand: '#314254',
     graticule: 'rgba(190, 224, 255, 0.12)',
+    graticuleMajor: 'rgba(216, 238, 255, 0.28)',
+    graticuleDateLine: 'rgba(255, 222, 128, 0.42)',
+    graticuleTickText: 'rgba(208, 232, 255, 0.58)',
     oceanLabel: 'rgba(195, 228, 255, 0.38)',
     containerBg: '#0d2036',
     borderStroke: 'rgba(235, 246, 255, 0.56)',
@@ -190,4 +202,21 @@ export function isValidMapTheme(value: unknown): value is MapThemeId {
 
 export function getMapTheme(id?: MapThemeId): MapThemeSpec {
   return isValidMapTheme(id) ? MAP_THEMES[id] : MAP_THEMES.obsidian;
+}
+
+export const GRATICULE_LAT_TICKS = [-40, -20, 0, 20, 40, 60] as const;
+export const GRATICULE_LON_TICKS = [-160, -120, -80, -40, 0, 40, 80, 120, 160, 180] as const;
+
+/**
+ * Formats a geographic graticule parallel or meridian degree for crisp viewport-edge ticks.
+ */
+export function formatGraticuleDegree(deg: number, axis: 'lat' | 'lon'): string {
+  const rounded = Math.round(deg);
+  if (axis === 'lat') {
+    if (rounded === 0) return 'EQ';
+    return `${Math.abs(rounded)}°${rounded > 0 ? 'N' : 'S'}`;
+  }
+  if (rounded === 0) return '0°';
+  if (Math.abs(rounded) === 180) return '180°';
+  return `${Math.abs(rounded)}°${rounded > 0 ? 'E' : 'W'}`;
 }
