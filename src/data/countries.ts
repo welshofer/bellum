@@ -1658,7 +1658,7 @@ const EUROPEAN_COUNTRIES: CountryProfile[] = [
     labelCoords: [-38.0, 66.0],
     phases: [
       { start: '1938-01-01', end: '1941-04-08', alignment: 'neutral', occupier: null, officialName: 'Greenland (Danish Territory)', statusLabel: 'Danish Territory (Cut Off After Apr 1940)', leader: 'Danish Governors', summary: 'Vast Arctic island vital for North Atlantic weather forecasting and cryolite mining (needed to smelt aluminum for aircraft!).', keyFact: 'German Kriegsmarine trawlers tried to establish secret Arctic weather stations in eastern Greenland.' },
-      { start: '1941-04-09', end: '1946-12-31', alignment: 'allied', occupier: 'western_allies', officialName: 'Greenland (U.S. Defense Agreement)', statusLabel: 'U.S. Air Ferry & Anti-U-Boat Base', leader: 'U.S. Defense Force / Danish Gov.', summary: 'In April 1941 (8 months before Pearl Harbor), the U.S. signs a defense agreement establishing Bluie West airfields so fighters and bombers can hop across the North Atlantic to Britain!', keyFact: 'Thousands of American aircraft flew the "Snowball Route" via Maine → Greenland → Iceland → Scotland.' },
+      { start: '1941-04-09', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Greenland (U.S.-Danish Defense Agreement)', statusLabel: 'U.S.-Danish Defense Treaty Air Ferry & Weather Base', leader: 'Danish Civil Gov. / U.S. Defense Force', summary: 'In April 1941 (8 months before Pearl Harbor), the U.S. signs a defense agreement establishing Bluie West airfields under Danish civil administration so fighters and bombers can hop across the North Atlantic to Britain!', keyFact: 'Thousands of American aircraft flew the "Snowball Route" via Maine → Greenland → Iceland → Scotland.' },
     ],
   },
 ];

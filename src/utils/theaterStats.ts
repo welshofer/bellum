@@ -54,7 +54,7 @@ const PARSED_UNIT_WINDOWS = MILITARY_UNITS.map((u) => ({
   faction: u.faction,
 }));
 
-const PARSED_BATTLE_WINDOWS = BATTLE_EVENTS.map((b) => ({
+const PARSED_BATTLE_WINDOWS = BATTLE_EVENTS.filter((b) => b.type !== 'political').map((b) => ({
   start: parseDateToDay(b.date) - 4,
   end: parseDateToDay(b.endDate) + 12,
 }));

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { getCountryById, getCountryPhaseAtDay } from '../src/data/countries';
 import {
   classifyUnitSideAtDay,
   computeGlobalWarSnapshot,
@@ -124,5 +125,21 @@ describe('global theater balance & territory control estimator', () => {
     // Malaya/Burma fighting Japan in early 1942 (alignment 'contested', occupier null) stay counted in active Allied/total balance
     const jan42 = computeGlobalWarSnapshot(parseDateToDay('1942-01-10'));
     assert.equal(jan42.totalNations, jan42.allied + jan42.axis + jan42.soviet + jan42.neutral);
+  });
+
+  it('refines Greenland/Philippines/Iran occupier semantics and excludes political summits from activeBattles (Loop 231)', () => {
+    const grl = getCountryById('304')!;
+    const phl = getCountryById('608')!;
+    const irn = getCountryById('364')!;
+    assert.equal(getCountryPhaseAtDay(grl, parseDateToDay('1942-06-01')).occupier, null);
+    assert.equal(getCountryPhaseAtDay(phl, parseDateToDay('1945-06-01')).occupier, null);
+    assert.equal(getCountryPhaseAtDay(irn, parseDateToDay('1943-11-28')).occupier, 'allied_zones');
+
+    // Pure diplomatic/political events (Nuremberg, Iron Curtain, Iran Crisis in March 1946) do not count as combat clashes
+    const mar46 = computeGlobalWarSnapshot(parseDateToDay('1946-03-10'));
+    assert.equal(mar46.activeBattles, 0);
+    // Negative control: D-Day still counts active military engagements
+    const dday = computeGlobalWarSnapshot(parseDateToDay('1944-06-06'));
+    assert.ok(dday.activeBattles >= 1);
   });
 });
