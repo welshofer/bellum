@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLASSROOM_CHAPTERS } from '../src/data/operations';
+import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { resolveChapterForDay } from '../src/data/globalOperations';
 import {
   TIMELINE_YEAR_TICKS,
   findAdjacentBattleEvent,
   isMobileAnchorYear,
+  layoutMilestonePins,
   resolveActiveSpeedOption,
   resolveMilestonePinFocusIndex,
   resolvePinTooltipAlign,
@@ -264,7 +265,40 @@ test('includes 1937 on TimelineBar year ticks, preserves iconic mobile WWII anch
     path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
     'utf8'
   );
-  assert.match(timelineSrc, /min-w-\[20px\] min-h-\[20px\]/);
+  assert.match(timelineSrc, /w-3\.5 h-3\.5 flex flex-col items-center justify-center/);
+});
+
+test('deconflicts clustered June 1944 and August 1945 milestone pins in layoutMilestonePins while keeping isolated pins exact (Loop 256)', () => {
+  const realMajor = BATTLE_EVENTS.filter((e) => e.importance === 3)
+    .map((ev) => ({
+      id: ev.id,
+      pct: ((parseDateToDay(ev.date) - MIN_DAY) / (MAX_DAY - MIN_DAY)) * 100,
+    }))
+    .sort((a, b) => a.pct - b.pct);
+  const laid = layoutMilestonePins(realMajor);
+  assert.equal(laid.length, realMajor.length);
+
+  // June 1944 cluster: D-Day, Saipan, and Bagration must have separated displayPct + alternating stagger
+  const dday = laid.find((p) => p.id === 'ev-dday')!;
+  const saipan = laid.find((p) => p.id === 'ev-saipan-phil-sea')!;
+  const bagration = laid.find((p) => p.id === 'ev-bagration')!;
+  assert.ok(dday && saipan && bagration);
+  assert.ok(saipan.displayPct - dday.displayPct >= 0.79, 'D-Day and Saipan must be >=0.8% apart');
+  assert.ok(bagration.displayPct - saipan.displayPct >= 0.79, 'Saipan and Bagration must be >=0.8% apart');
+  assert.ok(bagration.displayPct - dday.displayPct >= 1.58, 'D-Day and Bagration must not overlap hitboxes');
+  assert.notEqual(dday.stagger, saipan.stagger, 'Adjacent cluster pins must occupy opposite vertical lanes');
+  assert.notEqual(saipan.stagger, bagration.stagger);
+
+  // Negative control: isolated pins (>1.2% from neighbors) remain at exact pct with stagger=0
+  const synthetic = layoutMilestonePins([
+    { id: 'solo-1', pct: 12.5 },
+    { id: 'solo-2', pct: 38.2 },
+    { id: 'solo-3', pct: 74.0 },
+  ]);
+  for (const p of synthetic) {
+    assert.equal(p.displayPct, p.pct);
+    assert.equal(p.stagger, 0);
+  }
 });
 
 test('adds TimelineBar Chapter Quick-Jump popover and ArrowLeft/ArrowRight milestone pin navigation (Loop 247)', () => {

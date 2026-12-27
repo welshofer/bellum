@@ -581,4 +581,23 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.match(mapSrc, /ref=\{editPinInputRef\}/);
     assert.match(mapSrc, /editPinBtnRefs\.current\[pin\.id\] = el/);
   });
+
+  it('auto-opens matched Glossary <details> on Search jump and fixes Colorblind Fate Bar non-occupied fill (Loop 256)', () => {
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(sidebarSrc, /const \[expandedGlossaryTerm, setExpandedGlossaryTerm\] = useState<string \| null>\(null\);/);
+    assert.match(sidebarSrc, /setExpandedGlossaryTerm\(focusedGlossaryTerm\.term\);/);
+    assert.match(sidebarSrc, /open=\{expandedGlossaryTerm === entry\.term\}/);
+    assert.match(sidebarSrc, /onToggle=\{\(e\) => \{/);
+
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    // Colorblind non-occupied Fate Bar phases must use getAlignmentFill(ph.alignment, palette), never getCountryBaseFill
+    assert.doesNotMatch(inspectorSrc, /getCountryBaseFill\(c\.id, palette\)/);
+    assert.match(inspectorSrc, /:\s*getAlignmentFill\(ph\.alignment, palette\);/);
+  });
 });

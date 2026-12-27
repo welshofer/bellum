@@ -171,6 +171,53 @@ const SORTED_BATTLES = [...BATTLE_EVENTS]
   .map((e) => ({ e, d: parseDateToDay(e.date) }))
   .sort((a, b) => a.d - b.d);
 
+export interface MilestonePinInput {
+  id: string;
+  pct: number;
+}
+
+/**
+ * Spreads tightly clustered milestone pins (<1.2% apart, e.g. June 1944 D-Day/Saipan/Bagration
+ * and August 1945 Hiroshima/Manchuria/V-J Day) onto alternating vertical lanes (-6px / +5px)
+ * with subtle horizontal deconfliction so every pin's hitbox is individually clickable without
+ * swallowing neighbors, while well-separated pins stay at their exact chronological pct & stagger=0.
+ */
+export function layoutMilestonePins<T extends MilestonePinInput>(
+  sortedPins: readonly T[],
+  clusterGapPct = 1.2,
+  minStepPct = 0.8
+): (T & { displayPct: number; stagger: number })[] {
+  const out: (T & { displayPct: number; stagger: number })[] = [];
+  let i = 0;
+  while (i < sortedPins.length) {
+    let j = i + 1;
+    while (j < sortedPins.length && sortedPins[j].pct - sortedPins[j - 1].pct < clusterGapPct) {
+      j += 1;
+    }
+    const count = j - i;
+    if (count === 1) {
+      const p = sortedPins[i];
+      out.push({ ...p, displayPct: p.pct, stagger: 0 });
+    } else {
+      const cluster = sortedPins.slice(i, j);
+      const rawSpan = cluster[count - 1].pct - cluster[0].pct;
+      const neededSpan = (count - 1) * minStepPct;
+      const mid = (cluster[0].pct + cluster[count - 1].pct) * 0.5;
+      const halfSpan = Math.max(rawSpan, neededSpan) * 0.5;
+      const startPct = clamp(mid - halfSpan, 0.6, Math.max(0.6, 99.4 - halfSpan * 2));
+      const step = count > 1 ? Math.max(minStepPct, rawSpan / (count - 1)) : 0;
+      for (let k = 0; k < count; k++) {
+        const p = cluster[k];
+        const displayPct = clamp(startPct + k * step, 0.5, 99.5);
+        const stagger = k % 2 === 0 ? -6 : 5;
+        out.push({ ...p, displayPct, stagger });
+      }
+    }
+    i = j;
+  }
+  return out;
+}
+
 /**
  * Finds the next (+1) or previous (-1) chronological battle event strictly after/before
  * the floored current timeline day without skipping consecutive-day turning points.
@@ -313,11 +360,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         };
       })
       .sort((a, b) => a.day - b.day);
-    return raw.map((ev, idx) => {
-      const prev = idx > 0 ? raw[idx - 1] : null;
-      const stagger = prev && ev.pct - prev.pct < 0.65 ? (idx % 2 === 0 ? -3 : 3) : 0;
-      return { ...ev, stagger };
-    });
+    return layoutMilestonePins(raw);
   }, []);
 
   const stepToAdjacentEvent = (dir: -1 | 1) => {
@@ -640,7 +683,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         <div className="absolute top-0 left-0 right-0 h-3 pointer-events-none z-30">
           {majorPins.map((pin, pinIdx) => {
             const isNear = Math.abs(currentDay - pin.day) < 16;
-            const tooltipAlign = resolvePinTooltipAlign(pin.pct);
+            const tooltipAlign = resolvePinTooltipAlign(pin.displayPct);
             const tooltipAlignClass =
               tooltipAlign === 'left'
                 ? 'left-0'
@@ -666,8 +709,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
                 }}
                 aria-label={`Jump to ${pin.shortName} (${formatDayShort(pin.day)})`}
                 title={`${pin.shortName} (${formatDayShort(pin.day)})`}
-                style={{ left: `${pin.pct}%`, transform: `translate(-50%, ${pin.stagger}px)` }}
-                className="pointer-events-auto group absolute top-0 p-2 -m-2 min-w-[20px] min-h-[20px] flex flex-col items-center justify-center cursor-pointer hover:z-40 focus-visible:z-40"
+                style={{ left: `${pin.displayPct}%`, transform: `translate(-50%, ${pin.stagger}px)` }}
+                className={`pointer-events-auto group absolute top-0 w-3.5 h-3.5 flex flex-col items-center justify-center cursor-pointer ${
+                  isNear ? 'z-30' : 'z-20'
+                } hover:z-40 focus-visible:z-40`}
               >
                 <span
                   className={`block rounded-full transition-all ${
