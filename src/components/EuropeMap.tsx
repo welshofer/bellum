@@ -1332,7 +1332,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           ctx.stroke(activeBordersPath);
         }
 
-        if (intDay >= IRON_CURTAIN_DAY && ly.frontlines) {
+        if (intDay >= IRON_CURTAIN_DAY && ly.frontlines && bboxesIntersect(bk.ironCurtainBBox, tileViewBox)) {
           ctx.save();
           ctx.strokeStyle = 'rgba(255, 85, 85, 0.92)';
           ctx.lineWidth = 2.8 / k;
@@ -1341,7 +1341,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           ctx.restore();
         }
 
-        if (intDay >= KOREA_SPLIT_DAY && ly.frontlines) {
+        if (intDay >= KOREA_SPLIT_DAY && ly.frontlines && bboxesIntersect(bk.korea38BBox, tileViewBox)) {
           ctx.save();
           ctx.strokeStyle = 'rgba(255, 95, 95, 0.95)';
           ctx.lineWidth = 2.4 / k;
@@ -1355,7 +1355,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           ctx.lineWidth = 1.1 / k;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
-          ctx.stroke(bk.riversPath);
+          for (let ri = 0; ri < bk.rivers.length; ri++) {
+            const river = bk.rivers[ri];
+            if (!bboxesIntersect(river.bbox, tileViewBox)) continue;
+            ctx.stroke(river.path2D);
+          }
         }
 
         // Dynamic Seasonal Northern Winter Snow & Frost Veil (only clipped when northern band intersects viewport!)

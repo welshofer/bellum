@@ -238,28 +238,31 @@ export function buildBakedGlobalAtlas() {
     pt: projectGlobal(item.lm.lon, item.lm.lat),
   }));
 
-  const riversPath = new Path2D();
-  for (const r of MAJOR_RIVERS) {
-    r.coordinates.forEach(([lon, lat], idx) => {
-      const p = projectGlobal(lon, lat);
-      if (idx === 0) riversPath.moveTo(p[0], p[1]);
-      else riversPath.lineTo(p[0], p[1]);
+  const rivers = MAJOR_RIVERS.map((r) => {
+    const pts = r.coordinates.map(([lon, lat]) => projectGlobal(lon, lat));
+    const path2D = new Path2D();
+    pts.forEach((p, idx) => {
+      if (idx === 0) path2D.moveTo(p[0], p[1]);
+      else path2D.lineTo(p[0], p[1]);
     });
-  }
+    return { path2D, bbox: computePointsBBox(pts, 4) };
+  });
 
+  const ironCurtainPts = IRON_CURTAIN_LINE.map(([lon, lat]) => projectGlobal(lon, lat));
   const ironCurtainPath = new Path2D();
-  IRON_CURTAIN_LINE.forEach(([lon, lat], i) => {
-    const p = projectGlobal(lon, lat);
+  ironCurtainPts.forEach((p, i) => {
     if (i === 0) ironCurtainPath.moveTo(p[0], p[1]);
     else ironCurtainPath.lineTo(p[0], p[1]);
   });
+  const ironCurtainBBox = computePointsBBox(ironCurtainPts, 8);
 
+  const korea38Pts = KOREA_38TH_PARALLEL.map(([lon, lat]) => projectGlobal(lon, lat));
   const korea38Path = new Path2D();
-  KOREA_38TH_PARALLEL.forEach(([lon, lat], i) => {
-    const p = projectGlobal(lon, lat);
+  korea38Pts.forEach((p, i) => {
     if (i === 0) korea38Path.moveTo(p[0], p[1]);
     else korea38Path.lineTo(p[0], p[1]);
   });
+  const korea38BBox = computePointsBBox(korea38Pts, 8);
 
   const postwarZones = POSTWAR_ZONES.map((z) => ({
     zone: z,
@@ -419,9 +422,11 @@ export function buildBakedGlobalAtlas() {
     tacticalLandmarks,
     axisPeakOutlines,
     ghostOutlinesByBenchmark,
-    riversPath,
+    rivers,
     ironCurtainPath,
+    ironCurtainBBox,
     korea38Path,
+    korea38BBox,
     postwarZones,
     postwarGermanyZones,
     postwarAustriaZones,
