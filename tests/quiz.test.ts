@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { QUIZ_QUESTIONS, matchesQuizTheater } from '../src/data/quizQuestions';
 import {
+  getQuizDeckKey,
+  loadQuizBestScores,
+  recordQuizBestScore,
   resolveQuizKeyAction,
   selectQuizDeck,
   shouldResetQuizForFilterChange,
@@ -282,5 +285,53 @@ describe('classroom WWII strategy quiz dataset', () => {
     const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
     assert.match(quizSrc, /aria-hidden=\{suspended \|\| undefined\}/);
     assert.match(quizSrc, /suspended \? ' invisible pointer-events-none' : ''/);
+  });
+
+  it('scopes quiz best scores per difficulty:theater deck with legacy migration and restores core layers on quiz focus (Loop 188)', () => {
+    assert.equal(getQuizDeckKey('ap_history', 'pacific'), 'ap_history:pacific');
+    assert.equal(getQuizDeckKey('all', 'all'), 'all:all');
+
+    // Per-deck isolation: Pacific 100% does not overwrite AP History All-Theaters
+    const r1 = recordQuizBestScore({}, 'standard', 'pacific', 100);
+    assert.equal(r1.improved, true);
+    assert.equal(r1.next['standard:pacific'], 100);
+    assert.equal(r1.next['ap_history:all'], undefined);
+
+    // Negative control: equal or lower score does not mutate or report improved
+    const r2 = recordQuizBestScore(r1.next, 'standard', 'pacific', 90);
+    assert.equal(r2.improved, false);
+    assert.equal(r2.next, r1.next);
+
+    // Legacy numeric quiz_best_pct migrates into all:all while corrupt keys/values are rejected
+    const prevWindow = (globalThis as Record<string, unknown>).window;
+    try {
+      const store = new Map<string, string>([
+        ['bellum.v1.quiz_best_pct', '83'],
+        ['bellum.v1.quiz_best_scores', JSON.stringify({ 'standard:europe': 95, 'bad:key': 100, 'ap_history:global': 999 })],
+      ]);
+      (globalThis as Record<string, unknown>).window = {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => store.set(k, v),
+          removeItem: (k: string) => store.delete(k),
+        },
+      };
+      const loaded = loadQuizBestScores();
+      assert.equal(loaded['all:all'], 83, 'Legacy scalar best score should migrate to all:all');
+      assert.equal(loaded['standard:europe'], 95);
+      assert.equal(loaded['bad:key'], undefined);
+      assert.equal(loaded['ap_history:global'], undefined);
+    } finally {
+      if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+      else (globalThis as Record<string, unknown>).window = prevWindow;
+    }
+
+    // App.tsx restores core map layers in handleFocusQuizQuestion
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const focusBlock = appSrc.match(/const handleFocusQuizQuestion = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(focusBlock);
+    assert.match(focusBlock[0], /frontlines:\s*true/);
+    assert.match(focusBlock[0], /battles:\s*true/);
+    assert.match(focusBlock[0], /occupationShading:\s*true/);
   });
 });

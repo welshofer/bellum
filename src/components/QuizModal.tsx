@@ -18,8 +18,75 @@ interface QuizModalProps {
   onFocusQuestion: (date: string, center: [number, number], zoom: number) => void;
 }
 
-const BEST_SCORE_KEY = 'quiz_best_pct';
+const LEGACY_BEST_SCORE_KEY = 'quiz_best_pct';
+const BEST_SCORES_KEY = 'quiz_best_scores';
+const QUIZ_DECK_KEY_RE = /^(all|standard|ap_history):(all|europe|pacific|global)$/;
 const BLITZ_SECONDS = 30;
+
+export type QuizBestScoreMap = Record<string, number>;
+
+export function getQuizDeckKey(
+  difficulty: 'all' | QuizDifficulty,
+  theaterFilter: QuizTheaterBucket
+): string {
+  return `${difficulty}:${theaterFilter}`;
+}
+
+function isValidScoreMap(v: unknown): v is QuizBestScoreMap {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+/**
+ * Loads per-deck best quiz scores keyed by `${difficulty}:${theaterFilter}`,
+ * migrating any legacy numeric `quiz_best_pct` record into `all:all`.
+ */
+export function loadQuizBestScores(): QuizBestScoreMap {
+  const rawMap = readStorage<QuizBestScoreMap>(BEST_SCORES_KEY, {}, isValidScoreMap);
+  const cleaned: QuizBestScoreMap = {};
+  for (const [k, v] of Object.entries(rawMap)) {
+    if (
+      QUIZ_DECK_KEY_RE.test(k) &&
+      typeof v === 'number' &&
+      Number.isFinite(v) &&
+      v >= 0 &&
+      v <= 100
+    ) {
+      cleaned[k] = Math.round(v);
+    }
+  }
+  if (cleaned['all:all'] === undefined) {
+    const legacy = readStorage<number>(
+      LEGACY_BEST_SCORE_KEY,
+      0,
+      (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100
+    );
+    if (legacy > 0) {
+      cleaned['all:all'] = Math.round(legacy);
+    }
+  }
+  return cleaned;
+}
+
+/**
+ * Updates the active deck's personal best percentage only when strictly improved.
+ */
+export function recordQuizBestScore(
+  scores: QuizBestScoreMap,
+  difficulty: 'all' | QuizDifficulty,
+  theaterFilter: QuizTheaterBucket,
+  pct: number
+): { next: QuizBestScoreMap; improved: boolean } {
+  const safePct = Number.isFinite(pct) ? Math.min(100, Math.max(0, Math.round(pct))) : 0;
+  const key = getQuizDeckKey(difficulty, theaterFilter);
+  const prev = scores[key] ?? 0;
+  if (safePct <= prev) {
+    return { next: scores, improved: false };
+  }
+  return {
+    next: { ...scores, [key]: safePct },
+    improved: true,
+  };
+}
 
 export type QuizKeyAction =
   | { type: 'none' }
@@ -104,9 +171,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [finished, setFinished] = useState(false);
-  const [bestPct, setBestPct] = useState<number>(() =>
-    readStorage<number>(BEST_SCORE_KEY, 0, (v): v is number => typeof v === 'number' && v >= 0 && v <= 100)
-  );
+  const [bestScores, setBestScores] = useState<QuizBestScoreMap>(() => loadQuizBestScores());
+  const bestPct = bestScores[getQuizDeckKey(difficulty, theaterFilter)] ?? 0;
 
   const { questions: deck, fellBackToAll } = useMemo(
     () => selectQuizDeck(QUIZ_QUESTIONS, difficulty, theaterFilter),
@@ -210,9 +276,10 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   const handleNext = useCallback(() => {
     if (idx + 1 >= deck.length) {
       const pct = Math.round((score / Math.max(1, deck.length)) * 100);
-      if (pct > bestPct) {
-        setBestPct(pct);
-        writeStorage(BEST_SCORE_KEY, pct);
+      const { next, improved } = recordQuizBestScore(bestScores, difficulty, theaterFilter, pct);
+      if (improved) {
+        setBestScores(next);
+        writeStorage(BEST_SCORES_KEY, next);
       }
       setFinished(true);
     } else {
@@ -220,7 +287,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       setPicked(null);
       setSecondsLeft(BLITZ_SECONDS);
     }
-  }, [bestPct, deck.length, idx, score]);
+  }, [bestScores, deck.length, difficulty, idx, score, theaterFilter]);
 
   // Keyboard answering (1-4 / A-D) and Enter advancement while quiz modal is active and unobscured
   useEffect(() => {

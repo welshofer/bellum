@@ -603,6 +603,18 @@ export function App() {
     (date: string, center: [number, number], zoom: number) => {
       setIsPlaying(false);
       setTrackedUnitId(null);
+      setLayers((prev) =>
+        prev.political && prev.occupationShading && prev.frontlines && prev.battles && prev.labels
+          ? prev
+          : {
+              ...prev,
+              political: true,
+              occupationShading: true,
+              frontlines: true,
+              battles: true,
+              labels: true,
+            }
+      );
       setDayBoth(parseDateToDay(date));
       flyTo(center, zoom, 'custom');
     },
