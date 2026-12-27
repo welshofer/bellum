@@ -244,6 +244,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     ww: WORLD_W,
     wh: WORLD_H,
   });
+  const minimapNotifyRef = useRef<(() => void) | null>(null);
   const lastScaleKeyRef = useRef<string>('');
   const pointerInsideRef = useRef<boolean>(false);
   const lastHoverPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -805,10 +806,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       const vpWy = -t.y / k;
       const vpWw = sz.width / k;
       const vpWh = sz.height / k;
-      viewportBoxRef.current.wx = vpWx;
-      viewportBoxRef.current.wy = vpWy;
-      viewportBoxRef.current.ww = vpWw;
-      viewportBoxRef.current.wh = vpWh;
+      const vpChanged =
+        viewportBoxRef.current.wx !== vpWx ||
+        viewportBoxRef.current.wy !== vpWy ||
+        viewportBoxRef.current.ww !== vpWw ||
+        viewportBoxRef.current.wh !== vpWh;
+      if (vpChanged) {
+        viewportBoxRef.current.wx = vpWx;
+        viewportBoxRef.current.wy = vpWy;
+        viewportBoxRef.current.ww = vpWw;
+        viewportBoxRef.current.wh = vpWh;
+        minimapNotifyRef.current?.();
+      }
 
       const centerLonLat = invertGlobal(vpWx + vpWw / 2, vpWy + vpWh / 2);
       const centerLat = centerLonLat[1];
@@ -3109,6 +3118,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       <TacticalMinimap
         baked={baked}
         viewportRef={viewportBoxRef}
+        viewportNotifyRef={minimapNotifyRef}
         onNavigateToLonLat={handlePanToLonLat}
         leftSidebarOpen={leftPanelVisible && !presentationMode}
         telemetryOpen={telemetryOpen}
