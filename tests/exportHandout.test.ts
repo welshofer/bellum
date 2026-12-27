@@ -6,6 +6,7 @@ import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { getPrimarySourceForChapter } from '../src/data/primarySources';
 import {
   HANDOUT_CSP_POLICY,
+  HANDOUT_TAB_REVOKE_DELAY_MS,
   buildChapterHandoutHtml,
   escapeHtml,
   getBattlesForChapter,
@@ -163,7 +164,8 @@ describe('printable classroom lesson handout generator', () => {
       assert.equal(childWin.opener, null);
       assert.deepEqual(events, ['replace:no-opener:blob:mock-handout-rel1']);
       assert.equal(downloadClicked, false);
-      assert.equal(scheduledRevokeMs, 60_000);
+      assert.equal(scheduledRevokeMs, HANDOUT_TAB_REVOKE_DELAY_MS);
+      assert.ok(HANDOUT_TAB_REVOKE_DELAY_MS >= 600_000, 'Handout tab Blob URL must stay valid for >=10 minutes for reload/re-print resilience');
 
       // Genuine popup blocker (window.open returns null) still falls back cleanly to download
       (globalThis as Record<string, unknown>).window = {

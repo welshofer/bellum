@@ -1,8 +1,10 @@
 import { BattleEvent, ClassroomChapter } from '../types/ww2';
 import { BATTLE_EVENTS } from '../data/operations';
 import { PrimarySourceQuote, getPrimarySourceForChapter } from '../data/primarySources';
-import { sanitizeDownloadFilename } from './exportData';
+import { sanitizeDownloadFilename, triggerObjectUrlDownload } from './exportData';
 import { parseDateToDay } from './time';
+
+export const HANDOUT_TAB_REVOKE_DELAY_MS = 600_000;
 
 export const HANDOUT_CSP_POLICY =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none';";
@@ -84,6 +86,7 @@ export function buildChapterHandoutHtml(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
 <meta http-equiv="Content-Security-Policy" content="${HANDOUT_CSP_POLICY}" />
 <title>BELLUM Lesson Handout — Chapter ${safeNumber}: ${safeTitle}</title>
 <style>
@@ -217,7 +220,7 @@ export function openPrintableChapterHandout(
       } else {
         win.location.href = blobUrl;
       }
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), HANDOUT_TAB_REVOKE_DELAY_MS);
       return 'printed';
     } catch {
       try {
@@ -229,22 +232,13 @@ export function openPrintableChapterHandout(
   }
 
   // Fallback if popup blocker or sandboxed frame prevents opening a new tab
-  const link = document.createElement('a');
-  link.href = blobUrl;
-  link.download = sanitizeDownloadFilename(
-    `bellum-chapter-${String(chapter.number).padStart(2, '0')}-handout.html`,
-    'bellum-handout.html'
+  triggerObjectUrlDownload(
+    blobUrl,
+    sanitizeDownloadFilename(
+      `bellum-chapter-${String(chapter.number).padStart(2, '0')}-handout.html`,
+      'bellum-handout.html'
+    ),
+    5_000
   );
-  let clickedOk = false;
-  try {
-    link.click();
-    clickedOk = true;
-  } finally {
-    if (clickedOk) {
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5_000);
-    } else {
-      URL.revokeObjectURL(blobUrl);
-    }
-  }
   return 'downloaded';
 }

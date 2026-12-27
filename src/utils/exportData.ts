@@ -102,6 +102,92 @@ export function sanitizeDownloadFilename(raw: string, fallback = 'bellum-export.
   return cleaned || fallback;
 }
 
+/**
+ * Builds a descriptive, sanitized filename for filtered WWII event exports
+ * encoding theater filter, optional search query slug, chapter/timeline date, and row count.
+ */
+export function buildEventsExportFilename(opts: {
+  theater?: string;
+  query?: string;
+  count: number;
+  dateISO?: string;
+  ext: 'csv' | 'md';
+}): string {
+  const safeTheater = (opts.theater || 'all')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'all';
+  const querySlug = (opts.query || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28);
+  const safeDate =
+    opts.dateISO && /^\d{4}-\d{2}-\d{2}$/.test(opts.dateISO) ? opts.dateISO : '';
+  const safeCount = Number.isFinite(opts.count) && opts.count >= 0 ? Math.floor(opts.count) : 0;
+  const parts = ['bellum-ww2-events', safeTheater];
+  if (querySlug) parts.push(querySlug);
+  if (safeDate) parts.push(safeDate);
+  parts.push(String(safeCount));
+  return sanitizeDownloadFilename(
+    `${parts.join('-')}.${opts.ext}`,
+    `bellum-ww2-events.${opts.ext}`
+  );
+}
+
+/**
+ * Triggers a browser file download from an existing object URL by temporarily
+ * attaching a hidden anchor element to document.body (for Firefox/Safari reliability),
+ * detaching it in finally, and revoking the URL immediately on throw or after revokeDelayMs.
+ */
+export function triggerObjectUrlDownload(
+  url: string,
+  filename: string,
+  revokeDelayMs = 5_000
+): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = sanitizeDownloadFilename(filename);
+  if (link.style) {
+    link.style.display = 'none';
+  }
+  const body = document.body;
+  const delay = Math.max(250, revokeDelayMs);
+  let attached = false;
+  let clickedOk = false;
+  try {
+    if (body && typeof body.appendChild === 'function') {
+      body.appendChild(link);
+      attached = true;
+    }
+    link.click();
+    clickedOk = true;
+  } finally {
+    if (attached) {
+      if (typeof link.remove === 'function') {
+        link.remove();
+      } else if (body && typeof body.removeChild === 'function') {
+        body.removeChild(link);
+      }
+    }
+    if (clickedOk) {
+      window.setTimeout(() => URL.revokeObjectURL(url), delay);
+    } else {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+
+export function triggerBlobDownload(
+  blob: Blob,
+  filename: string,
+  revokeDelayMs = 5_000
+): void {
+  const url = URL.createObjectURL(blob);
+  triggerObjectUrlDownload(url, filename, revokeDelayMs);
+}
+
 export function downloadTextFile(
   content: string,
   filename: string,
@@ -113,20 +199,5 @@ export function downloadTextFile(
       ? `${UTF8_BOM}${content}`
       : content;
   const blob = new Blob([payload], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = sanitizeDownloadFilename(filename);
-  const delay = Math.max(250, revokeDelayMs);
-  let clickedOk = false;
-  try {
-    link.click();
-    clickedOk = true;
-  } finally {
-    if (clickedOk) {
-      window.setTimeout(() => URL.revokeObjectURL(url), delay);
-    } else {
-      URL.revokeObjectURL(url);
-    }
-  }
+  triggerBlobDownload(blob, filename, revokeDelayMs);
 }

@@ -296,4 +296,9 @@ test('exportAnnotatedMapPng falls back to arcTo without roundRect, releases canv
   assert.equal(drawErr.ok, false);
   assert.equal(drawErr.finalOutW, 0);
   assert.equal(drawErr.finalOutH, 0);
+
+  const snapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/exportSnapshot.ts'), 'utf8');
+  assert.match(snapSrc, /triggerBlobDownload\(blob, filename, 5_000\)/);
+  const sidebarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'), 'utf8');
+  assert.match(sidebarSrc, /buildEventsExportFilename\(/);
 });
