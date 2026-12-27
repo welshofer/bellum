@@ -10,7 +10,7 @@ import {
   SelectedEntity,
 } from '../types/ww2';
 import { getCountryPhaseAtDay } from '../data/countries';
-import { getNorthernWinterIntensity } from '../data/terrainAndTactical';
+import { getNorthernWinterIntensity, shouldRenderTacticalLandmark } from '../data/terrainAndTactical';
 import { MILITARY_UNITS, SampledUnitState, getUnitParsedWaypoints, sampleUnitAtDay } from '../data/units';
 import {
   CartographicPalette,
@@ -1926,12 +1926,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         for (const shift of overlayTileShifts) {
           for (const item of bk.tacticalLandmarks) {
             if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
-            if (k < item.lm.minZoom) continue;
-            const alpha = clamp((k - item.lm.minZoom) / 0.8 + 0.35, 0.35, 1);
+            const isLmSelected = sel?.kind === 'landmark' && sel.data.id === item.lm.id;
+            if (!shouldRenderTacticalLandmark(k, item.lm.minZoom, isLmSelected)) continue;
+            const alpha = isLmSelected ? 1 : clamp((k - item.lm.minZoom) / 0.8 + 0.35, 0.35, 1);
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
 
-            const isLmSelected = sel?.kind === 'landmark' && sel.data.id === item.lm.id;
             ctx.font = '700 8.5px "IBM Plex Mono", monospace';
             const tw = measureCached(ctx, item.lm.name) + 8;
             const pillBox: ScreenLabelBox = { x: sp[0] + 7, y: sp[1] - 7, w: tw, h: 13 };
