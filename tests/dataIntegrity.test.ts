@@ -828,4 +828,24 @@ describe('historical dataset integrity', () => {
     assert.doesNotMatch(getCountryPhaseAtDay(lby, parseDateToDay('1939-06-01')).leader, /Rommel/i);
     assert.match(getCountryPhaseAtDay(lby, parseDateToDay('1941-04-01')).leader, /Rommel/i);
   });
+
+  it('harmonizes Black May U-boat counts, Manchuria casualties, and telemetry era summaries (Loop 225)', () => {
+    const blackMay = BATTLE_EVENTS.find((b) => b.id === 'ev-black-may')!;
+    const uboatPack = MILITARY_UNITS.find((u) => u.id === 'ger-uboat-pack-1')!;
+    assert.match(blackMay.casualties ?? '', /41–43/);
+    assert.ok(uboatPack.waypoints.some((w) => /41–43/.test(w.note ?? '')));
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/data/quizQuestions.ts'), 'utf8');
+    assert.match(quizSrc, /41–43 U-boats in May 1943/);
+
+    const manchuria = BATTLE_EVENTS.find((b) => b.id === 'ev-manchuria-1945')!;
+    assert.match(manchuria.casualties ?? '', /21,000–84,000/);
+    assert.match(manchuria.casualties ?? '', /12,000 Soviet/);
+
+    // Negative control: 1941-06-22 does not claim Lend-Lease began on Barbarossa day
+    const barb = sampleTelemetryAtDay(parseDateToDay('1941-06-22'));
+    assert.doesNotMatch(barb.eraSummary, /Lend-Lease begins/i);
+    assert.match(barb.eraSummary, /Mar 1941/i);
+    assert.match(sampleTelemetryAtDay(parseDateToDay('1944-06-18')).eraSummary, /15 fast carriers/i);
+    assert.match(sampleTelemetryAtDay(parseDateToDay('1945-05-08')).eraSummary, /across the Pacific/i);
+  });
 });
