@@ -199,10 +199,14 @@ input[type="range"].timeline-slider::-moz-range-thumb:hover {
     background: #ffffff !important;
     color: #111827 !important;
     overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   header,
+  aside,
   footer,
+  .no-print,
   [role="dialog"],
   [role="alertdialog"],
   [role="status"],

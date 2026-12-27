@@ -169,7 +169,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   onToggleLoopChapter,
   onHeightChange,
 }) => {
-  const dockRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
 
   useEffect(() => {
@@ -279,9 +279,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   };
 
   return (
-    <div
+    <footer
       ref={dockRef}
-      className={`war-panel absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-30 rounded-xl px-4 transition-all ${
+      aria-label="War timeline controls"
+      className={`no-print war-panel absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-30 rounded-xl px-4 transition-all ${
         presentationMode ? 'py-2.5' : 'py-3'
       }`}
     >
@@ -610,7 +611,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
           ))}
         </div>
       </div>
-    </div>
+    </footer>
   );
 });
 TimelineBar.displayName = 'TimelineBar';

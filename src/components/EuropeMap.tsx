@@ -2796,7 +2796,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       <div
         ref={tooltipRef}
         style={{ display: 'none', top: 0, left: 0 }}
-        className="pointer-events-none absolute z-40 max-w-xs rounded-lg border border-[#d4a857]/40 bg-[#0c131d]/95 px-3 py-2 shadow-2xl backdrop-blur-md will-change-transform"
+        className="no-print pointer-events-none absolute z-40 max-w-xs rounded-lg border border-[#d4a857]/40 bg-[#0c131d]/95 px-3 py-2 shadow-2xl backdrop-blur-md will-change-transform"
       >
         <div
           ref={tooltipBadgeRef}
@@ -2811,7 +2811,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       {rulerActive && (
         <div
           style={{ right: `${chromeLayout.toolHudRightPx}px` }}
-          className="war-panel absolute top-16 z-30 w-[290px] max-w-[calc(100vw-24px)] rounded-xl p-3 border border-[#ffd666]/50 space-y-2 transition-all"
+          className="no-print war-panel absolute top-16 z-30 w-[290px] max-w-[calc(100vw-24px)] rounded-xl p-3 border border-[#ffd666]/50 space-y-2 transition-all"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -2913,7 +2913,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       {annotateActive && !rulerActive && (
         <div
           style={{ right: `${chromeLayout.toolHudRightPx}px` }}
-          className="war-panel absolute top-16 z-30 w-[290px] max-w-[calc(100vw-24px)] rounded-xl p-3 border border-[#d4a857]/55 space-y-2.5 transition-all"
+          className="no-print war-panel absolute top-16 z-30 w-[290px] max-w-[calc(100vw-24px)] rounded-xl p-3 border border-[#d4a857]/55 space-y-2.5 transition-all"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -3178,7 +3178,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             left: `${chromeLayout.perfHudLeftPx}px`,
             top: `${chromeLayout.perfHudTopPx}px`,
           }}
-          className="pointer-events-none absolute z-30 max-w-[calc(100vw-24px)] truncate rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/92 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md transition-all"
+          className="no-print pointer-events-none absolute z-30 max-w-[calc(100vw-24px)] truncate rounded-md border border-[#5ee8a7]/45 bg-[#08121c]/92 px-3 py-1 font-mono-tech text-[10px] tracking-wider text-[#90f2c4] shadow-xl backdrop-blur-md transition-all"
         >
           PERF · MEASURING ENGINE...
         </div>
@@ -3206,7 +3206,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             bottom: `${chromeLayout.controlsBottomPx}px`,
             right: `${chromeLayout.scaleBarRightPx}px`,
           }}
-          className="hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200"
+          className="no-print hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200"
         >
           <svg
             width="18"
@@ -3250,7 +3250,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           bottom: `${chromeLayout.controlsBottomPx}px`,
           right: `${chromeLayout.zoomRightPx}px`,
         }}
-        className="absolute z-20 flex flex-col gap-1.5 transition-all duration-200"
+        className="no-print absolute z-20 flex flex-col gap-1.5 transition-all duration-200"
       >
         {onToggleAnnotate && (
           <button
