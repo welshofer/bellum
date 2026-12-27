@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Anchor, BarChart3, Eye, EyeOff, Factory, Plane, X } from 'lucide-react';
 import { TELEMETRY_SERIES, sampleTelemetryAtDay } from '../data/telemetry';
 import { CartographicPalette, getTelemetryPaletteColors } from '../utils/colors';
+import { computeTelemetryGridCols } from '../utils/hudLayout';
 import { MAX_DAY, MIN_DAY, TOTAL_DAYS, clamp, formatDayLong, formatDayShort, parseDateToDay } from '../utils/time';
 
 interface TelemetryBarProps {
@@ -220,14 +221,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   palette = 'classic',
 }) => {
   const [showCasualties, setShowCasualties] = useState(true);
-  const [isCompact, setIsCompact] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
   );
+  const isCompact = viewportWidth < 1024;
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onResize = () => setIsCompact(window.innerWidth < 1024);
+    const onResize = () => setViewportWidth(window.innerWidth);
     onResize();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -252,7 +254,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
       ro?.disconnect();
       window.removeEventListener('resize', report);
     };
-  }, [isOpen, onHeightChange, showCasualties, leftSidebarOpen, rightSidebarOpen]);
+  }, [isOpen, onHeightChange, showCasualties, leftSidebarOpen, rightSidebarOpen, viewportWidth]);
 
   const playheadX = useMemo(
     () => Number((((clamp(currentDay, MIN_DAY, MAX_DAY) - MIN_DAY) / TOTAL_DAYS) * CHART_W).toFixed(1)),
@@ -266,6 +268,20 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
   const pal = getTelemetryPaletteColors(palette);
 
   const bothSidebars = !isCompact && leftSidebarOpen && rightSidebarOpen;
+  const gridCols = computeTelemetryGridCols({
+    viewportWidth,
+    leftSidebarOpen,
+    rightSidebarOpen,
+    showCasualties,
+  });
+  const gridColsClass =
+    gridCols === 1
+      ? 'grid-cols-1'
+      : gridCols === 2
+      ? 'grid-cols-2'
+      : gridCols === 3
+      ? 'grid-cols-3'
+      : 'grid-cols-4';
 
   return (
     <div
@@ -322,22 +338,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         </div>
       </div>
 
-      <div
-        className={`grid gap-2 ${
-          showCasualties
-            ? bothSidebars
-              ? 'grid-cols-2 2xl:grid-cols-4'
-              : 'grid-cols-2 xl:grid-cols-4'
-            : 'grid-cols-1 md:grid-cols-3'
-        }`}
-      >
+      <div className={`grid gap-2 ${gridColsClass}`}>
         {/* 1. Pacific Fleet Carriers Sparkline */}
-        <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
-          <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
-            <span className="flex items-center gap-1">
-              <Anchor className="w-3 h-3" style={{ color: pal.usnCarriersText }} /> PACIFIC CARRIERS
+        <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
+          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+            <span className="flex items-center gap-1 min-w-0 truncate">
+              <Anchor className="w-3 h-3 shrink-0" style={{ color: pal.usnCarriersText }} />
+              <span className="truncate">PACIFIC CARRIERS</span>
             </span>
-            <span>
+            <span className="shrink-0 whitespace-nowrap">
               <strong style={{ color: pal.usnCarriersText }}>{tm.usnCarriers}</strong>
               <span className="text-[#8d9bad]"> vs </span>
               <strong style={{ color: pal.ijnCarriersText }}>{tm.ijnCarriers}</strong>
@@ -353,19 +362,23 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             onScrubDay={onChangeDay}
             ariaLabel="Pacific Fleet Carriers 1931 to 1946 trend chart"
           />
-          <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span style={{ color: pal.usnCarriersText }}>USN / Allied</span>
-            <span style={{ color: pal.ijnCarriersText }}>Imp. Japan</span>
+          <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
+            <span className="truncate" style={{ color: pal.usnCarriersText }}>USN / Allied</span>
+            <span className="truncate" style={{ color: pal.ijnCarriersText }}>Imp. Japan</span>
           </div>
         </div>
 
         {/* 2. Battle of the Atlantic Tonnage Sparkline */}
-        <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
-          <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
-            <span className="flex items-center gap-1">
-              <Factory className="w-3 h-3" style={{ color: pal.atlanticBuiltText }} /> ATLANTIC SHIPPING
+        <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
+          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+            <span className="flex items-center gap-1 min-w-0 truncate">
+              <Factory className="w-3 h-3 shrink-0" style={{ color: pal.atlanticBuiltText }} />
+              <span className="truncate">ATLANTIC SHIPPING</span>
             </span>
-            <span style={{ color: atlanticWinning ? pal.atlanticBuiltText : pal.atlanticSunkText }}>
+            <span
+              className="shrink-0 whitespace-nowrap"
+              style={{ color: atlanticWinning ? pal.atlanticBuiltText : pal.atlanticSunkText }}
+            >
               {tm.alliedBuiltK}k / -{tm.atlanticSunkK}k
             </span>
           </div>
@@ -380,19 +393,20 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             onScrubDay={onChangeDay}
             ariaLabel="Battle of the Atlantic shipping built vs sunk trend chart"
           />
-          <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span style={{ color: pal.atlanticBuiltText }}>Built (Liberty)</span>
-            <span style={{ color: pal.atlanticSunkText }}>U-Boat Sunk{pal.atlanticSunkDash ? ' (dashed)' : ''}</span>
+          <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
+            <span className="truncate" style={{ color: pal.atlanticBuiltText }}>Built (Liberty)</span>
+            <span className="truncate" style={{ color: pal.atlanticSunkText }}>U-Boat Sunk{pal.atlanticSunkDash ? ' (dashed)' : ''}</span>
           </div>
         </div>
 
         {/* 3. Arsenal of Democracy Air Production Sparkline */}
-        <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
-          <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
-            <span className="flex items-center gap-1">
-              <Plane className="w-3 h-3 text-[#f0c771]" /> AIRCRAFT / YR
+        <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
+          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+            <span className="flex items-center gap-1 min-w-0 truncate">
+              <Plane className="w-3 h-3 shrink-0 text-[#f0c771]" />
+              <span className="truncate">AIRCRAFT / YR</span>
             </span>
-            <span>
+            <span className="shrink-0 whitespace-nowrap">
               <strong style={{ color: pal.alliedAirText }}>{tm.alliedAircraftK}k</strong>
               <span className="text-[#8d9bad]"> vs </span>
               <strong style={{ color: pal.axisAirText }}>{tm.axisAircraftK}k</strong>
@@ -409,18 +423,18 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             onScrubDay={onChangeDay}
             ariaLabel="Annual aircraft production Allies vs Axis trend chart"
           />
-          <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
-            <span style={{ color: pal.alliedAirText }}>Allies + USSR</span>
-            <span style={{ color: pal.axisAirText }}>Axis Powers</span>
+          <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
+            <span className="truncate" style={{ color: pal.alliedAirText }}>Allies + USSR</span>
+            <span className="truncate" style={{ color: pal.axisAirText }}>Axis Powers</span>
           </div>
         </div>
 
         {/* 4. Cumulative Global Human Toll Sparkline */}
         {showCasualties && (
-          <div className="rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
-              <span>EST. GLOBAL DEATHS</span>
-              <strong className="text-[#f4d799]">~{tm.casualtiesM.toFixed(1)}M</strong>
+          <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+              <span className="min-w-0 truncate">EST. GLOBAL DEATHS</span>
+              <strong className="shrink-0 whitespace-nowrap text-[#f4d799]">~{tm.casualtiesM.toFixed(1)}M</strong>
             </div>
             <InteractiveSparkline
               primaryPath={SPARKLINES.casualties}
@@ -430,9 +444,9 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
               onScrubDay={onChangeDay}
               ariaLabel="Estimated cumulative global World War II deaths curve"
             />
-            <div className="flex justify-between text-[8.5px] font-mono-tech text-[#8d99a8] mt-1">
-              <span>Drag or arrow to scrub</span>
-              <span>Mil. &amp; Civilian</span>
+            <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8d99a8] mt-1">
+              <span className="truncate">Drag or arrow to scrub</span>
+              <span className="truncate">Mil. &amp; Civilian</span>
             </div>
           </div>
         )}

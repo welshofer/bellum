@@ -8,6 +8,7 @@ import {
   computeMapChromeLayout,
   computeSlidePresenterInsets,
   computeStoryCardInsets,
+  computeTelemetryGridCols,
   computeTopHudOffsets,
   formatLiveRegionAnnouncement,
   reconcileSidebarsForWidth,
@@ -333,7 +334,7 @@ test('shareToastTopPx clears top banners, sidebar/TopBar responsive controls avo
   assert.match(topBarSrc, /aria-label="Scroll theater presets right"/);
 
   const tmSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'), 'utf8');
-  assert.match(tmSrc, /grid-cols-1 md:grid-cols-3/);
+  assert.match(tmSrc, /computeTelemetryGridCols\(/);
   assert.match(tmSrc, /aria-label="Hide Strategic Telemetry HUD"/);
 
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
@@ -774,4 +775,83 @@ test('raises shareToast above QuizModal, reserves wrapped Ghost Compare height o
   assert.match(appSrc, /const hasGhostCompareBanner = showAxisPeak && !quizOpen && !isTourVisible;/);
   assert.match(appSrc, /const hasSpotlightBanner = factionSpotlight !== 'all' && !quizOpen && !isTourVisible;/);
   assert.match(appSrc, /\{hasTrackedUnitBanner && trackedUnit && \(/);
+});
+
+test('computes container-width-aware TelemetryBar grid columns to prevent card header overflow at 1024px-1199px (Loop 204)', () => {
+  // 1024px with both sidebars open -> 332px panel width -> 1 column (never 2 or 3 crushed columns)
+  assert.equal(
+    computeTelemetryGridCols({
+      viewportWidth: 1024,
+      leftSidebarOpen: true,
+      rightSidebarOpen: true,
+      showCasualties: true,
+    }),
+    1
+  );
+  assert.equal(
+    computeTelemetryGridCols({
+      viewportWidth: 1024,
+      leftSidebarOpen: true,
+      rightSidebarOpen: true,
+      showCasualties: false,
+    }),
+    1
+  );
+  // 1180px with both sidebars open -> 488px panel width -> 2 columns
+  assert.equal(
+    computeTelemetryGridCols({
+      viewportWidth: 1180,
+      leftSidebarOpen: true,
+      rightSidebarOpen: true,
+      showCasualties: true,
+    }),
+    2
+  );
+  // Negative control: 1024px with both sidebars closed -> 1000px panel width -> 4 (or 3) columns
+  assert.equal(
+    computeTelemetryGridCols({
+      viewportWidth: 1024,
+      leftSidebarOpen: false,
+      rightSidebarOpen: false,
+      showCasualties: true,
+    }),
+    4
+  );
+  assert.equal(
+    computeTelemetryGridCols({
+      viewportWidth: 1024,
+      leftSidebarOpen: false,
+      rightSidebarOpen: false,
+      showCasualties: false,
+    }),
+    3
+  );
+  // Wide desktop (1600px) with both sidebars open -> 908px panel width -> 4 columns
+  assert.equal(
+    computeTelemetryGridCols({
+      viewportWidth: 1600,
+      leftSidebarOpen: true,
+      rightSidebarOpen: true,
+      showCasualties: true,
+    }),
+    4
+  );
+  // Narrow mobile (390px) -> 1 column
+  assert.equal(
+    computeTelemetryGridCols({
+      viewportWidth: 390,
+      leftSidebarOpen: false,
+      rightSidebarOpen: false,
+      showCasualties: true,
+    }),
+    1
+  );
+
+  const tmSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'),
+    'utf8'
+  );
+  assert.match(tmSrc, /min-w-0 rounded-lg/);
+  assert.match(tmSrc, /shrink-0 whitespace-nowrap/);
+  assert.match(tmSrc, /PACIFIC CARRIERS/);
 });
