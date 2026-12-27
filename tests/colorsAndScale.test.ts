@@ -17,6 +17,7 @@ import {
 } from '../src/utils/colors';
 import { getAnnotationColors } from '../src/utils/annotations';
 import { resolveBattleMarkerStyle, traceBattleMarkerShape } from '../src/map/drawEntities';
+import { computeOceanGradientRadii } from '../src/map/drawWorldBase';
 import { formatGraticuleDegree, getMapTheme } from '../src/utils/mapThemes';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
@@ -480,5 +481,26 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.match(mapSrc, /ctx\.stroke\(bk\.dateLinePath\);/);
     assert.match(mapSrc, /formatGraticuleDegree\(latDeg, 'lat'\)/);
     assert.match(mapSrc, /formatGraticuleDegree\(lonDeg, 'lon'\)/);
+  });
+
+  it('computes diagonal-safe ocean gradient radii across portrait phone, tablet, and widescreen viewports (Loop 215)', () => {
+    const viewports: [number, number][] = [
+      [390, 844],
+      [768, 1024],
+      [1440, 900],
+      [1920, 1080],
+    ];
+    for (const [w, h] of viewports) {
+      const r = computeOceanGradientRadii(w, h);
+      const farthest = Math.hypot(w * 0.5, h * 0.56);
+      assert.ok(r.outerR > farthest, `${w}x${h}: outerR (${r.outerR}) must exceed farthest corner (${farthest})`);
+      assert.ok(r.vigOuterR > Math.hypot(w * 0.5, h * 0.5), `${w}x${h}: vigOuterR must reach corners`);
+      assert.ok(r.innerR > 0 && r.innerR < r.outerR);
+      assert.ok(r.vigInnerR > 0 && r.vigInnerR < r.vigOuterR);
+    }
+
+    // Negative control: non-finite / zero sizes safely clamp to positive finite values
+    const safeZero = computeOceanGradientRadii(0, Number.NaN);
+    assert.ok(Number.isFinite(safeZero.outerR) && safeZero.outerR > 0);
   });
 });
