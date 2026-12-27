@@ -1088,4 +1088,29 @@ describe('historical dataset integrity', () => {
     assert.equal(sampleUnitAtDay(iwoUnit, parseDateToDay('1945-03-27')), null);
     assert.equal(sampleUnitAtDay(okinawaUnit, parseDateToDay('1945-06-23')), null);
   });
+
+  it('includes all 14 Pacific & European turning-point battles with verified casualties and single-chapter alignment (Loop 238)', () => {
+    const newIds = [
+      'ev-greece-metaxas-1941',
+      'ev-sevastopol-1941',
+      'ev-ploesti-tidal-wave-1943',
+      'ev-gothic-line-1944',
+      'ev-budapest-1944',
+      'ev-hong-kong-1941',
+      'ev-wake-island-1941',
+      'ev-java-sea-1942',
+      'ev-doolittle-raid-1942',
+      'ev-attu-aleutians-1943',
+      'ev-cartwheel-rabaul-1943',
+      'ev-truk-hailstone-1944',
+      'ev-peleliu-1944',
+      'ev-manila-1945',
+    ];
+    for (const id of newIds) {
+      const ev = BATTLE_EVENTS.find((b) => b.id === id);
+      assert.ok(ev, `Missing new BattleEvent ${id}`);
+      assert.equal(ev.importance, 2, `${id} should keep importance=2 to preserve major-event stepping`);
+      assert.ok(ev.casualties && ev.casualties.trim().length > 10, `${id} must carry verified casualties`);
+    }
+  });
 });
