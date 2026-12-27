@@ -92,7 +92,8 @@ export type QuizKeyAction =
   | { type: 'none' }
   | { type: 'pick'; index: number }
   | { type: 'next' }
-  | { type: 'restart' };
+  | { type: 'restart' }
+  | { type: 'reframe' };
 
 export function shouldResetQuizForFilterChange<T>(current: T, next: T): boolean {
   return current !== next;
@@ -137,9 +138,13 @@ export function resolveQuizKeyAction(
     return { type: 'none' };
   }
 
+  const lower = key.toLowerCase();
+  if (!state.finished && lower === 'r') {
+    return { type: 'reframe' };
+  }
+
   if (state.finished || state.picked !== null) return { type: 'none' };
 
-  const lower = key.toLowerCase();
   let optionIdx = -1;
   if (lower >= '1' && lower <= '9') {
     optionIdx = Number(lower) - 1;
@@ -318,11 +323,13 @@ export const QuizModal: React.FC<QuizModalProps> = ({
         handleNext();
       } else if (action.type === 'restart') {
         resetQuiz();
+      } else if (action.type === 'reframe') {
+        onFocusQuestion(current.date, current.camera.center, current.camera.zoom);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [current, finished, handleAnswer, handleNext, isOpen, picked, resetQuiz, suspended]);
+  }, [current, finished, handleAnswer, handleNext, isOpen, onFocusQuestion, picked, resetQuiz, suspended]);
 
   if (!isOpen || !current) return null;
 
@@ -341,6 +348,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       ref={dialogRef}
       tabIndex={-1}
       role="dialog"
+      aria-modal={!suspended ? true : undefined}
+      aria-labelledby="quiz-modal-title"
       aria-label="Classroom WWII Strategy Quiz Challenge"
       aria-hidden={suspended || undefined}
       className={`war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] flex flex-col rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden focus:outline-none${
@@ -351,7 +360,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
         <div className="flex items-center gap-2">
           <Trophy className="w-4 h-4 text-[#f5cc74]" />
-          <span className="font-display text-sm font-bold text-[#f7f2e7]">
+          <span id="quiz-modal-title" className="font-display text-sm font-bold text-[#f7f2e7]">
             WWII Strategy Challenge
           </span>
           {bestPct > 0 && (
@@ -470,14 +479,27 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       ) : (
         <div className="p-4 space-y-3 overflow-y-auto">
           {/* Progress & Score */}
-          <div className="flex items-center justify-between text-[10px] font-mono-tech">
+          <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tech">
             <span className="text-[#d4a857] uppercase">
               Q{idx + 1}/{deck.length} · {current.theater} · {current.date}
             </span>
-            <span className="text-[#9eb0c4]">
-              Score <strong className="text-[#f7f2e7]">{score}</strong>
-              {streak >= 2 && <span className="text-[#6be0a6] ml-1.5">🔥 {streak} streak</span>}
-            </span>
+            <div className="flex items-center gap-2">
+              {picked === null && (
+                <button
+                  type="button"
+                  onClick={() => onFocusQuestion(current.date, current.camera.center, current.camera.zoom)}
+                  aria-label="Reframe map on this question's location"
+                  title="Reframe Map Clue (R)"
+                  className="inline-flex items-center gap-1 text-[#7ec4ff] hover:underline cursor-pointer"
+                >
+                  <Compass className="w-3 h-3" /> Reframe
+                </button>
+              )}
+              <span className="text-[#9eb0c4]">
+                Score <strong className="text-[#f7f2e7]">{score}</strong>
+                {streak >= 2 && <span className="text-[#6be0a6] ml-1.5">🔥 {streak} streak</span>}
+              </span>
+            </div>
           </div>
 
           {fellBackToAll && (
@@ -581,7 +603,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               : ''}
           </div>
           <div className="text-[10px] font-mono-tech text-[#7f8e9f] flex items-center justify-between pt-0.5">
-            <span>Keys: 1–4 or A–D to answer · Enter for next · Esc to close</span>
+            <span>Keys: 1–4 or A–D to answer · R reframe · Enter next · Esc close</span>
           </div>
         </div>
       )}
