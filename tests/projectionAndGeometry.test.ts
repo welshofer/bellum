@@ -58,8 +58,18 @@ import {
   shouldSkipCountryBaseOccupation,
 } from '../src/map/constants';
 import { getBattleVictorColors, getCountryBaseFill, resolveCountryBaseFill } from '../src/utils/colors';
-import { computeAirArcLift, resolveHistoricalHighlightKind } from '../src/map/drawOverlays';
-import { drawBattleMarkers } from '../src/map/drawEntities';
+import {
+  FORTIFICATION_LABEL_MIN_ZOOM,
+  computeAirArcLift,
+  drawFortificationLabels,
+  resolveHistoricalHighlightKind,
+  shouldLabelFortification,
+} from '../src/map/drawOverlays';
+import {
+  drawBattleMarkers,
+  drawPacificIslandNodes,
+  shouldLabelPacificIsland,
+} from '../src/map/drawEntities';
 import { drawRulerOverlay } from '../src/map/drawRuler';
 import { drawMapAnnotations } from '../src/map/drawAnnotations';
 import type { BakedGlobalAtlas } from '../src/map/bakedAtlas';
@@ -1011,5 +1021,140 @@ describe('map geometry helpers & morph rules', () => {
       placedLabels: rulerPlaced,
     });
     assert.equal(rulerPlaced.length, 4, 'All 4 overlapping ruler legs should place without silently vanishing');
+  });
+
+  it('draws zoom-gated deconflicted on-map labels for Pacific island nodes and fortification lines sharing placedLabels (Loop 216)', () => {
+    // 1. Zoom threshold rules and negative controls
+    assert.equal(shouldLabelPacificIsland(0.9, false, false), false);
+    assert.equal(shouldLabelPacificIsland(1.0, true, false), false);
+    assert.equal(shouldLabelPacificIsland(1.15, true, false), true, 'Contested Pacific islands label at k >= 1.1');
+    assert.equal(shouldLabelPacificIsland(1.2, false, false), false, 'Quiet Pacific islands wait until k >= 1.5');
+    assert.equal(shouldLabelPacificIsland(1.6, false, false), true);
+    assert.equal(shouldLabelPacificIsland(0.8, false, true), true, 'Selected island always labels');
+
+    assert.equal(shouldLabelFortification(2.2, false), false);
+    assert.equal(shouldLabelFortification(FORTIFICATION_LABEL_MIN_ZOOM, false), true);
+    assert.equal(shouldLabelFortification(1.2, true), true, 'Selected fortification always labels');
+
+    // 2. Shared placedLabels deconfliction across Pacific islands & fortifications
+    const drawnTexts: string[] = [];
+    const mockCtx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save() {},
+      restore() {},
+      translate() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      setLineDash() {},
+      fillText(text: string) {
+        drawnTexts.push(text);
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    const day = parseDateToDay('1942-08-15');
+    const fakeBaked = {
+      pacificIslands: [
+        {
+          node: {
+            id: 'isl-guadalcanal',
+            name: 'Guadalcanal',
+            lon: 160.1,
+            lat: -9.6,
+            strategicRole: 'Airfield',
+            phases: [{ startDate: '1942-08-07', owner: 'contested', note: 'Battle' }],
+          },
+          pt: [400, 300] as [number, number],
+        },
+      ],
+      fortifications: [
+        {
+          fort: {
+            id: 'fort-maginot',
+            name: 'Maginot Line',
+            builder: 'france',
+            style: 'maginot',
+            startDate: '1931-09-01',
+            endDate: '1945-05-08',
+            breachedDate: '1940-06-14',
+            coordinates: [[6, 49], [8, 48]],
+            description: 'Desc',
+            classroomNote: 'Note',
+          },
+          startDay: parseDateToDay('1931-09-01'),
+          endDay: parseDateToDay('1945-05-08'),
+          breachedDay: parseDateToDay('1940-06-14'),
+          midPt: [500, 220] as [number, number],
+          pts: [[490, 220], [510, 220]],
+          bbox: [490, 220, 510, 220],
+        },
+      ],
+    } as unknown as BakedGlobalAtlas;
+
+    // Island renders label at k=1.2 (contested) and registers into shared placedLabels
+    const sharedLabels: ScreenLabelBox[] = [];
+    drawPacificIslandNodes({
+      ctx: mockCtx,
+      baked: fakeBaked,
+      selected: null,
+      day,
+      animSec: 0.2,
+      k: 1.2,
+      labelsEnabled: true,
+      overlayTileShifts: [0],
+      toScreenShift: (pt) => pt,
+      onScreen: () => true,
+      measureCached: (_c, t) => t.length * 6,
+      hits: [],
+      placedLabels: sharedLabels,
+    });
+    assert.ok(drawnTexts.includes('Guadalcanal'));
+    assert.equal(sharedLabels.length, 1);
+
+    // Fortification skips below k=2.6, renders at k=2.8, and respects occupied placedLabels
+    drawnTexts.length = 0;
+    drawFortificationLabels({
+      ctx: mockCtx,
+      baked: fakeBaked,
+      selected: null,
+      day,
+      k: 2.0,
+      overlayTileShifts: [0],
+      toScreenShift: (pt) => pt,
+      onScreen: () => true,
+      measureCached: (_c, t) => t.length * 6,
+      placedLabels: sharedLabels,
+    });
+    assert.equal(drawnTexts.length, 0, 'Fortification labels must stay hidden below k=2.6');
+
+    drawFortificationLabels({
+      ctx: mockCtx,
+      baked: fakeBaked,
+      selected: null,
+      day,
+      k: 2.8,
+      overlayTileShifts: [0],
+      toScreenShift: (pt) => pt,
+      onScreen: () => true,
+      measureCached: (_c, t) => t.length * 6,
+      placedLabels: sharedLabels,
+    });
+    assert.ok(drawnTexts.includes('MAGINOT LINE'));
+    assert.equal(sharedLabels.length, 2);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /drawPacificIslandNodes\(\{[\s\S]*?labelsEnabled:\s*ly\.labels[\s\S]*?placedLabels/);
+    assert.match(mapSrc, /drawFortificationLabels\(\{[\s\S]*?placedLabels/);
   });
 });

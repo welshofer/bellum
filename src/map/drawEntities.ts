@@ -191,6 +191,23 @@ export function drawSelectedUnitOdyssey({
 }
 
 export const PACIFIC_ISLAND_HIT_MIN_ZOOM = 0.72;
+export const PACIFIC_ISLAND_LABEL_MIN_ZOOM = 1.5;
+export const PACIFIC_ISLAND_CONTESTED_LABEL_MIN_ZOOM = 1.1;
+
+/**
+ * Determines whether a Pacific island node should draw its on-map text label at zoom `k`.
+ */
+export function shouldLabelPacificIsland(
+  k: number,
+  isContested: boolean,
+  isSelected: boolean
+): boolean {
+  if (isSelected) return true;
+  if (!Number.isFinite(k)) return false;
+  return isContested
+    ? k >= PACIFIC_ISLAND_CONTESTED_LABEL_MIN_ZOOM
+    : k >= PACIFIC_ISLAND_LABEL_MIN_ZOOM;
+}
 
 export interface DrawIslandsParams {
   ctx: CanvasRenderingContext2D;
@@ -200,16 +217,21 @@ export interface DrawIslandsParams {
   animSec: number;
   k: number;
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
   factionSpotlight?: FactionSpotlight;
+  labelsEnabled?: boolean;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
+  measureCached?: (ctx: CanvasRenderingContext2D, text: string) => number;
   hits: HitTarget[];
+  placedLabels?: ScreenLabelBox[];
 }
 
 /**
  * Draws Pacific island-by-island control nodes with colorblind palette sync,
- * faction spotlight attenuation, contested battle pulses, and Pacific-zoom click targets.
+ * faction spotlight attenuation, contested battle pulses, zoom-gated deconflicted
+ * labels, and Pacific-zoom click targets.
  */
 export function drawPacificIslandNodes({
   ctx,
@@ -219,14 +241,21 @@ export function drawPacificIslandNodes({
   animSec,
   k,
   palette = 'classic',
+  mapTheme = 'obsidian',
   factionSpotlight = 'all',
+  labelsEnabled = false,
   overlayTileShifts,
   toScreenShift,
   onScreen,
+  measureCached,
   hits,
+  placedLabels,
 }: DrawIslandsParams): boolean {
   let drewAnimated = false;
   const islandCols = getIslandNodeColors(palette);
+  const theme = getMapTheme(mapTheme);
+  const labelFontPx = Number((8.5 * theme.labelFontScale).toFixed(1));
+  const labelH = Math.round(11 * theme.labelFontScale);
   for (const item of baked.pacificIslands) {
     const ist = getIslandStateAtDay(item.node, day);
     const isIslandSel = selected?.kind === 'island' && selected.data.id === item.node.id;
@@ -286,6 +315,43 @@ export function drawPacificIslandNodes({
       ctx.fillStyle = fillCol;
       ctx.fill();
       ctx.restore();
+
+      if (
+        labelsEnabled &&
+        measureCached &&
+        placedLabels &&
+        (isIslandSel || nodeSpotAlpha >= 0.5) &&
+        shouldLabelPacificIsland(k, isContested, isIslandSel)
+      ) {
+        const font = `${isContested || isIslandSel ? 700 : 600} ${labelFontPx}px "Inter", sans-serif`;
+        ctx.font = font;
+        const tw = measureCached(ctx, item.node.name);
+        const lx = sp[0] + (isContested || isIslandSel ? 9 : 7);
+        const ly = sp[1];
+        const box: ScreenLabelBox = {
+          x: lx,
+          y: ly - labelH * 0.5,
+          w: tw + 2,
+          h: labelH,
+        };
+        const placed = tryPlaceScreenLabelBox(box, placedLabels, 2);
+        if (placed || isIslandSel) {
+          if (!placed && isIslandSel) placedLabels.push(box);
+          ctx.save();
+          ctx.font = font;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = theme.cityHalo;
+          ctx.fillText(item.node.name, lx + 1, ly + 1);
+          ctx.fillStyle = isIslandSel
+            ? '#ffe082'
+            : isContested
+            ? '#fff0bd'
+            : theme.citySecondary;
+          ctx.fillText(item.node.name, lx, ly);
+          ctx.restore();
+        }
+      }
 
       if (k >= PACIFIC_ISLAND_HIT_MIN_ZOOM) {
         hits.push({
