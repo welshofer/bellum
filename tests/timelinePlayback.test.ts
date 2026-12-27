@@ -9,6 +9,7 @@ import {
   findAdjacentBattleEvent,
   isMobileAnchorYear,
   resolveActiveSpeedOption,
+  resolveMilestonePinFocusIndex,
   resolvePinTooltipAlign,
 } from '../src/components/TimelineBar';
 import {
@@ -264,4 +265,30 @@ test('includes 1937 on TimelineBar year ticks, preserves iconic mobile WWII anch
     'utf8'
   );
   assert.match(timelineSrc, /min-w-\[20px\] min-h-\[20px\]/);
+});
+
+test('adds TimelineBar Chapter Quick-Jump popover and ArrowLeft/ArrowRight milestone pin navigation (Loop 247)', () => {
+  assert.equal(resolveMilestonePinFocusIndex(0, 12, 'ArrowRight'), 1);
+  assert.equal(resolveMilestonePinFocusIndex(11, 12, 'ArrowRight'), 11);
+  assert.equal(resolveMilestonePinFocusIndex(5, 12, 'ArrowLeft'), 4);
+  assert.equal(resolveMilestonePinFocusIndex(0, 12, 'ArrowLeft'), 0);
+  assert.equal(resolveMilestonePinFocusIndex(6, 12, 'Home'), 0);
+  assert.equal(resolveMilestonePinFocusIndex(2, 12, 'End'), 11);
+
+  // Negative controls: unrelated keys and empty pin list return null cleanly
+  assert.equal(resolveMilestonePinFocusIndex(3, 12, 'Escape'), null);
+  assert.equal(resolveMilestonePinFocusIndex(3, 12, ' '), null);
+  assert.equal(resolveMilestonePinFocusIndex(0, 0, 'ArrowRight'), null);
+
+  const timelineSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  assert.match(timelineSrc, /aria-label="Jump to WWII Classroom Chapter"/);
+  assert.match(timelineSrc, /Quick-jump chapter menu/);
+  assert.match(timelineSrc, /resolveMilestonePinFocusIndex\(pinIdx, majorPins\.length, e\.key\)/);
+  assert.match(timelineSrc, /useDismissablePopover\(chapterMenuOpen, closeChapterMenu, chapterPopoverRefs\)/);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /onSelectChapter=\{handleSelectChapter\}/);
 });
