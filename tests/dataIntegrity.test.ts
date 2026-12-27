@@ -742,4 +742,29 @@ describe('historical dataset integrity', () => {
     assert.ok(sampleUnitAtDay(secondUk, may1) !== null);
     assert.ok(sampleUnitAtDay(dragoon, may1) !== null);
   });
+
+  it('tracks accurate mid-war commander succession across 9 major WWII formations (Loop 222)', () => {
+    const byId = (id: string) => {
+      const u = MILITARY_UNITS.find((x) => x.id === id);
+      assert.ok(u, `Missing unit ${id}`);
+      return u;
+    };
+
+    const eighth = byId('uk-8-army-africa');
+    assert.match(eighth.commander, /O’Connor.*Auchinleck.*Montgomery/);
+    const firstAlamein = eighth.waypoints.find((w) => w.date === '1942-07-02')!;
+    assert.match(firstAlamein.note ?? '', /Auchinleck.*Aug 13/i);
+
+    const torch = byId('us-torch-2corps');
+    assert.match(torch.commander, /Fredendall.*Patton.*Bradley/);
+    assert.match(torch.waypoints.find((w) => w.date === '1943-05-13')?.note ?? '', /Bradley/i);
+
+    assert.match(byId('us-pacific-subs').commander, /English.*Lockwood.*Feb 1943/i);
+    assert.match(byId('jpn-18-army-new-guinea').commander, /Horii.*Adachi.*Nov 1942/i);
+    assert.match(byId('ger-1-panzer-army').commander, /Kleist.*Mackensen.*Hube.*Heinrici/i);
+    assert.match(byId('ger-4-panzer-army').commander, /Hoepner.*Hoth.*Raus.*Gräser/i);
+    assert.match(byId('ger-ag-center').commander, /Bock.*Kluge.*Busch.*Model.*Schörner/i);
+    assert.match(byId('ger-10-army-italy').commander, /Vietinghoff.*Herr.*Kesselring/i);
+    assert.match(byId('uk-raf-fighter-cmd').commander, /Dowding.*Park.*Sholto Douglas/i);
+  });
 });
