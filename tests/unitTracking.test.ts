@@ -133,4 +133,28 @@ describe('Track Camera unit targeting & StrictMode safety (STAB-3)', () => {
       );
     }
   });
+
+  it('wires InspectorPanel selection through ensureLayerForEntity and pauses playback on explicit Inspector/OOB jumps (Loop 182)', () => {
+    const { src } = loadResolveUnitTrackToggleFromApp();
+
+    // InspectorPanel must use handleSelectFromInspector rather than raw setSelected
+    const inspectorTag = src.match(/<InspectorPanel[\s\S]*?\/>/);
+    assert.ok(inspectorTag, 'Expected <InspectorPanel ... /> in App.tsx');
+    assert.match(inspectorTag[0], /onSelect=\{handleSelectFromInspector\}/);
+    assert.doesNotMatch(inspectorTag[0], /onSelect=\{setSelected\}/);
+
+    const selectFromInspector = src.match(/const handleSelectFromInspector = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(selectFromInspector, 'Expected handleSelectFromInspector in App.tsx');
+    assert.match(selectFromInspector[0], /if \(entity\)\s*\{\s*setLayers\(\(prev\) => ensureLayerForEntity\(prev, entity\)\);/);
+
+    // Explicit date jumps from InspectorPanel must pause playback so inspected date stays pinned
+    const jumpBlock = src.match(/const handleJumpToDate = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(jumpBlock, 'Expected handleJumpToDate in App.tsx');
+    assert.match(jumpBlock[0], /setIsPlaying\(false\)/);
+
+    // Non-tracking OOB inspection pauses playback while track=true preserves playback
+    const oobBlock = src.match(/const handleInspectUnitFromOOB = useCallback\([\s\S]*?\n  \);/);
+    assert.ok(oobBlock, 'Expected handleInspectUnitFromOOB in App.tsx');
+    assert.match(oobBlock[0], /if \(!track\)\s*\{\s*setIsPlaying\(false\);\s*\}/);
+  });
 });
