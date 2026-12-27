@@ -1,6 +1,7 @@
 import { projectGlobal } from './projection';
 import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
 import { ANNOTATION_COLORS, MapAnnotation } from '../utils/annotations';
+import type { HitTarget } from './drawOverlays';
 
 export interface DrawAnnotationsParams {
   ctx: CanvasRenderingContext2D;
@@ -9,6 +10,7 @@ export interface DrawAnnotationsParams {
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, margin?: number) => boolean;
   measureCached: (c: CanvasRenderingContext2D, text: string) => number;
+  hits?: HitTarget[];
 }
 
 /**
@@ -22,6 +24,7 @@ export function drawMapAnnotations({
   toScreenShift,
   onScreen,
   measureCached,
+  hits,
 }: DrawAnnotationsParams): void {
   if (annotations.length === 0) return;
 
@@ -107,6 +110,18 @@ export function drawMapAnnotations({
       }
 
       ctx.restore();
+
+      if (hits) {
+        hits.push({
+          kind: 'annotation',
+          x: sx,
+          y: sy - 20,
+          r: 13,
+          label: `#${i + 1} · ${text}`,
+          sub: `Classroom Pin · ${pin.dateISO}`,
+          entity: null,
+        });
+      }
     }
   }
 }

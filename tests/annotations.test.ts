@@ -7,6 +7,7 @@ import {
   createAnnotation,
   sanitizeAnnotations,
   saveAnnotations,
+  updateAnnotationDetails,
 } from '../src/utils/annotations';
 import { parseBookmarksJson } from '../src/utils/bookmarks';
 import { parseDirectDateQuery } from '../src/utils/searchIndex';
@@ -135,5 +136,32 @@ describe('classroom custom map annotations & pins', () => {
     const annDrawSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawAnnotations.ts'), 'utf8');
     assert.match(annDrawSrc, /tryPlaceScreenLabelBox\(/);
     assert.match(annDrawSrc, /Math\.max\(120, Math\.ceil\(pw \/ 2\) \+ 20\)/);
+  });
+
+  it('supports inline annotation edits, canvas hover hit targets, dateISO display, and Clear-All confirmation/undo (Loop 170)', () => {
+    const p1 = createAnnotation({ lon: 2.35, lat: 48.86, label: 'Normandy', color: 'gold', dateISO: '1944-06-06', index: 1 });
+    const p2 = createAnnotation({ lon: 44.5, lat: 48.7, label: 'Stalingrad', color: 'crimson', dateISO: '1942-11-19', index: 2 });
+
+    const updated = updateAnnotationDetails([p1, p2], p1.id, {
+      label: '<b>Omaha</b> Sector',
+      color: 'cyan',
+    });
+    assert.equal(updated[0].label, 'bOmaha/b Sector');
+    assert.equal(updated[0].color, 'cyan');
+    assert.equal(updated[0].dateISO, '1944-06-06');
+    assert.equal(updated[0].lon, p1.lon);
+    assert.deepEqual(updated[1], p2);
+
+    // Negative control: whitespace-only label preserves previous label rather than blanking
+    const kept = updateAnnotationDetails(updated, p1.id, { label: '   ' });
+    assert.equal(kept[0].label, 'bOmaha/b Sector');
+
+    const annDrawSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawAnnotations.ts'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(annDrawSrc, /kind: 'annotation'/);
+    assert.match(annDrawSrc, /pin\.dateISO/);
+    assert.match(mapSrc, /confirmClearPins/);
+    assert.match(mapSrc, /Undo Clear/);
+    assert.match(mapSrc, /updateAnnotationDetails\(/);
   });
 });

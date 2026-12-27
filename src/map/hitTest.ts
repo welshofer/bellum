@@ -5,6 +5,7 @@ import { pointInRing } from './geometry';
 
 const KIND_PRIORITY_BIAS: Record<HitTarget['kind'], number> = {
   battle: 0.0,
+  annotation: 0.02,
   unit: 0.04,
   landmark: 0.08,
   island: 0.12,

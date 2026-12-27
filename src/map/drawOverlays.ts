@@ -100,6 +100,7 @@ export function computeAirArcLift(distWorld: number, targetIndex: number): numbe
 
 export interface HitTarget {
   kind:
+    | 'annotation'
     | 'unit'
     | 'battle'
     | 'fortification'
