@@ -2161,6 +2161,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             isSelected,
             isDeception,
             palette: activePalette,
+            mapTheme: activeTheme,
             measureCached,
           });
           ctx.restore(); // Restore unit opacity group

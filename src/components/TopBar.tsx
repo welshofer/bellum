@@ -346,7 +346,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <div className="font-display text-sm font-bold tracking-widest text-[#f5eedc]">
               BELLUM
             </div>
-            <div className="font-mono-tech text-[9px] text-[#c4a15a] tracking-wider uppercase hidden sm:block">
+            <div className="font-mono-tech text-[10px] text-[#c4a15a] tracking-wider uppercase hidden sm:block">
               Global WWII · 1931–1946
             </div>
           </div>
@@ -425,7 +425,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         >
           <Search className="w-3.5 h-3.5 text-[#d4a857]" />
           <span className="hidden xl:inline">Search</span>
-          <kbd className="hidden 2xl:inline font-mono-tech text-[9.5px] text-[#8d9aa9] bg-white/6 px-1 rounded">
+          <kbd className="hidden 2xl:inline font-mono-tech text-[10px] text-[#8d9aa9] bg-white/6 px-1 rounded">
             ⌘K
           </kbd>
         </button>
@@ -508,7 +508,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         >
           <Bookmark className="w-4 h-4" />
           {bookmarkCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#d4a857] text-[#0c1118] font-mono-tech text-[9px] font-bold flex items-center justify-center">
+            <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-[#d4a857] text-[#0c1118] font-mono-tech text-[10px] font-bold flex items-center justify-center">
               {bookmarkCount}
             </span>
           )}
@@ -588,7 +588,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><History className="w-3.5 h-3.5 text-[#ff8a8d]" /> Ghost Compare</span>
-                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{showAxisPeak ? 'ON' : 'OFF'}</span>
+                <span className="font-mono-tech text-[10px] text-[#d4a857]">{showAxisPeak ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 ref={(el) => {
@@ -603,7 +603,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><BarChart3 className="w-3.5 h-3.5 text-[#f0c771]" /> Telemetry HUD</span>
-                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{showTelemetry ? 'ON' : 'OFF'}</span>
+                <span className="font-mono-tech text-[10px] text-[#d4a857]">{showTelemetry ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 ref={(el) => {
@@ -618,7 +618,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><Video className="w-3.5 h-3.5 text-[#7ec4ff]" /> Auto-Follow Cam</span>
-                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{autoFollow ? 'ON' : 'OFF'}</span>
+                <span className="font-mono-tech text-[10px] text-[#d4a857]">{autoFollow ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 ref={(el) => {
@@ -633,7 +633,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><Film className="w-3.5 h-3.5 text-[#f5cc74]" /> Story Mode (T)</span>
-                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{storyMode ? 'ON' : 'OFF'}</span>
+                <span className="font-mono-tech text-[10px] text-[#d4a857]">{storyMode ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 ref={(el) => {
@@ -648,7 +648,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-[#e5dfd2] hover:bg-white/8 focus:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2"><Trophy className="w-3.5 h-3.5 text-[#f5cc74]" /> Strategy Quiz</span>
-                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{quizOpen ? 'ON' : 'OFF'}</span>
+                <span className="font-mono-tech text-[10px] text-[#d4a857]">{quizOpen ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 ref={(el) => {
@@ -666,7 +666,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                   {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#f5cc74]" /> : <VolumeX className="w-3.5 h-3.5 text-[#9aa6b5]" />}
                   Audio Cues
                 </span>
-                <span className="font-mono-tech text-[9.5px] text-[#d4a857]">{soundEnabled ? 'ON' : 'OFF'}</span>
+                <span className="font-mono-tech text-[10px] text-[#d4a857]">{soundEnabled ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 ref={(el) => {

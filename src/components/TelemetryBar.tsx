@@ -311,7 +311,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
                   key={inf.label}
                   onClick={() => onChangeDay(inf.day)}
                   title={`Jump telemetry & map to ${inf.label}`}
-                  className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-[#d4a857]/20 border border-white/10 hover:border-[#d4a857]/45 font-mono-tech text-[9px] text-[#b5c2d1] hover:text-[#f8db93] transition cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-[#d4a857]/20 border border-white/10 hover:border-[#d4a857]/45 font-mono-tech text-[10px] text-[#b5c2d1] hover:text-[#f8db93] transition cursor-pointer"
                 >
                   {inf.label}
                 </button>
@@ -322,7 +322,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             onClick={() => setShowCasualties((v) => !v)}
             aria-pressed={showCasualties}
             title={showCasualties ? 'Hide cumulative casualty estimate' : 'Show cumulative casualty estimate'}
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-white/10 text-[9.5px] font-mono-tech text-[#9aa6b5] hover:text-[#f5d58e] cursor-pointer"
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-white/10 text-[10px] font-mono-tech text-[#9aa6b5] hover:text-[#f5d58e] cursor-pointer"
           >
             {showCasualties ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
             <span>Toll</span>
@@ -341,7 +341,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
       <div className={`grid gap-2 ${gridColsClass}`}>
         {/* 1. Pacific Fleet Carriers Sparkline */}
         <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
-          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[10px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1 min-w-0 truncate">
               <Anchor className="w-3 h-3 shrink-0" style={{ color: pal.usnCarriersText }} />
               <span className="truncate">PACIFIC CARRIERS</span>
@@ -362,7 +362,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             onScrubDay={onChangeDay}
             ariaLabel="Pacific Fleet Carriers 1931 to 1946 trend chart"
           />
-          <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
+          <div className="flex justify-between gap-1 min-w-0 text-[10px] font-mono-tech text-[#8995a5] mt-1">
             <span className="truncate" style={{ color: pal.usnCarriersText }}>USN / Allied</span>
             <span className="truncate" style={{ color: pal.ijnCarriersText }}>Imp. Japan</span>
           </div>
@@ -370,7 +370,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
 
         {/* 2. Battle of the Atlantic Tonnage Sparkline */}
         <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
-          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[10px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1 min-w-0 truncate">
               <Factory className="w-3 h-3 shrink-0" style={{ color: pal.atlanticBuiltText }} />
               <span className="truncate">ATLANTIC SHIPPING</span>
@@ -393,7 +393,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             onScrubDay={onChangeDay}
             ariaLabel="Battle of the Atlantic shipping built vs sunk trend chart"
           />
-          <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
+          <div className="flex justify-between gap-1 min-w-0 text-[10px] font-mono-tech text-[#8995a5] mt-1">
             <span className="truncate" style={{ color: pal.atlanticBuiltText }}>Built (Liberty)</span>
             <span className="truncate" style={{ color: pal.atlanticSunkText }}>U-Boat Sunk{pal.atlanticSunkDash ? ' (dashed)' : ''}</span>
           </div>
@@ -401,7 +401,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
 
         {/* 3. Arsenal of Democracy Air Production Sparkline */}
         <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5">
-          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+          <div className="flex items-center justify-between gap-1.5 min-w-0 text-[10px] font-mono-tech text-[#9aa6b5] mb-1">
             <span className="flex items-center gap-1 min-w-0 truncate">
               <Plane className="w-3 h-3 shrink-0 text-[#f0c771]" />
               <span className="truncate">AIRCRAFT / YR</span>
@@ -423,7 +423,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
             onScrubDay={onChangeDay}
             ariaLabel="Annual aircraft production Allies vs Axis trend chart"
           />
-          <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8995a5] mt-1">
+          <div className="flex justify-between gap-1 min-w-0 text-[10px] font-mono-tech text-[#8995a5] mt-1">
             <span className="truncate" style={{ color: pal.alliedAirText }}>Allies + USSR</span>
             <span className="truncate" style={{ color: pal.axisAirText }}>Axis Powers</span>
           </div>
@@ -432,7 +432,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
         {/* 4. Cumulative Global Human Toll Sparkline */}
         {showCasualties && (
           <div className="min-w-0 rounded-lg bg-[#0d1521]/85 border border-white/8 px-2.5 py-1.5 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-1.5 min-w-0 text-[9.5px] font-mono-tech text-[#9aa6b5] mb-1">
+            <div className="flex items-center justify-between gap-1.5 min-w-0 text-[10px] font-mono-tech text-[#9aa6b5] mb-1">
               <span className="min-w-0 truncate">EST. GLOBAL DEATHS</span>
               <strong className="shrink-0 whitespace-nowrap text-[#f4d799]">~{tm.casualtiesM.toFixed(1)}M</strong>
             </div>
@@ -444,7 +444,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
               onScrubDay={onChangeDay}
               ariaLabel="Estimated cumulative global World War II deaths curve"
             />
-            <div className="flex justify-between gap-1 min-w-0 text-[8.5px] font-mono-tech text-[#8d99a8] mt-1">
+            <div className="flex justify-between gap-1 min-w-0 text-[10px] font-mono-tech text-[#8d99a8] mt-1">
               <span className="truncate">Drag or arrow to scrub</span>
               <span className="truncate">Mil. &amp; Civilian</span>
             </div>

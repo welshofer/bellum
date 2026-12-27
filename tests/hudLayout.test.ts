@@ -896,3 +896,24 @@ test('hides sidebars, TimelineBar footer landmark, TelemetryBar, minimap, and fl
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.ok((appSrc.match(/\bno-print\b/g) || []).length >= 6);
 });
+
+test('enforces >=10px typography floor across TelemetryBar, InspectorPanel, ClassroomSidebar, and TopBar (Loop 207)', () => {
+  const files = [
+    'src/components/TelemetryBar.tsx',
+    'src/components/InspectorPanel.tsx',
+    'src/components/ClassroomSidebar.tsx',
+    'src/components/TopBar.tsx',
+  ];
+  const subTenRe = /\btext-\[([0-9]+(?:\.[0-9]+)?)px\]/g;
+  for (const rel of files) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+    let match: RegExpExecArray | null;
+    while ((match = subTenRe.exec(src)) !== null) {
+      const px = Number(match[1]);
+      assert.ok(
+        px >= 10,
+        `${rel} contains sub-10px typography class ${match[0]} (must be >= 10px)`
+      );
+    }
+  }
+});
