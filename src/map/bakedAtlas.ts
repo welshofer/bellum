@@ -144,6 +144,8 @@ export function buildBakedGlobalAtlas() {
   const austriaPath = countries.find((c) => c.id === '040')?.path2D || null;
   const switzerlandPath = countries.find((c) => c.id === '756')?.path2D || null;
   const italyPath = countries.find((c) => c.id === '380')?.path2D || null;
+  const hungaryPath = countries.find((c) => c.id === '348')?.path2D || null;
+  const northKoreaPath = countries.find((c) => c.id === '408')?.path2D || null;
   const chinaPath = countries.find((c) => c.id === '156')?.path2D || null;
 
   const findCountryBBox = (id: string): WorldBBox | null =>
@@ -151,6 +153,8 @@ export function buildBakedGlobalAtlas() {
   const germanyBBox = findCountryBBox('276');
   const austriaBBox = findCountryBBox('040');
   const italyBBox = findCountryBBox('380');
+  const hungaryBBox = findCountryBBox('348');
+  const northKoreaBBox = findCountryBBox('408');
   const yugoIds = new Set(['688', '191', '070', '705', '499', '807']);
   const yugoslaviaBBox = mergeWorldBBoxes(
     countries.filter((c) => yugoIds.has(c.id)).map((c) => c.bbox)
@@ -368,10 +372,14 @@ export function buildBakedGlobalAtlas() {
     austriaPath,
     switzerlandPath,
     italyPath,
+    hungaryPath,
+    northKoreaPath,
     chinaPath,
     germanyBBox,
     austriaBBox,
     italyBBox,
+    hungaryBBox,
+    northKoreaBBox,
     yugoslaviaBBox,
     manchuriaSovietClipPath,
     seAsiaClipPath,

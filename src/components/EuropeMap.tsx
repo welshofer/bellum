@@ -92,10 +92,13 @@ import {
   DDAY_START,
   GLOBAL_HUBS,
   GhostBenchmarkId,
+  HUNGARY_GERMAN_END,
+  HUNGARY_RED_ARMY_START,
   IRON_CURTAIN_DAY,
   ITALY_ARM_DAY,
   ITALY_END_DAY,
   KOREA_SPLIT_DAY,
+  MANCHURIA_START,
   MUNICH_DAY,
   PACIFIC_NODES_START,
   PRAGUE_DAY,
@@ -960,6 +963,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
             let drewLandFront = false;
             const paintItalyBaseOnFront =
               ly.political && ly.occupationShading && Boolean(bk.italyPath) && intDay >= ITALY_ARM_DAY && intDay < ITALY_END_DAY;
+            const paintHungaryBaseOnFront =
+              ly.political &&
+              ly.occupationShading &&
+              Boolean(bk.hungaryPath) &&
+              intDay >= HUNGARY_RED_ARMY_START &&
+              intDay <= HUNGARY_GERMAN_END;
+            const paintNorthKoreaBaseOnFront =
+              ly.political &&
+              ly.occupationShading &&
+              Boolean(bk.northKoreaPath) &&
+              intDay >= MANCHURIA_START &&
+              intDay < KOREA_SPLIT_DAY;
             const paintYugoBaseOnFront =
               ly.political && ly.occupationShading && Boolean(bk.yugoslaviaClipPath) && intDay >= YUGO_PARTISAN_START && intDay <= VE_DAY;
             const padWorld = 24 / Math.max(0.45, k) + 16;
@@ -976,11 +991,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
               const tileHasItaly =
                 paintItalyBaseOnFront && (!bk.italyBBox || bboxesIntersect(bk.italyBBox, tileViewBox));
+              const tileHasHungary =
+                paintHungaryBaseOnFront && (!bk.hungaryBBox || bboxesIntersect(bk.hungaryBBox, tileViewBox));
+              const tileHasNorthKorea =
+                paintNorthKoreaBaseOnFront &&
+                (!bk.northKoreaBBox || bboxesIntersect(bk.northKoreaBBox, tileViewBox));
               const tileHasYugo =
                 paintYugoBaseOnFront &&
                 (!bk.yugoslaviaBBox || bboxesIntersect(bk.yugoslaviaBBox, tileViewBox));
               let tileHasTrack = false;
-              if (!tileHasItaly && !tileHasYugo) {
+              if (!tileHasItaly && !tileHasHungary && !tileHasNorthKorea && !tileHasYugo) {
                 for (let fi = 0; fi < sampledLandFronts.length; fi++) {
                   if (bboxesIntersect(sampledLandFronts[fi].bbox, tileViewBox)) {
                     tileHasTrack = true;
@@ -988,7 +1008,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                   }
                 }
               }
-              if (!tileHasItaly && !tileHasYugo && !tileHasTrack) continue;
+              if (!tileHasItaly && !tileHasHungary && !tileHasNorthKorea && !tileHasYugo && !tileHasTrack) continue;
 
               if (!clearedFront) {
                 fctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1003,7 +1023,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               // Hardware clip per tile directly to 50m world landPath (only for non-empty tiles!)
               fctx.clip(bk.landPath);
 
-              // Base German occupation for Italy & Yugoslavia drawn on frontCanvas BEFORE clearsOpposing tracks
+              // Base opposing occupation drawn on frontCanvas BEFORE clearsOpposing tracks
               if (tileHasItaly && bk.italyPath) {
                 drewLandFront = true;
                 fctx.fillStyle = powerShading.germany.fill;
@@ -1011,6 +1031,24 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 if (patternsRef.current.germany) {
                   fctx.fillStyle = patternsRef.current.germany;
                   fctx.fill(bk.italyPath);
+                }
+              }
+              if (tileHasHungary && bk.hungaryPath) {
+                drewLandFront = true;
+                fctx.fillStyle = powerShading.germany.fill;
+                fctx.fill(bk.hungaryPath);
+                if (patternsRef.current.germany) {
+                  fctx.fillStyle = patternsRef.current.germany;
+                  fctx.fill(bk.hungaryPath);
+                }
+              }
+              if (tileHasNorthKorea && bk.northKoreaPath) {
+                drewLandFront = true;
+                fctx.fillStyle = powerShading.japan.fill;
+                fctx.fill(bk.northKoreaPath);
+                if (patternsRef.current.japan) {
+                  fctx.fillStyle = patternsRef.current.japan;
+                  fctx.fill(bk.northKoreaPath);
                 }
               }
               if (tileHasYugo && bk.yugoslaviaClipPath) {

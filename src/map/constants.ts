@@ -89,6 +89,8 @@ export const VIENNA_AWARD_START = parseDateToDay('1940-08-30');
 export const VIENNA_AWARD_END = parseDateToDay('1944-10-25');
 export const PACIFIC_NODES_START = parseDateToDay('1941-11-15');
 export const YUGO_PARTISAN_START = parseDateToDay('1942-11-01');
+export const HUNGARY_RED_ARMY_START = parseDateToDay('1944-08-20');
+export const HUNGARY_GERMAN_END = parseDateToDay('1945-04-04');
 export const MANCHURIA_START = parseDateToDay('1945-08-09');
 export const MANCHURIA_END = parseDateToDay('1945-12-31');
 
@@ -167,12 +169,19 @@ export function isHandledByMorphTrack(countryId: string, day: number): boolean {
 }
 
 /**
- * Countries whose German occupation is composited onto frontCanvas (when frontlines are enabled)
- * so advancing clearsOpposing tracks (Italian Front, Yugoslav Partisans) cleanly erase opposing fill.
+ * Countries whose opposing wartime occupation is composited onto frontCanvas (when frontlines are enabled)
+ * so advancing clearsOpposing tracks (Italian Front, Yugoslav Partisans, Red Army in Hungary, August Storm
+ * in North Korea) cleanly erase opposing fill via destination-out instead of double-hatching.
  */
 export function isFrontCanvasBaseOccupation(countryId: string, day: number): boolean {
   if (countryId === '380') {
     return day >= ITALY_ARM_DAY && day < ITALY_END_DAY;
+  }
+  if (countryId === '348') {
+    return day >= HUNGARY_RED_ARMY_START && day <= HUNGARY_GERMAN_END;
+  }
+  if (countryId === '408') {
+    return day >= MANCHURIA_START && day < KOREA_SPLIT_DAY;
   }
   if (
     countryId === '688' ||
