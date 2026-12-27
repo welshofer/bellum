@@ -7,6 +7,7 @@ import {
   getIslandNodeColors,
 } from '../utils/colors';
 import { FactionSpotlight, getBattleSpotlightAlpha, getSpotlightAlpha } from '../utils/factionFilter';
+import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { HitTarget } from './drawOverlays';
 import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
@@ -318,6 +319,7 @@ export interface DrawBattlesParams {
   day: number;
   animSec: number;
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
   factionSpotlight?: FactionSpotlight;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
@@ -442,6 +444,7 @@ export function drawBattleMarkers({
   day,
   animSec,
   palette = 'classic',
+  mapTheme = 'obsidian',
   factionSpotlight = 'all',
   overlayTileShifts,
   toScreenShift,
@@ -452,6 +455,10 @@ export function drawBattleMarkers({
 }: DrawBattlesParams): boolean {
   let drewAnimated = false;
   const victorCols = getBattleVictorColors(palette);
+  const theme = getMapTheme(mapTheme);
+  const pillFontPx = Number((9.5 * theme.labelFontScale).toFixed(1));
+  const pillFont = `700 ${pillFontPx}px "Inter", sans-serif`;
+  const pillH = Math.round(15 * theme.labelFontScale);
   const drawList: {
     ev: BattleEvent;
     sp: [number, number];
@@ -490,7 +497,7 @@ export function drawBattleMarkers({
       pillOrder.push(i);
     }
   }
-  ctx.font = '700 9.5px "Inter", sans-serif';
+  ctx.font = pillFont;
   for (let pi = 0; pi < pillOrder.length; pi++) {
     const idx = pillOrder[pi];
     const entry = drawList[idx];
@@ -498,9 +505,9 @@ export function drawBattleMarkers({
     const tw = measureCached(ctx, entry.ev.shortName) + 10;
     const box: ScreenLabelBox = {
       x: entry.sp[0] - tw / 2,
-      y: entry.sp[1] - r - 18,
+      y: entry.sp[1] - r - (pillH + 3),
       w: tw,
-      h: 15,
+      h: pillH,
     };
     const placed = tryPlaceScreenLabelBox(box, placedBattlePills, 2);
     if (entry.isSelected || placed) {
@@ -566,23 +573,23 @@ export function drawBattleMarkers({
     }
 
     if (active && showPill[idx]) {
-      ctx.font = '700 9.5px "Inter", sans-serif';
+      ctx.font = pillFont;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       const txt = ev.shortName;
       const tw = measureCached(ctx, txt) + 10;
-      ctx.fillStyle = 'rgba(11, 16, 24, 0.92)';
+      ctx.fillStyle = theme.pillBg;
       ctx.beginPath();
-      ctx.roundRect(-tw / 2, -r - 18, tw, 15, 3);
+      ctx.roundRect(-tw / 2, -r - (pillH + 3), tw, pillH, 3);
       ctx.fill();
       ctx.strokeStyle = isSelected
         ? '#ffe082'
         : isAtomic
         ? '#fff099'
-        : 'rgba(212, 168, 87, 0.55)';
-      ctx.lineWidth = isSelected ? 1.2 : 0.9;
+        : theme.pillBorder;
+      ctx.lineWidth = (isSelected ? 1.2 : 0.9) * theme.strokeBoost;
       ctx.stroke();
-      ctx.fillStyle = isAtomic ? '#fff8cc' : '#f8e6bd';
+      ctx.fillStyle = isAtomic ? '#fff8cc' : theme.pillText;
       ctx.fillText(txt, 0, -r - 6);
     }
     ctx.restore();
