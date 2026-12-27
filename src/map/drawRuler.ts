@@ -1,6 +1,12 @@
 import { RouteMetrics, computeRouteMetrics } from '../utils/ruler';
 import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
-import { interpolateGreatCircle, projectGlobal } from './projection';
+import {
+  PROJECT_LAT_MAX,
+  PROJECT_LAT_MIN,
+  interpolateGreatCircle,
+  kmToMiles,
+  projectGlobal,
+} from './projection';
 
 export interface DrawRulerParams {
   ctx: CanvasRenderingContext2D;
@@ -17,6 +23,7 @@ export interface CachedRulerGeometry {
   worldArcs: [number, number][][];
   worldPins: [number, number][];
   segLabels: string[];
+  polarClippedSegments: boolean[];
 }
 
 let cachedRulerGeometry: CachedRulerGeometry | null = null;
@@ -43,15 +50,22 @@ export function getCachedRulerGeometry(points: [number, number][]): CachedRulerG
   const metrics = computeRouteMetrics(points);
   const worldArcs: [number, number][][] = [];
   const segLabels: string[] = [];
+  const polarClippedSegments: boolean[] = [];
   for (let i = 0; i < points.length - 1; i++) {
     const arc = interpolateGreatCircle(points[i], points[i + 1], 28);
+    const polarClipped = arc.some(([, la]) => la > PROJECT_LAT_MAX || la < PROJECT_LAT_MIN);
+    polarClippedSegments.push(polarClipped);
     worldArcs.push(arc.map(([lo, la]) => projectGlobal(lo, la)));
-    const segKm = Math.round(metrics.segmentKm[i]);
-    segLabels.push(`${segKm.toLocaleString()} km (${Math.round(segKm * 0.621371).toLocaleString()} mi)`);
+    const rawKm = metrics.segmentKm[i];
+    const segKm = Math.round(rawKm);
+    const segMi = Math.round(kmToMiles(rawKm));
+    segLabels.push(
+      `${segKm.toLocaleString()} km (${segMi.toLocaleString()} mi)${polarClipped ? ' · Polar' : ''}`
+    );
   }
   const worldPins = points.map(([lo, la]) => projectGlobal(lo, la));
 
-  cachedRulerGeometry = { key, metrics, worldArcs, worldPins, segLabels };
+  cachedRulerGeometry = { key, metrics, worldArcs, worldPins, segLabels, polarClippedSegments };
   return cachedRulerGeometry;
 }
 
