@@ -913,4 +913,24 @@ describe('historical dataset integrity', () => {
     assert.equal(yamato.waypoints[0].date, yamato.startDate);
     assert.ok(sampleUnitAtDay(yamato, parseDateToDay('1942-05-30')) !== null);
   });
+
+  it('produces theater-aware Northern Winter labels and suppresses Northern pill in tropics/Southern Hemisphere (Loop 229)', () => {
+    const bulgeDay = parseDateToDay('1944-12-24');
+    // European view shows Ardennes
+    const euroBulge = getNorthernWinterIntensity(bulgeDay, 6.0, 50.0);
+    assert.match(euroBulge.label ?? '', /ARDENNES/i);
+    // Negative control: Pacific & East Asia views never leak ARDENNES
+    const pacBulge = getNorthernWinterIntensity(bulgeDay, 145.0, 25.0);
+    assert.ok(pacBulge.label !== null);
+    assert.doesNotMatch(pacBulge.label ?? '', /ARDENNES/i);
+    const manchuriaBulge = getNorthernWinterIntensity(bulgeDay, 125.0, 42.0);
+    assert.match(manchuriaBulge.label ?? '', /EAST ASIA \/ NORTH PACIFIC WINTER/);
+    // Tropics / Southern Hemisphere suppress Northern Winter pill
+    const pngBulge = getNorthernWinterIntensity(bulgeDay, 147.0, -9.0);
+    assert.equal(pngBulge.label, null);
+
+    // 1943-44 & Feb 1945 European contexts
+    assert.match(getNorthernWinterIntensity(parseDateToDay('1944-01-15'), 14.0, 42.0).label ?? '', /ITALY & DNIEPER/);
+    assert.match(getNorthernWinterIntensity(parseDateToDay('1945-02-10'), 12.0, 51.0).label ?? '', /ODER & RHINELAND/);
+  });
 });

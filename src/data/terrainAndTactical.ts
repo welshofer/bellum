@@ -183,10 +183,15 @@ export const PARSED_TACTICAL_LANDMARKS = TACTICAL_LANDMARKS.map((lm) => ({
 }));
 
 /**
- * Returns smooth Northern Hemisphere winter intensity (0..1) for any timeline day.
+ * Returns smooth Northern Hemisphere winter intensity (0..1) and a theater-aware
+ * atmospheric banner label for any timeline day and optional viewport center.
  * Peaks in January–early February (1.0), tapers smoothly in November and March!
  */
-export function getNorthernWinterIntensity(day: number): { intensity: number; label: string | null } {
+export function getNorthernWinterIntensity(
+  day: number,
+  viewCenterLon?: number,
+  viewCenterLat?: number
+): { intensity: number; label: string | null } {
   const dt = dayToDate(day);
   const m = dt.getUTCMonth(); // 0=Jan .. 11=Dec
   const d = dt.getUTCDate();
@@ -202,12 +207,27 @@ export function getNorthernWinterIntensity(day: number): { intensity: number; la
 
   let label: string | null = null;
   if (intensity > 0.45) {
-    const yr = dt.getUTCFullYear();
-    if ((yr === 1939 && m === 11) || (yr === 1940 && m <= 2)) label = 'ARCTIC WINTER (-40°C — FINLAND)';
-    else if ((yr === 1941 && m === 11) || (yr === 1942 && m <= 2)) label = 'RUSSIAN WINTER (-35°C — MOSCOW)';
-    else if ((yr === 1942 && m === 11) || (yr === 1943 && m <= 1)) label = 'STEPPE BLIZZARD (-30°C — STALINGRAD)';
-    else if ((yr === 1944 && m === 11) || (yr === 1945 && m === 0)) label = 'FREEZING FOG & SNOW (ARDENNES)';
-    else label = 'NORTHERN WINTER FRONT';
+    if (viewCenterLat !== undefined && Number.isFinite(viewCenterLat) && viewCenterLat < 15) {
+      return { intensity, label: null };
+    }
+    const hasLon = viewCenterLon !== undefined && Number.isFinite(viewCenterLon);
+    const normLon = hasLon ? ((((viewCenterLon + 180) % 360) + 360) % 360) - 180 : 0;
+    const isEuroAtlantic = !hasLon || (normLon >= -45 && normLon <= 65);
+
+    if (isEuroAtlantic) {
+      const yr = dt.getUTCFullYear();
+      if ((yr === 1939 && m === 11) || (yr === 1940 && m <= 2)) label = 'ARCTIC WINTER (-40°C — FINLAND)';
+      else if ((yr === 1941 && m === 11) || (yr === 1942 && m <= 2)) label = 'RUSSIAN WINTER (-35°C — MOSCOW)';
+      else if ((yr === 1942 && m === 11) || (yr === 1943 && m <= 1)) label = 'STEPPE BLIZZARD (-30°C — STALINGRAD)';
+      else if ((yr === 1943 && m === 11) || (yr === 1944 && m <= 1)) label = 'WINTER OFFENSIVE (ITALY & DNIEPER)';
+      else if ((yr === 1944 && m === 11) || (yr === 1945 && m === 0)) label = 'FREEZING FOG & SNOW (ARDENNES)';
+      else if (yr === 1945 && m === 1) label = 'WINTER FRONT (ODER & RHINELAND)';
+      else label = 'NORTHERN WINTER FRONT';
+    } else if (normLon >= 100 && normLon <= 180 && (viewCenterLat === undefined || viewCenterLat >= 30)) {
+      label = 'EAST ASIA / NORTH PACIFIC WINTER';
+    } else {
+      label = 'NORTHERN HEMISPHERE WINTER';
+    }
   }
   return { intensity, label };
 }
