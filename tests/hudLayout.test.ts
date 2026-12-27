@@ -338,7 +338,7 @@ test('shareToastTopPx clears top banners, sidebar/TopBar responsive controls avo
 
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /style=\{\{ top: `\$\{topHud\.shareToastTopPx\}px` \}\}/);
-  assert.match(appSrc, /const hasGhostCompareBanner = showAxisPeak && !quizOpen && !tourOpen;/);
+  assert.match(appSrc, /const hasGhostCompareBanner = showAxisPeak && !quizOpen && !isTourVisible;/);
   assert.match(appSrc, /const openRightInspector = useCallback/);
 
   const playbackSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/hooks/useTimelinePlayback.ts'), 'utf8');
@@ -527,7 +527,7 @@ test('reconciles overlapping sidebars on resize, forwards dynamic bottomClearanc
   assert.ok((appSrc.match(/bottomClearancePx=\{bottomDock\.sidebarBottomPx\}/g) || []).length >= 2);
   assert.match(appSrc, /flyTo\(\[-0\.75, 49\.6\], 6\.4, 'custom'\)/);
   assert.match(appSrc, /onTryCompareStats=\{\(\) => \{\s*handleDismissTour\(\);\s*setIsPlaying\(false\);/);
-  assert.match(appSrc, /const hasTrackedUnitBanner = Boolean\(trackedUnitId\) && !isTourVisible;/);
+  assert.match(appSrc, /const hasTrackedUnitBanner = Boolean\(trackedUnitId\) && !isTourVisible && !quizOpen;/);
 });
 
 test('lifts compact-viewport sidebars above full-width TelemetryBar while keeping desktop side-by-side clearance (REL-9)', () => {
@@ -740,4 +740,38 @@ test('computes collision-free responsive map chrome across 390px-1440px, tracks 
   assert.match(mapSrc, /top:\s*`\$\{chromeLayout\.perfHudTopPx\}px`/);
   assert.match(mapSrc, /bottom:\s*tooltipChrome\.tooltipBottomPx/);
   assert.match(mapSrc, /leftPx=\{chromeLayout\.minimapLeftPx\}/);
+});
+
+test('raises shareToast above QuizModal, reserves wrapped Ghost Compare height on narrow viewports, and suppresses banners behind Quiz/Tour (Loop 203)', () => {
+  const narrow = computeTopHudOffsets({
+    hasPresentationBanner: false,
+    hasTrackedUnit: false,
+    hasGhostCompare: true,
+    hasGhostDeltas: false,
+    hasSpotlight: true,
+    hasSlidePresenter: false,
+    isNarrowViewport: true,
+  });
+  assert.equal(narrow.ghostCompareTopPx, 64);
+  assert.equal(narrow.spotlightTopPx, 64 + 64 + 8, 'Wrapped narrow-viewport Ghost Compare must reserve 64px + 8px gap');
+
+  // Negative control: desktop without deltas preserves 34px + 8px gap
+  const desktop = computeTopHudOffsets({
+    hasPresentationBanner: false,
+    hasTrackedUnit: false,
+    hasGhostCompare: true,
+    hasGhostDeltas: false,
+    hasSpotlight: true,
+    hasSlidePresenter: false,
+    isNarrowViewport: false,
+  });
+  assert.equal(desktop.spotlightTopPx, 64 + 34 + 8);
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /z-\[45\][\s\S]{0,240}shareToast\.tone === 'error'/);
+  assert.match(appSrc, /const hasPresentationBanner = presentationMode && !storyMode && !quizOpen && !isTourVisible;/);
+  assert.match(appSrc, /const hasSlidePresenterBar =[\s\S]*?!quizOpen && !isTourVisible/);
+  assert.match(appSrc, /const hasGhostCompareBanner = showAxisPeak && !quizOpen && !isTourVisible;/);
+  assert.match(appSrc, /const hasSpotlightBanner = factionSpotlight !== 'all' && !quizOpen && !isTourVisible;/);
+  assert.match(appSrc, /\{hasTrackedUnitBanner && trackedUnit && \(/);
 });

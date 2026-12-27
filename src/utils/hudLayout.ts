@@ -10,6 +10,7 @@ export interface TopHudState {
   hasSlidePresenter: boolean;
   hasDispatchToast?: boolean;
   hasShareToast?: boolean;
+  isNarrowViewport?: boolean;
 }
 
 export interface TopHudOffsets {
@@ -100,7 +101,10 @@ export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
   if (state.hasTrackedUnit) y += 34 + GAP_PX;
 
   const ghostCompareTopPx = y;
-  if (state.hasGhostCompare) y += (state.hasGhostDeltas ? 58 : 34) + GAP_PX;
+  if (state.hasGhostCompare) {
+    const ghostHeight = state.isNarrowViewport ? 64 : state.hasGhostDeltas ? 58 : 34;
+    y += ghostHeight + GAP_PX;
+  }
 
   const spotlightTopPx = y;
   if (state.hasSpotlight) y += 30 + GAP_PX;
