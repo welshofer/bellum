@@ -15,6 +15,7 @@ import { buildMinimapViewportSignature } from '../utils/perfUtils';
 interface TacticalMinimapProps {
   baked: BakedGlobalAtlas;
   viewportRef: React.MutableRefObject<{ wx: number; wy: number; ww: number; wh: number }>;
+  viewportNotifyRef?: React.MutableRefObject<(() => void) | null>;
   onNavigateToLonLat: (lon: number, lat: number) => void;
   leftSidebarOpen: boolean;
   telemetryOpen: boolean;
@@ -48,6 +49,7 @@ export function computeMinimapWorldCoords(
 export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   baked,
   viewportRef,
+  viewportNotifyRef,
   onNavigateToLonLat,
   leftSidebarOpen,
   telemetryOpen,
@@ -93,7 +95,8 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     };
   }, [baked, mapTheme]);
 
-  // Draw live viewport box with adaptive idle backoff (80ms active -> 250ms idle) & visibility pause
+  // Draw live viewport box via push notifications from EuropeMap (zero idle timers),
+  // falling back to adaptive idle polling (80ms -> 250ms) only if viewportNotifyRef is omitted.
   useEffect(() => {
     if (!expanded || presentationMode) return;
     let timer = 0;
@@ -101,9 +104,10 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     let idleTicks = 0;
     let cancelled = false;
     const theme = getMapTheme(mapTheme);
+    const usePushSync = Boolean(viewportNotifyRef);
 
     const scheduleNext = () => {
-      if (cancelled || (typeof document !== 'undefined' && document.hidden)) return;
+      if (usePushSync || cancelled || (typeof document !== 'undefined' && document.hidden)) return;
       timer = window.setTimeout(draw, computeMinimapPollDelayMs(idleTicks));
     };
 
@@ -146,6 +150,10 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
       scheduleNext();
     };
 
+    if (viewportNotifyRef) {
+      viewportNotifyRef.current = draw;
+    }
+
     triggerRedrawRef.current = () => {
       window.clearTimeout(timer);
       idleTicks = 0;
@@ -167,13 +175,16 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     draw();
     return () => {
       cancelled = true;
+      if (viewportNotifyRef && viewportNotifyRef.current === draw) {
+        viewportNotifyRef.current = null;
+      }
       triggerRedrawRef.current = null;
       window.clearTimeout(timer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
     };
-  }, [expanded, presentationMode, viewportRef, baked, mapTheme]);
+  }, [expanded, presentationMode, viewportRef, viewportNotifyRef, baked, mapTheme]);
 
   if (presentationMode) return null;
 

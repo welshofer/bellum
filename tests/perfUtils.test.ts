@@ -445,4 +445,14 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(mapSrc, /item\.worldDropOrigin/);
     assert.doesNotMatch(ovSrc, /pts\.map\(\(p\) => toScreenShift\(p, shift\)\)/);
   });
+
+  it('pushes viewport updates directly from EuropeMap to TacticalMinimap without idle polling timers (Loop 177)', () => {
+    const miniSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(miniSrc, /const usePushSync = Boolean\(viewportNotifyRef\);/);
+    assert.match(miniSrc, /if \(usePushSync \|\| cancelled/);
+    assert.match(miniSrc, /viewportNotifyRef\.current = draw;/);
+    assert.match(mapSrc, /viewportNotifyRef=\{minimapNotifyRef\}/);
+    assert.match(mapSrc, /minimapNotifyRef\.current\?\.\(\)/);
+  });
 });
