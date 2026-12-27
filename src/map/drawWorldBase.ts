@@ -17,6 +17,32 @@ export interface WorldBaseDrawParams {
   hasViennaTransylvania: boolean;
 }
 
+export interface OceanGradientRadii {
+  innerR: number;
+  outerR: number;
+  vigInnerR: number;
+  vigOuterR: number;
+}
+
+/**
+ * Computes radial gradient and vignette radii guaranteed to cover every viewport
+ * corner on portrait mobile (e.g. 390×844), tablet, and widescreen desktop aspect ratios.
+ */
+export function computeOceanGradientRadii(width: number, height: number): OceanGradientRadii {
+  const safeW = Number.isFinite(width) && width > 0 ? width : 1280;
+  const safeH = Number.isFinite(height) && height > 0 ? height : 720;
+  const minSide = Math.min(safeW, safeH);
+  const maxSide = Math.max(safeW, safeH);
+  const cornerFromCenter = Math.hypot(safeW * 0.5, safeH * 0.5);
+  const cornerFromOceanFocus = Math.hypot(safeW * 0.5, safeH * 0.56);
+  return {
+    innerR: minSide * 0.08,
+    outerR: Math.max(safeW * 0.88, cornerFromOceanFocus * 1.06),
+    vigInnerR: minSide * 0.36,
+    vigOuterR: Math.max(maxSide * 0.78, cornerFromCenter * 1.08),
+  };
+}
+
 /**
  * Renders the cached ocean radial depth gradient & subtle nautical vignette.
  * Rebuilt only when the canvas viewport resizes.
@@ -32,6 +58,7 @@ export function renderOceanCanvas(
   if (!octx) return;
 
   const theme = getMapTheme(mapTheme);
+  const radii = computeOceanGradientRadii(width, height);
   const sx = canvas.width > 0 && width > 0 ? canvas.width / width : dpr;
   const sy = canvas.height > 0 && height > 0 ? canvas.height / height : dpr;
   octx.save();
@@ -39,10 +66,10 @@ export function renderOceanCanvas(
   const oceanGrad = octx.createRadialGradient(
     width * 0.5,
     height * 0.44,
-    width * 0.06,
+    radii.innerR,
     width * 0.5,
     height * 0.5,
-    width * 0.88
+    radii.outerR
   );
   oceanGrad.addColorStop(0, theme.oceanStops[0]);
   oceanGrad.addColorStop(0.52, theme.oceanStops[1]);
@@ -55,10 +82,10 @@ export function renderOceanCanvas(
   const vigGrad = octx.createRadialGradient(
     width * 0.5,
     height * 0.5,
-    Math.min(width, height) * 0.36,
+    radii.vigInnerR,
     width * 0.5,
     height * 0.5,
-    Math.max(width, height) * 0.78
+    radii.vigOuterR
   );
   vigGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
   vigGrad.addColorStop(1, theme.vignetteOuter);
