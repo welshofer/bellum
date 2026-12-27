@@ -24,7 +24,7 @@ import {
   resolveSafeResetUrl,
 } from '../src/components/ErrorBoundary';
 import { CAMERA_VIEWS } from '../src/data/operations';
-import { getOrderedTopBarPresets } from '../src/components/TopBar';
+import { computePresetScrollDelta, getOrderedTopBarPresets } from '../src/components/TopBar';
 import { parseDateToDay } from '../src/utils/time';
 
 test('computeTopHudOffsets prevents vertical overlap across all 64 top-center HUD combinations', () => {
@@ -1000,4 +1000,24 @@ test('prevents Portrait Tablet Inspector chrome occlusion and snaps bottom offse
   const miniSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
   assert.match(mapSrc, /transition-\[left,right\] duration-200/);
   assert.match(miniSrc, /transition-\[left,right\] duration-200/);
+});
+
+test('feathers TopBar preset overflow with 28px fade, scroll-snap alignment, responsive tablet width, and proportional stepping (Loop 258)', () => {
+  assert.equal(computePresetScrollDelta(240, 1), 168);
+  assert.equal(computePresetScrollDelta(240, -1), -168);
+  assert.equal(computePresetScrollDelta(340, 1), 238);
+  // Clamping & negative controls for extreme/invalid container widths
+  assert.equal(computePresetScrollDelta(80, 1), 120);
+  assert.equal(computePresetScrollDelta(600, -1), -260);
+  assert.equal(computePresetScrollDelta(Number.NaN, 1), 168);
+  assert.equal(computePresetScrollDelta(-100, -1), -168);
+
+  const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+  assert.match(topBarSrc, /transparent 0%, black 28px/);
+  assert.match(topBarSrc, /black calc\(100% - 28px\), transparent 100%/);
+  assert.match(topBarSrc, /snap-x snap-proximity/);
+  assert.match(topBarSrc, /snap-start whitespace-nowrap/);
+  assert.match(topBarSrc, /Global WWII · 1931–1946/);
+  assert.match(topBarSrc, /tracking-wider uppercase hidden lg:block/);
+  assert.match(topBarSrc, /computePresetScrollDelta\(el\.clientWidth, direction\)/);
 });

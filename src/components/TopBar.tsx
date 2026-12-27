@@ -92,6 +92,17 @@ export function resolveMenuFocusIndex(
 }
 
 /**
+ * Computes a viewport-proportional horizontal scroll step for the TopBar theater preset strip
+ * (70% of container width, clamped to [120, 260]px) so chevron clicks advance cleanly across
+ * both 768px tablets and 1440px monitors without hard-coded jumps.
+ */
+export function computePresetScrollDelta(containerWidth: number, direction: -1 | 1): number {
+  const safeW = Number.isFinite(containerWidth) && containerWidth > 0 ? containerWidth : 240;
+  const step = Math.max(120, Math.min(260, Math.round(safeW * 0.7)));
+  return direction < 0 ? -step : step;
+}
+
+/**
  * Safely updates browser history and copies an atlas deep link to the clipboard,
  * reporting honest outcomes when non-HTTP(S) origins, SecurityErrors, or clipboard
  * restrictions prevent automatic copying.
@@ -312,8 +323,10 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
     };
   }, [syncPresetScroll]);
 
-  const scrollPresetsBy = useCallback((deltaPx: number) => {
-    presetNavRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
+  const scrollPresetsBy = useCallback((direction: -1 | 1) => {
+    const el = presetNavRef.current;
+    if (!el) return;
+    el.scrollBy({ left: computePresetScrollDelta(el.clientWidth, direction), behavior: 'smooth' });
   }, []);
 
   useEffect(() => {
@@ -390,7 +403,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <div className="font-display text-sm font-bold tracking-widest text-[#f5eedc]">
               BELLUM
             </div>
-            <div className="font-mono-tech text-[10px] text-[#c4a15a] tracking-wider uppercase hidden sm:block">
+            <div className="font-mono-tech text-[10px] text-[#c4a15a] tracking-wider uppercase hidden lg:block">
               Global WWII · 1931–1946
             </div>
           </div>
@@ -402,7 +415,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         {presetScroll.left && (
           <button
             type="button"
-            onClick={() => scrollPresetsBy(-180)}
+            onClick={() => scrollPresetsBy(-1)}
             aria-label="Scroll theater presets left"
             title="More theater presets left"
             className="shrink-0 z-10 h-7 w-5 flex items-center justify-center rounded-md bg-gradient-to-r from-[#0d1521] via-[#0d1521]/95 to-transparent text-[#d4a857] hover:text-[#ffe4a0] cursor-pointer"
@@ -416,12 +429,12 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           style={
             presetScroll.left || presetScroll.right
               ? {
-                  maskImage: `linear-gradient(to right, ${presetScroll.left ? 'transparent 0%, black 18px' : 'black 0%'}, ${presetScroll.right ? 'black calc(100% - 18px), transparent 100%' : 'black 100%'})`,
-                  WebkitMaskImage: `linear-gradient(to right, ${presetScroll.left ? 'transparent 0%, black 18px' : 'black 0%'}, ${presetScroll.right ? 'black calc(100% - 18px), transparent 100%' : 'black 100%'})`,
+                  maskImage: `linear-gradient(to right, ${presetScroll.left ? 'transparent 0%, black 28px' : 'black 0%'}, ${presetScroll.right ? 'black calc(100% - 28px), transparent 100%' : 'black 100%'})`,
+                  WebkitMaskImage: `linear-gradient(to right, ${presetScroll.left ? 'transparent 0%, black 28px' : 'black 0%'}, ${presetScroll.right ? 'black calc(100% - 28px), transparent 100%' : 'black 100%'})`,
                 }
               : undefined
           }
-          className="flex flex-1 min-w-0 items-center gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar py-1 px-0.5 xl:px-1"
+          className="flex flex-1 min-w-0 items-center gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar snap-x snap-proximity py-1 px-0.5 xl:px-1"
         >
           {orderedPresets.map(({ cam, hotkey }) => {
             const isActive = activeCameraId === cam.id;
@@ -434,7 +447,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                 onClick={() => onSelectCamera(cam)}
                 aria-pressed={isActive}
                 title={`${cam.name} (Shortcut: ${hotkey})`}
-                className={`whitespace-nowrap px-1.5 xl:px-2 py-1 rounded-md text-[10px] xl:text-[10.5px] font-medium transition cursor-pointer ${
+                className={`snap-start whitespace-nowrap px-1.5 xl:px-2 py-1 rounded-md text-[10px] xl:text-[10.5px] font-medium transition cursor-pointer ${
                   isActive
                     ? 'bg-[#d4a857]/22 text-[#f8db93] border border-[#d4a857]/50'
                     : 'text-[#a5b0be] hover:text-[#f2ecdf] hover:bg-white/6 border border-transparent'
@@ -448,7 +461,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         {presetScroll.right && (
           <button
             type="button"
-            onClick={() => scrollPresetsBy(180)}
+            onClick={() => scrollPresetsBy(1)}
             aria-label="Scroll theater presets right"
             title="More theater presets right"
             className="shrink-0 z-10 h-7 w-5 flex items-center justify-center rounded-md bg-gradient-to-l from-[#0d1521] via-[#0d1521]/95 to-transparent text-[#d4a857] hover:text-[#ffe4a0] cursor-pointer"
