@@ -1,4 +1,4 @@
-import { CartographicPalette, getPowerShading } from './colors';
+import { CartographicPalette, getFactionColors, getPowerShading } from './colors';
 import { triggerBlobDownload } from './exportData';
 import { formatDayISO, formatDayLong, getWarPhase } from './time';
 
@@ -25,11 +25,15 @@ export function buildSnapshotLegendItems(
   palette: CartographicPalette = 'classic'
 ): SnapshotLegendItem[] {
   const ps = getPowerShading(palette);
+  const fc = getFactionColors(palette);
   return [
     { color: ps.germany.stroke, label: 'Germany' },
+    { color: ps.italy.stroke, label: 'Italy' },
+    { color: ps.axis_ally.stroke, label: 'Axis Ally' },
     { color: ps.japan.stroke, label: 'Japan' },
     { color: ps.ussr.stroke, label: 'USSR' },
     { color: ps.western_allies.stroke, label: 'Western Allies' },
+    { color: fc.china.border, label: 'China' },
     { color: ps.vichy.stroke, label: 'Vichy' },
   ];
 }
@@ -53,7 +57,10 @@ export function buildSnapshotCartoucheMeta(opts: {
   const paletteTag = opts.palette === 'colorblind' ? ' · COLORBLIND-SAFE' : '';
   const badges: { text: string; color: string }[] = [];
   if (opts.ghostLabel) {
-    badges.push({ text: `--- GHOST COMPARISON: ${opts.ghostLabel}`, color: '#ff9ea2' });
+    badges.push({
+      text: `--- GHOST COMPARISON: ${opts.ghostLabel}`,
+      color: opts.palette === 'colorblind' ? '#ffb878' : '#ff9ea2',
+    });
   }
   if (opts.spotlightLabel) {
     badges.push({ text: `SPOTLIGHT: ${opts.spotlightLabel.toUpperCase()}`, color: '#f8db93' });
