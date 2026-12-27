@@ -365,6 +365,18 @@ export function shouldAutoFollowChapter(input: {
   return (input.storyMode || input.autoFollow) && input.isPlaying;
 }
 
+const NAVAL_UNIT_BRANCHES = new Set<string>([
+  'uboat',
+  'submarine',
+  'naval_fleet',
+  'carrier',
+  'battleship',
+  'convoy',
+  'troopship',
+]);
+
+const AIR_UNIT_BRANCHES = new Set<string>(['bomber', 'fighter']);
+
 const ENTITY_REQUIRED_LAYERS: Record<
   NonNullable<SelectedEntity>['kind'],
   readonly (keyof LayerVisibility)[]
@@ -381,7 +393,8 @@ const ENTITY_REQUIRED_LAYERS: Record<
 };
 
 /**
- * Ensures the cartographic layer(s) needed to render `entity` are enabled.
+ * Ensures the cartographic layer(s) needed to render `entity` are enabled, including
+ * `navalWar` for naval units and `airWar` for air units so EuropeMap never hides them.
  * Returns the exact same `layers` object reference when already visible so React skips re-renders.
  */
 export function ensureLayerForEntity(
@@ -389,7 +402,14 @@ export function ensureLayerForEntity(
   entity: SelectedEntity
 ): LayerVisibility {
   if (!entity) return layers;
-  const required = ENTITY_REQUIRED_LAYERS[entity.kind];
+  let required: readonly (keyof LayerVisibility)[] = ENTITY_REQUIRED_LAYERS[entity.kind];
+  if (entity.kind === 'unit') {
+    if (NAVAL_UNIT_BRANCHES.has(entity.data.branch)) {
+      required = ['units', 'navalWar'];
+    } else if (AIR_UNIT_BRANCHES.has(entity.data.branch)) {
+      required = ['units', 'airWar'];
+    }
+  }
   if (required.every((k) => layers[k])) {
     return layers;
   }

@@ -1214,4 +1214,15 @@ describe('historical dataset integrity', () => {
     );
     assert.deepEqual(quizOverlap, [], 'Every quiz question must map to strictly one theater bucket');
   });
+
+  it('guards sampleUnitAtDay against non-finite NaN and Infinity day inputs (Loop 253)', () => {
+    const unit = MILITARY_UNITS[0];
+    assert.equal(sampleUnitAtDay(unit, Number.NaN), null);
+    assert.equal(sampleUnitAtDay(unit, Number.POSITIVE_INFINITY), null);
+    assert.equal(sampleUnitAtDay(unit, Number.NEGATIVE_INFINITY), null);
+    // Negative control: valid in-range day returns finite coordinates and opacity
+    const valid = sampleUnitAtDay(unit, parseDateToDay(unit.startDate) + 10);
+    assert.ok(valid !== null);
+    assert.ok(Number.isFinite(valid.lon) && Number.isFinite(valid.lat) && Number.isFinite(valid.opacity));
+  });
 });

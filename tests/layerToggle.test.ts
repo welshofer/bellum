@@ -144,6 +144,36 @@ test('ensureLayerForEntity reveals hidden entity layers immutably and preserves 
   assert.equal(ensureLayerForEntity(allOn, { kind: 'battle', data: BATTLE_EVENTS[0] }), allOn);
   assert.equal(ensureLayerForEntity(allOff, null), allOff);
 
+  // Branch-aware unit layer activation (Loop 253): naval & air units require navalWar/airWar alongside units
+  const groundUnit = MILITARY_UNITS.find((u) => u.branch === 'infantry' || u.branch === 'panzer')!;
+  const carrierUnit = MILITARY_UNITS.find((u) => u.branch === 'carrier')!;
+  const subUnit = MILITARY_UNITS.find((u) => u.branch === 'submarine' || u.branch === 'uboat')!;
+  const airUnit = MILITARY_UNITS.find((u) => u.branch === 'bomber' || u.branch === 'fighter')!;
+  assert.ok(groundUnit && carrierUnit && subUnit && airUnit);
+
+  const groundRes = ensureLayerForEntity(allOff, { kind: 'unit', data: groundUnit });
+  assert.equal(groundRes.units, true);
+  assert.equal(groundRes.navalWar, false, 'Ground unit must not enable navalWar');
+  assert.equal(groundRes.airWar, false, 'Ground unit must not enable airWar');
+
+  const carrierRes = ensureLayerForEntity(allOff, { kind: 'unit', data: carrierUnit });
+  assert.equal(carrierRes.units, true);
+  assert.equal(carrierRes.navalWar, true);
+  assert.equal(carrierRes.airWar, false);
+
+  const subRes = ensureLayerForEntity(allOff, { kind: 'unit', data: subUnit });
+  assert.equal(subRes.units, true);
+  assert.equal(subRes.navalWar, true);
+
+  const airRes = ensureLayerForEntity(allOff, { kind: 'unit', data: airUnit });
+  assert.equal(airRes.units, true);
+  assert.equal(airRes.airWar, true);
+  assert.equal(airRes.navalWar, false);
+
+  // Referential identity preserved when both required layers are already enabled
+  assert.equal(ensureLayerForEntity(allOn, { kind: 'unit', data: carrierUnit }), allOn);
+  assert.equal(ensureLayerForEntity(allOn, { kind: 'unit', data: airUnit }), allOn);
+
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.ok((appSrc.match(/ensureLayerForEntity\(/g) || []).length >= 6);
   assert.match(appSrc, /onJumpDirectDate=\{\(isoDate\) => \{[\s\S]{0,120}setTrackedUnitId\(null\);/);
