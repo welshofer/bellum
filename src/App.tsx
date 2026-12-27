@@ -1754,6 +1754,7 @@ export function App() {
         speedDaysPerSec={speedDaysPerSec}
         onChangeSpeed={setSpeedDaysPerSec}
         onSelectBattleDate={handleSelectBattleDate}
+        onSelectChapter={handleSelectChapter}
         presentationMode={presentationMode}
         activeChapter={activeChapter}
         loopChapter={loopChapter}

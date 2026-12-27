@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookMarked,
   Calendar,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   FastForward,
   Pause,
   Play,
@@ -42,6 +44,24 @@ export function parseClampedDateInput(value: string): number | null {
   return clamp(parsed, MIN_DAY, MAX_DAY);
 }
 
+/**
+ * Resolves keyboard arrow/Home/End navigation across turning-point milestone pins
+ * on the timeline scrubber, clamping safely at [0, total - 1].
+ */
+export function resolveMilestonePinFocusIndex(
+  currentIdx: number,
+  total: number,
+  key: string
+): number | null {
+  if (total <= 0) return null;
+  const safeIdx = clamp(Math.trunc(currentIdx), 0, total - 1);
+  if (key === 'ArrowRight') return Math.min(total - 1, safeIdx + 1);
+  if (key === 'ArrowLeft') return Math.max(0, safeIdx - 1);
+  if (key === 'Home') return 0;
+  if (key === 'End') return total - 1;
+  return null;
+}
+
 interface TimelineBarProps {
   currentDay: number;
   onChangeDay: (day: number) => void;
@@ -50,6 +70,7 @@ interface TimelineBarProps {
   speedDaysPerSec: number;
   onChangeSpeed: (s: number) => void;
   onSelectBattleDate: (battleId: string) => void;
+  onSelectChapter?: (ch: ClassroomChapter) => void;
   presentationMode: boolean;
   activeChapter: ClassroomChapter;
   loopChapter: boolean;
@@ -177,6 +198,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   speedDaysPerSec,
   onChangeSpeed,
   onSelectBattleDate,
+  onSelectChapter,
   presentationMode,
   activeChapter,
   loopChapter,
@@ -185,6 +207,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
 }) => {
   const dockRef = useRef<HTMLElement>(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [chapterMenuOpen, setChapterMenuOpen] = useState(false);
+  const pinBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     const el = dockRef.current;
@@ -220,6 +244,35 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
     setDatePickerOpen(false);
   }, []);
   useDismissablePopover(datePickerOpen, closeDatePicker, datePopoverRefs);
+
+  const chapterMenuRef = useRef<HTMLDivElement>(null);
+  const chapterTriggerRef = useRef<HTMLButtonElement>(null);
+  const activeChapterBtnRef = useRef<HTMLButtonElement>(null);
+  const wasChapterMenuOpenRef = useRef<boolean>(false);
+  const restoreChapterFocusRef = useRef<boolean>(true);
+  const chapterPopoverRefs = useMemo(() => [chapterMenuRef, chapterTriggerRef], []);
+  const closeChapterMenu = useCallback((reason: PopoverDismissReason) => {
+    restoreChapterFocusRef.current = shouldRestoreFocusOnDismiss(reason);
+    setChapterMenuOpen(false);
+  }, []);
+  useDismissablePopover(chapterMenuOpen, closeChapterMenu, chapterPopoverRefs);
+
+  useEffect(() => {
+    if (chapterMenuOpen) {
+      wasChapterMenuOpenRef.current = true;
+      restoreChapterFocusRef.current = true;
+      const rafId = window.requestAnimationFrame(() => activeChapterBtnRef.current?.focus());
+      return () => window.cancelAnimationFrame(rafId);
+    }
+    if (wasChapterMenuOpenRef.current) {
+      wasChapterMenuOpenRef.current = false;
+      const shouldRestore = restoreChapterFocusRef.current;
+      restoreChapterFocusRef.current = true;
+      if (shouldRestore) {
+        window.requestAnimationFrame(() => chapterTriggerRef.current?.focus());
+      }
+    }
+  }, [chapterMenuOpen]);
 
   useEffect(() => {
     if (datePickerOpen) {
@@ -357,6 +410,61 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         </div>
       )}
 
+      {/* Chapter Quick-Jump Popover (works in full-screen Presentation Mode too!) */}
+      {chapterMenuOpen && (
+        <div
+          ref={chapterMenuRef}
+          role="dialog"
+          aria-label="Jump to WWII Classroom Chapter"
+          className="war-panel absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 w-[350px] max-w-[calc(100vw-32px)] max-h-[60vh] flex flex-col rounded-xl p-2.5 border border-[#d4a857]/45 shadow-2xl z-40"
+        >
+          <div className="shrink-0 flex items-center justify-between px-1 pb-1.5 border-b border-white/10">
+            <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#d4a857]">
+              Jump to Chapter (1–{CLASSROOM_CHAPTERS.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setChapterMenuOpen(false)}
+              className="text-[10px] font-mono-tech text-[#9aa6b5] hover:text-white cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+          <div className="mt-1.5 space-y-1 overflow-y-auto pr-0.5">
+            {CLASSROOM_CHAPTERS.map((ch) => {
+              const isCur = ch.id === activeChapter.id;
+              return (
+                <button
+                  key={ch.id}
+                  ref={isCur ? activeChapterBtnRef : undefined}
+                  type="button"
+                  aria-current={isCur ? 'step' : undefined}
+                  onClick={() => {
+                    if (onSelectChapter) {
+                      onSelectChapter(ch);
+                    } else {
+                      onChangeDay(parseDateToDay(ch.jumpDate));
+                    }
+                    setChapterMenuOpen(false);
+                  }}
+                  className={`w-full text-left rounded-lg px-2.5 py-1.5 border transition cursor-pointer ${
+                    isCur
+                      ? 'bg-[#d4a857]/20 border-[#d4a857]/60 text-[#fff1cb]'
+                      : 'bg-[#101824]/85 border-white/8 text-[#dde3ec] hover:border-[#d4a857]/45 hover:bg-[#162232]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 font-mono-tech text-[10px]">
+                    <span className="text-[#d4a857] font-semibold">Ch. {ch.number}</span>
+                    <span className="text-[#94a3b8]">{ch.dateRange}</span>
+                  </div>
+                  <div className="text-[11.5px] font-medium truncate mt-0.5">{ch.title}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
         {/* Left: Playback, Stepper & Chapter Loop */}
         <div className="flex items-center gap-2">
@@ -428,11 +536,14 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
           </button>
         </div>
 
-        {/* Center: Clickable Live Date & War Era Display */}
-        <div className="flex items-center gap-3">
+        {/* Center: Clickable Live Date, Chapter Quick-Jump & War Era Display */}
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             ref={dateTriggerRef}
-            onClick={() => setDatePickerOpen((v) => !v)}
+            onClick={() => {
+              setChapterMenuOpen(false);
+              setDatePickerOpen((v) => !v);
+            }}
             aria-haspopup="dialog"
             aria-expanded={datePickerOpen}
             title="Click to jump directly to any date (1931–1946)"
@@ -442,6 +553,27 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             <span className="font-mono-tech text-lg sm:text-xl font-semibold tracking-tight text-[#f7f2e7] leading-none">
               {formatDayLong(currentDay)}
             </span>
+          </button>
+          <button
+            ref={chapterTriggerRef}
+            type="button"
+            onClick={() => {
+              setDatePickerOpen(false);
+              setChapterMenuOpen((v) => !v);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={chapterMenuOpen}
+            aria-label={`Quick-jump chapter menu (Current: Chapter ${activeChapter.number}, ${activeChapter.title})`}
+            title={`Chapter ${activeChapter.number}: ${activeChapter.title} (Click to jump chapters)`}
+            className={`hidden sm:flex items-center gap-1 rounded-full px-2.5 py-1 border font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
+              chapterMenuOpen
+                ? 'bg-[#d4a857]/25 border-[#d4a857]/65 text-[#ffe6a3]'
+                : 'bg-[#0b111a]/75 border-[#d4a857]/30 text-[#e4c47a] hover:border-[#d4a857]/60 hover:text-[#ffe6a3]'
+            }`}
+          >
+            <BookMarked className="w-3 h-3 shrink-0" />
+            <span>Ch.{activeChapter.number}</span>
+            <ChevronUp className={`w-3 h-3 transition-transform ${chapterMenuOpen ? 'rotate-180' : ''}`} />
           </button>
           <div
             className="hidden md:flex items-center gap-2 rounded-full px-3 py-1 border text-[10px] font-mono-tech font-semibold tracking-wider uppercase"
@@ -506,7 +638,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
 
         {/* Turning-Point Milestone Pins */}
         <div className="absolute top-0 left-0 right-0 h-3 pointer-events-none z-30">
-          {majorPins.map((pin) => {
+          {majorPins.map((pin, pinIdx) => {
             const isNear = Math.abs(currentDay - pin.day) < 16;
             const tooltipAlign = resolvePinTooltipAlign(pin.pct);
             const tooltipAlignClass =
@@ -518,9 +650,19 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             return (
               <button
                 key={pin.id}
+                ref={(el) => {
+                  pinBtnRefs.current[pinIdx] = el;
+                }}
                 onClick={() => {
                   onChangeDay(pin.day);
                   onSelectBattleDate(pin.id);
+                }}
+                onKeyDown={(e) => {
+                  const nextIdx = resolveMilestonePinFocusIndex(pinIdx, majorPins.length, e.key);
+                  if (nextIdx === null) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  pinBtnRefs.current[nextIdx]?.focus();
                 }}
                 aria-label={`Jump to ${pin.shortName} (${formatDayShort(pin.day)})`}
                 title={`${pin.shortName} (${formatDayShort(pin.day)})`}
