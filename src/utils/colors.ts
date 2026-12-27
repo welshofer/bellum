@@ -356,6 +356,7 @@ export const FACTION_COLORS: Record<Faction, { bg: string; border: string; text:
   france: { bg: '#2b548f', border: '#8cb8ff', text: '#f0f6ff', arrow: '#5b92eb', name: 'France' },
   free_france: { bg: '#2a4c96', border: '#85a8ff', text: '#f0f4ff', arrow: '#628af0', name: 'Free France' },
   poland: { bg: '#5a4375', border: '#cfa3e8', text: '#fcf0ff', arrow: '#b57fd1', name: 'Poland' },
+  yugoslavia: { bg: '#2b5e63', border: '#80e3db', text: '#ecfffe', arrow: '#4cc9bf', name: 'Yugoslav Partisans (NOVJ)' },
   ussr: { bg: '#1e6343', border: '#6ae6ab', text: '#ecfff5', arrow: '#3cc784', name: 'Soviet Union (Red Army)' },
   finland: { bg: '#456380', border: '#9ec4e8', text: '#f0f7ff', arrow: '#76a5d1', name: 'Finland' },
   allies: { bg: '#22598a', border: '#78c0ff', text: '#eef7ff', arrow: '#4ba3f2', name: 'Allied Coalition' },
@@ -374,6 +375,7 @@ const COLORBLIND_FACTION_COLORS: typeof FACTION_COLORS = {
   germany: { bg: '#8a3908', border: '#ff9652', text: '#fff5ee', arrow: '#e66100', name: 'Nazi Germany (Wehrmacht)' },
   japan: { bg: '#7d5708', border: '#f5cb5c', text: '#fffbeb', arrow: '#e69f00', name: 'Empire of Japan (IJA / IJN)' },
   italy: { bg: '#6e3a59', border: '#f0a6ce', text: '#fff2fa', arrow: '#cc79a7', name: 'Kingdom of Italy' },
+  yugoslavia: { bg: '#3b578c', border: '#99c8ff', text: '#f0f7ff', arrow: '#5ea4f5', name: 'Yugoslav Partisans (NOVJ)' },
   ussr: { bg: '#0c5c58', border: '#56ebd8', text: '#edfffe', arrow: '#009e8a', name: 'Soviet Union (Red Army)' },
 };
 

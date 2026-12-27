@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { matchesFactionSpotlight } from '../src/utils/factionFilter';
 import { getCountryById, getCountryPhaseAtDay } from '../src/data/countries';
 import {
   classifyUnitSideAtDay,
@@ -170,5 +171,23 @@ describe('global theater balance & territory control estimator', () => {
     // Negative control: after Operation Torch & Case Anton (Nov 18, 1942), vichyCount === 0
     const peak42 = computeGlobalWarSnapshot(parseDateToDay('1942-11-18'));
     assert.equal(peak42.vichyCount, 0);
+  });
+
+  it('distinguishes Yugoslav Partisans from USSR and tracks Italy Oct 13, 1943 co-belligerency (Loop 235)', () => {
+    const oct42 = parseDateToDay('1942-10-23');
+    const nov43 = parseDateToDay('1943-11-01');
+
+    // Yugoslav Partisans classify as Allied (distinct from USSR)
+    assert.equal(classifyUnitSideAtDay('yugoslavia', oct42), 'allied');
+    assert.equal(matchesFactionSpotlight('yugoslavia', 'western_allies', { day: oct42 }), true);
+    assert.equal(matchesFactionSpotlight('yugoslavia', 'ussr', { day: oct42 }), false);
+
+    // Italy transitions from Axis to Allied co-belligerent on Oct 13, 1943
+    assert.equal(classifyUnitSideAtDay('italy', oct42), 'axis');
+    assert.equal(matchesFactionSpotlight('italy', 'axis_europe', { day: oct42 }), true);
+    assert.equal(matchesFactionSpotlight('italy', 'western_allies', { day: oct42 }), false);
+    assert.equal(classifyUnitSideAtDay('italy', nov43), 'allied');
+    assert.equal(matchesFactionSpotlight('italy', 'axis_europe', { day: nov43 }), false);
+    assert.equal(matchesFactionSpotlight('italy', 'western_allies', { day: nov43 }), true);
   });
 });

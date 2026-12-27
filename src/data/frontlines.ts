@@ -1152,7 +1152,7 @@ export const FRONTLINE_TRACKS: FrontlineTrack[] = [
   {
     id: 'yugoslav-partisans-1942-45',
     label: 'Tito’s Yugoslav Partisan Liberated Territory (1942–1945)',
-    controller: 'ussr',
+    controller: 'western_allies',
     startDate: '1942-11-01',
     endDate: '1945-05-08',
     clearsOpposing: true,
