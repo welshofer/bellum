@@ -1,5 +1,37 @@
 import { SampledUnitState } from '../data/units';
 import { CartographicPalette, getFactionColors } from '../utils/colors';
+import { MapThemeId } from '../utils/mapThemes';
+
+export interface UnitBadgeTypography {
+  echelonPx: number;
+  codePx: number;
+  plateHeight: number;
+  echelonFont: string;
+  codeFont: string;
+}
+
+/**
+ * Returns legible NATO counter echelon and short-code typography scaled up
+ * for High-Contrast Projector classroom displays while preserving crisp obsidian/parchment sizing.
+ */
+export function resolveUnitBadgeTypography(mapTheme: MapThemeId = 'obsidian'): UnitBadgeTypography {
+  if (mapTheme === 'projector') {
+    return {
+      echelonPx: 10,
+      codePx: 10,
+      plateHeight: 13.5,
+      echelonFont: '700 10px "IBM Plex Mono", monospace',
+      codeFont: '700 10px "IBM Plex Mono", monospace',
+    };
+  }
+  return {
+    echelonPx: 8.5,
+    codePx: 8.5,
+    plateHeight: 12,
+    echelonFont: '700 8.5px "IBM Plex Mono", monospace',
+    codeFont: '600 8.5px "IBM Plex Mono", monospace',
+  };
+}
 
 export interface DrawUnitBadgeParams {
   ctx: CanvasRenderingContext2D;
@@ -9,6 +41,7 @@ export interface DrawUnitBadgeParams {
   isSelected: boolean;
   isDeception: boolean;
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
   measureCached: (ctx: CanvasRenderingContext2D, text: string) => number;
 }
 
@@ -59,7 +92,9 @@ export function computeUnitChevronOffset(
   headingDeg: number,
   cw: number,
   ch: number,
-  plateWidth = 0
+  plateWidth = 0,
+  plateHeight = 12,
+  echelonHeight = 11
 ): { rad: number; distR: number } {
   const rad = (-headingDeg * Math.PI) / 180;
   const ux = Math.cos(rad);
@@ -69,8 +104,8 @@ export function computeUnitChevronOffset(
   const plateHalfW = Math.max(cw, plateWidth) * 0.5 + 3;
 
   const dBody = rayExitDistanceAABB(ux, uy, -bodyHalfW, bodyHalfW, -bodyHalfH, bodyHalfH);
-  const dEchelon = rayExitDistanceAABB(ux, uy, -cw * 0.5, cw * 0.5, -ch * 0.5 - 10, -ch * 0.5);
-  const dPlate = rayExitDistanceAABB(ux, uy, -plateHalfW, plateHalfW, ch * 0.5 + 1, ch * 0.5 + 14.5);
+  const dEchelon = rayExitDistanceAABB(ux, uy, -cw * 0.5, cw * 0.5, -ch * 0.5 - echelonHeight, -ch * 0.5);
+  const dPlate = rayExitDistanceAABB(ux, uy, -plateHalfW, plateHalfW, ch * 0.5 + 1, ch * 0.5 + 2.5 + plateHeight);
   return { rad, distR: Math.max(dBody, dEchelon, dPlate) + 2 };
 }
 
@@ -86,9 +121,11 @@ export function drawMilitaryUnitBadge({
   isSelected,
   isDeception,
   palette = 'classic',
+  mapTheme = 'obsidian',
   measureCached,
 }: DrawUnitBadgeParams): void {
   const factionColors = getFactionColors(palette);
+  const typo = resolveUnitBadgeTypography(mapTheme);
   const fCol = factionColors[su.unit.faction] || factionColors.allies;
   const cw = isSelected ? 32 : 28;
   const ch = isSelected ? 21 : 18;
@@ -115,7 +152,7 @@ export function drawMilitaryUnitBadge({
 
   // Echelon marker above counter
   ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
-  ctx.font = '700 7px "IBM Plex Mono", monospace';
+  ctx.font = typo.echelonFont;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   ctx.fillText(su.unit.echelon, 0, -ch / 2 - 1);
@@ -215,19 +252,26 @@ export function drawMilitaryUnitBadge({
   }
 
   // Short code tag underneath counter
-  ctx.font = '600 7.5px "IBM Plex Mono", monospace';
+  ctx.font = typo.codeFont;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const tag = su.unit.shortCode;
-  const tw = measureCached(ctx, tag) + 6;
-  ctx.fillStyle = 'rgba(9, 14, 21, 0.85)';
-  ctx.fillRect(-tw / 2, ch / 2 + 2, tw, 10.5);
+  const tw = measureCached(ctx, tag) + 7;
+  ctx.fillStyle = 'rgba(9, 14, 21, 0.88)';
+  ctx.fillRect(-tw / 2, ch / 2 + 2, tw, typo.plateHeight);
   ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
   ctx.fillText(tag, 0, ch / 2 + 3.5);
 
   // Crisp directional heading chevron drawn AFTER counter & code plate so southward/northward arrows stay unoccluded
   if (su.isMoving) {
-    const { rad, distR } = computeUnitChevronOffset(su.headingDeg, cw, ch, tw);
+    const { rad, distR } = computeUnitChevronOffset(
+      su.headingDeg,
+      cw,
+      ch,
+      tw,
+      typo.plateHeight,
+      typo.echelonPx + 2.5
+    );
     ctx.save();
     ctx.rotate(rad);
     ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;

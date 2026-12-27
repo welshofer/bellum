@@ -480,7 +480,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'chapters'}
             aria-controls="sidebar-panel-chapters"
             onClick={() => setTab('chapters')}
-            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[10px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'chapters'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
@@ -499,7 +499,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'events'}
             aria-controls="sidebar-panel-events"
             onClick={() => setTab('events')}
-            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[10px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'events'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
@@ -519,7 +519,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-controls="sidebar-panel-units"
             onClick={() => setTab('units')}
             title="Order of Battle — Military Divisions, Fleets & Commanders"
-            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[10px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'units'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
@@ -538,7 +538,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'layers'}
             aria-controls="sidebar-panel-layers"
             onClick={() => setTab('layers')}
-            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[10px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'layers'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
@@ -557,7 +557,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             aria-selected={tab === 'legend'}
             aria-controls="sidebar-panel-legend"
             onClick={() => setTab('legend')}
-            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[9.5px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+            className={`flex items-center gap-0.5 px-1 py-1.5 rounded-md text-[10px] font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
               tab === 'legend'
                 ? 'bg-[#d4a857]/22 text-[#f6d58b] border border-[#d4a857]/45'
                 : 'text-[#9aa6b5] hover:text-[#ece6d8] border border-transparent'
@@ -623,10 +623,10 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tech text-[9.5px] font-semibold text-[#d4a857] uppercase tracking-wider">
+                    <span className="font-mono-tech text-[10px] font-semibold text-[#d4a857] uppercase tracking-wider">
                       {String(ch.number).padStart(2, '0')} · {ch.eraTag}
                     </span>
-                    <span className="font-mono-tech text-[9.5px] text-[#8d9aa9]">{ch.dateRange}</span>
+                    <span className="font-mono-tech text-[10px] text-[#8d9aa9]">{ch.dateRange}</span>
                   </div>
                   <div className="text-[12.5px] font-semibold text-[#f3eee2] mt-0.5 leading-snug">
                     {ch.title}
@@ -673,7 +673,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   key={f.id}
                   onClick={() => setEventTheater(f.id)}
                   aria-pressed={eventTheater === f.id}
-                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] transition cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[10px] transition cursor-pointer ${
                     eventTheater === f.id
                       ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'
                       : 'bg-[#131d2b] text-[#96a4b5] border border-white/8 hover:text-white'
@@ -737,11 +737,11 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                     className="w-full text-left rounded-lg p-2 bg-[#101824]/75 hover:bg-[#172334] border border-white/6 hover:border-[#d4a857]/40 transition cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] text-[#d4a857]">
+                      <span className="flex items-center gap-1.5 font-mono-tech text-[10px] text-[#d4a857]">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dotCol }} />
                         {b.date}
                       </span>
-                      <span className="font-mono-tech text-[9px] text-[#8d9aa9] truncate">
+                      <span className="font-mono-tech text-[10px] text-[#8d9aa9] truncate">
                         {b.theater}
                       </span>
                     </div>
@@ -761,7 +761,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
 
           <div className="border-t border-white/10 bg-[#0c131d]/90">
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-              <span className="font-mono-tech text-[9px] text-[#8d9aa9] uppercase">
+              <span className="font-mono-tech text-[10px] text-[#8d9aa9] uppercase">
                 Export Filtered ({filteredEvents.length})
               </span>
               <div className="flex items-center gap-1">
@@ -783,7 +783,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                       });
                   }}
                   title="Export filtered events as spreadsheet-safe CSV"
-                  className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[10px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
                 >
                   <Download className="w-2.5 h-2.5" /> CSV
                 </button>
@@ -805,7 +805,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                       });
                   }}
                   title="Export filtered events as Markdown study table"
-                  className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[9.5px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded border border-white/12 bg-[#131d2b] hover:border-[#d4a857]/55 hover:text-[#f7d892] font-mono-tech text-[10px] text-[#ced6e0] disabled:opacity-35 transition cursor-pointer"
                 >
                   <Download className="w-2.5 h-2.5" /> MD
                 </button>
@@ -814,7 +814,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             {exportNotice && (
               <div
                 role={exportNotice.isError ? 'alert' : 'status'}
-                className={`px-2.5 pb-1.5 font-mono-tech text-[9.5px] ${
+                className={`px-2.5 pb-1.5 font-mono-tech text-[10px] ${
                   exportNotice.isError ? 'text-[#ff9c9c]' : 'text-[#8eeec2]'
                 }`}
               >
@@ -860,7 +860,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   key={f.id}
                   onClick={() => setUnitBranch(f.id)}
                   aria-pressed={unitBranch === f.id}
-                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] transition cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[10px] transition cursor-pointer ${
                     unitBranch === f.id
                       ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'
                       : 'bg-[#131d2b] text-[#96a4b5] border border-white/8 hover:text-white'
@@ -934,7 +934,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                     >
                       <div className="flex items-center gap-1.5">
                         <span
-                          className="px-1 py-0.2 rounded font-mono-tech text-[8.5px] font-bold border shrink-0"
+                          className="px-1 py-0.2 rounded font-mono-tech text-[10px] font-bold border shrink-0"
                           style={{ backgroundColor: fCol.bg, borderColor: fCol.border, color: fCol.text }}
                         >
                           {u.shortCode}
@@ -949,7 +949,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                           />
                         )}
                       </div>
-                      <div className="text-[9.5px] text-[#8d9aa9] truncate mt-0.5 font-mono-tech">
+                      <div className="text-[10px] text-[#8d9aa9] truncate mt-0.5 font-mono-tech">
                         {u.commander} · {u.startDate.slice(0, 4)}–{u.endDate.slice(0, 4)}
                       </div>
                     </button>
@@ -979,7 +979,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
         >
           {/* Accessibility & Theme Controls */}
           <div className="rounded-lg bg-[#0d1521]/85 border border-[#d4a857]/25 p-2 space-y-1.5">
-            <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-[#d4a857]">
+            <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
               Accessibility &amp; Classroom Display
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -1007,7 +1007,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               </button>
             </div>
             <div className="pt-1 border-t border-white/8">
-              <div className="font-mono-tech text-[9px] uppercase tracking-wider text-[#95a4b5] mb-1">
+              <div className="font-mono-tech text-[10px] uppercase tracking-wider text-[#95a4b5] mb-1">
                 Cartographic Map Theme
               </div>
               <div className="grid grid-cols-3 gap-1">
@@ -1019,7 +1019,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                       onClick={() => onChangeMapTheme(t.id)}
                       aria-pressed={active}
                       title={t.description}
-                      className={`px-1.5 py-1 rounded border font-mono-tech text-[9.5px] transition cursor-pointer ${
+                      className={`px-1.5 py-1 rounded border font-mono-tech text-[10px] transition cursor-pointer ${
                         active
                           ? 'bg-[#d4a857]/24 border-[#f0c771]/60 text-[#fff0be] font-semibold'
                           : 'bg-[#141e2c] border-white/10 text-[#a6b2c0] hover:text-white'
@@ -1036,13 +1036,13 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
           {/* Faction Focus / Spotlight Filter */}
           <div className="rounded-lg bg-[#0d1521]/85 border border-white/10 p-2 space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="font-mono-tech text-[9.5px] uppercase tracking-wider text-[#d4a857]">
+              <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
                 Faction Military Spotlight
               </span>
               {factionSpotlight !== 'all' && (
                 <button
                   onClick={() => onChangeFactionSpotlight('all')}
-                  className="font-mono-tech text-[9px] text-[#7ec4ff] hover:underline cursor-pointer"
+                  className="font-mono-tech text-[10px] text-[#7ec4ff] hover:underline cursor-pointer"
                 >
                   Reset
                 </button>
@@ -1057,7 +1057,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                     onClick={() => onChangeFactionSpotlight(opt.id)}
                     aria-pressed={active}
                     title={opt.label}
-                    className={`px-1.5 py-1 rounded border font-mono-tech text-[9.5px] transition cursor-pointer ${
+                    className={`px-1.5 py-1 rounded border font-mono-tech text-[10px] transition cursor-pointer ${
                       active
                         ? 'bg-[#d4a857]/22 border-[#f0c771]/60 text-[#fff0be] font-semibold'
                         : 'bg-[#141e2c] border-white/8 text-[#a6b2c0] hover:text-white hover:border-white/20'
@@ -1269,7 +1269,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
                 WWII Key Terms Glossary
               </span>
-              <span className="font-mono-tech text-[9px] text-[#8d9aa9]">
+              <span className="font-mono-tech text-[10px] text-[#8d9aa9]">
                 {filteredGlossary.length}/{WWII_GLOSSARY.length}
               </span>
             </div>
@@ -1299,7 +1299,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   key={cat.id}
                   onClick={() => setGlossaryCategory(cat.id)}
                   aria-pressed={glossaryCategory === cat.id}
-                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] transition cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded font-mono-tech text-[10px] transition cursor-pointer ${
                     glossaryCategory === cat.id
                       ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'
                       : 'bg-[#131d2b] text-[#96a4b5] border border-white/8 hover:text-white'
@@ -1318,7 +1318,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                       setGlossaryQuery('');
                       setGlossaryCategory('all');
                     }}
-                    className="px-2 py-0.5 rounded bg-[#d4a857]/20 border border-[#d4a857]/45 font-mono-tech text-[9.5px] text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[#d4a857]/20 border border-[#d4a857]/45 font-mono-tech text-[10px] text-[#f8db93] hover:bg-[#d4a857]/30 transition cursor-pointer"
                   >
                     Reset Glossary Filters
                   </button>
@@ -1331,7 +1331,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   >
                     <summary className="list-none flex items-center justify-between gap-2 cursor-pointer text-[11.5px] font-semibold text-[#f1eadc] select-none">
                       <span>{entry.term}</span>
-                      <span className="font-mono-tech text-[8.5px] uppercase text-[#8fa1b5] group-open:text-[#f0c771]">
+                      <span className="font-mono-tech text-[10px] uppercase text-[#8fa1b5] group-open:text-[#f0c771]">
                         {entry.category}
                       </span>
                     </summary>

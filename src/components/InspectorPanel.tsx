@@ -290,7 +290,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               <div className="text-[11.5px] font-medium text-[#ede8db] truncate">{rl.label}</div>
               <div className="text-[10px] text-[#8d9aa9] truncate">{rl.sub}</div>
             </div>
-            <span className="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-white/8 text-[#f0c771] uppercase shrink-0">
+            <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-white/8 text-[#f0c771] uppercase shrink-0">
               {rl.badge}
             </span>
           </button>
@@ -449,7 +449,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                     className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#ffe082] shadow-[0_0_6px_#ffe082] z-10"
                   />
                 </div>
-                <div className="flex justify-between font-mono-tech text-[8.5px] text-[#8d9bad] -mt-1.5 mb-2">
+                <div className="flex justify-between font-mono-tech text-[10px] text-[#8d9bad] -mt-1.5 mb-2">
                   <span>1931</span>
                   <span>1939</span>
                   <span>1942</span>
@@ -632,12 +632,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                               <span className="font-mono-tech text-[10px] text-[#d4a857] flex items-center gap-1.5">
                                 <span>{wp.date}</span>
                                 {isActive && (
-                                  <span className="px-1 py-px rounded bg-[#f5cc74]/25 text-[#ffe6a3] text-[8.5px] font-bold">
+                                  <span className="px-1 py-px rounded bg-[#f5cc74]/25 text-[#ffe6a3] text-[10px] font-bold">
                                     HERE
                                   </span>
                                 )}
                               </span>
-                              <span className="font-mono-tech text-[9px] uppercase text-[#9eb0c4]">
+                              <span className="font-mono-tech text-[10px] uppercase text-[#9eb0c4]">
                                 {wp.status.replace('_', ' ')}
                               </span>
                             </div>
@@ -981,12 +981,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                           <span className="font-mono-tech text-[10px] text-[#d4a857] flex items-center gap-1.5">
                             <span>{ph.startDate}</span>
                             {isCurPhase && (
-                              <span className="px-1 py-px rounded bg-[#f5cc74]/25 text-[#ffe6a3] text-[8.5px] font-bold">
+                              <span className="px-1 py-px rounded bg-[#f5cc74]/25 text-[#ffe6a3] text-[10px] font-bold">
                                 ACTIVE
                               </span>
                             )}
                           </span>
-                          <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] uppercase text-[#b8c4d4]">
+                          <span className="flex items-center gap-1.5 font-mono-tech text-[10px] uppercase text-[#b8c4d4]">
                             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} />
                             {ph.owner}
                           </span>
@@ -1102,7 +1102,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               if (!primaryQuote) return null;
               return (
                 <blockquote className="rounded-lg bg-[#111925]/90 border-l-2 border-[#d4a857] px-3 py-2.5 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-mono-tech text-[9.5px] uppercase tracking-wider text-[#d4a857]">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
                     <Quote className="w-3 h-3" />
                     <span>Primary Source · {primaryQuote.date}</span>
                   </div>
@@ -1111,7 +1111,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   </p>
                   <footer className="text-[10.5px] text-[#9eb0c4]">
                     <strong className="text-[#e7dfc9] font-medium">— {primaryQuote.speaker}</strong>
-                    <span className="block text-[9.5px] text-[#8d9bad]">
+                    <span className="block text-[10px] text-[#8d9bad]">
                       {primaryQuote.role} · {primaryQuote.source}
                     </span>
                   </footer>
@@ -1173,7 +1173,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   <div className="font-mono-tech text-xs font-bold text-[#f5d58c]">
                     {snapshot.totalActiveUnits}
                   </div>
-                  <div className="font-mono-tech text-[8.5px] text-[#8d9aa9] uppercase">
+                  <div className="font-mono-tech text-[10px] text-[#8d9aa9] uppercase">
                     Active Units
                   </div>
                 </div>
@@ -1185,7 +1185,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                   >
                     {snapshot.axisOccupiedCount > 0 ? snapshot.axisOccupiedCount : snapshot.occupiedCount}
                   </div>
-                  <div className="font-mono-tech text-[8.5px] text-[#8d9aa9] uppercase">
+                  <div className="font-mono-tech text-[10px] text-[#8d9aa9] uppercase">
                     {snapshot.axisOccupiedCount > 0
                       ? 'Axis Occ.'
                       : snapshot.occupiedCount > 0
@@ -1199,7 +1199,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                       ? `${snapshot.pacificAllied}/${snapshot.pacificAllied + snapshot.pacificJapan + snapshot.pacificContested}`
                       : snapshot.activeBattles}
                   </div>
-                  <div className="font-mono-tech text-[8.5px] text-[#8d9aa9] uppercase">
+                  <div className="font-mono-tech text-[10px] text-[#8d9aa9] uppercase">
                     {currentDay >= PACIFIC_WAR_DAY ? 'Allied Atolls' : 'Active Clashes'}
                   </div>
                 </div>
@@ -1319,7 +1319,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                       <div className="text-[11.5px] font-medium text-[#ede8db] truncate">{su.unit.name}</div>
                       <div className="text-[10px] text-[#94a2b3] truncate">{su.note || su.status}</div>
                     </div>
-                    <span className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded bg-white/8 text-[#f0c771] uppercase shrink-0">
+                    <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-white/8 text-[#f0c771] uppercase shrink-0">
                       {su.status === 'airborne_drop' ? 'DROP' : su.status}
                     </span>
                   </button>

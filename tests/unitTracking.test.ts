@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
+import { computeUnitChevronOffset, resolveUnitBadgeTypography } from '../src/map/drawUnitBadge';
 import { parseDateToDay } from '../src/utils/time';
 import type { MilitaryUnit } from '../src/types/ww2';
 
@@ -156,5 +157,24 @@ describe('Track Camera unit targeting & StrictMode safety (STAB-3)', () => {
     const oobBlock = src.match(/const handleInspectUnitFromOOB = useCallback\([\s\S]*?\n  \);/);
     assert.ok(oobBlock, 'Expected handleInspectUnitFromOOB in App.tsx');
     assert.match(oobBlock[0], /if \(!track\)\s*\{\s*setIsPlaying\(false\);\s*\}/);
+  });
+
+  it('raises unit badge canvas font floor and scales up in High-Contrast Projector theme (Loop 207)', () => {
+    const obsidian = resolveUnitBadgeTypography('obsidian');
+    const parchment = resolveUnitBadgeTypography('parchment');
+    const projector = resolveUnitBadgeTypography('projector');
+
+    assert.ok(obsidian.echelonPx >= 8.5 && obsidian.codePx >= 8.5);
+    assert.equal(parchment.codePx, obsidian.codePx);
+    assert.ok(projector.echelonPx >= 10 && projector.codePx >= 10);
+    assert.ok(projector.codePx > obsidian.codePx, 'Projector theme must boost badge code font size');
+    assert.ok(projector.plateHeight > obsidian.plateHeight);
+
+    const southObsidian = computeUnitChevronOffset(-90, 28, 18, 40, obsidian.plateHeight, obsidian.echelonPx + 2.5);
+    const southProjector = computeUnitChevronOffset(-90, 28, 18, 40, projector.plateHeight, projector.echelonPx + 2.5);
+    assert.ok(southProjector.distR > southObsidian.distR);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /drawMilitaryUnitBadge\(\{[\s\S]*?mapTheme:\s*activeTheme/);
   });
 });
