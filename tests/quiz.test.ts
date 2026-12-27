@@ -334,4 +334,35 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.match(focusBlock[0], /battles:\s*true/);
     assert.match(focusBlock[0], /occupationShading:\s*true/);
   });
+
+  it('aligns QuizModal aria-modal/aria-labelledby with useFocusTrap and supports keyboard Reframe (R) (Loop 197)', () => {
+    // 'r' and 'R' reframe the live map clue both before and after answering
+    assert.deepEqual(
+      resolveQuizKeyAction('r', { picked: null, finished: false, optionCount: 4 }),
+      { type: 'reframe' }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('R', { picked: 1, finished: false, optionCount: 4 }),
+      { type: 'reframe' }
+    );
+    // Negative controls: finished quiz, modifier combo, or editable input must not trigger reframe
+    assert.deepEqual(
+      resolveQuizKeyAction('r', { picked: 1, finished: true, optionCount: 4 }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('r', { picked: null, finished: false, optionCount: 4, hasModifier: true }),
+      { type: 'none' }
+    );
+    assert.deepEqual(
+      resolveQuizKeyAction('r', { picked: null, finished: false, optionCount: 4, isEditableTarget: true }),
+      { type: 'none' }
+    );
+
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
+    assert.match(quizSrc, /aria-modal=\{!suspended \? true : undefined\}/);
+    assert.match(quizSrc, /aria-labelledby="quiz-modal-title"/);
+    assert.match(quizSrc, /id="quiz-modal-title"/);
+    assert.match(quizSrc, /aria-label="Reframe map on this question's location"/);
+  });
 });
