@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   isSoundEnabled,
   playChapterChime,
@@ -9,6 +11,7 @@ import {
   playQuizWrong,
   resetAudioContextForTest,
   setSoundEnabled,
+  unlockAudioOnGesture,
 } from '../src/utils/sound';
 
 describe('Web Audio war-room soundscape engine', () => {
@@ -380,5 +383,77 @@ describe('Web Audio war-room soundscape engine', () => {
       resetAudioContextForTest();
       setSoundEnabled(false);
     }
+  });
+
+  it('idempotently unlocks suspended/interrupted AudioContext on first gesture when enabled without constructing while muted (Loop 187)', async () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    let constructed = 0;
+    let resumeCalls = 0;
+    let resolveResume: (() => void) | null = null;
+    let throwOnResume = false;
+
+    class FakeGestureAudioContext {
+      state: string = 'suspended';
+      constructor() {
+        constructed += 1;
+      }
+      resume(): Promise<void> {
+        resumeCalls += 1;
+        if (throwOnResume) throw new Error('blocked');
+        return new Promise<void>((res) => {
+          resolveResume = () => {
+            this.state = 'running';
+            res();
+          };
+        });
+      }
+      suspend(): Promise<void> {
+        this.state = 'suspended';
+        return Promise.resolve();
+      }
+    }
+
+    try {
+      // Non-browser environment returns false safely
+      delete (globalThis as Record<string, unknown>).window;
+      resetAudioContextForTest();
+      setSoundEnabled(true);
+      assert.equal(unlockAudioOnGesture(), false);
+
+      // Browser environment while muted never constructs AudioContext
+      (globalThis as Record<string, unknown>).window = { AudioContext: FakeGestureAudioContext };
+      resetAudioContextForTest();
+      setSoundEnabled(false);
+      assert.equal(unlockAudioOnGesture(), false);
+      assert.equal(constructed, 0, 'Muted unlock must not instantiate AudioContext');
+
+      // Enabled + suspended resumes once and coalesces duplicate gesture calls
+      setSoundEnabled(true);
+      assert.equal(unlockAudioOnGesture(), true);
+      assert.equal(unlockAudioOnGesture(), true);
+      assert.equal(constructed, 1);
+      assert.equal(resumeCalls, 1, 'Duplicate gesture calls should coalesce into one resume()');
+
+      // Once running, unlockAudioOnGesture stays idempotent without extra resume()
+      resolveResume?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(unlockAudioOnGesture(), true);
+      assert.equal(resumeCalls, 1);
+
+      // Sync throw inside resume returns false gracefully
+      resetAudioContextForTest();
+      throwOnResume = true;
+      assert.equal(unlockAudioOnGesture(), false);
+    } finally {
+      (globalThis as Record<string, unknown>).window = origWindow;
+      resetAudioContextForTest();
+      setSoundEnabled(false);
+    }
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /window\.addEventListener\('pointerdown', onGesture/);
+    assert.match(appSrc, /window\.addEventListener\('keydown', onGesture/);
+    assert.match(appSrc, /unlockAudioOnGesture\(\)/);
   });
 });

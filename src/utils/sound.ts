@@ -90,6 +90,47 @@ function emitTone(
   }
 }
 
+function ensureResumed(ctx: AudioContext): Promise<void> | null {
+  if (!resumePromise) {
+    let pending: Promise<void>;
+    try {
+      pending = Promise.resolve(ctx.resume());
+    } catch {
+      return null;
+    }
+    resumePromise = pending;
+    void pending.then(
+      () => {
+        if (resumePromise === pending) resumePromise = null;
+        if (!isSoundEnabled() && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+          void ctx.suspend().catch(() => {});
+        }
+      },
+      () => {
+        if (resumePromise === pending) resumePromise = null;
+      }
+    );
+  }
+  return resumePromise;
+}
+
+/**
+ * Idempotently unlocks a suspended or interrupted Web Audio context during a user
+ * gesture (e.g. first pointerdown/keydown after reload when sound_enabled=true).
+ * Stays a zero-allocation no-op while muted.
+ */
+export function unlockAudioOnGesture(): boolean {
+  if (!isSoundEnabled()) return false;
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+  const state = ctx.state as string;
+  if (state === 'running') return true;
+  if (state === 'suspended' || state === 'interrupted') {
+    return ensureResumed(ctx) !== null;
+  }
+  return false;
+}
+
 function scheduleTone(
   freq: number,
   startOffsetSec: number,
@@ -105,27 +146,9 @@ function scheduleTone(
   const state = ctx.state as string;
   if (state === 'suspended' || state === 'interrupted') {
     const requestedAt = Date.now();
-    if (!resumePromise) {
-      let pending: Promise<void>;
-      try {
-        pending = Promise.resolve(ctx.resume());
-      } catch {
-        return;
-      }
-      resumePromise = pending;
-      void pending.then(
-        () => {
-          if (resumePromise === pending) resumePromise = null;
-          if (!isSoundEnabled() && ctx.state === 'running' && typeof ctx.suspend === 'function') {
-            void ctx.suspend().catch(() => {});
-          }
-        },
-        () => {
-          if (resumePromise === pending) resumePromise = null;
-        }
-      );
-    }
-    void resumePromise
+    const pending = ensureResumed(ctx);
+    if (!pending) return;
+    void pending
       .then(() => {
         if (!isSoundEnabled()) return;
         if (ctx.state !== 'running') return;
