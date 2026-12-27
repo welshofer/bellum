@@ -199,7 +199,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
       'Italy joined the Atlantic convoy escort system',
     ],
     correctIndex: 0,
-    explanation: 'After losing 41 U-boats in May 1943 alone, Admiral Dönitz pulled his wolfpacks out of the North Atlantic—allowing millions of U.S. troops and supplies to build up in Britain.',
+    explanation: 'After losing 41–43 U-boats in May 1943 alone, Admiral Dönitz pulled his wolfpacks out of the North Atlantic—allowing millions of U.S. troops and supplies to build up in Britain.',
   },
   {
     id: 'q-11-fortitude',

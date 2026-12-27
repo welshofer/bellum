@@ -951,7 +951,7 @@ const EUROPEAN_BATTLE_EVENTS: BattleEvent[] = [
     victor: 'allies',
     importance: 3,
     theater: 'Atlantic',
-    casualties: '43 German U-boats sunk in 1 month!',
+    casualties: '41–43 German U-boats lost in May 1943!',
     commanders: 'Adm. Max Horton vs Adm. Karl Dönitz',
     summary: 'Equipped with cracked Enigma codes (Bletchley Park), airborne radar, escort carriers, and Very Long Range B-24s, Allied escorts annihilate wolfpacks across the "Black Pit"—forcing Dönitz to pull U-boats out of the North Atlantic!',
     whyItMatters: 'Winning the Battle of the Atlantic unlocked Operation Bolero—allowing millions of American GIs and mountains of gear to reach Britain safely for D-Day!',

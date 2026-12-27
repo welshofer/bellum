@@ -834,7 +834,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1941-05-15', lon: -28.0, lat: 58.0, status: 'attacking', note: 'Moving west into Mid-Atlantic "Black Pit" Air Gap!' },
       { date: '1942-10-15', lon: -32.0, lat: 54.0, status: 'attacking', note: 'Peak Wolfpack crisis — sinking over 600,000 tons/month!' },
       { date: '1943-03-18', lon: -29.0, lat: 53.5, status: 'attacking', note: 'Largest convoy battle of war (HX 229 / SC 122) — 22 ships sunk!' },
-      { date: '1943-05-24', lon: -25.0, lat: 55.0, status: 'retreating', note: '"BLACK MAY" — 43 U-boats sunk! Dönitz withdraws from North Atlantic!' },
+      { date: '1943-05-24', lon: -25.0, lat: 55.0, status: 'retreating', note: '"BLACK MAY" — 41–43 U-boats lost! Dönitz withdraws from North Atlantic!' },
     ],
   },
   {

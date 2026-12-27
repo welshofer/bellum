@@ -980,7 +980,7 @@ export const GLOBAL_BATTLE_EVENTS: BattleEvent[] = [
     victor: 'ussr',
     importance: 3,
     theater: 'Manchuria',
-    casualties: '~84,000 Japanese killed; 600,000+ captured',
+    casualties: '~21,000–84,000 Japanese killed (sources vary); ~600,000 captured; ~12,000 Soviet dead',
     commanders: 'Marshal Aleksandr Vasilevsky vs Gen. Yamada',
     summary: '1.5 million Soviet troops smash across a 2,700-mile front into Manchuria, Sakhalin, Kurils, and northern Korea—destroying Japan’s last intact army and ending Tokyo’s hope of Soviet mediation.',
     whyItMatters: 'Put Soviet troops into Manchuria and North Korea—directly shaping the Chinese Civil War and the 1950 Korean War!',
