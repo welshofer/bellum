@@ -1,11 +1,13 @@
 import { projectGlobal } from './projection';
 import { ScreenLabelBox, placeStaggeredPillBox, tryPlaceScreenLabelBox } from './geometry';
-import { ANNOTATION_COLORS, MapAnnotation } from '../utils/annotations';
+import { MapAnnotation, getAnnotationColors } from '../utils/annotations';
+import type { CartographicPalette } from '../utils/colors';
 import type { HitTarget } from './drawOverlays';
 
 export interface DrawAnnotationsParams {
   ctx: CanvasRenderingContext2D;
   annotations: MapAnnotation[];
+  palette?: CartographicPalette;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, margin?: number) => boolean;
@@ -37,6 +39,7 @@ export function getCachedAnnotationWorldPts(annotations: MapAnnotation[]): reado
 export function drawMapAnnotations({
   ctx,
   annotations,
+  palette = 'classic',
   overlayTileShifts,
   toScreenShift,
   onScreen,
@@ -50,11 +53,12 @@ export function drawMapAnnotations({
   const numFont = '700 9.5px "IBM Plex Mono", monospace';
   const placedPills: ScreenLabelBox[] = placedLabels ?? [];
   const worldPts = getCachedAnnotationWorldPts(annotations);
+  const annColors = getAnnotationColors(palette);
 
   for (let i = 0; i < annotations.length; i++) {
     const pin = annotations[i];
     const worldPt = worldPts[i];
-    const col = ANNOTATION_COLORS[pin.color] || ANNOTATION_COLORS.gold;
+    const col = annColors[pin.color] || annColors.gold;
     const text = pin.label;
     ctx.font = labelFont;
     const tw = measureCached(ctx, text);

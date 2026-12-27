@@ -1,4 +1,5 @@
 import { clampProjectedLat } from '../map/projection';
+import type { CartographicPalette } from './colors';
 import { readStorage, writeStorage } from './storage';
 import { clamp, formatDayISO, MAX_DAY, MIN_DAY, parseDateToDay, parseStrictISODateToDay } from './time';
 
@@ -23,6 +24,25 @@ export const ANNOTATION_COLORS: Record<
   cyan: { fill: '#3b9be0', stroke: '#d4f0ff', text: '#e3f6ff', name: 'Allied Blue' },
   emerald: { fill: '#2fa876', stroke: '#ccffe8', text: '#dcffef', name: 'Emerald' },
 };
+
+const COLORBLIND_ANNOTATION_COLORS: Record<
+  AnnotationColor,
+  { fill: string; stroke: string; text: string; name: string }
+> = {
+  gold: { fill: '#f0c445', stroke: '#fff7d6', text: '#fff7db', name: 'Amber Gold' },
+  crimson: { fill: '#e66100', stroke: '#ffd8b8', text: '#ffe8d6', name: 'Axis Vermilion' },
+  cyan: { fill: '#56b4e9', stroke: '#dff4ff', text: '#ebf8ff', name: 'Allied Sky' },
+  emerald: { fill: '#009e8a', stroke: '#c7fff6', text: '#dcfffa', name: 'Soviet Teal' },
+};
+
+/**
+ * Returns palette-synchronized classroom map pin colors (Classic vs Okabe-Ito Colorblind-Safe).
+ */
+export function getAnnotationColors(
+  palette: CartographicPalette = 'classic'
+): typeof ANNOTATION_COLORS {
+  return palette === 'colorblind' ? COLORBLIND_ANNOTATION_COLORS : ANNOTATION_COLORS;
+}
 
 const STORAGE_KEY = 'map_annotations_v1';
 export const MAX_ANNOTATIONS = 30;

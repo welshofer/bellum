@@ -395,28 +395,106 @@ export function getPostWarZoneColors(
 export function getBattleVictorColors(palette: CartographicPalette = 'classic'): {
   axisFill: string;
   axisAura: string;
+  axisPulseRgb: string;
   ussrFill: string;
   ussrAura: string;
+  ussrPulseRgb: string;
   alliesFill: string;
   alliesAura: string;
+  alliesPulseRgb: string;
 } {
   if (palette === 'colorblind') {
     return {
       axisFill: '#e66100',
       axisAura: 'rgba(230, 97, 0, 0.44)',
+      axisPulseRgb: '230, 97, 0',
       ussrFill: '#00a896',
       ussrAura: 'rgba(0, 168, 150, 0.40)',
+      ussrPulseRgb: '0, 184, 162',
       alliesFill: '#4ea8f5',
       alliesAura: 'rgba(78, 168, 245, 0.38)',
+      alliesPulseRgb: '86, 180, 233',
     };
   }
   return {
     axisFill: '#e64548',
     axisAura: 'rgba(235, 72, 72, 0.42)',
+    axisPulseRgb: '255, 118, 72',
     ussrFill: '#3ec987',
     ussrAura: 'rgba(68, 215, 142, 0.38)',
+    ussrPulseRgb: '68, 224, 152',
     alliesFill: '#4ea8f5',
     alliesAura: 'rgba(85, 175, 255, 0.38)',
+    alliesPulseRgb: '92, 186, 255',
+  };
+}
+
+export interface OverlayAccentPalette {
+  uboatFillRgb: string;
+  uboatStroke: string;
+  blackPitHatch: string;
+  blackPitLabel: string;
+  blackPitSubLabel: string;
+  raiderStroke: string;
+  radarRgb: string;
+  airVWeapon: string;
+  airAirlift: string;
+  airAxis: string;
+  airRaf: string;
+  airAllied: string;
+  atlanticWallStroke: string;
+  ironCurtainStroke: string;
+  korea38Stroke: string;
+  korea38Label: string;
+  unitAttackPulseRgb: string;
+}
+
+/**
+ * Palette-synchronized colors for tactical map overlays (U-boat zones, raider tracks,
+ * radar waves, air corridors, fortifications, Cold War borders, and attacking unit rings).
+ */
+export function getOverlayAccentColors(
+  palette: CartographicPalette = 'classic'
+): OverlayAccentPalette {
+  if (palette === 'colorblind') {
+    return {
+      uboatFillRgb: '213, 94, 0',
+      uboatStroke: 'rgba(255, 138, 51, 0.80)',
+      blackPitHatch: 'rgba(230, 120, 30, 0.28)',
+      blackPitLabel: '#ffb066',
+      blackPitSubLabel: 'rgba(255, 222, 188, 0.85)',
+      raiderStroke: 'rgba(230, 159, 0, 0.92)',
+      radarRgb: '86, 180, 233',
+      airVWeapon: '#cc79a7',
+      airAirlift: '#56ebd8',
+      airAxis: '#e69f00',
+      airRaf: '#a8bfff',
+      airAllied: '#56b4e9',
+      atlanticWallStroke: 'rgba(230, 110, 20, 0.88)',
+      ironCurtainStroke: 'rgba(230, 97, 0, 0.95)',
+      korea38Stroke: 'rgba(230, 97, 0, 0.95)',
+      korea38Label: '#ffab5c',
+      unitAttackPulseRgb: '230, 97, 0',
+    };
+  }
+  return {
+    uboatFillRgb: '215, 50, 56',
+    uboatStroke: 'rgba(245, 92, 92, 0.72)',
+    blackPitHatch: 'rgba(225, 65, 65, 0.25)',
+    blackPitLabel: '#ff8c8c',
+    blackPitSubLabel: 'rgba(255, 190, 190, 0.82)',
+    raiderStroke: 'rgba(255, 118, 72, 0.88)',
+    radarRgb: '82, 235, 175',
+    airVWeapon: '#ff5ee2',
+    airAirlift: '#6ef2d6',
+    airAxis: '#ff7847',
+    airRaf: '#9cb3ff',
+    airAllied: '#6cd2ff',
+    atlanticWallStroke: 'rgba(240, 102, 102, 0.85)',
+    ironCurtainStroke: 'rgba(255, 85, 85, 0.92)',
+    korea38Stroke: 'rgba(255, 95, 95, 0.95)',
+    korea38Label: '#ff8c8c',
+    unitAttackPulseRgb: '255, 92, 92',
   };
 }
 

@@ -3,6 +3,7 @@ import {
   CartographicPalette,
   getFactionColors,
   getGhostOutlineColor,
+  getOverlayAccentColors,
 } from '../utils/colors';
 import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
 import { clamp, lerp } from '../utils/time';
@@ -192,6 +193,7 @@ export function drawWorldMilitaryOverlays({
 }: DrawWorldOverlaysParams): boolean {
   let drewAnimated = false;
   const factionColors = getFactionColors(palette);
+  const overlayAccents = getOverlayAccentColors(palette);
   const intDay = Math.floor(day);
   const padWorld = 32 / Math.max(0.45, k) + 18;
   const viewMinY = -ty / k - padWorld;
@@ -328,7 +330,7 @@ export function drawWorldMilitaryOverlays({
             ctx.restore();
           }
         } else if (fort.style === 'atlantic_wall') {
-          ctx.strokeStyle = isSel ? '#ffe082' : 'rgba(240, 102, 102, 0.85)';
+          ctx.strokeStyle = isSel ? '#ffe082' : overlayAccents.atlanticWallStroke;
           ctx.lineWidth = (isSel ? 3.2 : 2.0) / k;
           ctx.setLineDash([5 / k, 3 / k]);
           ctx.stroke(linePath);
@@ -381,13 +383,13 @@ export function drawWorldMilitaryOverlays({
         ctx.globalAlpha = spotAlpha;
         if (route.type === 'uboat_zone') {
           const pulse = 0.22 + 0.08 * Math.sin(animSec * 2.2);
-          ctx.fillStyle = `rgba(215, 50, 56, ${pulse})`;
+          ctx.fillStyle = `rgba(${overlayAccents.uboatFillRgb}, ${pulse})`;
           ctx.fill(path2D);
           if (blackPitPattern) {
             ctx.fillStyle = blackPitPattern;
             ctx.fill(path2D);
           }
-          ctx.strokeStyle = isNavalSel ? '#ffe082' : 'rgba(245, 92, 92, 0.72)';
+          ctx.strokeStyle = isNavalSel ? '#ffe082' : overlayAccents.uboatStroke;
           ctx.lineWidth = (isNavalSel ? 2.8 : 1.6) / k;
           ctx.setLineDash(isNavalSel ? [] : [6 / k, 4 / k]);
           ctx.stroke(path2D);
@@ -399,7 +401,7 @@ export function drawWorldMilitaryOverlays({
           ctx.strokeStyle = isNavalSel
             ? '#ffe082'
             : isRaider
-            ? 'rgba(255, 118, 72, 0.88)'
+            ? overlayAccents.raiderStroke
             : isTroopship
             ? 'rgba(100, 215, 255, 0.80)'
             : isAmphib
@@ -479,7 +481,7 @@ export function drawWorldMilitaryOverlays({
         const radius = (10 + phase * 48) / k;
         ctx.beginPath();
         ctx.arc(bk.radarPt[0], bk.radarPt[1], radius, 0.15 * Math.PI, 0.88 * Math.PI);
-        ctx.strokeStyle = `rgba(82, 235, 175, ${(1 - phase) * 0.65})`;
+        ctx.strokeStyle = `rgba(${overlayAccents.radarRgb}, ${(1 - phase) * 0.65})`;
         ctx.lineWidth = 1.6 / k;
         ctx.stroke();
       }
@@ -639,14 +641,14 @@ export function drawWorldMilitaryOverlays({
           : isAtomic
           ? '#fff099'
           : isVWeapon
-          ? '#ff5ee2'
+          ? overlayAccents.airVWeapon
           : isAirlift
-          ? '#6ef2d6'
+          ? overlayAccents.airAirlift
           : isAxis
-          ? '#ff7847'
+          ? overlayAccents.airAxis
           : isRAF
-          ? '#9cb3ff'
-          : '#6cd2ff';
+          ? overlayAccents.airRaf
+          : overlayAccents.airAllied;
 
         targets.forEach((tgt, idx) => {
           const tPt = tgt.pt;

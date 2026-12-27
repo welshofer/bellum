@@ -1483,63 +1483,110 @@ export function App() {
       )}
 
       {/* Interactive Multi-Date Ghost Frontline Comparison Bar + Live Then-vs-Now Deltas */}
-      {hasGhostCompareBanner && (
-        <div
-          style={{ top: `${topHud.ghostCompareTopPx}px` }}
-          className="absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex flex-col items-center gap-1 rounded-2xl border border-[#ff7a7d]/45 bg-[#1d0d12]/92 px-3 py-1.5 backdrop-blur-md shadow-xl transition-all"
-        >
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#ff9ea2] px-1">
-              Ghost Outline:
-            </span>
-            {GHOST_BENCHMARKS.map((bm) => {
-              const active = ghostBenchmark === bm.id;
-              return (
-                <button
-                  key={bm.id}
-                  onClick={() => setGhostBenchmark(bm.id)}
-                  aria-pressed={active}
-                  title={bm.label}
-                  className={`px-2 py-0.5 rounded-full font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-[#c43b42] text-white shadow'
-                      : 'text-[#d9b8ba] hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  {bm.shortLabel}
-                </button>
-              );
-            })}
-            <button
-              onClick={() => setShowAxisPeak(false)}
-              aria-label="Hide Ghost Comparison Overlay"
-              title="Hide Ghost Comparison Overlay (Shortcut: G)"
-              className="p-0.5 ml-0.5 text-[#c99] hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3 && (
-            <div className="hidden md:flex items-center gap-2.5 text-[9.5px] font-mono-tech text-[#e6c9ca] border-t border-white/10 pt-1">
-              <span className="text-[#a88c8e]">vs {ghostDelta.benchmarkShortLabel}:</span>
-              <span className={ghostDelta.axisNationsDelta <= 0 ? 'text-[#6be0a6]' : 'text-[#ff8a8d]'}>
-                Axis {formatSignedDelta(ghostDelta.axisNationsDelta)}
+      {hasGhostCompareBanner && (() => {
+        const isCb = palette === 'colorblind';
+        return (
+          <div
+            style={{ top: `${topHud.ghostCompareTopPx}px` }}
+            className={`absolute left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-24px)] flex flex-col items-center gap-1 rounded-2xl px-3 py-1.5 backdrop-blur-md shadow-xl transition-all border ${
+              isCb
+                ? 'border-[#ff9652]/55 bg-[#1e120a]/94'
+                : 'border-[#ff7a7d]/45 bg-[#1d0d12]/92'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <span
+                className={`font-mono-tech text-[9.5px] font-bold uppercase tracking-wider px-1 ${
+                  isCb ? 'text-[#ffb878]' : 'text-[#ff9ea2]'
+                }`}
+              >
+                Ghost Outline:
               </span>
-              <span className={ghostDelta.usnCarriersDelta >= 0 ? 'text-[#7ec4ff]' : 'text-[#ff9c59]'}>
-                USN CV {formatSignedDelta(ghostDelta.usnCarriersDelta)}
-              </span>
-              <span className={ghostDelta.alliedAirDeltaK >= 0 ? 'text-[#f5cc74]' : 'text-[#d9b8ba]'}>
-                Air {formatSignedDelta(ghostDelta.alliedAirDeltaK, 'k/yr')}
-              </span>
-              {ghostDelta.pacificJapanDelta !== 0 && (
-                <span className={ghostDelta.pacificJapanDelta <= 0 ? 'text-[#6be0a6]' : 'text-[#ff9c59]'}>
-                  IJN Atolls {formatSignedDelta(ghostDelta.pacificJapanDelta)}
-                </span>
-              )}
+              {GHOST_BENCHMARKS.map((bm) => {
+                const active = ghostBenchmark === bm.id;
+                return (
+                  <button
+                    key={bm.id}
+                    onClick={() => setGhostBenchmark(bm.id)}
+                    aria-pressed={active}
+                    title={bm.label}
+                    className={`px-2 py-0.5 rounded-full font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
+                      active
+                        ? isCb
+                          ? 'bg-[#b84f00] text-white shadow'
+                          : 'bg-[#c43b42] text-white shadow'
+                        : isCb
+                        ? 'text-[#f0ceb3] hover:text-white hover:bg-white/10'
+                        : 'text-[#d9b8ba] hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {bm.shortLabel}
+                  </button>
+                );
+              })}
+              <button
+                onClick={() => setShowAxisPeak(false)}
+                aria-label="Hide Ghost Comparison Overlay"
+                title="Hide Ghost Comparison Overlay (Shortcut: G)"
+                className={`p-0.5 ml-0.5 hover:text-white cursor-pointer ${
+                  isCb ? 'text-[#e0b08a]' : 'text-[#c99]'
+                }`}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-          )}
-        </div>
-      )}
+            {ghostDelta && Math.abs(ghostDelta.daysDelta) >= 3 && (
+              <div className="hidden md:flex items-center gap-2.5 text-[9.5px] font-mono-tech text-[#e6d5cc] border-t border-white/10 pt-1">
+                <span className="text-[#b5a49b]">vs {ghostDelta.benchmarkShortLabel}:</span>
+                <span
+                  className={
+                    ghostDelta.axisNationsDelta <= 0
+                      ? isCb
+                        ? 'text-[#56ebd8]'
+                        : 'text-[#6be0a6]'
+                      : isCb
+                      ? 'text-[#ff9652]'
+                      : 'text-[#ff8a8d]'
+                  }
+                >
+                  Axis {formatSignedDelta(ghostDelta.axisNationsDelta)}
+                </span>
+                <span
+                  className={
+                    ghostDelta.usnCarriersDelta >= 0
+                      ? isCb
+                        ? 'text-[#72c2f5]'
+                        : 'text-[#7ec4ff]'
+                      : isCb
+                      ? 'text-[#ffd24d]'
+                      : 'text-[#ff9c59]'
+                  }
+                >
+                  USN CV {formatSignedDelta(ghostDelta.usnCarriersDelta)}
+                </span>
+                <span className={ghostDelta.alliedAirDeltaK >= 0 ? 'text-[#f5cc74]' : 'text-[#d9c4ba]'}>
+                  Air {formatSignedDelta(ghostDelta.alliedAirDeltaK, 'k/yr')}
+                </span>
+                {ghostDelta.pacificJapanDelta !== 0 && (
+                  <span
+                    className={
+                      ghostDelta.pacificJapanDelta <= 0
+                        ? isCb
+                          ? 'text-[#56ebd8]'
+                          : 'text-[#6be0a6]'
+                        : isCb
+                        ? 'text-[#ffd24d]'
+                        : 'text-[#ff9c59]'
+                    }
+                  >
+                    IJN Atolls {formatSignedDelta(ghostDelta.pacificJapanDelta)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Live War Dispatch Toast during playback when major turning points ignite */}
       <DispatchToast

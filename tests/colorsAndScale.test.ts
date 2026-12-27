@@ -9,11 +9,14 @@ import {
   getFactionColors,
   getGhostOutlineColor,
   getIslandNodeColors,
+  getOverlayAccentColors,
   getPostWarZoneColors,
   getPowerShading,
   getStatusMeterColors,
   getTelemetryPaletteColors,
 } from '../src/utils/colors';
+import { getAnnotationColors } from '../src/utils/annotations';
+import { resolveBattleMarkerStyle } from '../src/map/drawEntities';
 import { getMapTheme } from '../src/utils/mapThemes';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
@@ -279,5 +282,99 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
         `Found legacy low-contrast muted gray in ${rel}`
       );
     }
+  });
+
+  it('completes Okabe-Ito colorblind parity across remaining canvas overlays, battle pulses, annotation pins, post-war hatches, and Ghost Compare banner (Loop 200)', () => {
+    // 1. Battle pulse RGBs distinguish Axis, USSR, and Allies and switch cleanly under colorblind palette
+    const classicB = getBattleVictorColors('classic');
+    const cbB = getBattleVictorColors('colorblind');
+    assert.notEqual(classicB.axisPulseRgb, cbB.axisPulseRgb);
+    assert.notEqual(classicB.ussrPulseRgb, cbB.ussrPulseRgb);
+    assert.notEqual(cbB.axisPulseRgb, cbB.ussrPulseRgb);
+    assert.notEqual(cbB.axisPulseRgb, cbB.alliesPulseRgb);
+    assert.equal(
+      resolveBattleMarkerStyle({ type: 'land_battle', victor: 'axis' }, cbB).pulseRgb,
+      cbB.axisPulseRgb
+    );
+    assert.equal(
+      resolveBattleMarkerStyle({ type: 'land_battle', victor: 'ussr' }, cbB).pulseRgb,
+      cbB.ussrPulseRgb
+    );
+    assert.equal(
+      resolveBattleMarkerStyle({ type: 'land_battle', victor: 'allies' }, cbB).pulseRgb,
+      cbB.alliesPulseRgb
+    );
+    // Negative control: atomic and political highlights remain distinct gold/yellow
+    assert.equal(
+      resolveBattleMarkerStyle({ type: 'atomic', victor: 'allies' }, cbB).fill,
+      '#fff29e'
+    );
+    assert.equal(
+      resolveBattleMarkerStyle({ type: 'political', victor: 'political' }, cbB).fill,
+      '#d4a857'
+    );
+
+    // 2. Overlay accent palette switches every red/green channel to Okabe-Ito vermilion/amber/sky/teal
+    const classicOv = getOverlayAccentColors('classic');
+    const cbOv = getOverlayAccentColors('colorblind');
+    for (const key of [
+      'uboatFillRgb',
+      'uboatStroke',
+      'blackPitHatch',
+      'blackPitLabel',
+      'blackPitSubLabel',
+      'raiderStroke',
+      'radarRgb',
+      'airAxis',
+      'atlanticWallStroke',
+      'ironCurtainStroke',
+      'korea38Stroke',
+      'korea38Label',
+      'unitAttackPulseRgb',
+    ] as const) {
+      assert.notEqual(classicOv[key], cbOv[key], `Expected colorblind token for overlayAccents.${key}`);
+    }
+
+    // 3. Annotation pin colors shift crimson/emerald to vermilion/teal in colorblind mode
+    const classicAnn = getAnnotationColors('classic');
+    const cbAnn = getAnnotationColors('colorblind');
+    assert.notEqual(classicAnn.crimson.fill, cbAnn.crimson.fill);
+    assert.notEqual(classicAnn.emerald.fill, cbAnn.emerald.fill);
+    assert.notEqual(cbAnn.crimson.fill, cbAnn.emerald.fill);
+
+    // 4. Source wiring across EuropeMap, drawOverlays, drawAnnotations, and App Ghost Compare banner
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.doesNotMatch(mapSrc, /\bPOSTWAR_ZONE_COLORS\./, 'EuropeMap must use getPostWarZoneColors(activePal)');
+    assert.match(mapSrc, /getPostWarZoneColors\(activePal\)/);
+    assert.match(mapSrc, /getOverlayAccentColors\(activePal\)/);
+    assert.match(mapSrc, /lastStaticSigRef\.current = '';/);
+    assert.match(mapSrc, /patternsPaletteRef\.current !== activePalette/);
+    assert.match(mapSrc, /activeOverlayAccents\.ironCurtainStroke/);
+    assert.match(mapSrc, /activeOverlayAccents\.korea38Stroke/);
+    assert.match(mapSrc, /labelOverlayAccents\.blackPitSubLabel/);
+    assert.match(mapSrc, /drawMapAnnotations\(\{[\s\S]*?palette:\s*activePalette/);
+    assert.match(mapSrc, /getAnnotationColors\(palette\)/);
+
+    const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(ovSrc, /getOverlayAccentColors\(palette\)/);
+    assert.match(ovSrc, /overlayAccents\.uboatFillRgb/);
+    assert.match(ovSrc, /overlayAccents\.raiderStroke/);
+    assert.match(ovSrc, /overlayAccents\.radarRgb/);
+    assert.match(ovSrc, /overlayAccents\.airAxis/);
+
+    const annSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawAnnotations.ts'), 'utf8');
+    assert.match(annSrc, /getAnnotationColors\(palette\)/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /bg-\[#b84f00\] text-white/);
+    assert.match(appSrc, /text-\[#56ebd8\]/);
+    // Verify active colorblind Ghost Compare pill meets WCAG 2.1 AA (>= 4.5:1) against white text
+    const toLin = (c: number) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    const lumBg = 0.2126 * toLin(0xb8) + 0.7152 * toLin(0x4f) + 0.0722 * toLin(0x00);
+    const pillContrast = (1.0 + 0.05) / (lumBg + 0.05);
+    assert.ok(pillContrast >= 4.5, `Expected colorblind Ghost pill contrast >= 4.5:1, got ${pillContrast.toFixed(2)}`);
   });
 });
