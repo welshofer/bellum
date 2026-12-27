@@ -306,6 +306,7 @@ interface ClassroomSidebarProps {
   onClose: () => void;
   activeTab?: SidebarTabId;
   onTabChange?: (tab: SidebarTabId) => void;
+  focusedGlossaryTerm?: { term: string; seq: number } | null;
   bottomClearancePx?: number;
 }
 
@@ -377,6 +378,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   onClose,
   activeTab,
   onTabChange,
+  focusedGlossaryTerm,
   bottomClearancePx = 128,
 }) => {
   const [internalTab, setInternalTab] = useState<SidebarTabId>('chapters');
@@ -395,7 +397,18 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const [matchSpotlight, setMatchSpotlight] = useState(false);
   const [glossaryQuery, setGlossaryQuery] = useState('');
   const [glossaryCategory, setGlossaryCategory] = useState<string>('all');
+  const glossarySectionRef = useRef<HTMLDivElement>(null);
   const [exportNotice, setExportNotice] = useState<{ text: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!focusedGlossaryTerm) return;
+    setGlossaryQuery(focusedGlossaryTerm.term);
+    setGlossaryCategory('all');
+    const rafId = window.requestAnimationFrame(() => {
+      glossarySectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [focusedGlossaryTerm]);
   const exportNoticeTimerRef = useRef<number>(0);
   const factionColors = useMemo(() => getFactionColors(palette), [palette]);
 
@@ -1276,7 +1289,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-white/10 space-y-2">
+          <div ref={glossarySectionRef} className="pt-2 border-t border-white/10 space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#d4a857]">
                 WWII Key Terms Glossary
