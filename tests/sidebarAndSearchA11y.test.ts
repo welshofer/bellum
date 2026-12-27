@@ -14,6 +14,8 @@ import {
   stepSearchActiveIndex,
 } from '../src/components/SearchModal';
 import { computePhaseBarLayout, getInspectorViewKey } from '../src/components/InspectorPanel';
+import { stepMinimapKeyboardPan } from '../src/components/TacticalMinimap';
+import { WORLD_H, WORLD_W, projectGlobal } from '../src/map/projection';
 import { COUNTRIES } from '../src/data/countries';
 import { resolveMenuFocusIndex } from '../src/components/TopBar';
 import { BATTLE_EVENTS } from '../src/data/operations';
@@ -365,5 +367,45 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
     assert.match(topBarSrc, /<header className="war-panel absolute top-2\.5 left-3 right-3 z-\[35\]/);
     assert.match(topBarSrc, /hidden sm:flex relative flex-1 min-w-0 items-center overflow-hidden/);
+  });
+
+  it('adds ARIA semantics to main map canvas and keyboard arrow-panning + aria-expanded to TacticalMinimap (Loop 194)', () => {
+    const [wx, wy] = projectGlobal(10, 48);
+    const vp = { wx: wx - 50, wy: wy - 50, ww: 100, wh: 100 };
+
+    const east = stepMinimapKeyboardPan(vp, 'ArrowRight', false);
+    assert.ok(east && Math.abs(east[0] - 25) < 0.5 && Math.abs(east[1] - 48) < 0.5);
+    const fineWest = stepMinimapKeyboardPan(vp, 'ArrowLeft', true);
+    assert.ok(fineWest && Math.abs(fineWest[0] - 5) < 0.5);
+    const home = stepMinimapKeyboardPan(vp, 'Home');
+    assert.deepEqual(home, [15, 24]);
+
+    // Polar clamp bounds [-58, 74]
+    const northEdge = projectGlobal(0, 72);
+    const clampedNorth = stepMinimapKeyboardPan(
+      { wx: northEdge[0] - 10, wy: northEdge[1] - 10, ww: 20, wh: 20 },
+      'ArrowUp'
+    );
+    assert.ok(clampedNorth && clampedNorth[1] <= 74);
+    const southEdge = projectGlobal(0, -56);
+    const clampedSouth = stepMinimapKeyboardPan(
+      { wx: southEdge[0] - 10, wy: southEdge[1] - 10, ww: 20, wh: 20 },
+      'ArrowDown'
+    );
+    assert.ok(clampedSouth && clampedSouth[1] >= -58);
+
+    // Negative control: unrelated keys return null
+    assert.equal(stepMinimapKeyboardPan({ wx: 0, wy: 0, ww: WORLD_W, wh: WORLD_H }, 'a'), null);
+    assert.equal(stepMinimapKeyboardPan(vp, 'Enter'), null);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /<canvas[\s\S]{0,120}role="img"[\s\S]{0,120}aria-label=\{canvasAriaLabel\}/);
+
+    const miniSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
+    assert.match(miniSrc, /role="application"/);
+    assert.match(miniSrc, /tabIndex=\{0\}/);
+    assert.match(miniSrc, /aria-expanded=\{true\}/);
+    assert.match(miniSrc, /aria-expanded=\{false\}/);
+    assert.match(miniSrc, /stepMinimapKeyboardPan\(viewportRef\.current, e\.key, e\.shiftKey\)/);
   });
 });

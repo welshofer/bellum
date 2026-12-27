@@ -8,6 +8,7 @@ import {
   computeMinimapPollDelayMs,
   computeMinimapRects,
   invertGlobal,
+  normalizeLon,
 } from '../map/projection';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { buildMinimapViewportSignature } from '../utils/perfUtils';
@@ -44,6 +45,36 @@ export function computeMinimapWorldCoords(
     wx: fx * WORLD_W,
     wy: fy * WORLD_H,
   };
+}
+
+/**
+ * Computes the next [lon, lat] map center for keyboard panning on the focused TacticalMinimap.
+ * Steps 15° per arrow key (5° with Shift) and recenters globally on Home; returns null for other keys.
+ */
+export function stepMinimapKeyboardPan(
+  vp: { wx: number; wy: number; ww: number; wh: number },
+  key: string,
+  shiftKey = false
+): [number, number] | null {
+  if (key === 'Home') {
+    return [15, 24];
+  }
+  const step = shiftKey ? 5 : 15;
+  const cx = vp.wx + vp.ww * 0.5;
+  const cy = vp.wy + vp.wh * 0.5;
+  const [lon, lat] = invertGlobal(cx, cy);
+  switch (key) {
+    case 'ArrowLeft':
+      return [normalizeLon(lon - step), lat];
+    case 'ArrowRight':
+      return [normalizeLon(lon + step), lat];
+    case 'ArrowUp':
+      return [normalizeLon(lon), Math.min(74, lat + step)];
+    case 'ArrowDown':
+      return [normalizeLon(lon), Math.max(-58, lat - step)];
+    default:
+      return null;
+  }
 }
 
 export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
@@ -233,6 +264,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
             </span>
             <button
               onClick={() => setExpanded(false)}
+              aria-expanded={true}
               aria-label="Minimize Tactical Overview Map"
               title="Minimize Tactical Overview Map"
               className="text-[#8d9aa9] hover:text-[#f5cc74] cursor-pointer"
@@ -242,9 +274,21 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
           </div>
           <canvas
             ref={canvasRef}
+            role="application"
+            tabIndex={0}
+            aria-label="Tactical world overview minimap. Click, drag, or use arrow keys to pan the map; press Home to recenter."
             width={MINI_W * 2}
             height={MINI_H * 2}
             style={{ width: MINI_W, height: MINI_H }}
+            onKeyDown={(e) => {
+              if (e.metaKey || e.ctrlKey || e.altKey) return;
+              const next = stepMinimapKeyboardPan(viewportRef.current, e.key, e.shiftKey);
+              if (!next) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onNavigateToLonLat(next[0], next[1]);
+              triggerRedrawRef.current?.();
+            }}
             onPointerDown={(e) => {
               if (e.pointerType === 'mouse' && e.button !== 0) return;
               activePointerIdRef.current = e.pointerId;
@@ -269,13 +313,15 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
             onLostPointerCapture={() => {
               activePointerIdRef.current = null;
             }}
-            className="block cursor-crosshair touch-none select-none"
-            title="Click or drag to pan the global map"
+            className="block cursor-crosshair touch-none select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f5cc74]"
+            title="Click, drag, or use arrow keys to pan the global map"
           />
         </div>
       ) : (
         <button
           onClick={() => setExpanded(true)}
+          aria-expanded={false}
+          aria-label="Expand Tactical Overview Map"
           title="Show Tactical Minimap"
           className="war-panel px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-[10px] font-mono-tech text-[#d4a857] hover:border-[#d4a857]/60 cursor-pointer"
         >
