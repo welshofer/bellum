@@ -115,6 +115,22 @@ export function findCrossedDispatchEvent(
   return crossed ? crossed.b : null;
 }
 
+/**
+ * Determines whether an active War Dispatch toast became stale due to a manual or
+ * non-continuous timeline jump (backward scrub, multi-month leap > 45 days, or any
+ * date change while paused).
+ */
+export function shouldClearActiveDispatchOnJump(
+  prevDay: number,
+  currentDay: number,
+  isPlaying: boolean
+): boolean {
+  if (!Number.isFinite(prevDay) || !Number.isFinite(currentDay)) return true;
+  if (currentDay === prevDay) return false;
+  if (!isPlaying) return true;
+  return currentDay < prevDay || currentDay - prevDay > 45;
+}
+
 interface UseTimelinePlaybackOptions {
   currentDay: number;
   dayRef: React.MutableRefObject<number>;
@@ -148,6 +164,8 @@ export function useTimelinePlayback({
 }: UseTimelinePlaybackOptions): void {
   const lastDispatchCheckDayRef = useRef<number>(currentDay);
   const dispatchTimerRef = useRef<number>(0);
+  const hasActiveDispatchRef = useRef<boolean>(hasActiveDispatch);
+  hasActiveDispatchRef.current = hasActiveDispatch;
   const dispatchPausedRef = useRef<boolean>(dispatchPaused);
   dispatchPausedRef.current = dispatchPaused;
   const wasPlayingRef = useRef<boolean>(isPlaying);
@@ -203,6 +221,13 @@ export function useTimelinePlayback({
           setActiveDispatch(null);
         }, 4800);
       }
+    } else if (
+      hasActiveDispatchRef.current &&
+      shouldClearActiveDispatchOnJump(prevDay, currentDay, isPlaying)
+    ) {
+      window.clearTimeout(dispatchTimerRef.current);
+      dispatchTimerRef.current = 0;
+      setActiveDispatch(null);
     }
   }, [currentDay, isPlaying, setActiveDispatch]);
 

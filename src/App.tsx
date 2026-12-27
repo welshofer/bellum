@@ -364,13 +364,22 @@ export function App() {
     return outcome;
   }, [activeCameraId, factionSpotlight, ghostBenchmark, mapTheme, palette, selected, showAxisPeak, showTelemetry, showToast]);
 
-  const setDayBoth = useCallback((d: number) => {
-    const clamped = clamp(Math.floor(d), MIN_DAY, MAX_DAY);
-    dayRef.current = clamped;
-    React.startTransition(() => {
-      setCurrentDay(clamped);
-    });
+  const clearActiveDispatch = useCallback(() => {
+    setActiveDispatch(null);
+    setDispatchPaused(false);
   }, []);
+
+  const setDayBoth = useCallback(
+    (d: number) => {
+      const clamped = clamp(Math.floor(d), MIN_DAY, MAX_DAY);
+      dayRef.current = clamped;
+      clearActiveDispatch();
+      React.startTransition(() => {
+        setCurrentDay(clamped);
+      });
+    },
+    [clearActiveDispatch]
+  );
 
   // Determine active classroom chapter for the current date using chapter startDate thresholds
   const activeChapter = useMemo<ClassroomChapter>(() => {
@@ -661,15 +670,14 @@ export function App() {
   const handleInspectBattle = useCallback(
     (b: BattleEvent) => {
       setIsPlaying(false);
-      setActiveDispatch(null);
-      setDispatchPaused(false);
+      clearActiveDispatch();
       setDayBoth(parseDateToDay(b.date));
       flyTo([b.lon, b.lat], 3.3, 'custom');
       setSelected({ kind: 'battle', data: b });
       setLayers((prev) => ensureLayerForEntity(prev, { kind: 'battle', data: b }));
       openRightInspector();
     },
-    [flyTo, openRightInspector, setDayBoth]
+    [clearActiveDispatch, flyTo, openRightInspector, setDayBoth]
   );
 
   const handleReplayBattle = useCallback(
@@ -678,15 +686,14 @@ export function App() {
       setLoopChapter(false);
       setLayers((prev) => ensureLayerForEntity(prev, { kind: 'battle', data: b }));
       setTrackedUnitId(null);
-      setActiveDispatch(null);
-      setDispatchPaused(false);
+      clearActiveDispatch();
       setDayBoth(plan.startDay);
       flyTo(plan.center, plan.zoom, 'custom');
       setSpeedDaysPerSec(plan.speedDaysPerSec);
       setIsPlaying(true);
       showToast(`Replaying ${b.shortName} (${plan.speedDaysPerSec} d/s)`, 'ok', 2400);
     },
-    [flyTo, setDayBoth, showToast]
+    [clearActiveDispatch, flyTo, setDayBoth, showToast]
   );
 
   const handleInspectUnitFromOOB = useCallback(
@@ -913,6 +920,7 @@ export function App() {
   }, [activeSlideId, bookmarks, exitStoryMode, handleApplyBookmark, storyMode]);
 
   const handleToggleStoryMode = useCallback(() => {
+    clearActiveDispatch();
     if (storyMode) {
       exitStoryMode(true);
       return;
@@ -940,7 +948,7 @@ export function App() {
     flyTo(targetChapter.camera.center, targetChapter.camera.zoom, 'auto');
     setIsPlaying(true);
     playChapterChime();
-  }, [activeChapter, autoFollow, exitStoryMode, flyTo, setDayBoth, storyMode]);
+  }, [activeChapter, autoFollow, clearActiveDispatch, exitStoryMode, flyTo, setDayBoth, storyMode]);
 
   const handleTogglePlay = useCallback(() => {
     if (!isPlaying) {
@@ -1021,6 +1029,7 @@ export function App() {
   }, [helpOpen]);
   const handleToggleQuiz = useCallback(() => {
     setIsPlaying(false);
+    clearActiveDispatch();
     const next = !quizOpen;
     setQuizOpen(next);
     if (next) {
@@ -1029,16 +1038,15 @@ export function App() {
       setBookmarksOpen(false);
       setHelpOpen(false);
     }
-  }, [exitStoryMode, quizOpen, storyMode]);
+  }, [clearActiveDispatch, exitStoryMode, quizOpen, storyMode]);
   const handleCloseLeft = useCallback(() => setLeftOpen(false), []);
   const handleCloseRight = useCallback(() => {
     if (presentationMode) setSelected(null);
     else setRightOpen(false);
   }, [presentationMode]);
   const handleDismissDispatch = useCallback(() => {
-    setActiveDispatch(null);
-    setDispatchPaused(false);
-  }, []);
+    clearActiveDispatch();
+  }, [clearActiveDispatch]);
   const handleDispatchPauseChange = useCallback((paused: boolean) => {
     setDispatchPaused(paused);
   }, []);
