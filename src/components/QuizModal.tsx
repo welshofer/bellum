@@ -275,7 +275,10 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       tabIndex={-1}
       role="dialog"
       aria-label="Classroom WWII Strategy Quiz Challenge"
-      className="war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] flex flex-col rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden focus:outline-none"
+      aria-hidden={suspended || undefined}
+      className={`war-panel absolute top-16 left-1/2 -translate-x-1/2 z-40 w-[470px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-88px)] flex flex-col rounded-2xl border border-[#d4a857]/55 shadow-2xl overflow-hidden focus:outline-none${
+        suspended ? ' invisible pointer-events-none' : ''
+      }`}
     >
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
