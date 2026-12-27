@@ -2100,7 +2100,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           activeUnits = [];
           for (const u of MILITARY_UNITS) {
             if (
-              (u.branch === 'uboat' || u.branch === 'naval_fleet' || u.branch === 'carrier' || u.branch === 'battleship' || u.branch === 'convoy' || u.branch === 'troopship') &&
+              (u.branch === 'uboat' || u.branch === 'submarine' || u.branch === 'naval_fleet' || u.branch === 'carrier' || u.branch === 'battleship' || u.branch === 'convoy' || u.branch === 'troopship') &&
               !ly.navalWar
             ) {
               continue;

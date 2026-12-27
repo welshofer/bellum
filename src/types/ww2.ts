@@ -47,6 +47,7 @@ export type UnitBranch =
   | 'carrier'
   | 'battleship'
   | 'uboat'
+  | 'submarine'
   | 'convoy'
   | 'troopship'
   | 'bomber'
@@ -64,7 +65,8 @@ export type UnitStatus =
   | 'deception'
   | 'patrolling'
   | 'convoy'
-  | 'surrendered';
+  | 'surrendered'
+  | 'sunk';
 
 export type Echelon = 'AG' | 'XXXX' | 'XXX' | 'XX' | 'TF' | 'AF' | 'SUB' | 'CV';
 

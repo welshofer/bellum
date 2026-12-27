@@ -101,7 +101,7 @@ function matchesBranchFilter(branch: UnitBranch, filterId: string): boolean {
   if (filterId === 'armor') return branch === 'panzer' || branch === 'mechanized';
   if (filterId === 'infantry') return branch === 'infantry' || branch === 'mountain' || branch === 'fortress' || branch === 'partisan';
   if (filterId === 'airborne') return branch === 'airborne';
-  if (filterId === 'naval') return branch === 'carrier' || branch === 'battleship' || branch === 'naval_fleet' || branch === 'uboat' || branch === 'convoy' || branch === 'troopship';
+  if (filterId === 'naval') return branch === 'carrier' || branch === 'battleship' || branch === 'naval_fleet' || branch === 'uboat' || branch === 'submarine' || branch === 'convoy' || branch === 'troopship';
   if (filterId === 'air') return branch === 'bomber' || branch === 'fighter';
   return true;
 }
