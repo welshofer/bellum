@@ -1326,16 +1326,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
         if (ly.political) {
           const borderEra = resolveBorderEra(day);
-          const activeBordersPath =
-            borderEra === 'pre1939'
-              ? bk.bordersPre1939Path
-              : borderEra === 'splitCzech'
-              ? bk.bordersSplitCzechPath
-              : borderEra === 'postBessarabia'
-              ? bk.bordersPostBessarabiaPath
-              : borderEra === 'wartime'
-              ? bk.bordersWartimePath
-              : bk.bordersPostWarPath;
+          const activeBordersPath = bk.getBorderMesh(borderEra);
           ctx.strokeStyle = themeSpec.borderStroke;
           ctx.lineWidth = themeSpec.borderLineWidth / k;
           ctx.stroke(activeBordersPath);
