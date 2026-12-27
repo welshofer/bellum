@@ -1,3 +1,4 @@
+import { clampProjectedLat } from '../map/projection';
 import { readStorage, writeStorage } from './storage';
 import { clamp, formatDayISO, MAX_DAY, MIN_DAY, parseDateToDay, parseStrictISODateToDay } from './time';
 
@@ -71,7 +72,7 @@ export function sanitizeAnnotations(raw: unknown): MapAnnotation[] {
     seen.add(id);
 
     const lon = Number(clamp(rec.lon, -180, 360).toFixed(3));
-    const lat = Number(clamp(rec.lat, -62, 78).toFixed(3));
+    const lat = Number(clampProjectedLat(rec.lat).toFixed(3));
     const color: AnnotationColor =
       typeof rec.color === 'string' && VALID_COLORS.has(rec.color)
         ? (rec.color as AnnotationColor)
@@ -115,7 +116,7 @@ export function createAnnotation(input: {
   const parsedDay = parseStrictISODateToDay(input.dateISO);
   const safeDay = parsedDay !== null ? clamp(parsedDay, MIN_DAY, MAX_DAY) : MIN_DAY;
   const safeLon = Number.isFinite(input.lon) ? clamp(input.lon, -180, 360) : 0;
-  const safeLat = Number.isFinite(input.lat) ? clamp(input.lat, -62, 78) : 0;
+  const safeLat = Number.isFinite(input.lat) ? clampProjectedLat(input.lat) : 0;
   annotationIdSeq = (annotationIdSeq + 1) % 1_000_000;
   return {
     id: `pin-${Date.now().toString(36)}-${annotationIdSeq.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,

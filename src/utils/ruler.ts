@@ -1,5 +1,4 @@
-import { haversineKm, kmToMiles, kmToNauticalMiles, normalizeLon } from '../map/projection';
-import { clamp } from './time';
+import { clampProjectedLat, haversineKm, kmToMiles, kmToNauticalMiles, normalizeLon } from '../map/projection';
 
 export interface RangeBenchmark {
   id: string;
@@ -33,7 +32,7 @@ export interface RouteMetrics {
  */
 export function normalizeRulerPoint(rawLon: number, rawLat: number): [number, number] {
   const lon = Number.isFinite(rawLon) ? normalizeLon(rawLon) : 0;
-  const lat = Number.isFinite(rawLat) ? clamp(rawLat, -62, 78) : 0;
+  const lat = Number.isFinite(rawLat) ? clampProjectedLat(rawLat) : 0;
   return [lon, lat];
 }
 

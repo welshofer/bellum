@@ -48,10 +48,17 @@ export const GLOBAL_D3_PROJ = d3Geo
   .translate([HALF_W, HALF_H])
   .precision(0.35);
 
+export const PROJECT_LAT_MIN = -62;
+export const PROJECT_LAT_MAX = 78;
+
+export function clampProjectedLat(lat: number): number {
+  return clamp(lat, PROJECT_LAT_MIN, PROJECT_LAT_MAX);
+}
+
 // Instant analytical projection supporting continuous unwrapped longitudes (e.g. Pearl Harbor = 202.05°)!
 export function projectGlobal(lon: number, lat: number): [number, number] {
   const radLon = (lon * Math.PI) / 180;
-  const radLat = (clamp(lat, -62, 78) * Math.PI) / 180;
+  const radLat = (clampProjectedLat(lat) * Math.PI) / 180;
   const x = HALF_W + radLon * SCALE;
   const y = HALF_H - 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * radLat)) * SCALE;
   return [x, y];

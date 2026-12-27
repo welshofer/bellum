@@ -3,8 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WW2_RANGE_BENCHMARKS, computeRouteMetrics, normalizeRulerPoint } from '../src/utils/ruler';
-import { isScreenPolylineVisible } from '../src/map/drawRuler';
-import { WORLD_W, projectGlobal } from '../src/map/projection';
+import { getCachedRulerGeometry, isScreenPolylineVisible } from '../src/map/drawRuler';
+import {
+  PROJECT_LAT_MAX,
+  PROJECT_LAT_MIN,
+  WORLD_W,
+  clampProjectedLat,
+  kmToMiles,
+  projectGlobal,
+} from '../src/map/projection';
 
 describe('WWII geodesic distance & operational range ruler', () => {
   it('computes Tinian to Tokyo distance inside B-29 combat radius but outside B-17 radius', () => {
@@ -84,5 +91,31 @@ describe('WWII geodesic distance & operational range ruler', () => {
     const rulerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawRuler.ts'), 'utf8');
     assert.match(rulerSrc, /tryPlaceScreenLabelBox\(/);
     assert.match(rulerSrc, /isScreenPolylineVisible\(/);
+  });
+
+  it('unifies Miller projection lat bounds, flags trans-polar clipped ruler legs, and avoids km->mi double rounding (Loop 167)', () => {
+    assert.equal(PROJECT_LAT_MIN, -62);
+    assert.equal(PROJECT_LAT_MAX, 78);
+    assert.equal(clampProjectedLat(84), 78);
+    assert.equal(clampProjectedLat(-80), -62);
+
+    // Trans-polar route: New York (-74.0, 40.7) -> Chongqing (106.5, 29.6) crosses Arctic (>78°N)
+    const polar = getCachedRulerGeometry([
+      [-74.0, 40.7],
+      [106.5, 29.6],
+    ]);
+    assert.equal(polar.polarClippedSegments[0], true, 'Trans-polar NY -> Chongqing arc crosses >78°N');
+    assert.match(polar.segLabels[0], / · Polar$/);
+
+    // Mid-latitude negative control: London -> Berlin stays below 78°N and uses exact kmToMiles
+    const midLat = getCachedRulerGeometry([
+      [-0.13, 51.51],
+      [13.4, 52.52],
+    ]);
+    assert.equal(midLat.polarClippedSegments[0], false);
+    assert.doesNotMatch(midLat.segLabels[0], /Polar/);
+    const expectedKm = Math.round(midLat.metrics.segmentKm[0]).toLocaleString();
+    const expectedMi = Math.round(kmToMiles(midLat.metrics.segmentKm[0])).toLocaleString();
+    assert.equal(midLat.segLabels[0], `${expectedKm} km (${expectedMi} mi)`);
   });
 });
