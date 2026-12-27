@@ -399,6 +399,51 @@ export const FORTIFICATIONS: FortificationLine[] = [
     classroomNote:
       'Mythbuster: Singapore’s big coastal guns COULD actually turn 360° inland—but they mainly had armor-piercing shells built for battleships rather than high-explosive shells needed against jungle infantry!',
   },
+  {
+    id: 'kursk-defensive-belts',
+    name: 'Kursk Deep Defensive Belts (Soviet Bulge)',
+    subtitle: 'Six Layered Anti-Tank, Trench & Minefield Belts (~5,000 km)',
+    builtBy: 'ussr',
+    style: 'field_line',
+    startDate: '1943-04-01',
+    breachedDate: undefined,
+    endDate: '1943-08-23',
+    coordinates: [
+      [36.35, 52.38], // Ponyri / Northern shoulder
+      [35.42, 52.28], // Dmitrovsk / NW flank
+      [34.68, 51.85], // Sevsk / Western face
+      [34.82, 51.28], // Rylsk / Sudzha
+      [35.65, 50.85], // Tomarovka / Oboyan approach
+      [36.58, 50.62], // Belgorod / Southern shoulder
+      [37.15, 50.95], // Korocha / Prokhorovka flank
+    ],
+    description:
+      'Forewarned of Hitler’s Operation Citadel by Soviet scouts and British Ultra intelligence, 300,000 civilians and Red Army engineers dug over 5,000 km of trenches and laid nearly one million anti-tank and anti-personnel mines up to 100 miles deep around the Kursk salient.',
+    classroomNote:
+      'Unlike static concrete walls meant to stop enemies at a single border, Kursk’s defense-in-depth belts intentionally absorbed and bled Germany’s Tiger and Panther spearheads before fresh Soviet armored reserves counterattacked!',
+  },
+  {
+    id: 'mareth-line',
+    name: 'Mareth Line (Southern Tunisia)',
+    subtitle: 'Pre-War French Coastal & Wadi Zigzaou Bunkers',
+    builtBy: 'france',
+    style: 'field_line',
+    startDate: '1938-01-01',
+    breachedDate: '1943-03-27',
+    milestoneLabel: 'Outflanked (Tebaga Gap)',
+    endDate: '1943-04-05',
+    coordinates: [
+      [10.35, 33.68], // Zarat (Gulf of Gabès coast)
+      [10.28, 33.62], // Mareth / Wadi Zigzaou bunkers
+      [10.12, 33.54], // Toujane / Matmata Hills
+      [9.95, 33.56],  // Matmata desert flank
+      [9.75, 33.70],  // Tebaga Gap (left-hook outflanking corridor)
+    ],
+    description:
+      'Built by France in the late 1930s to defend Tunisia from Italian Libya ("Little Maginot of Africa"), Axis forces occupied its concrete pillboxes along Wadi Zigzaou in 1943 until Montgomery’s Eighth Army—spearheaded by the New Zealand Corps and RAF Desert Air Force—outflanked it through the desert Tebaga Gap.',
+    classroomNote:
+      'French engineers who originally designed the Mareth Line gave Allied commanders its blueprints—yet the decisive breakthrough still came from a daring 150-mile desert "left hook" around the Matmata Hills!',
+  },
 ];
 
 export interface RiverFeature {

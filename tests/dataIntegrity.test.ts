@@ -1128,4 +1128,52 @@ describe('historical dataset integrity', () => {
     assert.ok(checkedCombatCount >= 55, `Expected >=55 combat events checked, got ${checkedCombatCount}`);
     assert.deepEqual(missing, [], `Combat BattleEvents missing casualties: ${missing.join(', ')}`);
   });
+
+  it('adds Kursk Defensive Belts & Mareth Line fortifications and 4 global relief barriers (Loop 240)', () => {
+    const kursk = FORTIFICATIONS.find((f) => f.id === 'kursk-defensive-belts');
+    const mareth = FORTIFICATIONS.find((f) => f.id === 'mareth-line');
+    assert.ok(kursk, 'Missing kursk-defensive-belts fortification');
+    assert.ok(mareth, 'Missing mareth-line fortification');
+
+    assert.equal(kursk.builtBy, 'ussr');
+    assert.equal(kursk.startDate, '1943-04-01');
+    assert.equal(kursk.endDate, '1943-08-23');
+    // Negative control: Soviet Kursk belts absorbed Operation Citadel without strategic collapse
+    assert.equal(kursk.breachedDate, undefined);
+    assert.ok(kursk.coordinates.length >= 6);
+
+    assert.equal(mareth.builtBy, 'france');
+    assert.equal(mareth.startDate, '1938-01-01');
+    assert.equal(mareth.breachedDate, '1943-03-27');
+    assert.equal(mareth.milestoneLabel, 'Outflanked (Tebaga Gap)');
+    assert.equal(mareth.endDate, '1943-04-05');
+
+    const newReliefs: [string, 'mountain' | 'forest', boolean][] = [
+      ['relief-owen-stanley', 'mountain', true],
+      ['relief-dinaric-alps', 'mountain', true],
+      ['relief-greater-khingan', 'mountain', true],
+      ['relief-malayan-jungle', 'forest', false],
+    ];
+    for (const [id, kind, expectsPeaks] of newReliefs) {
+      const rf = RELIEF_FEATURES.find((r) => r.id === id);
+      assert.ok(rf, `Missing relief feature ${id}`);
+      assert.equal(rf.kind, kind);
+      assert.ok(rf.polygon.length >= 5, `${id} polygon must have >=5 points`);
+      const first = rf.polygon[0];
+      const last = rf.polygon[rf.polygon.length - 1];
+      assert.deepEqual(first, last, `${id} polygon ring must be closed`);
+      // Non-degenerate signed area & no duplicate consecutive vertices
+      let area2 = 0;
+      for (let i = 0; i < rf.polygon.length - 1; i++) {
+        const [x0, y0] = rf.polygon[i];
+        const [x1, y1] = rf.polygon[i + 1];
+        assert.ok(x0 !== x1 || y0 !== y1, `${id} has duplicate consecutive vertex at index ${i}`);
+        area2 += x0 * y1 - x1 * y0;
+      }
+      assert.ok(Math.abs(area2) > 0.5, `${id} polygon area too small: ${Math.abs(area2)}`);
+      if (expectsPeaks) {
+        assert.ok(rf.peaks && rf.peaks.length >= 3, `${id} mountain must include >=3 peak chevrons`);
+      }
+    }
+  });
 });
