@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { QUIZ_QUESTIONS, matchesQuizTheater } from '../src/data/quizQuestions';
+import { QUIZ_QUESTIONS, matchesQuizTheater, resolveQuizTheaterBucket } from '../src/data/quizQuestions';
 import {
   getQuizDeckKey,
   loadQuizBestScores,
@@ -147,7 +147,7 @@ describe('classroom WWII strategy quiz dataset', () => {
     }
     for (let i = 0; i < 4; i++) {
       assert.ok(
-        counts[i] >= 6 && counts[i] <= 10,
+        counts[i] >= 6 && counts[i] <= 12,
         `Answer slot ${String.fromCharCode(65 + i)} count (${counts[i]}) is unbalanced: ${JSON.stringify(counts)}`
       );
     }
@@ -181,11 +181,11 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.equal(q16.date, '1945-08-15');
   });
 
-  it('provides 36 curriculum questions with exact [9,9,9,9] A/B/C/D answer balance covering core WWII milestones (ATTR-13)', () => {
-    assert.equal(QUIZ_QUESTIONS.length, 36);
+  it('provides 44 curriculum questions with exact [11,11,11,11] A/B/C/D answer balance covering core WWII milestones (ATTR-13 / Loop 243)', () => {
+    assert.equal(QUIZ_QUESTIONS.length, 44);
     const counts = [0, 0, 0, 0];
     for (const q of QUIZ_QUESTIONS) counts[q.correctIndex] += 1;
-    assert.deepEqual(counts, [9, 9, 9, 9], `Expected exact [9,9,9,9] balance, got ${JSON.stringify(counts)}`);
+    assert.deepEqual(counts, [11, 11, 11, 11], `Expected exact [11,11,11,11] balance, got ${JSON.stringify(counts)}`);
 
     for (const id of [
       'q-29-dunkirk',
@@ -196,9 +196,36 @@ describe('classroom WWII strategy quiz dataset', () => {
       'q-34-holocaust-auschwitz',
       'q-35-battle-of-berlin',
       'q-36-atomic-bombings',
+      'q-37-atlantic-charter',
+      'q-38-persian-corridor',
+      'q-39-homefront-rosie',
+      'q-40-yalta-conference',
+      'q-41-un-san-francisco',
+      'q-42-guadalcanal',
+      'q-43-okinawa-iwo',
+      'q-44-monte-cassino-italy',
     ]) {
       assert.ok(QUIZ_QUESTIONS.some((q) => q.id === id), `Missing curriculum question ${id}`);
     }
+  });
+
+  it('partitions all 44 quiz questions into strictly mutually exclusive theater buckets with >=11 per bucket (Loop 243)', () => {
+    const bucketCounts = { europe: 0, pacific: 0, global: 0 };
+    for (const q of QUIZ_QUESTIONS) {
+      const matched = (['europe', 'pacific', 'global'] as const).filter((b) => matchesQuizTheater(q, b));
+      assert.equal(matched.length, 1, `Question ${q.id} (${q.theater}) matched ${matched.length} buckets: ${matched.join(', ')}`);
+      assert.equal(matched[0], resolveQuizTheaterBucket(q));
+      bucketCounts[matched[0]] += 1;
+    }
+    assert.equal(bucketCounts.europe + bucketCounts.pacific + bucketCounts.global, QUIZ_QUESTIONS.length);
+    assert.ok(bucketCounts.europe >= 11, `Expected >=11 Europe questions, got ${bucketCounts.europe}`);
+    assert.ok(bucketCounts.pacific >= 11, `Expected >=11 Pacific/Asia questions, got ${bucketCounts.pacific}`);
+    assert.ok(bucketCounts.global >= 11, `Expected >=11 Global questions, got ${bucketCounts.global}`);
+
+    // Negative control: hybrid 'Western Front / Logistics' lands strictly in europe, NOT double-counted in global
+    const redBall = QUIZ_QUESTIONS.find((q) => q.id === 'q-25-red-ball-express')!;
+    assert.equal(resolveQuizTheaterBucket(redBall), 'europe');
+    assert.equal(matchesQuizTheater(redBall, 'global'), false);
   });
 
   it('walks ancestor visibility, hidden, inert, and aria-hidden attributes in isElementFocusableInTree (USE-14)', () => {
