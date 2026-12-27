@@ -13,31 +13,36 @@ export interface QuizQuestion {
   explanation: string;
 }
 
-export function matchesQuizTheater(q: QuizQuestion, bucket: QuizTheaterBucket): boolean {
-  if (bucket === 'all') return true;
+export function resolveQuizTheaterBucket(q: QuizQuestion): Exclude<QuizTheaterBucket, 'all'> {
   const t = q.theater.toLowerCase();
-  if (bucket === 'pacific') {
-    return t.includes('pacific') || t.includes('asia') || t.includes('burma') || t.includes('india');
+  if (t.includes('pacific') || t.includes('asia') || t.includes('burma') || t.includes('india')) {
+    return 'pacific';
   }
-  if (bucket === 'europe') {
-    return (
-      t.includes('europe') ||
-      t.includes('western') ||
-      t.includes('eastern') ||
-      t.includes('mediterranean') ||
-      t.includes('africa') ||
-      t.includes('spain')
-    );
-  }
-  // global: Atlantic, Logistics, Intelligence, Post-War, International Law
-  return (
+  if (
+    t.includes('global') ||
     t.includes('atlantic') ||
     t.includes('post-war') ||
-    t.includes('global') ||
     t.includes('intelligence') ||
-    t.includes('logistics') ||
     t.includes('diplomacy')
-  );
+  ) {
+    return 'global';
+  }
+  if (
+    t.includes('europe') ||
+    t.includes('western') ||
+    t.includes('eastern') ||
+    t.includes('mediterranean') ||
+    t.includes('africa') ||
+    t.includes('spain')
+  ) {
+    return 'europe';
+  }
+  return 'global';
+}
+
+export function matchesQuizTheater(q: QuizQuestion, bucket: QuizTheaterBucket): boolean {
+  if (bucket === 'all') return true;
+  return resolveQuizTheaterBucket(q) === bucket;
 }
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [
@@ -616,5 +621,133 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     ],
     correctIndex: 3,
     explanation: 'Captured in August 1944, Tinian’s four massive B-29 runways became the busiest airfield on Earth and the launch base for the 509th Composite Group’s atomic missions.',
+  },
+  {
+    id: 'q-37-atlantic-charter',
+    difficulty: 'standard',
+    theater: 'Global Diplomacy',
+    date: '1941-08-09',
+    camera: { center: [-53.95, 47.25], zoom: 3.2 },
+    prompt: 'Meeting secretly off Newfoundland four months before Pearl Harbor, what joint declaration did Roosevelt and Churchill issue to define Allied post-war principles?',
+    options: [
+      'The Atlantic Charter (pledging self-determination, free seas, and no territorial aggrandizement)',
+      'The Treaty of Brest-Litovsk',
+      'The Munich Agreement',
+      'The Warsaw Pact',
+    ],
+    correctIndex: 0,
+    explanation: 'Drafted aboard HMS Prince of Wales and USS Augusta in August 1941, the Atlantic Charter became the ideological blueprint for the Grand Alliance and the 1945 United Nations Charter.',
+  },
+  {
+    id: 'q-38-persian-corridor',
+    difficulty: 'ap_history',
+    theater: 'Global Logistics',
+    date: '1943-01-15',
+    camera: { center: [51.39, 34.5], zoom: 3.1 },
+    prompt: 'Why did the Anglo-Soviet securing of Iran (the Persian Corridor) become one of the most decisive logistical arteries of the war?',
+    options: [
+      'It supplied Japan with aviation fuel from Baghdad',
+      'It opened a year-round, ice-free route safe from U-boats delivering over 4.1 million tons of Lend-Lease trucks, planes, and supplies to the USSR',
+      'It replaced the English Channel during D-Day',
+      'It allowed German U-boats to enter the Caspian Sea',
+    ],
+    correctIndex: 1,
+    explanation: 'Unlike the perilous Arctic Murmansk route hunted by U-boats and Luftwaffe bombers, the Persian Corridor moved over a quarter of all U.S. Lend-Lease aid straight to Soviet depots.',
+  },
+  {
+    id: 'q-39-homefront-rosie',
+    difficulty: 'standard',
+    theater: 'Global Home Front',
+    date: '1943-05-29',
+    camera: { center: [-83.05, 42.33], zoom: 2.5 },
+    prompt: 'How did the mass entry of millions of women into factories, shipyards, and auxiliary services ("Rosie the Riveter") reshape Allied war capacity?',
+    options: [
+      'It halted civilian food rationing across Britain and America',
+      'It ended the need for merchant shipping convoys',
+      'It powered unprecedented industrial output—building hundreds of thousands of aircraft, ships, and munitions while transforming post-war labor norms',
+      'It replaced all ground combat divisions in Western Europe',
+    ],
+    correctIndex: 2,
+    explanation: 'From Willow Run bomber plants in Michigan to Soviet tank factories behind the Urals and British radar/codebreaking units at Bletchley Park, women were indispensable to Allied total-war production.',
+  },
+  {
+    id: 'q-40-yalta-conference',
+    difficulty: 'ap_history',
+    theater: 'Post-War Diplomacy',
+    date: '1945-02-04',
+    camera: { center: [34.16, 44.49], zoom: 3.8 },
+    prompt: 'What secret military commitment did Joseph Stalin make to Franklin Roosevelt and Winston Churchill at the February 1945 Yalta Conference?',
+    options: [
+      'To dissolve the Red Army immediately upon capturing Berlin',
+      'To cede Siberia to the United States after V-E Day',
+      'To sign a permanent alliance with Imperial Japan',
+      'To enter the war against Japan within 90 days of Germany’s defeat in exchange for territorial concessions in East Asia',
+    ],
+    correctIndex: 3,
+    explanation: 'Stalin kept his Yalta timetable to the day—launching 1.5 million troops into Japanese-held Manchuria on August 9, 1945, exactly three months after V-E Day.',
+  },
+  {
+    id: 'q-41-un-san-francisco',
+    difficulty: 'standard',
+    theater: 'Post-War Global',
+    date: '1945-06-26',
+    camera: { center: [-122.42, 37.78], zoom: 3.0 },
+    prompt: 'Why did 50 founding nations sign the United Nations Charter in San Francisco in June 1945 before WWII had even ended in the Pacific?',
+    options: [
+      'To replace the failed League of Nations with a stronger collective-security body backed by all five major Allied powers on the Security Council',
+      'To divide North America into occupation zones',
+      'To abolish international trade tariffs permanently',
+      'To coordinate Operation Overlord across the English Channel',
+    ],
+    correctIndex: 0,
+    explanation: 'Learning from the collapse of the 1930s League of Nations (which the U.S. never joined), the UN Charter embedded the U.S., USSR, UK, France, and China into a permanent global forum.',
+  },
+  {
+    id: 'q-42-guadalcanal',
+    difficulty: 'standard',
+    theater: 'Pacific Theater',
+    date: '1942-08-07',
+    camera: { center: [160.20, -9.55], zoom: 3.2 },
+    prompt: 'Why was seizing and defending Henderson Field on Guadalcanal (August 1942 – February 1943) so urgent for Allied Pacific strategy?',
+    options: [
+      'It put Tokyo within range of short-range Spitfire fighters',
+      'A Japanese bomber airfield there would have severed the vital maritime supply lifeline between the United States and Australia',
+      'It captured Japan’s primary synthetic oil refinery',
+      'It opened an overland railway from New Guinea to India',
+    ],
+    correctIndex: 1,
+    explanation: 'Guadalcanal was America’s first major land offensive in the Pacific; six months of grueling jungle and night naval combat broke Japan’s southward momentum permanently.',
+  },
+  {
+    id: 'q-43-okinawa-iwo',
+    difficulty: 'ap_history',
+    theater: 'Pacific Theater',
+    date: '1945-04-01',
+    camera: { center: [127.80, 26.33], zoom: 3.4 },
+    prompt: 'How did the 82-day Battle of Okinawa (April–June 1945) influence Allied strategic decisions in the final months of WWII?',
+    options: [
+      'Japan surrendered unconditionally the week U.S. Marines landed on Okinawa',
+      'Allied planners concluded an invasion of Kyushu would face minimal resistance',
+      'Staggering casualties (~49,000 U.S. battle casualties, 1,900 Kamikaze strikes, and ~100,000+ civilian deaths) weighed heavily on U.S. invasion estimates for mainland Japan',
+      'It convinced the Allies to cancel the Manhattan Project',
+    ],
+    correctIndex: 2,
+    explanation: 'Okinawa’s deep cave defenses and mass Kamikaze attacks demonstrated how fiercely Japan’s military would contest the Home Islands, shaping deliberations around Operation Downfall and the atomic bomb.',
+  },
+  {
+    id: 'q-44-monte-cassino-italy',
+    difficulty: 'ap_history',
+    theater: 'Mediterranean',
+    date: '1944-05-18',
+    camera: { center: [13.82, 41.49], zoom: 4.5 },
+    prompt: 'Which multinational Allied victory in May 1944 finally cracked Germany’s formidable winter Gustav Line across central Italy and opened the road to Rome?',
+    options: [
+      'The Evacuation of Dunkirk',
+      'Operation Market Garden at Arnhem',
+      'The Battle of Kasserine Pass',
+      'The Fourth Battle of Monte Cassino (Operation Diadem, with Polish II Corps raising their flag over the ruined abbey)',
+    ],
+    correctIndex: 3,
+    explanation: 'After six months of stalemate across icy Apennine ridges, coordinated attacks by British, American, Free French, Polish, Canadian, Indian, and New Zealand forces breached the Gustav Line and freed Rome on June 4, 1944.',
   },
 ];

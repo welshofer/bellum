@@ -51,7 +51,7 @@ Engineered for teachers, students, and history enthusiasts to scrub day-by-day o
 ### Classroom Presentation & Curriculum Studio
 - **Cinematic Documentary Story Mode (`T`)**: Auto-plays all 14 guided WWII chapters in Presentation Mode with theater camera glides, dynamic per-chapter pacing, audio chimes, and a documentary lower-third caption card.
 - **Primary Source Quotes & 24-Term Searchable WWII Key Terms Glossary**: Authentic verified primary-source quotes matched 1-to-1 to all 14 chapters (Haile Selassie, Chiang Kai-shek, Churchill, FDR, Nimitz, Zhukov, Eisenhower, MacArthur, Justice Jackson) plus a **24-Term Searchable WWII Key Terms Glossary** across 5 categories (`Doctrine`, `Diplomacy`, `Intel`, `Homefront`, `Post-War`) in the `Key` tab and indexed directly inside Global Search (`⌘K`).
-- **36-Question WWII Strategy Quiz (`Q`)**: Balanced Standard & AP History challenges (`[9, 9, 9, 9]` A/B/C/D answer distribution) with a 4-way **Theater Filter** (`All`, `Europe/Med`, `Pacific/Asia`, `Global`), optional **30-second Timed Blitz** countdown, automatic map framing, streaks, and persisted high scores.
+- **44-Question WWII Strategy Quiz (`Q`)**: Balanced Standard & AP History challenges (`[11, 11, 11, 11]` A/B/C/D answer distribution) with a mutually exclusive 4-way **Theater Filter** (`All`, `Europe/Med`, `Pacific/Asia`, `Global`), optional **30-second Timed Blitz** countdown, automatic map framing, streaks, and persisted high scores.
 - **Classroom Map Annotation Pins (`A`)**: Drop numbered, color-coded custom pins with labels directly onto the Canvas (persisted locally and included automatically in PNG slide exports).
 - **Teacher Slide Deck (`B`) & Floating Live Presenter Bar**: Save map snapshots, reorder slides up/down, edit teacher talking points inline, export/import validated JSON decks, and step smoothly through slides via the compact top-center **Floating Slide Presenter Mini-Bar**.
 - **Printable Chapter Handouts, Formula-Safe CSV/MD Exports & Annotated PNG Slides**:
@@ -81,7 +81,7 @@ Engineered for teachers, students, and history enthusiasts to scrub day-by-day o
 | `S` | Toggle Interactive Strategic Telemetry HUD |
 | `L` | Loop Active Lesson Chapter |
 | `B` | Open Teacher Lesson Bookmarks & Slide Deck |
-| `Q` | Launch 36-Question WWII Strategy Quiz |
+| `Q` | Launch 44-Question WWII Strategy Quiz |
 | `R` | Reset All Map Layers & Filters |
 | `Shift+D` | Toggle Live Canvas Performance HUD (FPS / ms / Cache %) |
 | `?` | Open Teacher Guide & Shortcuts Modal |
@@ -93,7 +93,7 @@ Engineered for teachers, students, and history enthusiasts to scrub day-by-day o
 - **D3 Geo / Zoom / Transition** (`d3-geo`, `d3-zoom`, `d3-selection`, `d3-transition`, `d3-interpolate`)
 - **TopoJSON / Natural Earth 50m** (`topojson-client`, `world-atlas`) + 1938 historical borders (`borders1938.json`)
 - **Hardened Input, Export & Header Security**: Zero `dangerouslySetInnerHTML`/`innerHTML`/`eval` sinks, `Content-Security-Policy` headers (strict `script-src 'self'` in production preview), depth & size-guarded prototype-safe JSON storage, C0/DEL control-character stripping, `http:`/`https:` URL serialization allowlist, strict HTML escaping in handouts, UTF-8 BOM + CWE-1236 CSV formula neutralization, and separated `any`/`maskable` SVG + 192/512 PNG PWA icons.
-- **34 Zero-Dependency Test Files (269 Tests)**: Node 22 native test runner + `esbuild` (with isolated sequential CPU-time benchmarks) validating historical dataset integrity, projections, search, cross-links, 36-question quiz bank, 24-term glossary & primary sources, annotations, bookmarks, sound engine, handouts, CSV/MD/PNG exports, hotkeys, focus traps, timeline playback, HUD layout, pointer/ARIA accessibility, PWA manifest/CSP, adversarial security fuzzing, and hot-path engine performance benchmarks.
+- **34 Zero-Dependency Test Files (269 Tests)**: Node 22 native test runner + `esbuild` (with isolated sequential CPU-time benchmarks) validating historical dataset integrity, projections, search, cross-links, 44-question quiz bank, 24-term glossary & primary sources, annotations, bookmarks, sound engine, handouts, CSV/MD/PNG exports, hotkeys, focus traps, timeline playback, HUD layout, pointer/ARIA accessibility, PWA manifest/CSP, adversarial security fuzzing, and hot-path engine performance benchmarks.
 
 ## Getting Started
 
