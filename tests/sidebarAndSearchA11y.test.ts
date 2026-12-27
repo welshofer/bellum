@@ -408,4 +408,34 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.match(miniSrc, /aria-expanded=\{false\}/);
     assert.match(miniSrc, /stepMinimapKeyboardPan\(viewportRef\.current, e\.key, e\.shiftKey\)/);
   });
+
+  it('adds missing aria-label, aria-pressed, and aria-current across InspectorPanel, ClassroomSidebar, and TimelineBar (Loop 195)', () => {
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    assert.match(inspectorSrc, /aria-label="Collapse Inspector Panel"/);
+    assert.match(inspectorSrc, /aria-label=\{`\$\{c\.name\} phase \$\{ph\.start\.slice\(0, 7\)\} to \$\{ph\.end\.slice\(0, 7\)\}: \$\{ph\.statusLabel\}`\}/);
+    assert.match(inspectorSrc, /aria-current=\{isCur \? 'step' : undefined\}/);
+
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(sidebarSrc, /aria-current=\{isActive \? 'step' : undefined\}/);
+    assert.match(sidebarSrc, /aria-label="Filter battles, years, and commanders"/);
+    assert.match(sidebarSrc, /aria-label="Clear event search"/);
+    assert.match(sidebarSrc, /aria-pressed=\{eventTheater === f\.id\}/);
+    assert.match(sidebarSrc, /aria-pressed=\{onlyMajorEvents\}/);
+    assert.match(sidebarSrc, /aria-label="Search military units and commanders"/);
+    assert.match(sidebarSrc, /aria-label="Clear unit search"/);
+    assert.match(sidebarSrc, /aria-pressed=\{unitBranch === f\.id\}/);
+
+    const tlSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+      'utf8'
+    );
+    assert.match(tlSrc, /aria-label="Step back 7 days"/);
+    assert.match(tlSrc, /aria-label="Step forward 7 days"/);
+  });
 });

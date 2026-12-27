@@ -615,6 +615,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 <button
                   key={ch.id}
                   onClick={() => onSelectChapter(ch)}
+                  aria-current={isActive ? 'step' : undefined}
                   className={`w-full text-left rounded-lg p-2.5 border transition cursor-pointer ${
                     isActive
                       ? 'bg-[#d4a857]/18 border-[#d4a857]/60 shadow-md'
@@ -650,6 +651,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               <Search className="w-3.5 h-3.5 text-[#8d9aa9] shrink-0" />
               <input
                 type="text"
+                aria-label="Filter battles, years, and commanders"
                 value={eventQuery}
                 onChange={(e) => setEventQuery(e.target.value)}
                 placeholder="Filter battles, years, commanders…"
@@ -658,6 +660,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               {eventQuery && (
                 <button
                   onClick={() => setEventQuery('')}
+                  aria-label="Clear event search"
                   className="text-[#8d9aa9] hover:text-white cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -669,6 +672,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 <button
                   key={f.id}
                   onClick={() => setEventTheater(f.id)}
+                  aria-pressed={eventTheater === f.id}
                   className={`px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] transition cursor-pointer ${
                     eventTheater === f.id
                       ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'
@@ -683,6 +687,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               <span>{filteredEvents.length} events shown</span>
               <button
                 onClick={() => setOnlyMajorEvents((v) => !v)}
+                aria-pressed={onlyMajorEvents}
                 className={`flex items-center gap-1 px-1.5 py-0.5 rounded border transition cursor-pointer ${
                   onlyMajorEvents
                     ? 'border-[#ffe082]/55 bg-[#ffe082]/15 text-[#ffe082]'
@@ -833,6 +838,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               <Search className="w-3.5 h-3.5 text-[#8d9aa9] shrink-0" />
               <input
                 type="text"
+                aria-label="Search military units and commanders"
                 value={unitQuery}
                 onChange={(e) => setUnitQuery(e.target.value)}
                 placeholder="Search divisions, carriers, generals…"
@@ -841,6 +847,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
               {unitQuery && (
                 <button
                   onClick={() => setUnitQuery('')}
+                  aria-label="Clear unit search"
                   className="text-[#8d9aa9] hover:text-white cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -852,6 +859,7 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                 <button
                   key={f.id}
                   onClick={() => setUnitBranch(f.id)}
+                  aria-pressed={unitBranch === f.id}
                   className={`px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] transition cursor-pointer ${
                     unitBranch === f.id
                       ? 'bg-[#d4a857]/25 text-[#f7d892] border border-[#d4a857]/50'

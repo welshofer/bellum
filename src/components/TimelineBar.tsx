@@ -359,6 +359,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             <button
               onClick={() => onChangeDay(Math.max(MIN_DAY, currentDay - 7))}
               title="Back 7 Days (Left Arrow)"
+              aria-label="Step back 7 days"
               className="px-1.5 py-1 font-mono-tech text-[10px] text-[#b5bfcc] hover:text-[#f5cc74] transition cursor-pointer"
             >
               -7d
@@ -366,6 +367,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             <button
               onClick={() => onChangeDay(Math.min(MAX_DAY, currentDay + 7))}
               title="Forward 7 Days (Right Arrow)"
+              aria-label="Step forward 7 days"
               className="px-1.5 py-1 font-mono-tech text-[10px] text-[#b5bfcc] hover:text-[#f5cc74] transition cursor-pointer"
             >
               +7d
