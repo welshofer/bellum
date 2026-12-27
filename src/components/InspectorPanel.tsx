@@ -33,7 +33,7 @@ import { getPrimarySourceForChapter } from '../data/primarySources';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../data/units';
 import { getIslandStateAtDay } from '../data/pacificIslands';
 import { normalizeLon } from '../map/projection';
-import { computeGlobalWarSnapshot } from '../utils/theaterStats';
+import { computeGlobalWarSnapshot, resolveOccupationStatDisplay } from '../utils/theaterStats';
 import {
   RelatedLink,
   computeUnitItineraryState,
@@ -1177,22 +1177,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                     Active Units
                   </div>
                 </div>
-                <div className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6">
-                  <div
-                    className={`font-mono-tech text-xs font-bold ${
-                      snapshot.axisOccupiedCount > 0 ? 'text-[#ff8e90]' : 'text-[#8cc8ff]'
-                    }`}
-                  >
-                    {snapshot.axisOccupiedCount > 0 ? snapshot.axisOccupiedCount : snapshot.occupiedCount}
-                  </div>
-                  <div className="font-mono-tech text-[10px] text-[#8d9aa9] uppercase">
-                    {snapshot.axisOccupiedCount > 0
-                      ? 'Axis Occ.'
-                      : snapshot.occupiedCount > 0
-                      ? 'Post-War Zones'
-                      : 'Axis Occ.'}
-                  </div>
-                </div>
+                {(() => {
+                  const occDisplay = resolveOccupationStatDisplay(snapshot, currentDay);
+                  return (
+                    <div
+                      className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6"
+                      title={occDisplay.tooltip}
+                    >
+                      <div
+                        className={`font-mono-tech text-xs font-bold ${
+                          occDisplay.tone === 'axis' ? 'text-[#ff8e90]' : 'text-[#8cc8ff]'
+                        }`}
+                      >
+                        {occDisplay.count}
+                      </div>
+                      <div className="font-mono-tech text-[10px] text-[#8d9aa9] uppercase">
+                        {occDisplay.label}
+                      </div>
+                    </div>
+                  );
+                })()}
                 <div className="rounded bg-[#0b121c]/80 px-1.5 py-1 border border-white/6">
                   <div className="font-mono-tech text-xs font-bold text-[#7bc2ff]">
                     {currentDay >= PACIFIC_WAR_DAY
