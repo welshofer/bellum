@@ -418,4 +418,15 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(bakedSrc, /createLazyEraCache<HistoricalBorderEra, Path2D>/);
     assert.match(mapSrc, /bk\.getBorderMesh\(borderEra\)/);
   });
+
+  it('bbox-culls per-river, Iron Curtain, and Korea 38th Parallel strokes per tile (Loop 175)', () => {
+    const bakedSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(bakedSrc, /const rivers = MAJOR_RIVERS\.map\(/);
+    assert.match(bakedSrc, /const ironCurtainBBox = computePointsBBox\(/);
+    assert.match(bakedSrc, /const korea38BBox = computePointsBBox\(/);
+    assert.match(mapSrc, /bboxesIntersect\(bk\.ironCurtainBBox, tileViewBox\)/);
+    assert.match(mapSrc, /bboxesIntersect\(bk\.korea38BBox, tileViewBox\)/);
+    assert.match(mapSrc, /bboxesIntersect\(river\.bbox, tileViewBox\)/);
+  });
 });
