@@ -288,7 +288,7 @@ export function getRelatedBattlesForIsland(island: PacificIslandNode, limit = 4)
   const matched: { link: RelatedLink; dist: number }[] = [];
   for (const item of PARSED_BATTLES) {
     const dist = haversineKm(coord, [item.b.lon, item.b.lat]);
-    if (dist <= 650) {
+    if (dist <= 900) {
       matched.push({
         dist,
         link: {
@@ -393,18 +393,6 @@ export function getPolylineFocusCoords(
   return coords[Math.floor(coords.length / 2)];
 }
 
-function minDistanceToPointsKm(
-  target: [number, number],
-  points: readonly [number, number][]
-): number {
-  let best = Number.POSITIVE_INFINITY;
-  for (const pt of points) {
-    const d = haversineKm(target, pt);
-    if (d < best) best = d;
-  }
-  return best;
-}
-
 function unwrapDeltaLon(lonA: number, lonB: number): number {
   let d = lonB - lonA;
   while (d > 180) d -= 360;
@@ -449,6 +437,40 @@ export function minDistanceToPolylineKm(
   return best;
 }
 
+const STRATEGIC_SUPPLY_FORT_BATTLES: Record<string, readonly string[]> = {
+  'burma-ledo-road': ['ev-wuhan-1938', 'ev-hong-kong-1941', 'ev-singapore-fall', 'ev-imphal-kohima'],
+  'persian-corridor': ['ev-stalingrad', 'ev-el-alamein', 'ev-kursk', 'ev-iran-crisis-1946'],
+};
+
+const STRATEGIC_NAVAL_LIFELINE_BATTLES: Record<string, readonly string[]> = {
+  'naval-cape-persian-corridor': ['ev-el-alamein', 'ev-stalingrad', 'ev-imphal-kohima', 'ev-black-may'],
+};
+
+function resolveCuratedBattleLinks(
+  ids: readonly string[] | undefined,
+  limit: number,
+  zoom: number
+): RelatedLink[] {
+  if (!ids || ids.length === 0) return [];
+  const out: RelatedLink[] = [];
+  for (const id of ids) {
+    const item = PARSED_BATTLES.find((x) => x.b.id === id);
+    if (!item) continue;
+    out.push({
+      id: `b:${item.b.id}`,
+      label: item.b.name,
+      sub: `${item.b.date} · ${item.b.theater}`,
+      badge: 'BATTLE',
+      entity: { kind: 'battle', data: item.b },
+      jumpDate: item.b.date,
+      coords: [item.b.lon, item.b.lat],
+      zoom,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 /**
  * Finds battles overlapping a fortification line's active window and geographical corridor.
  */
@@ -482,25 +504,31 @@ export function getRelatedBattlesForFortification(
     }
   }
 
+  if (matched.length === 0) {
+    return resolveCuratedBattleLinks(STRATEGIC_SUPPLY_FORT_BATTLES[fort.id], limit, 3.4);
+  }
+
   matched.sort((a, b) => a.dist - b.dist || a.day - b.day);
   return matched.slice(0, limit).map((x) => x.link);
 }
 
 /**
- * Finds battles connected in time and airspace to a strategic or tactical air campaign.
+ * Finds battles connected in time and airspace along every origin -> target corridor
+ * of a strategic or tactical air campaign.
  */
 export function getRelatedBattlesForAirOp(airOp: AirOperation, limit = 4): RelatedLink[] {
-  const anchors: [number, number][] = [
-    airOp.origin,
-    ...airOp.targets.map((t) => t.coords),
-  ];
   const aStart = parseDateToDay(airOp.startDate);
   const aEnd = parseDateToDay(airOp.endDate);
   const matched: { link: RelatedLink; dist: number; day: number }[] = [];
 
   for (const item of PARSED_BATTLES) {
     if (item.endDay < aStart - 21 || item.startDay > aEnd + 21) continue;
-    const dist = minDistanceToPointsKm([item.b.lon, item.b.lat], anchors);
+    const pt: [number, number] = [item.b.lon, item.b.lat];
+    let dist = haversineKm(pt, airOp.origin);
+    for (const target of airOp.targets) {
+      const legDist = minDistanceToPolylineKm(pt, [airOp.origin, target.coords]);
+      if (legDist < dist) dist = legDist;
+    }
     if (dist <= 650) {
       matched.push({
         dist,
@@ -533,12 +561,13 @@ export function getRelatedBattlesForNavalRoute(
   if (route.coordinates.length === 0) return [];
   const rStart = parseDateToDay(route.startDate);
   const rEnd = parseDateToDay(route.endDate);
+  const maxDistKm = route.type === 'amphibious' ? 1150 : 900;
   const matched: { link: RelatedLink; dist: number; day: number }[] = [];
 
   for (const item of PARSED_BATTLES) {
     if (item.endDay < rStart - 21 || item.startDay > rEnd + 21) continue;
     const dist = minDistanceToPolylineKm([item.b.lon, item.b.lat], route.coordinates);
-    if (dist <= 900) {
+    if (dist <= maxDistKm) {
       matched.push({
         dist,
         day: item.startDay,
@@ -554,6 +583,10 @@ export function getRelatedBattlesForNavalRoute(
         },
       });
     }
+  }
+
+  if (matched.length === 0) {
+    return resolveCuratedBattleLinks(STRATEGIC_NAVAL_LIFELINE_BATTLES[route.id], limit, 3.0);
   }
 
   matched.sort((a, b) => a.dist - b.dist || a.day - b.day);
