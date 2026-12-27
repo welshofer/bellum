@@ -1400,8 +1400,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         }
 
         if (ly.geography) {
-          ctx.strokeStyle = 'rgba(108, 178, 224, 0.36)';
-          ctx.lineWidth = 1.1 / k;
+          ctx.strokeStyle = themeSpec.riverStroke;
+          ctx.lineWidth = themeSpec.riverLineWidth / k;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           for (let ri = 0; ri < bk.rivers.length; ri++) {
@@ -1590,9 +1590,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                 }
               }
 
-              ctx.font = item.city.tier === 1 ? '600 10px "Inter", sans-serif' : '500 9px "Inter", sans-serif';
+              const cityTier1Px = Number((10 * themeSpec.labelFontScale).toFixed(1));
+              const cityTier2Px = Number((9 * themeSpec.labelFontScale).toFixed(1));
+              ctx.font =
+                item.city.tier === 1
+                  ? `600 ${cityTier1Px}px "Inter", sans-serif`
+                  : `500 ${cityTier2Px}px "Inter", sans-serif`;
               const tw = measureCached(ctx, item.city.name);
-              const lh = item.city.tier === 1 ? 11 : 10;
+              const lh = Math.round((item.city.tier === 1 ? 11 : 10) * themeSpec.labelFontScale);
               const lx = nearBattle ? sp[0] : sp[0] + (isFourPowerPie ? 9 : 5);
               const lyPos = nearBattle ? sp[1] + (isFourPowerPie ? 15 : 13) : sp[1];
               const labelBox: ScreenLabelBox = {
@@ -1610,9 +1615,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               }
               ctx.textAlign = nearBattle ? 'center' : 'left';
               ctx.textBaseline = 'middle';
-              ctx.fillStyle = 'rgba(8, 12, 18, 0.88)';
+              ctx.fillStyle = themeSpec.cityHalo;
               ctx.fillText(item.city.name, lx + 1, lyPos + 1);
-              ctx.fillStyle = item.city.tier === 1 ? '#f4efe4' : '#d2dae4';
+              ctx.fillStyle = item.city.tier === 1 ? themeSpec.cityPrimary : themeSpec.citySecondary;
               ctx.fillText(item.city.name, lx, lyPos);
             }
           }
@@ -2193,6 +2198,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             day,
             animSec,
             palette: activePalette,
+            mapTheme: activeTheme,
             factionSpotlight: stateRef.current.factionSpotlight,
             overlayTileShifts,
             toScreenShift,
@@ -2213,6 +2219,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         drawRulerOverlay({
           ctx,
           points: stateRef.current.rulerPoints,
+          mapTheme: activeTheme,
           overlayTileShifts,
           toScreenShift,
           onScreen,
@@ -2229,6 +2236,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           ctx,
           annotations: stateRef.current.annotations,
           palette: activePalette,
+          mapTheme: activeTheme,
           overlayTileShifts,
           toScreenShift,
           onScreen,

@@ -415,4 +415,41 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.match(src, /rgba\(5, 9, 15, 0\.55\)/);
     assert.match(src, /const innerD = r \* 0\.52;/);
   });
+
+  it('delivers full Archival Parchment and High-Contrast Projector canvas theme parity with Projector font/stroke boost (Loop 213)', () => {
+    const obsidian = getMapTheme('obsidian');
+    const parchment = getMapTheme('parchment');
+    const projector = getMapTheme('projector');
+
+    // Distinct river, relief, pill, and city tokens across themes
+    assert.notEqual(parchment.riverStroke, obsidian.riverStroke);
+    assert.notEqual(projector.riverStroke, obsidian.riverStroke);
+    assert.notEqual(parchment.pillBg, obsidian.pillBg);
+    assert.notEqual(projector.pillBg, obsidian.pillBg);
+    assert.notEqual(parchment.relief.mountainPeak, obsidian.relief.mountainPeak);
+    assert.notEqual(projector.relief.mountainPeak, obsidian.relief.mountainPeak);
+
+    // Negative control: Obsidian and Parchment stay at 1.0 scale; Projector boosts fonts, strokes, and rivers
+    assert.equal(obsidian.labelFontScale, 1.0);
+    assert.equal(parchment.labelFontScale, 1.0);
+    assert.equal(obsidian.strokeBoost, 1.0);
+    assert.equal(parchment.strokeBoost, 1.0);
+    assert.ok(projector.labelFontScale > 1.0);
+    assert.ok(projector.strokeBoost > 1.0);
+    assert.ok(projector.riverLineWidth > obsidian.riverLineWidth);
+
+    const worldSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawWorldBase.ts'), 'utf8');
+    assert.match(worldSrc, /const rel = theme\.relief;/);
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /ctx\.strokeStyle = themeSpec\.riverStroke;/);
+    assert.match(mapSrc, /themeSpec\.labelFontScale/);
+    assert.match(mapSrc, /drawBattleMarkers\(\{[\s\S]*?mapTheme:\s*activeTheme/);
+    assert.match(mapSrc, /drawRulerOverlay\(\{[\s\S]*?mapTheme:\s*activeTheme/);
+    assert.match(mapSrc, /drawMapAnnotations\(\{[\s\S]*?mapTheme:\s*activeTheme/);
+
+    for (const file of ['src/map/drawEntities.ts', 'src/map/drawAnnotations.ts', 'src/map/drawRuler.ts']) {
+      const s = fs.readFileSync(path.resolve(process.cwd(), file), 'utf8');
+      assert.match(s, /getMapTheme\(mapTheme\)/, `${file} must consume getMapTheme(mapTheme)`);
+    }
+  });
 });

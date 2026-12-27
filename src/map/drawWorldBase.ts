@@ -135,16 +135,16 @@ export function renderWorldBaseCanvas(
       if (bk.pol1938Path && prePolPartition) {
         wb.fillStyle = getCountryBaseFill('616', palette);
         wb.fill(bk.pol1938Path);
-        wb.strokeStyle = 'rgba(240, 232, 212, 0.45)';
-        wb.lineWidth = 0.7;
+        wb.strokeStyle = theme.borderStroke;
+        wb.lineWidth = Math.max(0.7, theme.borderLineWidth);
         wb.stroke(bk.pol1938Path);
       }
 
       if (bk.ger1938Path) {
         wb.fillStyle = getCountryBaseFill('276', palette);
         wb.fill(bk.ger1938Path);
-        wb.strokeStyle = 'rgba(255, 220, 210, 0.45)';
-        wb.lineWidth = 0.75;
+        wb.strokeStyle = theme.borderStroke;
+        wb.lineWidth = Math.max(0.75, theme.borderLineWidth);
         wb.stroke(bk.ger1938Path);
       }
 
@@ -175,16 +175,17 @@ export function renderWorldBaseCanvas(
   if (showGeography) {
     wb.save();
     wb.clip(bk.landPath);
+    const rel = theme.relief;
     for (const item of bk.reliefFeatures) {
       const kind = item.rf.kind;
       if (kind === 'mountain') {
-        wb.fillStyle = 'rgba(14, 12, 10, 0.24)';
+        wb.fillStyle = rel.mountainFill;
         wb.fill(item.path2D);
-        wb.strokeStyle = 'rgba(235, 222, 195, 0.14)';
-        wb.lineWidth = 0.85;
+        wb.strokeStyle = rel.mountainStroke;
+        wb.lineWidth = 0.85 * theme.strokeBoost;
         wb.stroke(item.path2D);
-        wb.strokeStyle = 'rgba(238, 228, 205, 0.34)';
-        wb.lineWidth = 0.7;
+        wb.strokeStyle = rel.mountainPeak;
+        wb.lineWidth = 0.7 * theme.strokeBoost;
         for (const pk of item.peaks) {
           wb.beginPath();
           wb.moveTo(pk[0] - 2.8, pk[1] + 2.0);
@@ -193,21 +194,21 @@ export function renderWorldBaseCanvas(
           wb.stroke();
         }
       } else if (kind === 'marsh') {
-        wb.fillStyle = 'rgba(22, 72, 82, 0.36)';
+        wb.fillStyle = rel.marshFill;
         wb.fill(item.path2D);
-        wb.strokeStyle = 'rgba(110, 190, 200, 0.28)';
-        wb.lineWidth = 0.7;
+        wb.strokeStyle = rel.marshStroke;
+        wb.lineWidth = 0.7 * theme.strokeBoost;
         wb.setLineDash([2.5, 2.5]);
         wb.stroke(item.path2D);
         wb.setLineDash([]);
       } else if (kind === 'forest') {
-        wb.fillStyle = 'rgba(16, 56, 26, 0.36)';
+        wb.fillStyle = rel.forestFill;
         wb.fill(item.path2D);
-        wb.strokeStyle = 'rgba(92, 168, 102, 0.28)';
-        wb.lineWidth = 0.7;
+        wb.strokeStyle = rel.forestStroke;
+        wb.lineWidth = 0.7 * theme.strokeBoost;
         wb.stroke(item.path2D);
       } else if (kind === 'desert') {
-        wb.fillStyle = 'rgba(204, 164, 98, 0.14)';
+        wb.fillStyle = rel.desertFill;
         wb.fill(item.path2D);
       }
     }

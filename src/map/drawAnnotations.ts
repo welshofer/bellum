@@ -2,12 +2,14 @@ import { projectGlobal } from './projection';
 import { ScreenLabelBox, placeStaggeredPillBox, tryPlaceScreenLabelBox } from './geometry';
 import { MapAnnotation, getAnnotationColors } from '../utils/annotations';
 import type { CartographicPalette } from '../utils/colors';
+import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import type { HitTarget } from './drawOverlays';
 
 export interface DrawAnnotationsParams {
   ctx: CanvasRenderingContext2D;
   annotations: MapAnnotation[];
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, margin?: number) => boolean;
@@ -40,6 +42,7 @@ export function drawMapAnnotations({
   ctx,
   annotations,
   palette = 'classic',
+  mapTheme = 'obsidian',
   overlayTileShifts,
   toScreenShift,
   onScreen,
@@ -49,7 +52,9 @@ export function drawMapAnnotations({
 }: DrawAnnotationsParams): void {
   if (annotations.length === 0) return;
 
-  const labelFont = '600 10.5px "IBM Plex Mono", monospace';
+  const theme = getMapTheme(mapTheme);
+  const labelFontPx = Number((10.5 * theme.labelFontScale).toFixed(1));
+  const labelFont = `600 ${labelFontPx}px "IBM Plex Mono", monospace`;
   const numFont = '700 9.5px "IBM Plex Mono", monospace';
   const placedPills: ScreenLabelBox[] = placedLabels ?? [];
   const worldPts = getCachedAnnotationWorldPts(annotations);
@@ -63,7 +68,7 @@ export function drawMapAnnotations({
     ctx.font = labelFont;
     const tw = measureCached(ctx, text);
     const pw = tw + 12;
-    const ph = 18;
+    const ph = Math.round(18 * theme.labelFontScale);
     const cullMargin = Math.max(120, Math.ceil(pw / 2) + 20);
 
     for (const shift of overlayTileShifts) {
@@ -130,9 +135,9 @@ export function drawMapAnnotations({
         }
         ctx.beginPath();
         ctx.roundRect(px, py, pw, ph, 5);
-        ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
+        ctx.fillStyle = theme.pillBg;
         ctx.fill();
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1 * theme.strokeBoost;
         ctx.strokeStyle = col.fill;
         ctx.stroke();
 
