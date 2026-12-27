@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Award, CheckCircle2, Compass, RotateCcw, Timer, Trophy, X, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, Compass, RotateCcw, Shuffle, Timer, Trophy, X, XCircle } from 'lucide-react';
 import {
   QUIZ_QUESTIONS,
   QuizDifficulty,
@@ -99,6 +99,37 @@ export function shouldResetQuizForFilterChange<T>(current: T, next: T): boolean 
   return current !== next;
 }
 
+export interface MissedQuizItem {
+  question: QuizQuestion;
+  pickedIndex: number; // -1 for Timed Blitz expiration
+}
+
+/**
+ * Deterministically shuffles a quiz deck with a seeded Fisher-Yates pass
+ * without mutating the source array or dropping/duplicating questions.
+ */
+export function shuffleQuizDeck(
+  questions: readonly QuizQuestion[],
+  seed: number
+): QuizQuestion[] {
+  const copy = [...questions];
+  if (copy.length <= 1) return copy;
+  let state = (Number.isFinite(seed) ? Math.trunc(seed) : 1) >>> 0;
+  if (state === 0) state = 0x9e3779b9;
+  for (let i = copy.length - 1; i > 0; i--) {
+    // Mulberry32 step
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    const rand = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    const j = Math.floor(rand * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
 export function selectQuizDeck(
   questions: readonly QuizQuestion[],
   difficulty: 'all' | QuizDifficulty,
@@ -169,20 +200,26 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   const playAgainBtnRef = useRef<HTMLButtonElement>(null);
   const [difficulty, setDifficulty] = useState<'all' | QuizDifficulty>('all');
   const [theaterFilter, setTheaterFilter] = useState<QuizTheaterBucket>('all');
+  const [shuffled, setShuffled] = useState(false);
+  const [shuffleSeed, setShuffleSeed] = useState(1);
   const [blitzMode, setBlitzMode] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(BLITZ_SECONDS);
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
+  const [missedAnswers, setMissedAnswers] = useState<MissedQuizItem[]>([]);
   const [finished, setFinished] = useState(false);
   const [bestScores, setBestScores] = useState<QuizBestScoreMap>(() => loadQuizBestScores());
   const bestPct = bestScores[getQuizDeckKey(difficulty, theaterFilter)] ?? 0;
 
-  const { questions: deck, fellBackToAll } = useMemo(
-    () => selectQuizDeck(QUIZ_QUESTIONS, difficulty, theaterFilter),
-    [difficulty, theaterFilter]
-  );
+  const { questions: deck, fellBackToAll } = useMemo(() => {
+    const selected = selectQuizDeck(QUIZ_QUESTIONS, difficulty, theaterFilter);
+    return {
+      questions: shuffled ? shuffleQuizDeck(selected.questions, shuffleSeed) : selected.questions,
+      fellBackToAll: selected.fellBackToAll,
+    };
+  }, [difficulty, shuffleSeed, shuffled, theaterFilter]);
 
   const current = deck[idx] || deck[0];
   const lastFocusedKeyRef = useRef<string>('');
@@ -244,21 +281,34 @@ export const QuizModal: React.FC<QuizModalProps> = ({
     if (!isOpen || suspended || !blitzMode || finished || picked !== null || secondsLeft > 0) return;
     setPicked(-1);
     setStreak(0);
+    if (current) {
+      setMissedAnswers((prev) =>
+        prev.some((m) => m.question.id === current.id)
+          ? prev
+          : [...prev, { question: current, pickedIndex: -1 }]
+      );
+    }
     playQuizWrong();
-  }, [blitzMode, finished, isOpen, picked, secondsLeft, suspended]);
+  }, [blitzMode, current, finished, isOpen, picked, secondsLeft, suspended]);
 
   const resetQuiz = useCallback(
-    (nextDiff?: 'all' | QuizDifficulty, nextTheater?: QuizTheaterBucket) => {
+    (nextDiff?: 'all' | QuizDifficulty, nextTheater?: QuizTheaterBucket, nextShuffled?: boolean) => {
       if (nextDiff) setDifficulty(nextDiff);
       if (nextTheater) setTheaterFilter(nextTheater);
+      if (nextShuffled !== undefined) setShuffled(nextShuffled);
+      const willShuffle = nextShuffled ?? shuffled;
+      if (willShuffle) {
+        setShuffleSeed((s) => s + 1);
+      }
       setIdx(0);
       setPicked(null);
       setScore(0);
       setStreak(0);
+      setMissedAnswers([]);
       setFinished(false);
       setSecondsLeft(BLITZ_SECONDS);
     },
-    []
+    [shuffled]
   );
 
   const handleAnswer = useCallback(
@@ -273,6 +323,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       } else {
         playQuizWrong();
         setStreak(0);
+        setMissedAnswers((prev) => [...prev, { question: current, pickedIndex: optIdx }]);
       }
     },
     [current, picked]
@@ -375,7 +426,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               key={d}
               aria-pressed={difficulty === d}
               onClick={() => {
-                if (shouldResetQuizForFilterChange(difficulty, d)) resetQuiz(d);
+                if (finished || shouldResetQuizForFilterChange(difficulty, d)) resetQuiz(d);
               }}
               className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] uppercase transition cursor-pointer ${
                 difficulty === d
@@ -396,32 +447,47 @@ export const QuizModal: React.FC<QuizModalProps> = ({
         </div>
       </div>
 
-      {/* Theater Filter & Timed Blitz Strip */}
-      {!finished && (
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 border-b border-white/8 bg-[#0b121d]/90">
-          <div className="flex flex-wrap items-center gap-1">
-            {([
-              { id: 'all', label: 'All' },
-              { id: 'europe', label: 'Europe/Med' },
-              { id: 'pacific', label: 'Pacific/Asia' },
-              { id: 'global', label: 'Global' },
-            ] as const).map((t) => (
-              <button
-                key={t.id}
-                aria-pressed={theaterFilter === t.id}
-                onClick={() => {
-                  if (shouldResetQuizForFilterChange(theaterFilter, t.id)) resetQuiz(undefined, t.id);
-                }}
-                className={`px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap transition cursor-pointer ${
-                  theaterFilter === t.id
-                    ? 'bg-[#d4a857]/25 border border-[#d4a857]/60 text-[#ffe094] font-semibold'
-                    : 'text-[#8c9aa9] hover:text-[#e7e1d3] border border-transparent'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+      {/* Theater Filter, Shuffle & Timed Blitz Strip (remains accessible on completion for instant new rounds) */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 border-b border-white/8 bg-[#0b121d]/90">
+        <div className="flex flex-wrap items-center gap-1">
+          {([
+            { id: 'all', label: 'All' },
+            { id: 'europe', label: 'Europe/Med' },
+            { id: 'pacific', label: 'Pacific/Asia' },
+            { id: 'global', label: 'Global' },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              aria-pressed={theaterFilter === t.id}
+              onClick={() => {
+                if (finished || shouldResetQuizForFilterChange(theaterFilter, t.id)) {
+                  resetQuiz(undefined, t.id);
+                }
+              }}
+              className={`px-2 py-0.5 rounded font-mono-tech text-[9.5px] uppercase whitespace-nowrap transition cursor-pointer ${
+                theaterFilter === t.id
+                  ? 'bg-[#d4a857]/25 border border-[#d4a857]/60 text-[#ffe094] font-semibold'
+                  : 'text-[#8c9aa9] hover:text-[#e7e1d3] border border-transparent'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={() => resetQuiz(undefined, undefined, !shuffled)}
+            aria-pressed={shuffled}
+            title="Shuffle question order for repeat classroom rounds"
+            className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono-tech text-[9.5px] uppercase whitespace-nowrap shrink-0 border transition cursor-pointer ${
+              shuffled
+                ? 'bg-[#3b82c4]/25 border-[#7ec4ff]/65 text-[#cde8ff]'
+                : 'bg-white/5 border-white/10 text-[#9aa6b5] hover:text-white'
+            }`}
+          >
+            <Shuffle className="w-3 h-3" />
+            <span>{shuffled ? 'Shuffled' : 'Shuffle'}</span>
+          </button>
           <button
             onClick={() => {
               setBlitzMode((v) => !v);
@@ -429,19 +495,19 @@ export const QuizModal: React.FC<QuizModalProps> = ({
             }}
             aria-pressed={blitzMode}
             title="Toggle 30-second Timed Blitz per question"
-            className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap shrink-0 border transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono-tech text-[9.5px] uppercase whitespace-nowrap shrink-0 border transition cursor-pointer ${
               blitzMode
-                ? secondsLeft <= 8 && picked === null
+                ? secondsLeft <= 8 && picked === null && !finished
                   ? 'bg-[#c9383c]/30 border-[#ff7a7d] text-[#ffd4d4] animate-pulse'
                   : 'bg-[#d4a857]/22 border-[#d4a857]/65 text-[#ffe082]'
                 : 'bg-white/5 border-white/10 text-[#9aa6b5] hover:text-white'
             }`}
           >
             <Timer className="w-3 h-3" />
-            <span>{blitzMode ? `BLITZ ${secondsLeft}s` : 'Timed Blitz'}</span>
+            <span>{blitzMode && !finished ? `BLITZ ${secondsLeft}s` : 'Timed Blitz'}</span>
           </button>
         </div>
-      )}
+      </div>
 
       {finished ? (
         <div className="p-5 text-center space-y-3.5 overflow-y-auto">
@@ -457,9 +523,51 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           <div className="font-mono-tech text-2xl font-bold text-[#ffe082]">
             {score} / {deck.length} ({finalPct}%)
           </div>
-          <p className="text-xs text-[#b8c4d4] leading-relaxed">
-            Use the live map behind this card to revisit any theater or switch to AP History mode for deeper geopolitical challenges.
-          </p>
+          {missedAnswers.length === 0 ? (
+            <div className="rounded-lg bg-[#2a6046]/35 border border-[#5ee8a7]/50 px-3 py-2 text-xs text-[#d9ffeb]">
+              Flawless Campaign — zero missed questions! Switch theater or AP mode above for a fresh challenge.
+            </div>
+          ) : (
+            <div className="text-left space-y-2 pt-1">
+              <div className="flex items-center justify-between font-mono-tech text-[10px] uppercase tracking-wider text-[#f5cc74]">
+                <span>Review Missed Questions ({missedAnswers.length})</span>
+                <span className="text-[#8f9cab]">Click map cue to inspect</span>
+              </div>
+              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                {missedAnswers.map(({ question: mq, pickedIndex }) => (
+                  <div
+                    key={mq.id}
+                    className="rounded-lg bg-[#111925]/95 border border-white/10 p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-[11.5px] font-semibold text-[#f7f2e7] leading-snug">
+                        {mq.prompt}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onFocusQuestion(mq.date, mq.camera.center, mq.camera.zoom)}
+                        className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#182638] border border-[#7ec4ff]/35 font-mono-tech text-[9.5px] text-[#7ec4ff] hover:text-[#bce2ff] cursor-pointer"
+                      >
+                        <Compass className="w-3 h-3" /> Show on Map
+                      </button>
+                    </div>
+                    <div className="text-[10.5px] text-[#ff9ea0]">
+                      Your answer:{' '}
+                      {pickedIndex < 0
+                        ? 'Time expired'
+                        : `${String.fromCharCode(65 + pickedIndex)}. ${mq.options[pickedIndex]}`}
+                    </div>
+                    <div className="text-[10.5px] text-[#7ef0b5]">
+                      Correct: {String.fromCharCode(65 + mq.correctIndex)}. {mq.options[mq.correctIndex]}
+                    </div>
+                    <p className="text-[10.5px] leading-relaxed text-[#c6d0dc]">
+                      {mq.explanation}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex items-center justify-center gap-2 pt-1">
             <button
               ref={playAgainBtnRef}
