@@ -592,3 +592,15 @@ test('restores prior presentationMode on Story Mode exit and clears Ruler/Annota
   assert.match(storyBody, /setRulerActive\(false\)/);
   assert.match(storyBody, /setAnnotateActive\(false\)/);
 });
+
+test('filters ModalErrorBoundary focusables via isElementFocusableInTree and restores prior focus on dismiss/unmount (Loop 196)', () => {
+  const ebSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ErrorBoundary.tsx'),
+    'utf8'
+  );
+  assert.match(ebSrc, /isElementFocusableInTree\(el, container\)/);
+  assert.match(ebSrc, /this\.previouslyFocused =/);
+  assert.match(ebSrc, /prev && prev\.isConnected && typeof prev\.focus === 'function'/);
+  assert.match(ebSrc, /window\.cancelAnimationFrame\(this\.focusRafId\)/);
+  assert.match(ebSrc, /componentWillUnmount\(\):\s*void\s*\{\s*this\.restorePreviousFocus\(\);/);
+});
