@@ -1307,7 +1307,7 @@ export function App() {
   return (
     <div
       data-reduced-motion={reducedMotion ? 'true' : undefined}
-      className="relative w-screen h-screen overflow-hidden bg-[#0a1017]"
+      className="relative w-screen h-viewport overflow-hidden bg-[#0a1017]"
     >
       {/* Visually hidden live region for screen-reader chapter & timeline announcements */}
       <div className="sr-only" role="status" aria-live="polite">

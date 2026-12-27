@@ -175,7 +175,14 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   useEffect(() => {
     const el = dockRef.current;
     if (!el || !onHeightChange) return;
-    const report = () => onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    const report = () => {
+      const rect = el.getBoundingClientRect();
+      const extraSafeBottom =
+        typeof window !== 'undefined'
+          ? Math.max(0, Math.round(window.innerHeight - rect.bottom - 12))
+          : 0;
+      onHeightChange(Math.ceil(rect.height) + extraSafeBottom);
+    };
     report();
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
@@ -274,7 +281,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   return (
     <div
       ref={dockRef}
-      className={`war-panel absolute bottom-3 left-3 right-3 z-30 rounded-xl px-4 transition-all ${
+      className={`war-panel absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-30 rounded-xl px-4 transition-all ${
         presentationMode ? 'py-2.5' : 'py-3'
       }`}
     >
