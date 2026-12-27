@@ -34,13 +34,23 @@ export function shouldDismissOnEscape(
   return true;
 }
 
+export type PopoverDismissReason = 'escape' | 'pointerdown';
+
+/**
+ * Keyboard Escape dismissal returns focus to the popover's trigger button;
+ * outside pointerdown clicks must NOT steal focus away from the newly clicked element.
+ */
+export function shouldRestoreFocusOnDismiss(reason: PopoverDismissReason): boolean {
+  return reason === 'escape';
+}
+
 /**
  * Dismisses floating menus and popovers on outside pointerdown or Escape key
  * (calling preventDefault in capture phase so global atlas hotkeys do not clear map selection).
  */
 export function useDismissablePopover(
   isOpen: boolean,
-  onClose: () => void,
+  onClose: (reason: PopoverDismissReason) => void,
   refs: readonly RefObject<HTMLElement | null>[]
 ): void {
   useEffect(() => {
@@ -49,7 +59,7 @@ export function useDismissablePopover(
     const handlePointerDown = (e: PointerEvent) => {
       const nodes = refs.map((r) => r.current);
       if (shouldDismissOnPointerDown(true, nodes, e.target as Node | null)) {
-        onClose();
+        onClose('pointerdown');
       }
     };
 
@@ -67,7 +77,7 @@ export function useDismissablePopover(
       ) {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onClose('escape');
       }
     };
 
