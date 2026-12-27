@@ -156,7 +156,7 @@ test('Quick Date Picker auto-focuses date input on open and restores focus to da
   assert.match(tlSrc, /if \(e\.pointerType === 'touch'\) return;/);
   assert.match(tlSrc, /onPointerMove=\{handleTrackHover\}/);
   assert.match(tlSrc, /onPointerLeave=\{\(\) => setHoverPreview\(null\)\}/);
-  assert.match(tlSrc, /yr % 2 === 1 \? 'hidden sm:flex' : 'flex'/);
+  assert.match(tlSrc, /isMobileAnchorYear\(yr\) \? 'flex' : 'hidden sm:flex'/);
 });
 
 test('passes dismiss reason from useDismissablePopover so outside pointerdown never steals focus (Loop 191)', () => {

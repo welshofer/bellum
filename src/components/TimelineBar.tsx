@@ -106,7 +106,21 @@ const QUICK_DATE_CHIPS = [
   { label: 'V-J Day', iso: '1945-09-02' },
 ];
 
-const YEAR_TICKS_PCT = [1934, 1936, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946].map((yr) => ({
+export const TIMELINE_YEAR_TICKS = [
+  1934, 1936, 1937, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946,
+] as const;
+
+const MOBILE_ANCHOR_YEARS = new Set<number>([1939, 1941, 1943, 1945]);
+
+/**
+ * Shows iconic WWII milestone years (1939, 1941, 1943, 1945 alongside pinned 1931)
+ * on narrow mobile screens (<640px) instead of hiding all odd years.
+ */
+export function isMobileAnchorYear(yr: number): boolean {
+  return MOBILE_ANCHOR_YEARS.has(yr);
+}
+
+const YEAR_TICKS_PCT = TIMELINE_YEAR_TICKS.map((yr) => ({
   yr,
   pct: ((parseDateToDay(`${yr}-01-01`) - MIN_DAY) / TOTAL_DAYS) * 100,
 }));
@@ -511,7 +525,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
                 aria-label={`Jump to ${pin.shortName} (${formatDayShort(pin.day)})`}
                 title={`${pin.shortName} (${formatDayShort(pin.day)})`}
                 style={{ left: `${pin.pct}%`, transform: `translate(-50%, ${pin.stagger}px)` }}
-                className="pointer-events-auto group absolute top-0.5 p-1 -m-1 flex flex-col items-center cursor-pointer hover:z-40 focus-visible:z-40"
+                className="pointer-events-auto group absolute top-0 p-2 -m-2 min-w-[20px] min-h-[20px] flex flex-col items-center justify-center cursor-pointer hover:z-40 focus-visible:z-40"
               >
                 <span
                   className={`block rounded-full transition-all ${
@@ -603,7 +617,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             <div
               key={yr}
               style={{ left: `${pct}%` }}
-              className={`absolute -translate-x-1/2 ${yr % 2 === 1 ? 'hidden sm:flex' : 'flex'} flex-col items-center`}
+              className={`absolute -translate-x-1/2 ${isMobileAnchorYear(yr) ? 'flex' : 'hidden sm:flex'} flex-col items-center`}
             >
               <div className="w-px h-1.5 bg-[#d4a857]/40 -mt-1 mb-0.5" />
               <span className="font-mono-tech text-[10px] text-[#9aa6b5] font-medium">{yr}</span>
