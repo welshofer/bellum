@@ -10,13 +10,38 @@ import {
   invertGlobal,
   normalizeLon,
 } from '../map/projection';
+import { AnnotationColor, getAnnotationColors } from '../utils/annotations';
+import { CartographicPalette, getBattleVictorColors } from '../utils/colors';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { buildMinimapViewportSignature } from '../utils/perfUtils';
+
+export interface MinimapMarkerSnapshot {
+  sig: string;
+  battles: { wx: number; wy: number; tone: 'axis' | 'ussr' | 'allies' | 'gold' }[];
+  annotations: { wx: number; wy: number; color: AnnotationColor }[];
+  selectedPt: [number, number] | null;
+}
+
+/**
+ * Projects a world-space coordinate (including >WORLD_W unwrapped Pacific coords
+ * or negative wrapped shifts) cleanly into [0..miniW] × [0..miniH] minimap pixel space.
+ */
+export function projectWorldToMinimap(
+  wx: number,
+  wy: number,
+  miniW: number,
+  miniH: number
+): [number, number] {
+  const safeWx = Number.isFinite(wx) ? ((wx % WORLD_W) + WORLD_W) % WORLD_W : WORLD_W * 0.5;
+  const safeWy = Number.isFinite(wy) ? Math.max(0, Math.min(WORLD_H, wy)) : WORLD_H * 0.5;
+  return [(safeWx / WORLD_W) * miniW, (safeWy / WORLD_H) * miniH];
+}
 
 interface TacticalMinimapProps {
   baked: BakedGlobalAtlas;
   viewportRef: React.MutableRefObject<{ wx: number; wy: number; ww: number; wh: number }>;
   viewportNotifyRef?: React.MutableRefObject<(() => void) | null>;
+  markersRef?: React.MutableRefObject<MinimapMarkerSnapshot>;
   onNavigateToLonLat: (lon: number, lat: number) => void;
   leftSidebarOpen: boolean;
   leftPx?: number;
@@ -25,6 +50,7 @@ interface TacticalMinimapProps {
   bottomClearancePx?: number;
   presentationMode: boolean;
   mapTheme?: MapThemeId;
+  palette?: CartographicPalette;
 }
 
 const MINI_W = 176;
@@ -82,6 +108,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   baked,
   viewportRef,
   viewportNotifyRef,
+  markersRef,
   onNavigateToLonLat,
   leftSidebarOpen,
   leftPx,
@@ -90,6 +117,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   bottomClearancePx = 128,
   presentationMode,
   mapTheme = 'obsidian',
+  palette = 'classic',
 }) => {
   const [expanded, setExpanded] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -137,6 +165,8 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
     let idleTicks = 0;
     let cancelled = false;
     const theme = getMapTheme(mapTheme);
+    const victorCols = getBattleVictorColors(palette);
+    const annCols = getAnnotationColors(palette);
     const usePushSync = Boolean(viewportNotifyRef);
 
     const scheduleNext = () => {
@@ -151,19 +181,86 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
       const base = baseCanvasRef.current;
       if (canvas && base) {
         const vp = viewportRef.current;
-        const sig = `${mapTheme}|${buildMinimapViewportSignature(vp)}`;
+        const markers = markersRef?.current;
+        const sig = `${mapTheme}|${palette}|${buildMinimapViewportSignature(vp)}|${markers?.sig || ''}`;
         if (sig !== lastSig) {
           const ctx = canvas.getContext('2d');
           if (ctx) {
-            ctx.clearRect(0, 0, MINI_W * 2, MINI_H * 2);
+            const mw = MINI_W * 2;
+            const mh = MINI_H * 2;
+            ctx.clearRect(0, 0, mw, mh);
             ctx.drawImage(base, 0, 0);
 
-            const rects = computeMinimapRects(vp, MINI_W * 2, MINI_H * 2);
+            if (markers) {
+              // 1. Live active battle beacons
+              for (let i = 0; i < markers.battles.length; i++) {
+                const b = markers.battles[i];
+                const [mx, my] = projectWorldToMinimap(b.wx, b.wy, mw, mh);
+                const col =
+                  b.tone === 'axis'
+                    ? victorCols.axisFill
+                    : b.tone === 'ussr'
+                    ? victorCols.ussrFill
+                    : b.tone === 'gold'
+                    ? '#f5cc74'
+                    : victorCols.alliesFill;
+                ctx.fillStyle = col;
+                ctx.globalAlpha = 0.34;
+                ctx.beginPath();
+                ctx.arc(mx, my, 5.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                ctx.beginPath();
+                ctx.arc(mx, my, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+
+              // 2. Classroom annotation pin dots
+              for (let i = 0; i < markers.annotations.length; i++) {
+                const a = markers.annotations[i];
+                const [mx, my] = projectWorldToMinimap(a.wx, a.wy, mw, mh);
+                const c = annCols[a.color] || annCols.gold;
+                ctx.beginPath();
+                ctx.arc(mx, my, 3.0, 0, Math.PI * 2);
+                ctx.fillStyle = c.fill;
+                ctx.fill();
+                ctx.strokeStyle = '#090f17';
+                ctx.lineWidth = 1.1;
+                ctx.stroke();
+              }
+
+              // 3. Selected entity gold crosshair
+              if (markers.selectedPt) {
+                const [sx, sy] = projectWorldToMinimap(
+                  markers.selectedPt[0],
+                  markers.selectedPt[1],
+                  mw,
+                  mh
+                );
+                ctx.save();
+                ctx.strokeStyle = '#ffe082';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 5.2, 0, Math.PI * 2);
+                ctx.moveTo(sx - 9, sy);
+                ctx.lineTo(sx - 4, sy);
+                ctx.moveTo(sx + 4, sy);
+                ctx.lineTo(sx + 9, sy);
+                ctx.moveTo(sx, sy - 9);
+                ctx.lineTo(sx, sy - 4);
+                ctx.moveTo(sx, sy + 4);
+                ctx.lineTo(sx, sy + 9);
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+
+            const rects = computeMinimapRects(vp, mw, mh);
             ctx.fillStyle = theme.minimapFrameFill;
             for (const r of rects) {
               ctx.fillRect(r.x, r.y, r.w, r.h);
             }
-            const edges = buildMinimapStrokeEdges(rects, MINI_W * 2, MINI_H * 2);
+            const edges = buildMinimapStrokeEdges(rects, mw, mh);
             ctx.strokeStyle = theme.minimapFrameStroke;
             ctx.lineWidth = 2.4;
             ctx.beginPath();
@@ -217,7 +314,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
     };
-  }, [expanded, presentationMode, viewportRef, viewportNotifyRef, baked, mapTheme]);
+  }, [expanded, presentationMode, viewportRef, viewportNotifyRef, markersRef, baked, mapTheme, palette]);
 
   if (presentationMode) return null;
 

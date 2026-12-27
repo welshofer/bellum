@@ -78,6 +78,7 @@ import type { MapAnnotation } from '../src/utils/annotations';
 import { resolveBattleMarkerStyle, selectVisibleOdysseyLabels } from '../src/map/drawEntities';
 import { computeUnitChevronOffset } from '../src/map/drawUnitBadge';
 import { computeProjectedHeadingDeg } from '../src/data/units';
+import { projectWorldToMinimap } from '../src/components/TacticalMinimap';
 import { parseDateToDay } from '../src/utils/time';
 
 describe('global Miller projection & geodesics', () => {
@@ -1156,5 +1157,38 @@ describe('map geometry helpers & morph rules', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /drawPacificIslandNodes\(\{[\s\S]*?labelsEnabled:\s*ly\.labels[\s\S]*?placedLabels/);
     assert.match(mapSrc, /drawFortificationLabels\(\{[\s\S]*?placedLabels/);
+  });
+
+  it('projects wrapped world coordinates to TacticalMinimap and syncs live battle beacons, annotations, and selected crosshair (Loop 217)', () => {
+    const miniW = 352;
+    const miniH = 216;
+    // Standard center
+    const [cx, cy] = projectWorldToMinimap(WORLD_W * 0.5, WORLD_H * 0.5, miniW, miniH);
+    assert.equal(cx, miniW * 0.5);
+    assert.equal(cy, miniH * 0.5);
+
+    // Unwrapped Pacific (> WORLD_W) and negative wrapped (< 0) coordinates fold cleanly into [0, miniW]
+    const [pwX] = projectWorldToMinimap(WORLD_W + WORLD_W * 0.25, WORLD_H * 0.5, miniW, miniH);
+    assert.ok(Math.abs(pwX - miniW * 0.25) < 1e-6);
+    const [negX] = projectWorldToMinimap(-WORLD_W * 0.25, WORLD_H * 0.5, miniW, miniH);
+    assert.ok(Math.abs(negX - miniW * 0.75) < 1e-6);
+
+    // Negative control: out-of-bounds y and NaN inputs stay clamped inside minimap canvas
+    const [nanX, clampedY] = projectWorldToMinimap(Number.NaN, WORLD_H * 5, miniW, miniH);
+    assert.equal(nanX, miniW * 0.5);
+    assert.equal(clampedY, miniH);
+
+    const miniSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'),
+      'utf8'
+    );
+    assert.match(miniSrc, /markersRef\?\.current/);
+    assert.match(miniSrc, /markers\.battles\.length/);
+    assert.match(miniSrc, /markers\.annotations\.length/);
+    assert.match(miniSrc, /markers\.selectedPt/);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /markersRef=\{minimapMarkersRef\}/);
+    assert.match(mapSrc, /if \(vpChanged \|\| markersChanged\)/);
   });
 });

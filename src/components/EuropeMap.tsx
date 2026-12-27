@@ -45,7 +45,7 @@ import {
 import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
 import { buildRulerPointsKey, drawRulerOverlay } from '../map/drawRuler';
-import { drawMapAnnotations } from '../map/drawAnnotations';
+import { drawMapAnnotations, getCachedAnnotationWorldPts } from '../map/drawAnnotations';
 import {
   AnnotationColor,
   MAX_ANNOTATIONS,
@@ -94,7 +94,7 @@ import {
   formatGraticuleDegree,
   getMapTheme,
 } from '../utils/mapThemes';
-import { TacticalMinimap } from './TacticalMinimap';
+import { MinimapMarkerSnapshot, TacticalMinimap } from './TacticalMinimap';
 import {
   BLACK_PIT_END,
   BLACK_PIT_START,
@@ -252,6 +252,12 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     wh: WORLD_H,
   });
   const minimapNotifyRef = useRef<(() => void) | null>(null);
+  const minimapMarkersRef = useRef<MinimapMarkerSnapshot>({
+    sig: '',
+    battles: [],
+    annotations: [],
+    selectedPt: null,
+  });
   const lastScaleKeyRef = useRef<string>('');
   const pointerInsideRef = useRef<boolean>(false);
   const lastHoverPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -841,7 +847,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
       let frameHasAnimations = false;
 
-      // Sync live viewport bounds for TacticalMinimap & dynamic Latitude-Accurate Scale Bar (zero React renders!)
+      // Sync live viewport bounds & tactical minimap beacons (zero React re-renders!)
       const vpWx = -t.x / k;
       const vpWy = -t.y / k;
       const vpWw = sz.width / k;
@@ -856,6 +862,86 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         viewportBoxRef.current.wy = vpWy;
         viewportBoxRef.current.ww = vpWw;
         viewportBoxRef.current.wh = vpWh;
+      }
+
+      // Compute lightweight minimap marker snapshot (active battles, annotations, selected entity crosshair)
+      let selectedMiniPt: [number, number] | null = null;
+      let selMiniKey = '';
+      if (sel) {
+        if (sel.kind === 'battle') {
+          selectedMiniPt = projectGlobal(sel.data.lon, sel.data.lat);
+          selMiniKey = `b:${sel.data.id}`;
+        } else if (sel.kind === 'country') {
+          selectedMiniPt = projectGlobal(sel.data.labelCoords[0], sel.data.labelCoords[1]);
+          selMiniKey = `c:${sel.data.id}`;
+        } else if (sel.kind === 'unit') {
+          const su = sampleUnitAtDay(sel.data, day);
+          if (su) {
+            selectedMiniPt = projectGlobal(su.lon, su.lat);
+            selMiniKey = `u:${sel.data.id}:${Math.round(selectedMiniPt[0])},${Math.round(selectedMiniPt[1])}`;
+          }
+        } else if (sel.kind === 'island') {
+          selectedMiniPt = projectGlobal(sel.data.lon, sel.data.lat);
+          selMiniKey = `i:${sel.data.id}`;
+        } else if (sel.kind === 'landmark') {
+          selectedMiniPt = projectGlobal(sel.data.lon, sel.data.lat);
+          selMiniKey = `l:${sel.data.id}`;
+        } else if (sel.kind === 'fortification') {
+          const mid = sel.data.coordinates[Math.floor(sel.data.coordinates.length / 2)];
+          if (mid) {
+            selectedMiniPt = projectGlobal(mid[0], mid[1]);
+            selMiniKey = `f:${sel.data.id}`;
+          }
+        } else if (sel.kind === 'postwar_zone') {
+          selectedMiniPt = projectGlobal(sel.data.labelCoords[0], sel.data.labelCoords[1]);
+          selMiniKey = `z:${sel.data.id}`;
+        } else if (sel.kind === 'air') {
+          const tgt = sel.data.targets[0]?.coords || sel.data.origin;
+          selectedMiniPt = projectGlobal(tgt[0], tgt[1]);
+          selMiniKey = `a:${sel.data.id}`;
+        } else if (sel.kind === 'naval') {
+          const mid = sel.data.coordinates[Math.floor(sel.data.coordinates.length / 2)];
+          if (mid) {
+            selectedMiniPt = projectGlobal(mid[0], mid[1]);
+            selMiniKey = `n:${sel.data.id}`;
+          }
+        }
+      }
+      const nextMarkerSig = `${Math.floor(day)}|${ly.battles ? 1 : 0}|${selMiniKey}|${stateRef.current.annotationsSignature}`;
+      const markersChanged = minimapMarkersRef.current.sig !== nextMarkerSig;
+      if (markersChanged) {
+        const battles: MinimapMarkerSnapshot['battles'] = [];
+        if (ly.battles) {
+          for (let bi = 0; bi < bk.battles.length; bi++) {
+            const item = bk.battles[bi];
+            if (day >= item.startDay - 4 && day <= item.endDay + 12) {
+              const ev = item.battle;
+              const tone: 'axis' | 'ussr' | 'allies' | 'gold' =
+                ev.type === 'atomic' || ev.type === 'political' || ev.victor === 'contested'
+                  ? 'gold'
+                  : ev.victor === 'axis'
+                  ? 'axis'
+                  : ev.victor === 'ussr'
+                  ? 'ussr'
+                  : 'allies';
+              battles.push({ wx: item.pt[0], wy: item.pt[1], tone });
+            }
+          }
+        }
+        const annList = stateRef.current.annotations;
+        const annPts = getCachedAnnotationWorldPts(annList);
+        const miniAnns: MinimapMarkerSnapshot['annotations'] = new Array(annList.length);
+        for (let ai = 0; ai < annList.length; ai++) {
+          miniAnns[ai] = { wx: annPts[ai][0], wy: annPts[ai][1], color: annList[ai].color };
+        }
+        minimapMarkersRef.current = {
+          sig: nextMarkerSig,
+          battles,
+          annotations: miniAnns,
+          selectedPt: selectedMiniPt,
+        };
+      }
+      if (vpChanged || markersChanged) {
         minimapNotifyRef.current?.();
       }
 
@@ -3297,6 +3383,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         baked={baked}
         viewportRef={viewportBoxRef}
         viewportNotifyRef={minimapNotifyRef}
+        markersRef={minimapMarkersRef}
         onNavigateToLonLat={handlePanToLonLat}
         leftSidebarOpen={leftPanelVisible && !presentationMode}
         leftPx={chromeLayout.minimapLeftPx}
@@ -3305,6 +3392,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         bottomClearancePx={bottomClearancePx}
         presentationMode={presentationMode}
         mapTheme={mapTheme}
+        palette={palette}
       />
 
       {/* Dynamic Cartographic Scale Bar, Compass Rose & Cursor Lat/Lon Readout */}
