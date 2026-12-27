@@ -2193,6 +2193,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             day,
             animSec,
             palette: activePalette,
+            factionSpotlight: stateRef.current.factionSpotlight,
             overlayTileShifts,
             toScreenShift,
             onScreen,

@@ -6,7 +6,7 @@ import {
   getFactionColors,
   getIslandNodeColors,
 } from '../utils/colors';
-import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
+import { FactionSpotlight, getBattleSpotlightAlpha, getSpotlightAlpha } from '../utils/factionFilter';
 import { BakedGlobalAtlas } from './bakedAtlas';
 import { HitTarget } from './drawOverlays';
 import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
@@ -318,6 +318,7 @@ export interface DrawBattlesParams {
   day: number;
   animSec: number;
   palette?: CartographicPalette;
+  factionSpotlight?: FactionSpotlight;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -441,6 +442,7 @@ export function drawBattleMarkers({
   day,
   animSec,
   palette = 'classic',
+  factionSpotlight = 'all',
   overlayTileShifts,
   toScreenShift,
   onScreen,
@@ -455,6 +457,7 @@ export function drawBattleMarkers({
     sp: [number, number];
     active: boolean;
     isSelected: boolean;
+    spotAlpha: number;
     zTier: 0 | 1 | 2;
   }[] = [];
 
@@ -465,24 +468,27 @@ export function drawBattleMarkers({
 
     const ev = item.battle;
     const isSelected = selected?.kind === 'battle' && selected.data.id === ev.id;
-    const zTier: 0 | 1 | 2 = isSelected ? 2 : active ? 1 : 0;
+    const spotAlpha = getBattleSpotlightAlpha(ev, factionSpotlight, isSelected, day);
+    const zTier: 0 | 1 | 2 = isSelected ? 2 : active && spotAlpha >= 0.5 ? 1 : 0;
 
     for (const shift of overlayTileShifts) {
       const sp = toScreenShift(item.pt, shift);
       if (!onScreen(sp[0], sp[1], 30)) continue;
-      drawList.push({ ev, sp, active, isSelected, zTier });
+      drawList.push({ ev, sp, active, isSelected, spotAlpha, zTier });
     }
   }
 
-  // Sort strictly by zTier (recent -> active -> selected), then importance ascending so Tier-3 sits on top
+  // Sort strictly by zTier (recent/dimmed -> active spotlight -> selected), then importance ascending so Tier-3 sits on top
   drawList.sort((a, b) => a.zTier - b.zTier || a.ev.importance - b.ev.importance);
 
-  // Pre-select non-overlapping active battle label pills (selected first, then Tier-3 turning points)
+  // Pre-select non-overlapping active battle label pills (selected first, then Tier-3 turning points matching spotlight)
   const placedBattlePills: ScreenLabelBox[] = placedLabels ?? [];
   const showPill = new Array<boolean>(drawList.length).fill(false);
   const pillOrder: number[] = [];
   for (let i = drawList.length - 1; i >= 0; i--) {
-    if (drawList[i].active) pillOrder.push(i);
+    if (drawList[i].active && (drawList[i].isSelected || drawList[i].spotAlpha >= 0.5)) {
+      pillOrder.push(i);
+    }
   }
   ctx.font = '700 9.5px "Inter", sans-serif';
   for (let pi = 0; pi < pillOrder.length; pi++) {
@@ -504,15 +510,17 @@ export function drawBattleMarkers({
   }
 
   for (let idx = 0; idx < drawList.length; idx++) {
-    const { ev, sp, active, isSelected } = drawList[idx];
+    const { ev, sp, active, isSelected, spotAlpha } = drawList[idx];
     const isAtomic = ev.type === 'atomic';
     const style = resolveBattleMarkerStyle(ev, victorCols);
+    const inSpotlight = isSelected || spotAlpha >= 0.5;
 
     ctx.save();
-    ctx.globalAlpha = active || isSelected ? 1 : 0.42;
+    const baseAlpha = active || isSelected ? 1 : 0.42;
+    ctx.globalAlpha = isSelected ? 1 : baseAlpha * spotAlpha;
     ctx.translate(sp[0], sp[1]);
 
-    if (active) {
+    if (active && inSpotlight) {
       drewAnimated = true;
       const auraR = ev.importance === 3 ? 20 : 14;
       const auraSprite = getBattleAuraSprite(style.aura, auraR);
