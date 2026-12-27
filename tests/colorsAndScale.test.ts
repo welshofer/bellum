@@ -16,7 +16,7 @@ import {
   getTelemetryPaletteColors,
 } from '../src/utils/colors';
 import { getAnnotationColors } from '../src/utils/annotations';
-import { resolveBattleMarkerStyle } from '../src/map/drawEntities';
+import { resolveBattleMarkerStyle, traceBattleMarkerShape } from '../src/map/drawEntities';
 import { getMapTheme } from '../src/utils/mapThemes';
 import { chooseScaleBar, kmPerWorldPxAtLat } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
@@ -376,5 +376,43 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     const lumBg = 0.2126 * toLin(0xb8) + 0.7152 * toLin(0x4f) + 0.0722 * toLin(0x00);
     const pillContrast = (1.0 + 0.05) / (lumBg + 0.05);
     assert.ok(pillContrast >= 4.5, `Expected colorblind Ghost pill contrast >= 4.5:1, got ${pillContrast.toFixed(2)}`);
+  });
+
+  it('renders political summits as 45-degree diplomatic diamonds with inner trim and battle elevation shadows (Loop 211)', () => {
+    const capturePoints = (type: 'political' | 'land', r: number) => {
+      const pts: [number, number][] = [];
+      let closed = false;
+      const mockCtx = {
+        beginPath: () => {},
+        moveTo: (x: number, y: number) => pts.push([x, y]),
+        lineTo: (x: number, y: number) => pts.push([x, y]),
+        closePath: () => {
+          closed = true;
+        },
+      };
+      traceBattleMarkerShape(mockCtx, type, r);
+      return { pts, closed };
+    };
+
+    const diamond = capturePoints('political', 10);
+    assert.equal(diamond.closed, true);
+    assert.equal(diamond.pts.length, 4, 'Political diamond must have 4 rotated vertices');
+    const d = 10 * 1.18;
+    assert.deepEqual(diamond.pts, [
+      [0, -d],
+      [d, 0],
+      [0, d],
+      [-d, 0],
+    ]);
+
+    // Negative control: combat battles trace a 16-vertex starburst
+    const starburst = capturePoints('land', 10);
+    assert.equal(starburst.closed, true);
+    assert.equal(starburst.pts.length, 16);
+
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+    assert.doesNotMatch(src, /ctx\.rect\(-r \* 0\.85/, 'Political summits must not fall back to axis-aligned squares');
+    assert.match(src, /rgba\(5, 9, 15, 0\.55\)/);
+    assert.match(src, /const innerD = r \* 0\.52;/);
   });
 });
