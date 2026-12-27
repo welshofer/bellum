@@ -12,6 +12,7 @@ import {
 import { MILITARY_UNITS } from '../src/data/units';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
 import { POSTWAR_ZONES } from '../src/data/frontlines';
+import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 import {
   getPostWarZoneHistoryNote,
   resolveIslandCta,
@@ -25,6 +26,7 @@ import {
   getRelatedBattlesForCountry,
   getRelatedBattlesForFortification,
   getRelatedBattlesForIsland,
+  getRelatedBattlesForLandmark,
   getRelatedBattlesForNavalRoute,
   getRelatedBattlesForPostWarZone,
   getRelatedBattlesForUnit,
@@ -306,5 +308,48 @@ describe('historical entity cross-link relations', () => {
     // Negative controls: strict neutrals remain free of false-positive radius pulls
     assert.equal(getRelatedBattlesForCountry(COUNTRIES.find((c) => c.id === '756')!, 5).length, 0);
     assert.equal(getRelatedBattlesForCountry(COUNTRIES.find((c) => c.id === '792')!, 5).length, 0);
+  });
+
+  it('eliminates dead-end islands, forts, landmarks, air ops, and naval routes with air corridor matching (Loop 242)', () => {
+    for (const isl of PACIFIC_ISLAND_NODES) {
+      assert.ok(getRelatedBattlesForIsland(isl).length >= 1, `Dead-end island: ${isl.id}`);
+    }
+    for (const fort of FORTIFICATIONS) {
+      assert.ok(getRelatedBattlesForFortification(fort).length >= 1, `Dead-end fortification: ${fort.id}`);
+    }
+    for (const lm of TACTICAL_LANDMARKS) {
+      assert.ok(getRelatedBattlesForLandmark(lm).length >= 1, `Dead-end landmark: ${lm.id}`);
+    }
+    for (const airOp of AIR_OPERATIONS) {
+      assert.ok(getRelatedBattlesForAirOp(airOp).length >= 1, `Dead-end air operation: ${airOp.id}`);
+    }
+    for (const route of NAVAL_ROUTES) {
+      assert.ok(getRelatedBattlesForNavalRoute(route).length >= 1, `Dead-end naval route: ${route.id}`);
+    }
+
+    // Torch trans-Atlantic route explicitly connects to ev-torch
+    const torchRoute = NAVAL_ROUTES.find((n) => n.id === 'naval-us-torch-crossing')!;
+    assert.ok(
+      getRelatedBattlesForNavalRoute(torchRoute).some((l) => l.id === 'b:ev-torch'),
+      'Expected naval-us-torch-crossing to link to ev-torch'
+    );
+
+    // Air-op corridor matches mid-route battles along origin->target legs (B-29 Tinian -> Tokyo passes right over Iwo Jima!)
+    const b29Op = AIR_OPERATIONS.find((a) => a.id === 'air-b29-japan')!;
+    assert.ok(
+      getRelatedBattlesForAirOp(b29Op, 8).some((l) => l.id === 'b:ev-iwo-jima'),
+      'Expected B-29 Tinian->Tokyo corridor to match mid-route ev-iwo-jima'
+    );
+
+    // Negative control: synthetic out-of-era air op flying directly over Berlin in 1932 matches 0 Berlin 1945 battles
+    const outOfEraAir = {
+      ...b29Op,
+      id: 'test-1932-air',
+      startDate: '1932-01-01',
+      endDate: '1932-01-10',
+      origin: [0, 52] as [number, number],
+      targets: [{ name: 'Berlin', coords: [13.4, 52.52] as [number, number] }],
+    };
+    assert.equal(getRelatedBattlesForAirOp(outOfEraAir).length, 0);
   });
 });
