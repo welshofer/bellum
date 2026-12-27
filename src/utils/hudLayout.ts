@@ -176,8 +176,11 @@ export function computeMapChromeLayout(input: MapChromeLayoutInput): MapChromeLa
   const safeW =
     Number.isFinite(input.viewportWidth) && input.viewportWidth > 0 ? input.viewportWidth : 1280;
   const isDesktopHud = safeW >= 1024;
-  const effectiveLeft = isDesktopHud && input.leftPanelVisible && !input.presentationMode;
-  const effectiveRight = isDesktopHud && input.rightPanelVisible;
+  // On tablets (640-1023px), reconcileSidebarsForWidth guarantees only one drawer is open at a time,
+  // leaving >=360px of unobstructed map canvas; shift edge chrome clear of that open drawer.
+  const isTabletOrDesktopHud = safeW >= 640;
+  const effectiveLeft = isTabletOrDesktopHud && input.leftPanelVisible && !input.presentationMode;
+  const effectiveRight = isTabletOrDesktopHud && input.rightPanelVisible;
 
   const baseBottom =
     Number.isFinite(input.bottomClearancePx) && input.bottomClearancePx > 0

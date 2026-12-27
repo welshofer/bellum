@@ -358,7 +358,7 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   return (
     <div
       style={{ left: leftStyle, bottom: `${bottomPx}px` }}
-      className="no-print hidden md:block absolute z-20 transition-all duration-200"
+      className="no-print hidden md:block absolute z-20 transition-[left,right] duration-200"
     >
       {expanded ? (
         <div className="war-panel rounded-xl overflow-hidden border border-[#d4a857]/30 shadow-xl">

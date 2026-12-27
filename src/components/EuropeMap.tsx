@@ -3467,7 +3467,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             bottom: `${chromeLayout.controlsBottomPx}px`,
             right: `${chromeLayout.scaleBarRightPx}px`,
           }}
-          className="no-print hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-all duration-200"
+          className="no-print hidden sm:flex items-center gap-3 pointer-events-none absolute z-20 rounded-lg border border-white/10 bg-[#0b121c]/82 backdrop-blur-md px-2.5 py-1.5 transition-[left,right] duration-200"
         >
           <svg
             width="18"
@@ -3511,7 +3511,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           bottom: `${chromeLayout.controlsBottomPx}px`,
           right: `${chromeLayout.zoomRightPx}px`,
         }}
-        className="no-print absolute z-20 flex flex-col gap-1.5 transition-all duration-200"
+        className="no-print absolute z-20 flex flex-col gap-1.5 transition-[left,right] duration-200"
       >
         {onToggleAnnotate && (
           <button
