@@ -879,7 +879,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1941-05-23', lon: -14.5, lat: 67.2, status: 'moving', note: 'Steams north of Iceland through Norwegian Sea fog toward Denmark Strait' },
       { date: '1941-05-24', lon: -27.8, lat: 63.3, status: 'attacking', note: 'BATTLE OF DENMARK STRAIT! Sinks HMS Hood in 8 minutes!' },
       { date: '1941-05-26', lon: -19.5, lat: 50.0, status: 'retreating', note: 'Rudder jammed by HMS Ark Royal Swordfish biplane torpedo!' },
-      { date: '1941-05-27', lon: -16.2, lat: 48.17, status: 'surrendered', note: 'SUNK by HMS King George V, Rodney & Dorsetshire!' },
+      { date: '1941-05-27', lon: -16.2, lat: 48.17, status: 'sunk', note: 'SUNK by HMS King George V, Rodney & Dorsetshire!' },
     ],
   },
   {
@@ -900,7 +900,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1942-01-16', lon: 10.3, lat: 63.5, status: 'defending', note: 'Trondheim Fjord' },
       { date: '1942-07-05', lon: 23.0, lat: 70.0, status: 'attacking', note: 'Brief sortie triggers panic & scattering of Convoy PQ-17!' },
       { date: '1943-09-22', lon: 23.05, lat: 69.95, status: 'defending', note: 'Damaged by British X-Craft midget submarines in Kaafjord' },
-      { date: '1944-11-12', lon: 18.8, lat: 69.65, status: 'surrendered', note: 'CAPSIZED at Tromsø by RAF Lancaster 12,000-lb Tallboy bombs!' },
+      { date: '1944-11-12', lon: 18.8, lat: 69.65, status: 'sunk', note: 'CAPSIZED at Tromsø by RAF Lancaster 12,000-lb Tallboy bombs!' },
     ],
   },
   {
@@ -921,7 +921,7 @@ const EUROPEAN_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1941-03-22', lon: -4.49, lat: 48.39, status: 'staging', note: 'Based in Brest, France under RAF bombardment' },
       { date: '1942-02-12', lon: 1.5, lat: 50.9, status: 'moving', note: 'THE CHANNEL DASH! Races right past Dover cliffs to Germany!' },
       { date: '1943-03-20', lon: 23.5, lat: 70.1, status: 'staging', note: 'Based in northern Norway to hunt Arctic convoys' },
-      { date: '1943-12-26', lon: 28.25, lat: 72.27, status: 'surrendered', note: 'SUNK at Battle of North Cape by HMS Duke of York!' },
+      { date: '1943-12-26', lon: 28.25, lat: 72.27, status: 'sunk', note: 'SUNK at Battle of North Cape by HMS Duke of York!' },
     ],
   },
   {

@@ -343,7 +343,7 @@ export const GLOBAL_MILITARY_UNITS: MilitaryUnit[] = [
       { date: '1943-02-01', lon: 151.8, lat: 7.4, status: 'staging', note: 'Truk Lagoon ("Gibraltar of the Pacific")' },
       { date: '1944-06-19', lon: 138.0, lat: 14.5, status: 'attacking', note: 'Battle of the Philippine Sea ("Great Marianas Turkey Shoot")' },
       { date: '1944-10-25', lon: 126.0, lat: 12.0, status: 'attacking', note: 'BATTLE OF LEYTE GULF — Largest naval battle in history!' },
-      { date: '1945-04-07', lon: 128.07, lat: 30.72, status: 'surrendered', note: 'SUNK by U.S. Task Force 58 carrier bombers en route to Okinawa!' },
+      { date: '1945-04-07', lon: 128.07, lat: 30.72, status: 'sunk', note: 'SUNK by U.S. Task Force 58 carrier bombers en route to Okinawa!' },
     ],
   },
   {
@@ -428,7 +428,7 @@ export const GLOBAL_MILITARY_UNITS: MilitaryUnit[] = [
     name: 'U.S. Pacific Submarine Force ("The Silent Service")',
     shortCode: 'US SUBS',
     faction: 'usa',
-    branch: 'uboat',
+    branch: 'submarine',
     echelon: 'SUB',
     commander: 'Rear Adm. Robert English -> Vice Adm. Charles Lockwood (from Feb 1943)',
     strength: '~2% of U.S. Navy personnel — sank 55% of all Japanese ships!',

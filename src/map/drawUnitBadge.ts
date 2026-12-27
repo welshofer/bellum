@@ -195,7 +195,7 @@ export function drawMilitaryUnitBadge({
     ctx.lineTo(7, 5);
     ctx.closePath();
     ctx.fill();
-  } else if (br === 'uboat') {
+  } else if (br === 'uboat' || br === 'submarine') {
     ctx.beginPath();
     ctx.ellipse(0, 2, 9.5, 3, 0, 0, Math.PI * 2);
     ctx.fill();

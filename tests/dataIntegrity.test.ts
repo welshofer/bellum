@@ -1000,4 +1000,38 @@ describe('historical dataset integrity', () => {
     assert.equal(getCountryById('548')?.id, '540');
     assert.equal(getCountryById('728')?.id, '818');
   });
+
+  it('uses submarine branch for U.S. Pacific Submarines and sunk status for sunken warships (Loop 234)', () => {
+    const usSubs = MILITARY_UNITS.find((u) => u.id === 'us-pacific-subs')!;
+    const gerSubs = MILITARY_UNITS.find((u) => u.id === 'ger-uboat-pack-1')!;
+    assert.equal(usSubs.branch, 'submarine');
+    // Negative control: German U-boat wolfpacks keep branch 'uboat'
+    assert.equal(gerSubs.branch, 'uboat');
+
+    const sunkChecks: [string, string][] = [
+      ['ger-bismarck', '1941-05-27'],
+      ['ger-tirpitz', '1944-11-12'],
+      ['ger-scharnhorst', '1943-12-26'],
+      ['jpn-yamato-fleet', '1945-04-07'],
+    ];
+    for (const [id, date] of sunkChecks) {
+      const unit = MILITARY_UNITS.find((u) => u.id === id)!;
+      const sample = sampleUnitAtDay(unit, parseDateToDay(date));
+      assert.equal(sample?.status, 'sunk', `${id} on ${date} must have status 'sunk'`);
+    }
+    // Negative control: land armies that surrendered retain 'surrendered'
+    const sixthArmy = MILITARY_UNITS.find((u) => u.id === 'ger-6-army')!;
+    assert.equal(sampleUnitAtDay(sixthArmy, parseDateToDay('1943-02-02'))?.status, 'surrendered');
+
+    // Verify badge, sidebar filter, map layer, and relations all handle 'submarine'
+    for (const relPath of [
+      'src/map/drawUnitBadge.ts',
+      'src/components/ClassroomSidebar.tsx',
+      'src/components/EuropeMap.tsx',
+      'src/utils/relations.ts',
+    ]) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
+      assert.match(src, /'submarine'/, `${relPath} must support UnitBranch 'submarine'`);
+    }
+  });
 });

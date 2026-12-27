@@ -528,7 +528,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 {sampled && (
                   <div className="flex justify-between gap-2 pt-1 border-t border-white/10">
                     <span className="text-[#8895a6]">Current Posture:</span>
-                    <span className="font-mono-tech text-[11px] font-semibold uppercase text-[#ffd375]">
+                    <span
+                      className={`font-mono-tech text-[11px] font-semibold uppercase ${
+                        sampled.status === 'sunk' ? 'text-[#ff8587]' : 'text-[#ffd375]'
+                      }`}
+                    >
                       {sampled.status.replace('_', ' ')}
                     </span>
                   </div>
@@ -637,7 +641,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                                   </span>
                                 )}
                               </span>
-                              <span className="font-mono-tech text-[10px] uppercase text-[#9eb0c4]">
+                              <span
+                                className={`font-mono-tech text-[10px] uppercase ${
+                                  wp.status === 'sunk' ? 'text-[#ff8587] font-semibold' : 'text-[#9eb0c4]'
+                                }`}
+                              >
                                 {wp.status.replace('_', ' ')}
                               </span>
                             </div>

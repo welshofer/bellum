@@ -144,6 +144,7 @@ const WIDE_RANGE_BRANCHES: ReadonlySet<UnitBranch> = new Set([
   'battleship',
   'naval_fleet',
   'uboat',
+  'submarine',
   'convoy',
   'troopship',
   'bomber',
