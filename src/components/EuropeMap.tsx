@@ -54,7 +54,15 @@ import {
   getAnnotationColors,
   updateAnnotationDetails,
 } from '../utils/annotations';
-import { HitTarget, drawFortificationLabels, drawWorldMilitaryOverlays } from '../map/drawOverlays';
+import {
+  HitTarget,
+  PriorityBattlePillSpec,
+  PriorityPinLabelSpec,
+  buildPriorityReservedLabelBoxes,
+  drawFortificationLabels,
+  drawWorldMilitaryOverlays,
+} from '../map/drawOverlays';
+export { buildPriorityReservedLabelBoxes };
 const MAX_RULER_POINTS = 25;
 import { computeMapChromeLayout } from '../utils/hudLayout';
 import {
@@ -1624,6 +1632,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           showAxisPeak: stateRef.current.showAxisPeak,
           ghostBenchmark: stateRef.current.ghostBenchmark,
           palette: activePalette,
+          mapTheme: activeTheme,
           factionSpotlight: stateRef.current.factionSpotlight,
           blackPitPattern: patternsRef.current.blackPit || null,
           toScreenShift,
@@ -1640,16 +1649,47 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Priority 1: Precompute visible active Battle anchors so Cities & Units avoid overlapping them!
+      // Priority 1: Precompute visible active Battle anchors & reserved battle/pin pill boxes
+      // so lower-priority City/Zone/Fort labels never suppress turning-point battle callouts or classroom pins!
       const activeBattleAnchors: { x: number; y: number; r: number; id: string }[] = [];
+      const priorityBattleSpecs: PriorityBattlePillSpec[] = [];
       if (ly.battles) {
+        const battlePillPx = Number((9.5 * themeSpec.labelFontScale).toFixed(1));
+        ctx.font = `700 ${battlePillPx}px "Inter", sans-serif`;
         for (const item of bk.battles) {
           const active = day >= item.startDay - 4 && day <= item.endDay + 12;
           if (!active) continue;
+          const isBattleSel = sel?.kind === 'battle' && sel.data.id === item.battle.id;
           for (const shift of overlayTileShifts) {
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
             activeBattleAnchors.push({ x: sp[0], y: sp[1], r: item.battle.importance === 3 ? 34 : 28, id: item.battle.id });
+            if (isBattleSel || item.battle.importance >= 2) {
+              priorityBattleSpecs.push({
+                x: sp[0],
+                y: sp[1],
+                importance: item.battle.importance,
+                textWidth: measureCached(ctx, item.battle.shortName),
+                selected: isBattleSel,
+              });
+            }
+          }
+        }
+      }
+
+      const priorityPinSpecs: PriorityPinLabelSpec[] = [];
+      if (stateRef.current.annotations.length > 0) {
+        const pinPx = Number((10.5 * themeSpec.labelFontScale).toFixed(1));
+        ctx.font = `600 ${pinPx}px "IBM Plex Mono", monospace`;
+        const pinWorldPts = getCachedAnnotationWorldPts(stateRef.current.annotations);
+        for (let pi = 0; pi < stateRef.current.annotations.length; pi++) {
+          const pin = stateRef.current.annotations[pi];
+          const wpt = pinWorldPts[pi];
+          const tw = measureCached(ctx, pin.label);
+          for (const shift of overlayTileShifts) {
+            const sp = toScreenShift(wpt, shift);
+            if (!onScreen(sp[0], sp[1], 120)) continue;
+            priorityPinSpecs.push({ x: sp[0], y: sp[1], textWidth: tw });
           }
         }
       }
@@ -1657,6 +1697,14 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       // Unified Frame-Level Screen-Space Label Deconfliction Registry
       // Shared across cities, zones, regional labels, Black Pit, UK sites, landmarks, battles, ruler & annotations
       const placedLabels: ScreenLabelBox[] = [];
+      const reservedPriority = buildPriorityReservedLabelBoxes(
+        priorityBattleSpecs,
+        priorityPinSpecs,
+        themeSpec.labelFontScale
+      );
+      if (reservedPriority.boxes.length > 0) {
+        placedLabels.push(...reservedPriority.boxes);
+      }
 
       if (ly.labels) {
         // Oceans (iterate overlayTileShifts so unwrapped Pacific labels such as South Pacific >180° always appear)
@@ -1673,18 +1721,30 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           }
         }
 
-        // Terrain
+        // Terrain (with crisp theme halo casing so occupation hatching never washes out terrain names)
         if (ly.geography && k >= 1.5) {
-          ctx.font = `italic 600 9.5px "Inter", sans-serif`;
-          ctx.fillStyle = 'rgba(218, 206, 176, 0.56)';
+          const terrainPx = Number((9.5 * themeSpec.labelFontScale).toFixed(1));
+          ctx.save();
+          ctx.font = `italic 600 ${terrainPx}px "Inter", sans-serif`;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = themeSpec.cityHalo;
+          ctx.lineWidth = Number((3.2 * themeSpec.labelFontScale).toFixed(2));
+          ctx.fillStyle =
+            activeTheme === 'projector'
+              ? 'rgba(245, 250, 255, 0.88)'
+              : activeTheme === 'parchment'
+              ? 'rgba(250, 238, 206, 0.84)'
+              : 'rgba(232, 220, 192, 0.72)';
           for (const shift of tileShifts) {
             for (const item of bk.terrains) {
               if (item.tz.name === 'ARDENNES' && k < 3.0) continue;
               const sp = toScreenShift(item.pt, shift);
               if (!onScreen(sp[0], sp[1])) continue;
+              ctx.strokeText(item.tz.name, sp[0], sp[1]);
               ctx.fillText(item.tz.name, sp[0], sp[1]);
             }
           }
+          ctx.restore();
         }
 
         // Cities & Four-Power Pies (Tier-1 -> Tier-2) registered into shared frame-level placedLabels
@@ -1797,16 +1857,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               if (!txt) continue;
               const sp = toScreenShift(pz.labelPt, shift);
               if (!onScreen(sp[0], sp[1])) continue;
-              ctx.font = pz.isAustria
-                ? '700 8px "IBM Plex Mono", monospace'
-                : '700 9.5px "IBM Plex Mono", monospace';
+              const zonePx = Number(((pz.isAustria ? 8 : 9.5) * themeSpec.labelFontScale).toFixed(1));
+              ctx.font = `700 ${zonePx}px "IBM Plex Mono", monospace`;
               const tw = measureCached(ctx, txt);
-              const lh = pz.isAustria ? 9 : 11;
+              const lh = Math.round((pz.isAustria ? 9 : 11) * themeSpec.labelFontScale);
               const zoneBox: ScreenLabelBox = { x: sp[0] - tw * 0.5, y: sp[1] - lh * 0.5, w: tw, h: lh };
               if (!tryPlaceScreenLabelBox(zoneBox, placedLabels, 2)) continue;
-              ctx.fillStyle = 'rgba(0,0,0,0.82)';
+              ctx.fillStyle = themeSpec.cityHalo;
               ctx.fillText(txt, sp[0] + 1, sp[1] + 1);
-              ctx.fillStyle = '#ffffff';
+              ctx.fillStyle = themeSpec.cityPrimary;
               ctx.fillText(txt, sp[0], sp[1]);
             }
           }
@@ -1816,11 +1875,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           if (intDay >= KOREA_SPLIT_DAY && ly.frontlines && k >= 1.5) {
             const kp = toScreenShift(bk.korea38LabelPt, shift);
             if (onScreen(kp[0], kp[1])) {
-              ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+              const k38Px = Number((8.5 * themeSpec.labelFontScale).toFixed(1));
+              ctx.font = `700 ${k38Px}px "IBM Plex Mono", monospace`;
               const tw = measureCached(ctx, '38TH PARALLEL');
-              if (tryPlaceScreenLabelBox({ x: kp[0] + 4, y: kp[1] - 5, w: tw, h: 10 }, placedLabels, 2)) {
+              const k38H = Math.round(10 * themeSpec.labelFontScale);
+              if (tryPlaceScreenLabelBox({ x: kp[0] + 4, y: kp[1] - k38H * 0.5, w: tw, h: k38H }, placedLabels, 2)) {
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'middle';
+                ctx.fillStyle = themeSpec.cityHalo;
+                ctx.fillText('38TH PARALLEL', kp[0] + 5, kp[1] + 1);
                 ctx.fillStyle = labelOverlayAccents.korea38Label;
                 ctx.fillText('38TH PARALLEL', kp[0] + 4, kp[1]);
               }
@@ -1831,11 +1894,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           if (ly.political && isDayInInclusiveRange(day, VICHY_START, VICHY_END) && k >= 1.8) {
             const vp = toScreenShift(bk.vichyLabelPt, shift);
             if (onScreen(vp[0], vp[1])) {
-              ctx.font = '700 9.5px "Cinzel", serif';
+              const vichyPx = Number((9.5 * themeSpec.labelFontScale).toFixed(1));
+              ctx.font = `700 ${vichyPx}px "Cinzel", serif`;
               const tw = measureCached(ctx, 'VICHY FRANCE');
-              if (tryPlaceScreenLabelBox({ x: vp[0] - tw * 0.5, y: vp[1] - 5.5, w: tw, h: 11 }, placedLabels, 2)) {
+              const vichyH = Math.round(11 * themeSpec.labelFontScale);
+              if (tryPlaceScreenLabelBox({ x: vp[0] - tw * 0.5, y: vp[1] - vichyH * 0.5, w: tw, h: vichyH }, placedLabels, 2)) {
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
+                ctx.fillStyle = themeSpec.cityHalo;
+                ctx.fillText('VICHY FRANCE', vp[0] + 1, vp[1] + 1);
                 ctx.fillStyle = '#edd2f0';
                 ctx.fillText('VICHY FRANCE', vp[0], vp[1]);
               }
@@ -1848,18 +1915,25 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             if (onScreen(bp[0], bp[1])) {
               const titleTxt = 'MID-ATLANTIC "BLACK PIT"';
               const subTxt = 'U-Boat Air Gap (Closed May 1943)';
-              ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+              const bpTitlePx = Number((9.5 * themeSpec.labelFontScale).toFixed(1));
+              const bpSubPx = Number((8 * themeSpec.labelFontScale).toFixed(1));
+              ctx.font = `700 ${bpTitlePx}px "IBM Plex Mono", monospace`;
               const titleW = measureCached(ctx, titleTxt);
-              ctx.font = '500 8px "Inter", sans-serif';
+              ctx.font = `500 ${bpSubPx}px "Inter", sans-serif`;
               const subW = measureCached(ctx, subTxt);
               const bw = Math.max(titleW, subW);
-              const bpBox: ScreenLabelBox = { x: bp[0] - bw * 0.5, y: bp[1] - 10, w: bw, h: 22 };
+              const bpBox: ScreenLabelBox = {
+                x: bp[0] - bw * 0.5,
+                y: bp[1] - 10,
+                w: bw,
+                h: Math.round(22 * themeSpec.labelFontScale),
+              };
               if (tryPlaceScreenLabelBox(bpBox, placedLabels, 2)) {
                 ctx.textAlign = 'center';
-                ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+                ctx.font = `700 ${bpTitlePx}px "IBM Plex Mono", monospace`;
                 ctx.fillStyle = labelOverlayAccents.blackPitLabel;
                 ctx.fillText(titleTxt, bp[0], bp[1] - 4);
-                ctx.font = '500 8px "Inter", sans-serif';
+                ctx.font = `500 ${bpSubPx}px "Inter", sans-serif`;
                 ctx.fillStyle = labelOverlayAccents.blackPitSubLabel;
                 ctx.fillText(subTxt, bp[0], bp[1] + 7);
               }
@@ -1868,9 +1942,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
           // D-Day 5 Beaches Labels (fanned across 2 rows with angled leader ticks so all 5 stay legible)
           if (isDayInInclusiveRange(day, DDAY_START, DDAY_END) && k >= 4.2) {
+            const beachPx = Number((8.5 * themeSpec.labelFontScale).toFixed(1));
+            const beachPillH = Math.round(12 * themeSpec.labelFontScale);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+            ctx.font = `700 ${beachPx}px "IBM Plex Mono", monospace`;
             const visibleBeaches: { name: string; x: number; y: number; width: number }[] = [];
             for (let bIdx = 0; bIdx < bk.beaches.length; bIdx++) {
               const b = bk.beaches[bIdx];
@@ -1885,10 +1961,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                 const b = visibleBeaches[i];
                 const c = callouts[i];
                 ctx.strokeStyle = 'rgba(110, 200, 255, 0.72)';
-                ctx.lineWidth = 1;
+                ctx.lineWidth = 1 * themeSpec.strokeBoost;
                 ctx.beginPath();
                 ctx.moveTo(b.x, b.y - 3.5);
-                ctx.lineTo(c.labelX, c.labelY + 6);
+                ctx.lineTo(c.labelX, c.labelY + beachPillH * 0.5);
                 ctx.stroke();
 
                 ctx.fillStyle = '#6ec8ff';
@@ -1896,20 +1972,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
                 ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2);
                 ctx.fill();
 
-                ctx.fillStyle = 'rgba(10, 16, 24, 0.90)';
+                ctx.fillStyle = themeSpec.pillBg;
                 ctx.beginPath();
-                ctx.roundRect(c.labelX - c.width / 2, c.labelY - 6, c.width, 12, 3);
+                ctx.roundRect(c.labelX - c.width / 2, c.labelY - beachPillH * 0.5, c.width, beachPillH, 3);
                 ctx.fill();
-                ctx.strokeStyle = 'rgba(110, 200, 255, 0.45)';
-                ctx.lineWidth = 0.75;
+                ctx.strokeStyle = 'rgba(110, 200, 255, 0.55)';
+                ctx.lineWidth = 0.75 * themeSpec.strokeBoost;
                 ctx.stroke();
                 ctx.fillStyle = '#9be0ff';
                 ctx.fillText(b.name, c.labelX, c.labelY);
                 placedLabels.push({
                   x: c.labelX - c.width / 2,
-                  y: c.labelY - 6,
+                  y: c.labelY - beachPillH * 0.5,
                   w: c.width,
-                  h: 12,
+                  h: beachPillH,
                 });
               }
             }
@@ -1917,30 +1993,34 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
 
           // UK Build-Up Staging Pill Badges (deconflicted via shared placedLabels)
           if (ly.ukBuildup && k >= 3.8) {
+            const ukPx = Number((8 * themeSpec.labelFontScale).toFixed(1));
+            const ukPillH = Math.round(12 * themeSpec.labelFontScale);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = '600 8px "IBM Plex Mono", monospace';
+            ctx.font = `600 ${ukPx}px "IBM Plex Mono", monospace`;
             for (const item of bk.ukSites) {
               if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
               const sp = toScreenShift(item.pt, shift);
               if (!onScreen(sp[0], sp[1])) continue;
               const yOff = item.site.id === 'uk-solent-mulberry' ? -20 : 20;
               const tw = measureCached(ctx, item.site.label) + 8;
-              const ukBox: ScreenLabelBox = { x: sp[0] - tw / 2, y: sp[1] + yOff - 6, w: tw, h: 12 };
+              const ukBox: ScreenLabelBox = { x: sp[0] - tw / 2, y: sp[1] + yOff - ukPillH * 0.5, w: tw, h: ukPillH };
               if (!tryPlaceScreenLabelBox(ukBox, placedLabels, 2)) continue;
-              ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
+              ctx.fillStyle = themeSpec.pillBg;
               ctx.beginPath();
-              ctx.roundRect(sp[0] - tw / 2, sp[1] + yOff - 6, tw, 12, 3);
+              ctx.roundRect(sp[0] - tw / 2, sp[1] + yOff - ukPillH * 0.5, tw, ukPillH, 3);
               ctx.fill();
-              ctx.strokeStyle = item.site.kind === 'deception' ? 'rgba(245, 203, 92, 0.55)' : 'rgba(130, 208, 255, 0.45)';
-              ctx.lineWidth = 0.8;
+              ctx.strokeStyle = item.site.kind === 'deception' ? themeSpec.pillBorder : 'rgba(130, 208, 255, 0.50)';
+              ctx.lineWidth = 0.8 * themeSpec.strokeBoost;
               ctx.stroke();
-              ctx.fillStyle = item.site.kind === 'deception' ? '#ffe082' : '#b2e2ff';
+              ctx.fillStyle = item.site.kind === 'deception' ? themeSpec.pillText : '#b2e2ff';
               ctx.fillText(item.site.label, sp[0], sp[1] + yOff);
             }
           }
         }
         // Multi-Scale Tactical Zoom-In Battleground Landmarks (shared placedLabels across wrapped tiles!)
+        const lmPx = Number((8.5 * themeSpec.labelFontScale).toFixed(1));
+        const lmPillH = Math.round(13 * themeSpec.labelFontScale);
         for (const shift of overlayTileShifts) {
           for (const item of bk.tacticalLandmarks) {
             if (!isDayInInclusiveRange(day, item.startDay, item.endDay)) continue;
@@ -1950,9 +2030,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
 
-            ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+            ctx.font = `700 ${lmPx}px "IBM Plex Mono", monospace`;
             const tw = measureCached(ctx, item.lm.name) + 8;
-            const pillBox: ScreenLabelBox = { x: sp[0] + 7, y: sp[1] - 7, w: tw, h: 13 };
+            const pillBox: ScreenLabelBox = { x: sp[0] + 7, y: sp[1] - lmPillH * 0.5, w: tw, h: lmPillH };
             const placed = tryPlaceScreenLabelBox(pillBox, placedLabels, 2);
             const showPill = isLmSelected || placed;
             if (isLmSelected && !placed) {
@@ -1966,13 +2046,13 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               ctx.beginPath();
               ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
               ctx.strokeStyle = '#ffe082';
-              ctx.lineWidth = 1.8;
+              ctx.lineWidth = 1.8 * themeSpec.strokeBoost;
               ctx.stroke();
             }
             // Crisp tactical gold-cyan diamond
             ctx.fillStyle = isLmSelected ? '#ffffff' : item.lm.kind === 'bridge' || item.lm.kind === 'crossing' ? '#7ee4ff' : '#ffd875';
             ctx.strokeStyle = '#09101a';
-            ctx.lineWidth = 1.2;
+            ctx.lineWidth = 1.2 * themeSpec.strokeBoost;
             ctx.beginPath();
             ctx.moveTo(0, -4.5);
             ctx.lineTo(4.5, 0);
@@ -1983,16 +2063,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             ctx.stroke();
 
             if (showPill) {
-              ctx.fillStyle = 'rgba(9, 14, 22, 0.88)';
+              ctx.fillStyle = themeSpec.pillBg;
               ctx.beginPath();
-              ctx.roundRect(7, -7, tw, 13, 3);
+              ctx.roundRect(7, -lmPillH * 0.5, tw, lmPillH, 3);
               ctx.fill();
-              ctx.strokeStyle = isLmSelected ? '#ffe082' : 'rgba(245, 208, 118, 0.45)';
-              ctx.lineWidth = isLmSelected ? 1.2 : 0.7;
+              ctx.strokeStyle = isLmSelected ? '#ffe082' : themeSpec.pillBorder;
+              ctx.lineWidth = (isLmSelected ? 1.2 : 0.75) * themeSpec.strokeBoost;
               ctx.stroke();
               ctx.textAlign = 'left';
               ctx.textBaseline = 'middle';
-              ctx.fillStyle = '#fff0c2';
+              ctx.fillStyle = themeSpec.pillText;
               ctx.fillText(item.lm.name, 11, -0.2);
             }
             ctx.restore();
@@ -2362,6 +2442,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       // ------------------------------------------------------------------
       // GLOBAL BATTLE & TURNING-POINT MARKERS
       // ------------------------------------------------------------------
+      // Release temporary battle pill placeholders now that lower-priority city/zone/fort labels
+      // have yielded, so active turning-point battle pills claim their reserved space cleanly.
+      if (reservedPriority.battleCount > 0) {
+        placedLabels.splice(reservedPriority.pinCount, reservedPriority.battleCount);
+      }
       if (ly.battles) {
         if (
           drawBattleMarkers({
@@ -2465,6 +2550,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       // ------------------------------------------------------------------
       // TEACHER CUSTOM CLASSROOM MAP PINS & ANNOTATIONS
       // ------------------------------------------------------------------
+      if (reservedPriority.pinCount > 0) {
+        placedLabels.splice(0, reservedPriority.pinCount);
+      }
       if (stateRef.current.annotations.length > 0) {
         drawMapAnnotations({
           ctx,
