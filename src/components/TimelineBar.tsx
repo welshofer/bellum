@@ -465,7 +465,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:gap-3 mb-2">
         {/* Left: Playback, Stepper & Chapter Loop */}
         <div className="flex items-center gap-2">
           <button
@@ -547,10 +547,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             aria-haspopup="dialog"
             aria-expanded={datePickerOpen}
             title="Click to jump directly to any date (1931–1946)"
-            className="group flex items-center gap-2 rounded-lg px-2 py-0.5 hover:bg-white/6 transition cursor-pointer"
+            className="group flex items-center gap-1.5 sm:gap-2 rounded-lg px-2 py-0.5 hover:bg-white/6 transition cursor-pointer"
           >
             <Calendar className="w-3.5 h-3.5 text-[#d4a857]/80 group-hover:text-[#f8db93]" />
-            <span className="font-mono-tech text-lg sm:text-xl font-semibold tracking-tight text-[#f7f2e7] leading-none">
+            <span className="font-mono-tech text-base lg:text-lg xl:text-xl font-semibold tracking-tight text-[#f7f2e7] leading-none">
               {formatDayLong(currentDay)}
             </span>
           </button>
@@ -565,7 +565,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             aria-expanded={chapterMenuOpen}
             aria-label={`Quick-jump chapter menu (Current: Chapter ${activeChapter.number}, ${activeChapter.title})`}
             title={`Chapter ${activeChapter.number}: ${activeChapter.title} (Click to jump chapters)`}
-            className={`hidden sm:flex items-center gap-1 rounded-full px-2.5 py-1 border font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
+            className={`hidden sm:flex items-center gap-1 rounded-full px-2 py-1 border font-mono-tech text-[10px] font-semibold transition cursor-pointer ${
               chapterMenuOpen
                 ? 'bg-[#d4a857]/25 border-[#d4a857]/65 text-[#ffe6a3]'
                 : 'bg-[#0b111a]/75 border-[#d4a857]/30 text-[#e4c47a] hover:border-[#d4a857]/60 hover:text-[#ffe6a3]'
@@ -576,7 +576,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             <ChevronUp className={`w-3 h-3 transition-transform ${chapterMenuOpen ? 'rotate-180' : ''}`} />
           </button>
           <div
-            className="hidden md:flex items-center gap-2 rounded-full px-3 py-1 border text-[10px] font-mono-tech font-semibold tracking-wider uppercase"
+            className="hidden xl:flex items-center gap-2 rounded-full px-3 py-1 border text-[10px] font-mono-tech font-semibold tracking-wider uppercase"
             style={{
               backgroundColor: `${phase.color}22`,
               borderColor: `${phase.color}66`,

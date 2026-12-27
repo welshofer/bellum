@@ -672,7 +672,7 @@ test('computes collision-free responsive map chrome across 390px-1440px, tracks 
   assert.equal(mobile.showScaleBar, false);
   assert.equal(mobile.tooltipBottomPx, 148);
 
-  // Tablet (768px) with overlay right sidebar open: minimap stays at 12px, right chrome stays at 16px/64px, scale bar clears minimap
+  // Tablet (768px) with right Inspector open: right chrome shifts cleanly left of Inspector (364px) so map tools stay unobstructed
   const tablet = computeMapChromeLayout({
     viewportWidth: 768,
     leftPanelVisible: false,
@@ -685,9 +685,9 @@ test('computes collision-free responsive map chrome across 390px-1440px, tracks 
   });
   assert.equal(tablet.isDesktopHud, false);
   assert.equal(tablet.minimapLeftPx, 12);
-  assert.equal(tablet.zoomRightPx, 16);
-  assert.equal(tablet.toolHudRightPx, 16);
-  assert.equal(tablet.showScaleBar, true);
+  assert.equal(tablet.zoomRightPx, 364);
+  assert.equal(tablet.toolHudRightPx, 366);
+  assert.equal(tablet.showScaleBar, false, '768px with Inspector + Minimap hides Scale Bar cleanly rather than colliding');
   assert.equal(tablet.tooltipBottomPx, 164);
 
   // Compact laptop (1024px & 1100px) with BOTH sidebars open: hides Scale Bar to prevent overlapping TacticalMinimap
@@ -953,4 +953,51 @@ test('orders TopBar theater presets so Pacific & China/Japan stay directly visib
   const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
   assert.match(topBarSrc, /getOrderedTopBarPresets\(CAMERA_VIEWS\)/);
   assert.match(topBarSrc, /text-\[10px\] xl:text-\[10\.5px\]/);
+});
+
+test('prevents Portrait Tablet Inspector chrome occlusion and snaps bottom offsets immediately on resize (Loop 251)', () => {
+  // 768px with Inspector closed shows Scale Bar and keeps zoom controls at right edge
+  const tabletClosed = computeMapChromeLayout({
+    viewportWidth: 768,
+    leftPanelVisible: false,
+    rightPanelVisible: false,
+    presentationMode: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    bottomClearancePx: 128,
+  });
+  assert.equal(tabletClosed.zoomRightPx, 16);
+  assert.equal(tabletClosed.showScaleBar, true);
+
+  // 768px with left sidebar open shifts Minimap clear of left drawer (326px)
+  const tabletLeft = computeMapChromeLayout({
+    viewportWidth: 768,
+    leftPanelVisible: true,
+    rightPanelVisible: false,
+    presentationMode: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    bottomClearancePx: 128,
+  });
+  assert.equal(tabletLeft.minimapLeftPx, 326);
+  assert.equal(tabletLeft.zoomRightPx, 16);
+
+  // Negative control: 390px phone keeps compact 16px/12px margins even with drawer open
+  const phone = computeMapChromeLayout({
+    viewportWidth: 390,
+    leftPanelVisible: false,
+    rightPanelVisible: true,
+    presentationMode: false,
+    telemetryOpen: false,
+    telemetryHeight: 0,
+    bottomClearancePx: 180,
+  });
+  assert.equal(phone.zoomRightPx, 16);
+  assert.equal(phone.minimapLeftPx, 12);
+
+  // Vertical bottom offsets snap instantaneously (transition-[left,right]) so Minimap/Zoom never lag over TimelineBar
+  const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+  const miniSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'), 'utf8');
+  assert.match(mapSrc, /transition-\[left,right\] duration-200/);
+  assert.match(miniSrc, /transition-\[left,right\] duration-200/);
 });
