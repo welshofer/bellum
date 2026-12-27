@@ -106,6 +106,7 @@ import {
   YUGO_PARTISAN_START,
   isDayInInclusiveRange,
   resolveBorderEra,
+  resolveFrontlineClipKey,
   resolveWorldEraFlags,
   shouldSkipCountryBaseOccupation,
 } from '../map/constants';
@@ -1027,21 +1028,22 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
                 if (!bboxesIntersect(bbox, tileViewBox)) continue;
                 drewLandFront = true;
 
+                const clipKey = resolveFrontlineClipKey(item.track.id);
                 const trackClip =
-                  item.track.id === 'china-japan-1931-45'
+                  clipKey === 'china'
                     ? bk.chinaPath
-                    : item.track.id === 'manchuria-soviet-1945'
+                    : clipKey === 'manchuriaSoviet'
                     ? bk.manchuriaSovietClipPath
-                    : item.track.id === 'se-asia-burma-singapore-1941-45'
+                    : clipKey === 'seAsia'
                     ? bk.seAsiaClipPath
-                    : item.track.id === 'north-africa-italy-1940-41' ||
-                      item.track.id === 'north-africa-axis-1940-43' ||
-                      item.track.id === 'north-africa-allies-1940-43'
+                    : clipKey === 'northAfrica'
                     ? bk.northAfricaClipPath
-                    : item.track.id === 'east-africa-italy-1935-41' || item.track.id === 'east-africa-allies-1941'
+                    : clipKey === 'eastAfrica'
                     ? bk.eastAfricaClipPath
-                    : item.track.id === 'yugoslav-partisans-1942-45'
+                    : clipKey === 'yugoslavia'
                     ? bk.yugoslaviaClipPath
+                    : clipKey === 'norway'
+                    ? bk.norwayClipPath
                     : null;
 
                 fctx.save();

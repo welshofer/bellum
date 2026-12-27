@@ -51,6 +51,7 @@ import {
   isHandledByMorphTrack,
   resolveBorderEra,
   resolveCanonicalTopoId,
+  resolveFrontlineClipKey,
   resolveWorldEraFlags,
   shouldSkipCountryBaseOccupation,
 } from '../src/map/constants';
@@ -668,5 +669,19 @@ describe('map geometry helpers & morph rules', () => {
     assert.deepEqual(samplePolylineAtFraction(pts, cum, Number.NaN), [0, 0]);
     const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.match(ovSrc, /samplePolylineAtFraction\(pts, item\.cumLengths, prog\)/);
+  });
+
+  it('clips norway-weserubung-1940 strictly to Norway (578) so neutral northern Sweden stays unshaded (Loop 162)', () => {
+    assert.equal(resolveFrontlineClipKey('norway-weserubung-1940'), 'norway');
+    assert.equal(resolveFrontlineClipKey('china-japan-1931-45'), 'china');
+    assert.equal(resolveFrontlineClipKey('yugoslav-partisans-1942-45'), 'yugoslavia');
+    // Negative control: unclipped tracks like Western Blitzkrieg return null
+    assert.equal(resolveFrontlineClipKey('blitzkrieg-west-1940'), null);
+
+    const bakedSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(bakedSrc, /const norwayClipPath = combinePaths\(\['578'\]\);/);
+    assert.match(mapSrc, /resolveFrontlineClipKey\(item\.track\.id\)/);
+    assert.match(mapSrc, /clipKey === 'norway'\s*\?\s*bk\.norwayClipPath/);
   });
 });
