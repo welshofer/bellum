@@ -131,7 +131,7 @@ export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
   // NORMANDY (June–August 1944)
   { id: 'tac-pegasus', name: 'Pegasus Bridge', subtitle: '6th Airborne glider coup de main (00:16 D-Day)', lon: -0.274, lat: 49.242, startDate: '1944-06-05', endDate: '1944-08-25', minZoom: 5.5, kind: 'bridge' },
   { id: 'tac-pointe-du-hoc', name: 'Pointe du Hoc', subtitle: 'U.S. Rangers scale 100ft cliffs on D-Day', lon: -0.989, lat: 49.396, startDate: '1944-06-05', endDate: '1944-08-15', minZoom: 5.5, kind: 'fortress' },
-  { id: 'tac-st-mere', name: 'Ste-Mère-Église', subtitle: '82nd Airborne drop zone — 1st town freed in France', lon: -1.317, lat: 49.409, startDate: '1944-06-05', endDate: '1944-08-15', minZoom: 5.2, kind: 'dropzone' },
+  { id: 'tac-st-mere', name: 'Ste-Mère-Église', subtitle: '82nd Airborne drop zone — first town freed by U.S. troops on D-Day (04:30 AM)', lon: -1.317, lat: 49.409, startDate: '1944-06-05', endDate: '1944-08-15', minZoom: 5.2, kind: 'dropzone' },
   { id: 'tac-carentan', name: 'Carentan', subtitle: '101st Airborne links Utah & Omaha beaches', lon: -1.248, lat: 49.305, startDate: '1944-06-06', endDate: '1944-08-15', minZoom: 5.8, kind: 'dropzone' },
   { id: 'tac-mulberry', name: 'Mulberry Harbors', subtitle: 'Towed artificial steel ports at Arromanches', lon: -0.622, lat: 49.348, startDate: '1944-06-09', endDate: '1944-10-15', minZoom: 5.4, kind: 'harbor' },
 
@@ -145,12 +145,12 @@ export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
   { id: 'tac-st-vith', name: 'St. Vith Crossroads', subtitle: 'U.S. 7th Armored delays German timetable 6 days', lon: 6.126, lat: 50.281, startDate: '1944-12-16', endDate: '1945-01-25', minZoom: 5.2, kind: 'fortress' },
 
   // RHINE CROSSING (March 1945)
-  { id: 'tac-remagen', name: 'Ludendorff Bridge (Remagen)', subtitle: 'Captured intact across the Rhine Mar 7, 1945!', lon: 7.243, lat: 50.579, startDate: '1945-03-07', endDate: '1945-04-10', minZoom: 4.6, kind: 'bridge' },
+  { id: 'tac-remagen', name: 'Ludendorff Bridge (Remagen)', subtitle: 'Captured intact Mar 7, 1945; collapsed Mar 17 after carrying 25,000 troops across the Rhine!', lon: 7.243, lat: 50.579, startDate: '1945-03-07', endDate: '1945-03-25', minZoom: 4.6, kind: 'bridge' },
 
   // STALINGRAD (Aug 1942 – Feb 1943)
   { id: 'tac-mamayev', name: 'Mamayev Kurgan', subtitle: 'Key central height changing hands repeatedly', lon: 44.537, lat: 48.742, startDate: '1942-09-01', endDate: '1943-02-05', minZoom: 4.5, kind: 'ridge' },
   { id: 'tac-volga-ferries', name: 'Volga River Crossings', subtitle: 'Soviet lifeline ferrying 62nd Army under fire', lon: 44.58, lat: 48.71, startDate: '1942-09-01', endDate: '1943-02-05', minZoom: 4.8, kind: 'crossing' },
-  { id: 'tac-pitomnik', name: 'Pitomnik Airfield', subtitle: 'Last Luftwaffe airlift strip inside Stalingrad Kessel', lon: 44.23, lat: 48.77, startDate: '1942-11-23', endDate: '1943-01-20', minZoom: 4.8, kind: 'dropzone' },
+  { id: 'tac-pitomnik', name: 'Pitomnik Airfield', subtitle: 'Primary Luftwaffe airlift strip inside Stalingrad Kessel (lost Jan 16, 1943; Gumrak was final strip)', lon: 44.23, lat: 48.77, startDate: '1942-11-23', endDate: '1943-01-16', minZoom: 4.8, kind: 'dropzone' },
 
   // EL ALAMEIN (July – Nov 1942)
   { id: 'tac-qattara-bottleneck', name: 'Qattara Bottleneck (40 mi)', subtitle: 'Impassable salt quicksand blocks flanking south!', lon: 28.70, lat: 30.15, startDate: '1942-06-25', endDate: '1942-11-15', minZoom: 3.6, kind: 'ridge' },
@@ -172,7 +172,7 @@ export const TACTICAL_LANDMARKS: TacticalLandmark[] = [
   { id: 'tac-henderson-field', name: 'Henderson Field (Guadalcanal)', subtitle: 'Cactus Air Force dirt strip anchoring the Australia lifeline', lon: 160.05, lat: -9.43, startDate: '1942-08-07', endDate: '1943-02-15', minZoom: 3.4, kind: 'dropzone' },
   { id: 'tac-tinian-north', name: 'Tinian North Field', subtitle: '4 B-29 runways — busiest airfield on Earth & Enola Gay launch', lon: 145.63, lat: 15.07, startDate: '1944-08-15', endDate: '1945-09-02', minZoom: 3.5, kind: 'dropzone' },
   { id: 'tac-battleship-row', name: 'Battleship Row / Ford Is.', subtitle: 'USS Arizona, Oklahoma & Pacific Fleet moorings', lon: 202.05, lat: 21.36, startDate: '1941-12-01', endDate: '1942-01-15', minZoom: 3.5, kind: 'harbor' },
-  { id: 'tac-suribachi', name: 'Mt. Suribachi', subtitle: 'Marines raise U.S. flag Feb 23, 1945', lon: 141.29, lat: 24.75, startDate: '1945-02-19', endDate: '1945-04-05', minZoom: 3.5, kind: 'ridge' },
+  { id: 'tac-suribachi', name: 'Mt. Suribachi', subtitle: 'U.S. Marines capture volcano & raise iconic flag Feb 23, 1945', lon: 141.29, lat: 24.75, startDate: '1945-02-19', endDate: '1945-03-26', minZoom: 3.5, kind: 'ridge' },
   { id: 'tac-shuri-line', name: 'Shuri Defense Line', subtitle: 'Deep Okinawan tunnel fortress & Kamikaze defense', lon: 127.72, lat: 26.22, startDate: '1945-04-01', endDate: '1945-06-25', minZoom: 3.5, kind: 'fortress' },
 ];
 

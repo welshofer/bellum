@@ -767,4 +767,34 @@ describe('historical dataset integrity', () => {
     assert.match(byId('ger-10-army-italy').commander, /Vietinghoff.*Herr.*Kesselring/i);
     assert.match(byId('uk-raf-fighter-cmd').commander, /Dowding.*Park.*Sholto Douglas/i);
   });
+
+  it('reconciles Guadalcanal airfield chronology, tactical landmark dates, and Félix Éboué attribution (Loop 223)', () => {
+    const guadalcanal = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-guadalcanal')!;
+    // Negative control: May 15 reflects Tulagi seaplane base, NOT premature Lunga Point airfield construction
+    const may15 = getIslandStateAtDay(guadalcanal, parseDateToDay('1942-05-15'));
+    assert.equal(may15.owner, 'japan');
+    assert.match(may15.note, /Tulagi/i);
+    assert.doesNotMatch(may15.note, /Lunga Point/i);
+    // July 10 reflects Lunga Point airfield construction
+    const jul10 = getIslandStateAtDay(guadalcanal, parseDateToDay('1942-07-10'));
+    assert.equal(jul10.owner, 'japan');
+    assert.match(jul10.note, /Lunga Point/i);
+
+    const pitomnik = TACTICAL_LANDMARKS.find((l) => l.id === 'tac-pitomnik')!;
+    const remagen = TACTICAL_LANDMARKS.find((l) => l.id === 'tac-remagen')!;
+    const stMere = TACTICAL_LANDMARKS.find((l) => l.id === 'tac-st-mere')!;
+    const suribachi = TACTICAL_LANDMARKS.find((l) => l.id === 'tac-suribachi')!;
+    assert.equal(pitomnik.endDate, '1943-01-16');
+    assert.match(pitomnik.subtitle, /Gumrak/i);
+    assert.equal(remagen.endDate, '1945-03-25');
+    assert.match(remagen.subtitle, /Mar 17/i);
+    assert.match(stMere.subtitle, /U\.S\. troops/i);
+    assert.equal(suribachi.endDate, '1945-03-26');
+
+    const aef = getCountryById('148')!;
+    const pre40 = getCountryPhaseAtDay(aef, parseDateToDay('1935-06-01'));
+    assert.match(pre40.keyFact, /French Guianese/i);
+    assert.doesNotMatch(pre40.keyFact, /Black Guyanese/i);
+    assert.match(pre40.leader, /from 1939/i);
+  });
 });

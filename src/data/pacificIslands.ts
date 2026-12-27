@@ -167,7 +167,8 @@ export const PACIFIC_ISLAND_NODES: PacificIslandNode[] = [
     strategicRole: 'Henderson Field — First Major U.S. Land Offensive in the Pacific',
     phases: [
       { startDate: '1931-09-01', owner: 'allies', note: 'British Solomon Islands Protectorate' },
-      { startDate: '1942-05-03', owner: 'japan', note: 'Japan begins building airfield threatening U.S.-Australia lifeline' },
+      { startDate: '1942-05-03', owner: 'japan', note: 'Japan occupies nearby Tulagi seaplane base across Ironbottom Sound' },
+      { startDate: '1942-07-06', owner: 'japan', note: 'Japanese engineers begin building Lunga Point airfield on Guadalcanal — threatening U.S.-Australia lifeline' },
       { startDate: '1942-08-07', owner: 'contested', note: '6-month slugfest by land, sea & air around Henderson Field!' },
       { startDate: '1943-02-09', owner: 'allies', note: 'Japan evacuates — strategic initiative permanently shifts to Allies!' },
     ],
