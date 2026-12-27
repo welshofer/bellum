@@ -1,11 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   FEATURED_SEARCH_IDS,
   getSearchIndex,
   normalizeSearchText,
   parseDirectDateQuery,
+  parseDirectDateQueryWithMeta,
   searchAtlas,
+  searchAtlasWithMeta,
 } from '../src/utils/searchIndex';
 
 describe('global atlas search index', () => {
@@ -109,5 +113,57 @@ describe('global atlas search index', () => {
     // Negative control: FEATURED_SEARCH_IDS remain unchanged and resolvable
     const allIds = new Set(getSearchIndex().map((e) => e.id));
     for (const fid of FEATURED_SEARCH_IDS) assert.ok(allIds.has(fid));
+  });
+
+  it('reports total match counts, flags clamped out-of-range dates, and links Glossary search entries to ClassroomSidebar Glossary (Loop 219)', () => {
+    // 1. Broad query returns exact totalMatches > limit
+    const broad = searchAtlasWithMeta('army', 'all', 20);
+    assert.equal(broad.items.length, 20);
+    assert.ok(broad.totalMatches > 20, `Expected >20 total matches for "army", got ${broad.totalMatches}`);
+
+    // 2. Clamped date metadata distinguishes out-of-range vs in-range dates
+    const preWarClamped = parseDirectDateQueryWithMeta('1920-05-01');
+    assert.deepEqual(preWarClamped, {
+      iso: '1931-09-01',
+      clamped: true,
+      rawInput: '1920-05-01',
+    });
+    const postWarClamped = parseDirectDateQueryWithMeta('1950-06-25');
+    assert.deepEqual(postWarClamped, {
+      iso: '1946-12-31',
+      clamped: true,
+      rawInput: '1950-06-25',
+    });
+    // Negative control: in-range date is not marked clamped
+    const inRange = parseDirectDateQueryWithMeta('1944-06-06');
+    assert.deepEqual(inRange, {
+      iso: '1944-06-06',
+      clamped: false,
+      rawInput: '1944-06-06',
+    });
+
+    // 3. Glossary search entries carry glossaryTerm while non-glossary entries omit it
+    const glossaryHit = searchAtlas('Manhattan Project').find((e) => e.kindLabel === 'GLOSSARY');
+    assert.equal(glossaryHit?.glossaryTerm, 'Manhattan Project');
+    const battleHit = searchAtlas('D-Day').find((e) => e.id === 'battle:ev-dday');
+    assert.equal(battleHit?.glossaryTerm, undefined);
+
+    // 4. UI wiring in SearchModal, App, and ClassroomSidebar
+    const modalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SearchModal.tsx'), 'utf8');
+    assert.match(modalSrc, /Showing \{results\.length\} of \{totalMatches\} matches/);
+    assert.match(modalSrc, /directDateMeta\.clamped/);
+    assert.match(modalSrc, /CLAMPED/);
+
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /if \(entry\.glossaryTerm\)/);
+    assert.match(appSrc, /setSidebarTab\('legend'\)/);
+    assert.match(appSrc, /focusedGlossaryTerm=\{focusedGlossaryTerm\}/);
+
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(sidebarSrc, /setGlossaryQuery\(focusedGlossaryTerm\.term\)/);
+    assert.match(sidebarSrc, /glossarySectionRef\.current\?\.scrollIntoView/);
   });
 });

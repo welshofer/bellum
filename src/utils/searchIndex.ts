@@ -35,6 +35,7 @@ export interface SearchEntry {
   zoom?: number;
   entity?: SelectedEntity;
   chapter?: ClassroomChapter;
+  glossaryTerm?: string;
   keywords: string;
   titleLower: string;
 }
@@ -331,6 +332,7 @@ function buildSearchEntries(): SearchEntry[] {
       coords: linkedCh?.camera.center,
       zoom: linkedCh?.camera.zoom,
       chapter: linkedCh,
+      glossaryTerm: g.term,
       titleLower: normalizeSearchText(g.term),
       keywords: buildNormalizedKeywords(`${g.term} ${g.category} ${g.definition} glossary term`),
     });
@@ -345,32 +347,71 @@ export function getSearchIndex(): SearchEntry[] {
   return CACHED_INDEX;
 }
 
-/** Parses direct date queries such as "1944-06-06", "1944-06", or "1942" into a clamped ISO date. */
-export function parseDirectDateQuery(query: string): string | null {
+export interface DirectDateQueryMeta {
+  iso: string;
+  clamped: boolean;
+  rawInput: string;
+}
+
+/**
+ * Parses direct date queries ("1944-06-06", "1944-06", or "1942") into a clamped
+ * ISO date plus explicit `clamped` flag when adjusted into the 1931–1946 atlas bounds.
+ */
+export function parseDirectDateQueryWithMeta(query: string): DirectDateQueryMeta | null {
   const q = query.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
     const day = parseStrictISODateToDay(q);
-    if (day !== null) return formatDayISO(clamp(day, MIN_DAY, MAX_DAY));
+    if (day !== null) {
+      const clampedDay = clamp(day, MIN_DAY, MAX_DAY);
+      return {
+        iso: formatDayISO(clampedDay),
+        clamped: clampedDay !== day,
+        rawInput: q,
+      };
+    }
     return null;
   }
   if (/^\d{4}-\d{2}$/.test(q)) {
     const day = parseStrictISODateToDay(`${q}-01`);
-    if (day !== null) return formatDayISO(clamp(day, MIN_DAY, MAX_DAY));
+    if (day !== null) {
+      const clampedDay = clamp(day, MIN_DAY, MAX_DAY);
+      return {
+        iso: formatDayISO(clampedDay),
+        clamped: clampedDay !== day,
+        rawInput: q,
+      };
+    }
     return null;
   }
   if (/^(193[1-9]|194[0-6])$/.test(q)) {
     const yr = Number(q);
     const iso = yr === 1931 ? '1931-09-18' : `${yr}-01-01`;
-    return formatDayISO(clamp(parseDateToDay(iso), MIN_DAY, MAX_DAY));
+    const day = parseDateToDay(iso);
+    const clampedDay = clamp(day, MIN_DAY, MAX_DAY);
+    return {
+      iso: formatDayISO(clampedDay),
+      clamped: clampedDay !== day,
+      rawInput: q,
+    };
   }
   return null;
 }
 
-export function searchAtlas(
+/** Parses direct date queries such as "1944-06-06", "1944-06", or "1942" into a clamped ISO date. */
+export function parseDirectDateQuery(query: string): string | null {
+  return parseDirectDateQueryWithMeta(query)?.iso ?? null;
+}
+
+export interface SearchAtlasResult {
+  items: SearchEntry[];
+  totalMatches: number;
+}
+
+export function searchAtlasWithMeta(
   query: string,
   category: SearchCategory = 'all',
   limit = 24
-): SearchEntry[] {
+): SearchAtlasResult {
   const index = getSearchIndex();
   const q = normalizeSearchText(query.slice(0, 160));
 
@@ -382,13 +423,15 @@ export function searchAtlas(
       const hit = filtered.find((e) => e.id === id);
       if (hit) featured.push(hit);
     }
-    if (category === 'all' && featured.length >= 6) return featured.slice(0, limit);
+    if (category === 'all' && featured.length >= 6) {
+      return { items: featured.slice(0, limit), totalMatches: filtered.length };
+    }
     if (featured.length > 0) {
       const featuredSet = new Set(featured.map((e) => e.id));
       const rest = filtered.filter((e) => !featuredSet.has(e.id));
-      return [...featured, ...rest].slice(0, limit);
+      return { items: [...featured, ...rest].slice(0, limit), totalMatches: filtered.length };
     }
-    return filtered.slice(0, limit);
+    return { items: filtered.slice(0, limit), totalMatches: filtered.length };
   }
 
   const tokens = q.split(/\s+/).filter(Boolean).slice(0, 10);
@@ -429,5 +472,16 @@ export function searchAtlas(
   }
 
   scored.sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title));
-  return scored.slice(0, limit).map((s) => s.entry);
+  return {
+    items: scored.slice(0, limit).map((s) => s.entry),
+    totalMatches: scored.length,
+  };
+}
+
+export function searchAtlas(
+  query: string,
+  category: SearchCategory = 'all',
+  limit = 24
+): SearchEntry[] {
+  return searchAtlasWithMeta(query, category, limit).items;
 }

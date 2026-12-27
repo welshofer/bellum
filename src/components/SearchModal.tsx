@@ -14,8 +14,8 @@ import {
 import {
   SearchCategory,
   SearchEntry,
-  parseDirectDateQuery,
-  searchAtlas,
+  parseDirectDateQueryWithMeta,
+  searchAtlasWithMeta,
 } from '../utils/searchIndex';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -112,8 +112,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   useFocusTrap(isOpen, dialogPanelRef, inputRef);
 
-  const directDate = useMemo(() => parseDirectDateQuery(query), [query]);
-  const results = useMemo(() => searchAtlas(query, category, 20), [query, category]);
+  const directDateMeta = useMemo(() => parseDirectDateQueryWithMeta(query), [query]);
+  const directDate = directDateMeta?.iso ?? null;
+  const searchOutcome = useMemo(() => searchAtlasWithMeta(query, category, 20), [query, category]);
+  const results = searchOutcome.items;
+  const totalMatches = searchOutcome.totalMatches;
   const totalItems = results.length + (directDate ? 1 : 0);
   const safeActiveIdx = totalItems > 0 ? Math.min(activeIdx, totalItems - 1) : 0;
 
@@ -263,7 +266,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           aria-label="Matching atlas records"
           className="max-h-[54vh] overflow-y-auto p-2 space-y-1"
         >
-          {directDate && (
+          {directDate && directDateMeta && (
             <button
               ref={(el) => {
                 itemRefs.current[0] = el;
@@ -290,13 +293,22 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     Jump Timeline Directly to {directDate}
                   </div>
                   <div className="text-[11px] text-[#98a6b8]">
-                    Set atlas date without changing camera view
+                    {directDateMeta.clamped
+                      ? `Clamped from ${directDateMeta.rawInput} to BELLUM atlas range (1931–1946)`
+                      : 'Set atlas date without changing camera view'}
                   </div>
                 </div>
               </div>
-              <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded bg-[#d4a857]/20 text-[#f5d58c] shrink-0">
-                DATE JUMP
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {directDateMeta.clamped && (
+                  <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[#f5cc74]/20 border border-[#f5cc74]/45 text-[#ffe39c]">
+                    CLAMPED
+                  </span>
+                )}
+                <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded bg-[#d4a857]/20 text-[#f5d58c]">
+                  DATE JUMP
+                </span>
+              </div>
             </button>
           )}
 
@@ -350,6 +362,15 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               </button>
             );
           })}
+
+          {query.trim().length > 0 && totalMatches > results.length && (
+            <div
+              role="status"
+              className="px-3 py-1.5 text-center font-mono-tech text-[10px] text-[#9aa8b8] border-t border-white/8"
+            >
+              Showing {results.length} of {totalMatches} matches — refine your search or filter by category
+            </div>
+          )}
 
           {totalItems === 0 && (
             <div className="py-10 text-center space-y-1.5">

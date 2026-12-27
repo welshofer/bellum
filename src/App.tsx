@@ -325,6 +325,8 @@ export function App() {
   });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
   const [sidebarTab, setSidebarTab] = useState<SidebarTabId>('chapters');
+  const [focusedGlossaryTerm, setFocusedGlossaryTerm] = useState<{ term: string; seq: number } | null>(null);
+  const glossaryJumpSeqRef = useRef<number>(0);
   const [activeDispatch, setActiveDispatch] = useState<BattleEvent | null>(null);
   const [dispatchPaused, setDispatchPaused] = useState<boolean>(false);
   const [shareToast, setShareToast] = useState<{
@@ -937,6 +939,22 @@ export function App() {
     (entry: SearchEntry) => {
       setIsPlaying(false);
       setTrackedUnitId(null);
+      if (entry.glossaryTerm) {
+        if (entry.chapter) {
+          handleSelectChapter(entry.chapter);
+        }
+        if (presentationMode) {
+          setPresentationMode(false);
+        }
+        setLeftOpen(true);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          setRightOpen(false);
+        }
+        setSidebarTab('legend');
+        glossaryJumpSeqRef.current += 1;
+        setFocusedGlossaryTerm({ term: entry.glossaryTerm, seq: glossaryJumpSeqRef.current });
+        return;
+      }
       if (entry.chapter) {
         handleSelectChapter(entry.chapter);
         return;
@@ -954,7 +972,7 @@ export function App() {
         openRightInspector();
       }
     },
-    [flyTo, handleSelectChapter, openRightInspector, setDayBoth]
+    [flyTo, handleSelectChapter, openRightInspector, presentationMode, setDayBoth]
   );
 
   const handleSaveBookmark = useCallback(
@@ -1429,6 +1447,7 @@ export function App() {
         onClose={handleCloseLeft}
         activeTab={sidebarTab}
         onTabChange={setSidebarTab}
+        focusedGlossaryTerm={focusedGlossaryTerm}
         bottomClearancePx={bottomDock.sidebarBottomPx}
       />
 
