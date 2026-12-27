@@ -139,19 +139,96 @@ function sanitizeBookmark(raw: unknown): LessonBookmark | null {
   };
 }
 
-export function parseBookmarksJson(rawJson: string): LessonBookmark[] | null {
-  const parsed = safeParseJSON<unknown>(rawJson, null);
+export interface BookmarkImportReport {
+  items: LessonBookmark[];
+  skipped: number;
+  truncated: number;
+}
+
+/**
+ * Parses a lesson deck JSON string (stripping any leading UTF-8 BOM), returning
+ * sanitized slides plus skipped-invalid/duplicate and truncated-over-limit counts.
+ */
+export function parseBookmarksJsonWithReport(rawJson: string): BookmarkImportReport | null {
+  const stripped = typeof rawJson === 'string' ? rawJson.replace(/^\uFEFF/, '') : '';
+  const parsed = safeParseJSON<unknown>(stripped, null);
   if (!Array.isArray(parsed)) return null;
   const out: LessonBookmark[] = [];
   const seen = new Set<string>();
-  for (let i = 0; i < parsed.length && out.length < MAX_BOOKMARKS; i++) {
+  let skipped = 0;
+  let truncated = 0;
+  for (let i = 0; i < parsed.length; i++) {
     const clean = sanitizeBookmark(parsed[i]);
-    if (clean && !seen.has(clean.id)) {
-      seen.add(clean.id);
-      out.push(clean);
+    if (!clean || seen.has(clean.id)) {
+      skipped += 1;
+      continue;
     }
+    if (out.length >= MAX_BOOKMARKS) {
+      truncated += 1;
+      continue;
+    }
+    seen.add(clean.id);
+    out.push(clean);
   }
-  return out;
+  return { items: out, skipped, truncated };
+}
+
+export function parseBookmarksJson(rawJson: string): LessonBookmark[] | null {
+  const report = parseBookmarksJsonWithReport(rawJson);
+  return report ? report.items : null;
+}
+
+/**
+ * Appends imported slides onto an existing deck, regenerating any colliding IDs
+ * and enforcing MAX_BOOKMARKS cleanly.
+ */
+export function mergeBookmarksAppend(
+  current: LessonBookmark[],
+  incoming: LessonBookmark[]
+): { merged: LessonBookmark[]; added: number; truncated: number } {
+  const seen = new Set(current.map((b) => b.id));
+  const merged = current.slice(0, MAX_BOOKMARKS);
+  let added = 0;
+  let truncated = 0;
+  for (let i = 0; i < incoming.length; i++) {
+    if (merged.length >= MAX_BOOKMARKS) {
+      truncated += 1;
+      continue;
+    }
+    const item = incoming[i];
+    const safeId = seen.has(item.id) ? createBookmarkId() : item.id;
+    seen.add(safeId);
+    merged.push({ ...item, id: safeId, center: [item.center[0], item.center[1]] });
+    added += 1;
+  }
+  return { merged, added, truncated };
+}
+
+/**
+ * Re-inserts a single deleted bookmark back into the live deck at its prior index
+ * without clobbering intermediate saves, edits, or imports. Regenerates its ID if
+ * a collision exists and enforces MAX_BOOKMARKS cleanly.
+ */
+export function restoreDeletedBookmark(
+  current: LessonBookmark[],
+  deletedItem: LessonBookmark,
+  originalIndex: number
+): { next: LessonBookmark[]; restored: boolean } {
+  if (current.length >= MAX_BOOKMARKS) {
+    return { next: current, restored: false };
+  }
+  const safeId = current.some((b) => b.id === deletedItem.id)
+    ? createBookmarkId()
+    : deletedItem.id;
+  const cloned: LessonBookmark = {
+    ...deletedItem,
+    id: safeId,
+    center: [deletedItem.center[0], deletedItem.center[1]],
+  };
+  const insertAt = Math.min(Math.max(0, Math.floor(originalIndex)), current.length);
+  const next = current.slice();
+  next.splice(insertAt, 0, cloned);
+  return { next, restored: true };
 }
 
 let bookmarkIdSeq = 0;

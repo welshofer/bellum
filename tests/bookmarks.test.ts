@@ -10,9 +10,12 @@ import {
   createBookmarkId,
   deleteBookmarkWithReconcile,
   loadBookmarks,
+  mergeBookmarksAppend,
   parseBookmarksJson,
+  parseBookmarksJsonWithReport,
   reconcileDeckReplacement,
   reorderBookmark,
+  restoreDeletedBookmark,
   updateBookmarkDetails,
   updateBookmarkNote,
 } from '../src/utils/bookmarks';
@@ -356,5 +359,106 @@ describe('lesson bookmarks & slide deck schema validation', () => {
 
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     assert.match(appSrc, /deleteBookmarkWithReconcile\(bookmarks, id, activeSlideId, presentingDeck, undefined, true\)/);
+  });
+
+  it('strips UTF-8 BOM, reports skipped/truncated counts, appends with collision-free IDs, and adds Delete Undo & Replace-vs-Append UI (Loop 190)', () => {
+    // 1. UTF-8 BOM + mixed valid/invalid/duplicate slides
+    const rawWithBom =
+      '\uFEFF' +
+      JSON.stringify([
+        STARTER_LECTURE_DECK[0],
+        { ...STARTER_LECTURE_DECK[0] }, // duplicate ID -> skipped
+        { title: '', date: '1944-06-06', center: [0, 0], zoom: 2 }, // invalid -> skipped
+        STARTER_LECTURE_DECK[1],
+      ]);
+    const report = parseBookmarksJsonWithReport(rawWithBom);
+    assert.ok(report, 'UTF-8 BOM JSON must parse cleanly');
+    assert.equal(report.items.length, 2);
+    assert.equal(report.skipped, 2);
+    assert.equal(report.truncated, 0);
+    // Backwards-compatible parseBookmarksJson returns identical items
+    assert.equal(parseBookmarksJson(rawWithBom)?.length, 2);
+
+    // 2. Over-MAX_BOOKMARKS input accurately tracks truncated count
+    const oversized = Array.from({ length: MAX_BOOKMARKS + 4 }, (_, i) => ({
+      ...STARTER_LECTURE_DECK[0],
+      id: `imp-${i}`,
+      title: `Imported ${i}`,
+    }));
+    const overReport = parseBookmarksJsonWithReport(JSON.stringify(oversized));
+    assert.ok(overReport);
+    assert.equal(overReport.items.length, MAX_BOOKMARKS);
+    assert.equal(overReport.skipped, 0);
+    assert.equal(overReport.truncated, 4);
+
+    // 3. mergeBookmarksAppend regenerates colliding IDs, clones center, and caps at MAX_BOOKMARKS
+    const existing = STARTER_LECTURE_DECK.slice(0, 2);
+    const incoming = [
+      { ...STARTER_LECTURE_DECK[0], title: 'Updated Copy' }, // colliding ID!
+      STARTER_LECTURE_DECK[2],
+    ];
+    const appended = mergeBookmarksAppend(existing, incoming);
+    assert.equal(appended.added, 2);
+    assert.equal(appended.truncated, 0);
+    assert.equal(appended.merged.length, 4);
+    assert.equal(new Set(appended.merged.map((b) => b.id)).size, 4, 'Colliding imported ID must be regenerated');
+
+    // Cap enforcement during append
+    const almostFull: LessonBookmark[] = Array.from({ length: MAX_BOOKMARKS - 1 }, (_, i) => ({
+      ...STARTER_LECTURE_DECK[0],
+      id: `cur-${i}`,
+      title: `Slide ${i}`,
+    }));
+    const cappedAppend = mergeBookmarksAppend(almostFull, STARTER_LECTURE_DECK.slice(0, 3));
+    assert.equal(cappedAppend.added, 1);
+    assert.equal(cappedAppend.truncated, 2);
+    assert.equal(cappedAppend.merged.length, MAX_BOOKMARKS);
+
+    // 4. Negative control: corrupt or non-array JSON returns null
+    assert.equal(parseBookmarksJsonWithReport('\uFEFF{"not":"array"}'), null);
+    assert.equal(parseBookmarksJsonWithReport('\uFEFFnot-json'), null);
+
+    // 5. Item-level Delete Undo re-inserts at original index without clobbering intermediate saves/edits
+    const deleted = STARTER_LECTURE_DECK[1];
+    const afterIntermediateSave: LessonBookmark[] = [
+      { ...STARTER_LECTURE_DECK[0], note: 'Edited after delete' },
+      STARTER_LECTURE_DECK[2],
+      { ...STARTER_LECTURE_DECK[3], id: 'new-slide-saved-after-delete', title: 'New Slide' },
+    ];
+    const undoRes = restoreDeletedBookmark(afterIntermediateSave, deleted, 1);
+    assert.equal(undoRes.restored, true);
+    assert.equal(undoRes.next.length, 4);
+    assert.equal(undoRes.next[1].id, deleted.id);
+    assert.equal(undoRes.next[0].note, 'Edited after delete', 'Intermediate edit must be preserved on undo');
+    assert.equal(undoRes.next[3].id, 'new-slide-saved-after-delete', 'Intermediate save must be preserved on undo');
+
+    // Collision-safe ID regeneration and MAX_BOOKMARKS guard on undo
+    const collidedUndo = restoreDeletedBookmark(STARTER_LECTURE_DECK.slice(0, 3), deleted, 1);
+    assert.equal(collidedUndo.restored, true);
+    assert.equal(new Set(collidedUndo.next.map((b) => b.id)).size, 4);
+    const fullForUndo: LessonBookmark[] = Array.from({ length: MAX_BOOKMARKS }, (_, i) => ({
+      ...STARTER_LECTURE_DECK[0],
+      id: `full-${i}`,
+      title: `Slide ${i}`,
+    }));
+    const blockedUndo = restoreDeletedBookmark(fullForUndo, deleted, 0);
+    assert.equal(blockedUndo.restored, false);
+    assert.equal(blockedUndo.next.length, MAX_BOOKMARKS);
+
+    // 6. BookmarkDeckModal wires Replace-vs-Append, item-level Delete Undo, live refs, aria-live, and stale importError clearing
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'),
+      'utf8'
+    );
+    assert.match(modalSrc, /parseBookmarksJsonWithReport\(/);
+    assert.match(modalSrc, /mergeBookmarksAppend\(/);
+    assert.match(modalSrc, /restoreDeletedBookmark\(/);
+    assert.match(modalSrc, /applyImportedDeck\(pendingImport, 'append'\)/);
+    assert.match(modalSrc, /applyImportedDeck\(pendingImport, 'replace'\)/);
+    assert.match(modalSrc, /handleUndoDelete/);
+    assert.match(modalSrc, /bookmarksRef\.current/);
+    assert.match(modalSrc, /aria-live="polite"/);
+    assert.match(modalSrc, /appendImportBtnRef\.current\?\.focus\(\)/);
+    assert.ok((modalSrc.match(/setImportError\(null\)/g) || []).length >= 7, 'Stale importError must clear across all modal actions including reorder');
   });
 });
