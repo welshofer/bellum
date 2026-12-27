@@ -1,6 +1,13 @@
 import { GHOST_BENCHMARKS, GhostBenchmarkId } from '../map/constants';
+import { LayerVisibility } from '../types/ww2';
+import { CartographicPalette } from './colors';
+import { FACTION_SPOTLIGHTS, FactionSpotlight } from './factionFilter';
+import { MapThemeId, isValidMapTheme } from './mapThemes';
 import { readStorage, safeParseJSON, writeStorage } from './storage';
 import { MAX_DAY, MIN_DAY, clamp, formatDayISO, parseStrictISODateToDay } from './time';
+
+export const BOOKMARK_TITLE_MAX_LEN = 120;
+export const BOOKMARK_NOTE_MAX_LEN = 400;
 
 export interface LessonBookmark {
   id: string;
@@ -12,6 +19,10 @@ export interface LessonBookmark {
   showAxisPeak: boolean;
   ghostBenchmark: GhostBenchmarkId;
   showTelemetry: boolean;
+  layers?: LayerVisibility;
+  factionSpotlight?: FactionSpotlight;
+  mapTheme?: MapThemeId;
+  palette?: CartographicPalette;
   createdAt: number;
 }
 
@@ -19,12 +30,101 @@ const BOOKMARKS_KEY = 'lesson_bookmarks';
 export const MAX_BOOKMARKS = 60;
 export type BookmarkSaveOutcome = 'saved' | 'limit_reached' | 'storage_error';
 const VALID_GHOST_IDS = new Set<string>(GHOST_BENCHMARKS.map((g) => g.id));
+const VALID_SPOTLIGHT_IDS = new Set<string>(FACTION_SPOTLIGHTS.map((f) => f.id));
+const BOOKMARK_LAYER_KEYS: readonly (keyof LayerVisibility)[] = [
+  'political',
+  'occupationShading',
+  'frontlines',
+  'units',
+  'arrows',
+  'fortifications',
+  'airWar',
+  'navalWar',
+  'battles',
+  'ukBuildup',
+  'geography',
+  'seasons',
+  'labels',
+];
+const DEFAULT_BOOKMARK_LAYERS: LayerVisibility = {
+  political: true,
+  occupationShading: true,
+  frontlines: true,
+  units: true,
+  arrows: true,
+  fortifications: true,
+  airWar: true,
+  navalWar: true,
+  battles: true,
+  ukBuildup: true,
+  geography: true,
+  seasons: true,
+  labels: true,
+};
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 // eslint-disable-next-line no-control-regex
 const CTRL_CHAR_RE = /[\u0000-\u001f\u007f]+/g;
 
 function cleanBookmarkText(raw: string, maxLen: number): string {
   return raw.replace(CTRL_CHAR_RE, ' ').trim().slice(0, maxLen);
+}
+
+/**
+ * Validates slide title input in BookmarkDeckModal.
+ * - Inline edits (`allowEmptyFallback = false`) reject empty, whitespace-only, or control-char-only titles.
+ * - New slide capture (`allowEmptyFallback = true`) allows truly empty input (falls back to chapter default),
+ *   while rejecting explicit whitespace/control-char-only input with clear feedback.
+ */
+export function validateBookmarkTitleInput(
+  raw: string,
+  allowEmptyFallback = false
+): { valid: boolean; trimmed: string; error: string | null } {
+  const cleaned = cleanBookmarkText(raw, BOOKMARK_TITLE_MAX_LEN);
+  if (cleaned.length > 0) {
+    return { valid: true, trimmed: cleaned, error: null };
+  }
+  if (allowEmptyFallback && raw.length === 0) {
+    return { valid: true, trimmed: '', error: null };
+  }
+  return {
+    valid: false,
+    trimmed: '',
+    error: allowEmptyFallback
+      ? 'Enter a slide title or clear blank spaces to use the chapter default.'
+      : 'Slide title cannot be empty.',
+  };
+}
+
+function sanitizeBookmarkLayers(raw: unknown): LayerVisibility | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  let validCount = 0;
+  const out: LayerVisibility = { ...DEFAULT_BOOKMARK_LAYERS };
+  for (const key of BOOKMARK_LAYER_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(r, key) && typeof r[key] === 'boolean') {
+      out[key] = r[key] as boolean;
+      validCount += 1;
+    }
+  }
+  return validCount > 0 ? out : undefined;
+}
+
+function sanitizeOptionalVisualFields(
+  r: Record<string, unknown>
+): Pick<LessonBookmark, 'layers' | 'factionSpotlight' | 'mapTheme' | 'palette'> {
+  const out: Pick<LessonBookmark, 'layers' | 'factionSpotlight' | 'mapTheme' | 'palette'> = {};
+  const layers = sanitizeBookmarkLayers(r.layers);
+  if (layers) out.layers = layers;
+  if (typeof r.factionSpotlight === 'string' && VALID_SPOTLIGHT_IDS.has(r.factionSpotlight)) {
+    out.factionSpotlight = r.factionSpotlight as FactionSpotlight;
+  }
+  if (isValidMapTheme(r.mapTheme)) {
+    out.mapTheme = r.mapTheme;
+  }
+  if (r.palette === 'classic' || r.palette === 'colorblind') {
+    out.palette = r.palette;
+  }
+  return out;
 }
 
 export const STARTER_LECTURE_DECK: LessonBookmark[] = [
@@ -128,13 +228,14 @@ function sanitizeBookmark(raw: unknown): LessonBookmark | null {
   return {
     id: safeId,
     title: cleanTitle,
-    note: typeof r.note === 'string' ? cleanBookmarkText(r.note, 400) : '',
+    note: typeof r.note === 'string' ? cleanBookmarkText(r.note, BOOKMARK_NOTE_MAX_LEN) : '',
     date: formatDayISO(clamp(parsedDay, MIN_DAY, MAX_DAY)),
     center: [clamp(lon, -180, 360), clamp(lat, -62, 78)],
     zoom: Number(safeZoom.toFixed(2)),
     showAxisPeak: Boolean(r.showAxisPeak),
     ghostBenchmark: ghostId,
     showTelemetry: Boolean(r.showTelemetry),
+    ...sanitizeOptionalVisualFields(r),
     createdAt: typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : Date.now(),
   };
 }
@@ -198,7 +299,12 @@ export function mergeBookmarksAppend(
     const item = incoming[i];
     const safeId = seen.has(item.id) ? createBookmarkId() : item.id;
     seen.add(safeId);
-    merged.push({ ...item, id: safeId, center: [item.center[0], item.center[1]] });
+    merged.push({
+      ...item,
+      id: safeId,
+      center: [item.center[0], item.center[1]],
+      ...(item.layers ? { layers: { ...item.layers } } : {}),
+    });
     added += 1;
   }
   return { merged, added, truncated };
@@ -224,6 +330,7 @@ export function restoreDeletedBookmark(
     ...deletedItem,
     id: safeId,
     center: [deletedItem.center[0], deletedItem.center[1]],
+    ...(deletedItem.layers ? { layers: { ...deletedItem.layers } } : {}),
   };
   const insertAt = Math.min(Math.max(0, Math.floor(originalIndex)), current.length);
   const next = current.slice();
@@ -263,8 +370,8 @@ export function saveBookmarks(items: LessonBookmark[]): boolean {
 }
 
 function cloneAndSanitizeBookmark(bookmark: LessonBookmark): LessonBookmark {
-  const cleanTitle = cleanBookmarkText(bookmark.title || '', 120) || 'Untitled Slide';
-  const cleanNote = cleanBookmarkText(bookmark.note || '', 400);
+  const cleanTitle = cleanBookmarkText(bookmark.title || '', BOOKMARK_TITLE_MAX_LEN) || 'Untitled Slide';
+  const cleanNote = cleanBookmarkText(bookmark.note || '', BOOKMARK_NOTE_MAX_LEN);
   const parsedDay = ISO_RE.test(bookmark.date) ? parseStrictISODateToDay(bookmark.date) : null;
   const safeDate =
     parsedDay !== null
@@ -297,6 +404,7 @@ function cloneAndSanitizeBookmark(bookmark: LessonBookmark): LessonBookmark {
     showAxisPeak: Boolean(bookmark.showAxisPeak),
     ghostBenchmark: ghostId,
     showTelemetry: Boolean(bookmark.showTelemetry),
+    ...sanitizeOptionalVisualFields(bookmark as unknown as Record<string, unknown>),
     createdAt: Number.isFinite(bookmark.createdAt) ? bookmark.createdAt : Date.now(),
   };
 }
@@ -398,7 +506,7 @@ export function updateBookmarkNote(
   id: string,
   note: string
 ): LessonBookmark[] {
-  const cleanNote = cleanBookmarkText(note, 400);
+  const cleanNote = cleanBookmarkText(note, BOOKMARK_NOTE_MAX_LEN);
   return items.map((item) => (item.id === id ? { ...item, note: cleanNote } : item));
 }
 
@@ -410,9 +518,11 @@ export function updateBookmarkDetails(
   return items.map((item) => {
     if (item.id !== id) return item;
     const nextTitle =
-      patch.title !== undefined ? cleanBookmarkText(patch.title, 120) || item.title : item.title;
+      patch.title !== undefined
+        ? cleanBookmarkText(patch.title, BOOKMARK_TITLE_MAX_LEN) || item.title
+        : item.title;
     const nextNote =
-      patch.note !== undefined ? cleanBookmarkText(patch.note, 400) : item.note;
+      patch.note !== undefined ? cleanBookmarkText(patch.note, BOOKMARK_NOTE_MAX_LEN) : item.note;
     return { ...item, title: nextTitle, note: nextNote };
   });
 }
