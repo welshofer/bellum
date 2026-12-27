@@ -12,7 +12,11 @@ import {
 import { ClassroomChapter } from '../types/ww2';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../data/operations';
 import { buildWarIntensityProfile, intensityToColor } from '../utils/timelineHeatmap';
-import { useDismissablePopover } from '../hooks/useDismissablePopover';
+import {
+  PopoverDismissReason,
+  shouldRestoreFocusOnDismiss,
+  useDismissablePopover,
+} from '../hooks/useDismissablePopover';
 import {
   MAX_DATE_STR,
   MAX_DAY,
@@ -188,19 +192,28 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   const dateTriggerRef = useRef<HTMLButtonElement>(null);
   const dateInputRef = useRef<HTMLInputElement>(null);
   const wasDatePickerOpenRef = useRef<boolean>(false);
+  const restoreDateFocusRef = useRef<boolean>(true);
   const datePopoverRefs = useMemo(() => [datePickerRef, dateTriggerRef], []);
-  const closeDatePicker = useCallback(() => setDatePickerOpen(false), []);
+  const closeDatePicker = useCallback((reason: PopoverDismissReason) => {
+    restoreDateFocusRef.current = shouldRestoreFocusOnDismiss(reason);
+    setDatePickerOpen(false);
+  }, []);
   useDismissablePopover(datePickerOpen, closeDatePicker, datePopoverRefs);
 
   useEffect(() => {
     if (datePickerOpen) {
       wasDatePickerOpenRef.current = true;
+      restoreDateFocusRef.current = true;
       const rafId = window.requestAnimationFrame(() => dateInputRef.current?.focus());
       return () => window.cancelAnimationFrame(rafId);
     }
     if (wasDatePickerOpenRef.current) {
       wasDatePickerOpenRef.current = false;
-      window.requestAnimationFrame(() => dateTriggerRef.current?.focus());
+      const shouldRestore = restoreDateFocusRef.current;
+      restoreDateFocusRef.current = true;
+      if (shouldRestore) {
+        window.requestAnimationFrame(() => dateTriggerRef.current?.focus());
+      }
     }
   }, [datePickerOpen]);
   const [hoverPreview, setHoverPreview] = useState<{ pct: number; day: number; nearest?: string } | null>(null);

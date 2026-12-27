@@ -24,7 +24,11 @@ import {
 } from 'lucide-react';
 import { CameraView } from '../types/ww2';
 import { CAMERA_VIEWS } from '../data/operations';
-import { useDismissablePopover } from '../hooks/useDismissablePopover';
+import {
+  PopoverDismissReason,
+  shouldRestoreFocusOnDismiss,
+  useDismissablePopover,
+} from '../hooks/useDismissablePopover';
 import { isElementFocusableInTree } from '../hooks/useFocusTrap';
 
 export type ShareLinkOutcome = 'copied' | 'address_bar_only' | 'unavailable';
@@ -168,7 +172,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       window.requestAnimationFrame(() => toolsTriggerRef.current?.focus());
     }
   }, []);
-  useDismissablePopover(toolsMenuOpen, closeToolsMenu, toolsMenuRefs);
+  const handleDismissToolsPopover = useCallback(
+    (reason: PopoverDismissReason) => {
+      closeToolsMenu(shouldRestoreFocusOnDismiss(reason));
+    },
+    [closeToolsMenu]
+  );
+  useDismissablePopover(toolsMenuOpen, handleDismissToolsPopover, toolsMenuRefs);
   const copyTimerRef = useRef<number>(0);
   const exportTimerRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);

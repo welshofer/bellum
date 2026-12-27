@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   shouldDismissOnEscape,
   shouldDismissOnPointerDown,
+  shouldRestoreFocusOnDismiss,
 } from '../src/hooks/useDismissablePopover';
 import { resolveAtlasHotkeyAction } from '../src/hooks/useAtlasHotkeys';
 import { parseClampedDateInput } from '../src/components/TimelineBar';
@@ -156,4 +157,29 @@ test('Quick Date Picker auto-focuses date input on open and restores focus to da
   assert.match(tlSrc, /onPointerMove=\{handleTrackHover\}/);
   assert.match(tlSrc, /onPointerLeave=\{\(\) => setHoverPreview\(null\)\}/);
   assert.match(tlSrc, /yr % 2 === 1 \? 'hidden sm:flex' : 'flex'/);
+});
+
+test('passes dismiss reason from useDismissablePopover so outside pointerdown never steals focus (Loop 191)', () => {
+  assert.equal(shouldRestoreFocusOnDismiss('escape'), true);
+  assert.equal(shouldRestoreFocusOnDismiss('pointerdown'), false);
+
+  const hookSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/hooks/useDismissablePopover.ts'),
+    'utf8'
+  );
+  assert.match(hookSrc, /onClose\('pointerdown'\)/);
+  assert.match(hookSrc, /onClose\('escape'\)/);
+
+  const topBarSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TopBar.tsx'),
+    'utf8'
+  );
+  assert.match(topBarSrc, /closeToolsMenu\(shouldRestoreFocusOnDismiss\(reason\)\)/);
+
+  const tlSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  assert.match(tlSrc, /restoreDateFocusRef\.current = shouldRestoreFocusOnDismiss\(reason\)/);
+  assert.match(tlSrc, /if \(shouldRestore\)/);
 });
