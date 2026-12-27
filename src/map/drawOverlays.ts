@@ -11,6 +11,7 @@ import {
   BOB_END,
   BOB_START,
   GhostBenchmarkId,
+  WorldEraFlags,
   isDayInInclusiveRange,
   resolveWorldEraFlags,
 } from './constants';
@@ -22,6 +23,38 @@ import {
   sampleQuadraticArc,
   traceSmoothClosedSpline,
 } from './geometry';
+
+export type HistoricalHighlightKind =
+  | 'ger1938'
+  | 'pol1938'
+  | 'rom1938'
+  | 'fin1938'
+  | 'modern+karafuto'
+  | 'modern+transylvania'
+  | 'modern';
+
+/**
+ * Maps a country ISO ID and era flags to the exact historical border path(s)
+ * matching drawWorldBase.ts so hover and selection outlines never cut across
+ * Bessarabia, Finnish Karelia, Japanese Karafuto/Kurils, or Northern Transylvania.
+ */
+export function resolveHistoricalHighlightKind(
+  countryId: string,
+  era: Pick<
+    WorldEraFlags,
+    'isPostWarEurope' | 'prePolPartition' | 'preBessarabia' | 'preWinterWarEnd' | 'hasKarafutoJapan' | 'hasViennaTransylvania'
+  >
+): HistoricalHighlightKind {
+  if (countryId === '392' && era.hasKarafutoJapan) return 'modern+karafuto';
+  if (!era.isPostWarEurope) {
+    if (countryId === '276') return 'ger1938';
+    if (countryId === '616' && era.prePolPartition) return 'pol1938';
+    if (countryId === '642' && era.preBessarabia) return 'rom1938';
+    if (countryId === '246' && era.preWinterWarEnd) return 'fin1938';
+    if (countryId === '348' && era.hasViennaTransylvania) return 'modern+transylvania';
+  }
+  return 'modern';
+}
 
 export interface IndexableCountryFeature {
   profile: { id: string } | null | undefined;
@@ -153,9 +186,10 @@ export function drawWorldMilitaryOverlays({
     ctx.translate(tx + shift * k, ty);
     ctx.scale(k, k);
 
-    // Hovered / Selected Country Gold Highlight (uses authentic 1938 paths pre-V-E Day for Germany & pre-partition Poland!)
+    // Hovered / Selected Country Gold Highlight (mirrors drawWorldBase historical borders pre-V-E / pre-transfer!)
     if (ly.political) {
-      const { prePolPartition } = resolveWorldEraFlags(day);
+      const eraFlags = resolveWorldEraFlags(day);
+      const { prePolPartition } = eraFlags;
       const drawCountryHighlight = (countryId: string) => {
         if (!isPostWarEurope && countryId === '276' && bk.ger1938Path) {
           ctx.fill(bk.ger1938Path);
@@ -167,11 +201,39 @@ export function drawWorldMilitaryOverlays({
           ctx.stroke(bk.pol1938Path);
           return;
         }
+        const kind = resolveHistoricalHighlightKind(countryId, {
+          ...eraFlags,
+          isPostWarEurope,
+        });
+        if (kind === 'rom1938' && bk.rom1938Path) {
+          ctx.fill(bk.rom1938Path);
+          ctx.stroke(bk.rom1938Path);
+          return;
+        }
+        if (kind === 'fin1938' && bk.fin1938Path) {
+          ctx.fill(bk.fin1938Path);
+          ctx.stroke(bk.fin1938Path);
+          return;
+        }
         const polys = bk.countriesByProfileId.get(countryId);
-        if (!polys) return;
-        for (const c of polys) {
-          ctx.fill(c.path2D);
-          ctx.stroke(c.path2D);
+        if (polys) {
+          for (const c of polys) {
+            ctx.fill(c.path2D);
+            ctx.stroke(c.path2D);
+          }
+        }
+        if (kind === 'modern+karafuto' && bk.karafutoPath) {
+          ctx.save();
+          ctx.clip(bk.landPath);
+          ctx.fill(bk.karafutoPath);
+          ctx.stroke(bk.karafutoPath);
+          ctx.restore();
+        } else if (kind === 'modern+transylvania' && bk.transylvaniaPath) {
+          ctx.save();
+          ctx.clip(bk.landPath);
+          ctx.fill(bk.transylvaniaPath);
+          ctx.stroke(bk.transylvaniaPath);
+          ctx.restore();
         }
       };
 
