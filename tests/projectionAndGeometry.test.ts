@@ -44,6 +44,7 @@ import {
   NORWAY_START,
   POLAND_END,
   VE_DAY,
+  VICHY_END,
   VIENNA_AWARD_END,
   VIENNA_AWARD_START,
   isDayInInclusiveRange,
@@ -334,12 +335,15 @@ describe('map geometry helpers & morph rules', () => {
     assert.equal(resolveCanonicalTopoId(undefined, 'Siachen Glacier'), '356');
     assert.equal(resolveCanonicalTopoId(40, 'Austria'), '040');
 
-    // Baltic borders stay independent until Aug 6 1940 annexation, not Prague Mar 15 1939
+    // Bessarabia dissolves on Jun 28 1940 while Baltic borders stay independent until Aug 6 1940 annexation
     assert.equal(resolveBorderEra(parseDateToDay('1939-03-14')), 'pre1939');
     assert.equal(resolveBorderEra(parseDateToDay('1939-03-15')), 'splitCzech');
-    assert.equal(resolveBorderEra(parseDateToDay('1940-08-05')), 'splitCzech');
+    assert.equal(resolveBorderEra(parseDateToDay('1940-06-27')), 'splitCzech');
+    assert.equal(resolveBorderEra(parseDateToDay('1940-06-28')), 'postBessarabia');
+    assert.equal(resolveBorderEra(parseDateToDay('1940-08-05')), 'postBessarabia');
     assert.equal(resolveBorderEra(parseDateToDay('1940-08-06')), 'wartime');
     assert.equal(resolveBorderEra(parseDateToDay('1945-08-15')), 'postwar');
+    assert.equal(VICHY_END, parseDateToDay('1942-11-14'), 'VICHY_END must match vichy-zone-libre endDate');
 
     // Tunisia is NOT suppressed by Desert War morph track during 1940-42 Vichy rule
     assert.equal(isHandledByMorphTrack('788', parseDateToDay('1941-06-01')), false);

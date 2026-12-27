@@ -1278,6 +1278,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
               ? bk.bordersPre1939Path
               : borderEra === 'splitCzech'
               ? bk.bordersSplitCzechPath
+              : borderEra === 'postBessarabia'
+              ? bk.bordersPostBessarabiaPath
               : borderEra === 'wartime'
               ? bk.bordersWartimePath
               : bk.bordersPostWarPath;

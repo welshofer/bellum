@@ -86,21 +86,31 @@ export function buildBakedGlobalAtlas() {
 
   const INDIA_BLOC = new Set(['356', '586', '050']);
   const USSR_BASE_BLOC = new Set(['643', '804', '112', '398', '268', '051', '031', '860', '795', '417', '762']);
-  const USSR_EXPANDED_BLOC = new Set([...USSR_BASE_BLOC, '233', '428', '440', '498']);
+  const USSR_WITH_BESSARABIA_BLOC = new Set([...USSR_BASE_BLOC, '498']);
+  const USSR_EXPANDED_BLOC = new Set([...USSR_WITH_BESSARABIA_BLOC, '233', '428', '440']);
   const YUGO_BLOC = new Set(['688', '191', '070', '705', '499', '807']);
   const CZECH_BLOC = new Set(['203', '703']);
   const KOREA_BLOC = new Set(['408', '410']);
   const SUDAN_BLOC = new Set(['729', '728']); // Anglo-Egyptian Sudan (South Sudan did not exist until 2011)
-  const ROMANIA_PRE1940_BLOC = new Set(['642', '498']); // Greater Romania + Bessarabia prior to June 1940
+  const ROMANIA_PRE1940_BLOC = new Set(['642', '498']); // Greater Romania + Bessarabia prior to June 28, 1940
 
-  const buildHistoricalBorderMesh = (dissolveCzech: boolean, dissolveKorea: boolean, dissolveBaltics: boolean) => {
-    const ussrSet = dissolveBaltics ? USSR_EXPANDED_BLOC : USSR_BASE_BLOC;
+  const buildHistoricalBorderMesh = (
+    dissolveCzech: boolean,
+    dissolveKorea: boolean,
+    dissolveBessarabia: boolean,
+    dissolveBaltics: boolean
+  ) => {
+    const ussrSet = dissolveBaltics
+      ? USSR_EXPANDED_BLOC
+      : dissolveBessarabia
+      ? USSR_WITH_BESSARABIA_BLOC
+      : USSR_BASE_BLOC;
     const sameBloc = (idA: string, idB: string) =>
       (INDIA_BLOC.has(idA) && INDIA_BLOC.has(idB)) ||
       (ussrSet.has(idA) && ussrSet.has(idB)) ||
       (YUGO_BLOC.has(idA) && YUGO_BLOC.has(idB)) ||
       (SUDAN_BLOC.has(idA) && SUDAN_BLOC.has(idB)) ||
-      (!dissolveBaltics && ROMANIA_PRE1940_BLOC.has(idA) && ROMANIA_PRE1940_BLOC.has(idB)) ||
+      (!dissolveBessarabia && ROMANIA_PRE1940_BLOC.has(idA) && ROMANIA_PRE1940_BLOC.has(idB)) ||
       (dissolveCzech && CZECH_BLOC.has(idA) && CZECH_BLOC.has(idB)) ||
       (dissolveKorea && KOREA_BLOC.has(idA) && KOREA_BLOC.has(idB));
 
@@ -117,10 +127,11 @@ export function buildBakedGlobalAtlas() {
     return new Path2D(pathStr(m) || '');
   };
 
-  const bordersPre1939Path = buildHistoricalBorderMesh(true, true, false);
-  const bordersSplitCzechPath = buildHistoricalBorderMesh(false, true, false);
-  const bordersWartimePath = buildHistoricalBorderMesh(false, true, true);
-  const bordersPostWarPath = buildHistoricalBorderMesh(true, false, true);
+  const bordersPre1939Path = buildHistoricalBorderMesh(true, true, false, false);
+  const bordersSplitCzechPath = buildHistoricalBorderMesh(false, true, false, false);
+  const bordersPostBessarabiaPath = buildHistoricalBorderMesh(false, true, true, false);
+  const bordersWartimePath = buildHistoricalBorderMesh(false, true, true, true);
+  const bordersPostWarPath = buildHistoricalBorderMesh(true, false, true, true);
 
   const countries = filteredCountries.map((f) => {
     const cid = resolveCanonicalTopoId(f.id, f.properties?.name);
@@ -363,6 +374,7 @@ export function buildBakedGlobalAtlas() {
     graticulePath,
     bordersPre1939Path,
     bordersSplitCzechPath,
+    bordersPostBessarabiaPath,
     bordersWartimePath,
     bordersPostWarPath,
     countries,

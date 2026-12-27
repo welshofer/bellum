@@ -61,7 +61,7 @@ export const NORWAY_END = parseDateToDay('1940-06-11');
 export const WEST_START = parseDateToDay('1940-05-10');
 export const VICHY_START = parseDateToDay('1940-06-22');
 export const VICHY_NAFRICA_END = parseDateToDay('1942-11-07');
-export const VICHY_END = parseDateToDay('1942-11-10');
+export const VICHY_END = parseDateToDay('1942-11-14');
 export const ROM_BESS_DAY = parseDateToDay('1940-06-28');
 export const BALTIC_ANNEX_DAY = parseDateToDay('1940-08-06');
 export const BALKANS_START = parseDateToDay('1941-04-06');
@@ -119,18 +119,20 @@ export function resolveCanonicalTopoId(
   return '';
 }
 
-export type HistoricalBorderEra = 'pre1939' | 'splitCzech' | 'wartime' | 'postwar';
+export type HistoricalBorderEra = 'pre1939' | 'splitCzech' | 'postBessarabia' | 'wartime' | 'postwar';
 
 /**
  * Maps any timeline day onto the exact historical border dissolution mesh:
- * - pre1939: unified Czechoslovakia, unified Korea, independent Baltic States
- * - splitCzech (Mar 15 1939..Aug 5 1940): Slovakia separated, Baltic States still independent
+ * - pre1939: unified Czechoslovakia, unified Korea, independent Baltic States, Greater Romania
+ * - splitCzech (Mar 15 1939..Jun 27 1940): Slovakia separated, Greater Romania & Baltic States intact
+ * - postBessarabia (Jun 28 1940..Aug 5 1940): Bessarabia/Moldova annexed by USSR, Baltics still independent
  * - wartime (Aug 6 1940..Aug 14 1945): Baltic States/Bessarabia dissolved into USSR, unified Korea
  * - postwar (Aug 15 1945+): restored Czechoslovakia, divided Korea (38th parallel)
  */
 export function resolveBorderEra(day: number): HistoricalBorderEra {
   if (day < PRAGUE_DAY) return 'pre1939';
-  if (day < BALTIC_ANNEX_DAY) return 'splitCzech';
+  if (day < ROM_BESS_DAY) return 'splitCzech';
+  if (day < BALTIC_ANNEX_DAY) return 'postBessarabia';
   if (day < KOREA_SPLIT_DAY) return 'wartime';
   return 'postwar';
 }
