@@ -472,7 +472,7 @@ export const GLOBAL_COUNTRIES: CountryProfile[] = [
     name: 'Free French Equatorial Africa',
     labelCoords: [18.5, 15.0],
     phases: [
-      { start: '1931-09-01', end: '1940-08-25', alignment: 'allied', occupier: null, officialName: 'French Equatorial Africa (Chad / Cameroon / Congo)', statusLabel: 'French Equatorial Colony', leader: 'Gov. Félix Éboué', summary: 'Spanned central Africa from the Sahara to the Congo River.', keyFact: 'In August 1940, Black Guyanese governor Félix Éboué became the FIRST French colonial governor to defy Vichy and rally Chad to General de Gaulle!' },
+      { start: '1931-09-01', end: '1940-08-25', alignment: 'allied', occupier: null, officialName: 'French Equatorial Africa (Chad / Cameroon / Congo)', statusLabel: 'French Equatorial Colony', leader: 'French Colonial Governors -> Gov. Félix Éboué (Chad, from 1939)', summary: 'Spanned central Africa from the Sahara to the Congo River.', keyFact: 'In August 1940, French Guianese-born governor Félix Éboué became the FIRST French colonial governor to defy Vichy and rally Chad to General de Gaulle!' },
       { start: '1940-08-26', end: '1946-12-31', alignment: 'allied', occupier: null, officialName: 'Free France (Brazzaville & Chad)', statusLabel: 'First Sovereign Territory of Free France!', leader: 'Félix Éboué & Gen. Philippe Leclerc', summary: 'Brazzaville became the capital of Free France, while Gen. Leclerc’s famous Sahara column marched 1,500 miles north from Chad across the desert to join Montgomery in Tripoli!', keyFact: 'Without African territories rallying in 1940, de Gaulle’s Free France would have had no sovereign land or army base.' },
     ],
   },
