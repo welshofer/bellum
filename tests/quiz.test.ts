@@ -10,6 +10,7 @@ import {
   resolveQuizKeyAction,
   selectQuizDeck,
   shouldResetQuizForFilterChange,
+  shuffleQuizDeck,
 } from '../src/components/QuizModal';
 import { isElementFocusableInTree, resolveFocusTrapWrapTarget } from '../src/hooks/useFocusTrap';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
@@ -391,5 +392,28 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.match(quizSrc, /aria-labelledby="quiz-modal-title"/);
     assert.match(quizSrc, /id="quiz-modal-title"/);
     assert.match(quizSrc, /aria-label="Reframe map on this question's location"/);
+  });
+
+  it('provides deterministic shuffleQuizDeck, missed-question review with map cue, and completion-screen filters (Loop 244)', () => {
+    const originalIds = QUIZ_QUESTIONS.map((q) => q.id);
+    const s1 = shuffleQuizDeck(QUIZ_QUESTIONS, 42);
+    const s2 = shuffleQuizDeck(QUIZ_QUESTIONS, 42);
+    const s3 = shuffleQuizDeck(QUIZ_QUESTIONS, 99);
+
+    // Deterministic for equal seeds, distinct across seeds, lossless & non-mutating
+    assert.deepEqual(s1.map((q) => q.id), s2.map((q) => q.id));
+    assert.notDeepEqual(s1.map((q) => q.id), s3.map((q) => q.id));
+    assert.deepEqual(QUIZ_QUESTIONS.map((q) => q.id), originalIds, 'shuffleQuizDeck must not mutate input');
+    assert.equal(new Set(s1.map((q) => q.id)).size, QUIZ_QUESTIONS.length);
+    assert.deepEqual(shuffleQuizDeck([], 1), []);
+    assert.deepEqual(shuffleQuizDeck([QUIZ_QUESTIONS[0]], 1).map((q) => q.id), [QUIZ_QUESTIONS[0].id]);
+    assert.equal(shuffleQuizDeck(QUIZ_QUESTIONS, Number.NaN).length, QUIZ_QUESTIONS.length);
+
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
+    assert.match(quizSrc, /Review Missed Questions/);
+    assert.match(quizSrc, /Flawless Campaign — zero missed questions!/);
+    assert.match(quizSrc, /Show on Map/);
+    assert.match(quizSrc, /aria-pressed=\{shuffled\}/);
+    assert.doesNotMatch(quizSrc, /\{!finished && \(\s*<div className="shrink-0 flex flex-wrap items-center justify-between/);
   });
 });
