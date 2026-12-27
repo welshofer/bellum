@@ -9,8 +9,11 @@ const KIND_PRIORITY_BIAS: Record<HitTarget['kind'], number> = {
   landmark: 0.08,
   island: 0.12,
   fortification: 0.2,
+  uk_site: 0.24,
+  pocket: 0.26,
   air: 0.28,
   naval: 0.34,
+  arrow: 0.36,
   postwar_zone: 0.4,
 };
 

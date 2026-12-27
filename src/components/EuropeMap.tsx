@@ -219,6 +219,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
   const tooltipBadgeRef = useRef<HTMLDivElement>(null);
   const tooltipTitleRef = useRef<HTMLDivElement>(null);
   const tooltipSubRef = useRef<HTMLDivElement>(null);
+  const tooltipHintRef = useRef<HTMLDivElement>(null);
   const scaleBarLineRef = useRef<HTMLDivElement>(null);
   const scaleBarTextRef = useRef<HTMLSpanElement>(null);
   const coordReadoutRef = useRef<HTMLSpanElement>(null);
@@ -2288,7 +2289,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
 
   // Zero-React-re-render imperative tooltip updater (coalesced cleanly to 1x per frame!)
   const updateTooltipDOM = (
-    info: { x: number; y: number; title: string; subtitle: string; badge?: string } | null
+    info: { x: number; y: number; title: string; subtitle: string; badge?: string; clickable?: boolean } | null
   ) => {
     const el = tooltipRef.current;
     if (!el) return;
@@ -2308,6 +2309,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     }
     if (tooltipTitleRef.current) tooltipTitleRef.current.textContent = info.title;
     if (tooltipSubRef.current) tooltipSubRef.current.textContent = info.subtitle;
+    if (tooltipHintRef.current) {
+      tooltipHintRef.current.textContent =
+        info.clickable === false ? 'Operational overlay' : 'Click to inspect details';
+    }
     el.style.display = 'block';
     const liveW = el.offsetWidth > 0 ? el.offsetWidth : 276;
     const liveH = el.offsetHeight > 0 ? el.offsetHeight : 104;
@@ -2326,7 +2331,11 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
     if (canvasRef.current) {
       canvasRef.current.style.cursor =
-        stateRef.current.rulerActive || stateRef.current.annotateActive ? 'crosshair' : 'pointer';
+        stateRef.current.rulerActive || stateRef.current.annotateActive
+          ? 'crosshair'
+          : info.clickable === false
+          ? 'grab'
+          : 'pointer';
     }
   };
 
@@ -2381,7 +2390,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         y,
         title: bestHit.label,
         subtitle: bestHit.sub,
-        badge: bestHit.kind.replace('_', ' ').toUpperCase(),
+        badge:
+          bestHit.kind === 'uk_site'
+            ? 'STAGING SITE'
+            : bestHit.kind === 'pocket'
+            ? 'ENCIRCLEMENT'
+            : bestHit.kind === 'arrow'
+            ? 'OFFENSIVE'
+            : bestHit.kind.replace('_', ' ').toUpperCase(),
+        clickable: bestHit.entity !== null,
       });
       return;
     }
@@ -2475,7 +2492,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     }
 
     const bestHit = pickBestHitTarget(hitTargetsRef.current, x, y);
-    if (bestHit) {
+    if (bestHit && bestHit.entity) {
       onSelect(bestHit.entity);
       return;
     }
@@ -2625,7 +2642,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         />
         <div ref={tooltipTitleRef} className="text-xs font-semibold text-[#f4efe4] leading-snug" />
         <div ref={tooltipSubRef} className="text-[11px] text-[#a9b4c2] leading-snug mt-0.5" />
-        <div className="text-[9.5px] text-[#d4a857]/75 mt-1 font-mono-tech">Click to inspect details</div>
+        <div ref={tooltipHintRef} className="text-[9.5px] text-[#d4a857]/75 mt-1 font-mono-tech">Click to inspect details</div>
       </div>
 
       {/* Interactive Geodesic Ruler & WWII Operational Range Readout */}
