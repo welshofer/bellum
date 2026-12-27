@@ -336,6 +336,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
           )}
           <button
             onClick={onClose}
+            aria-label="Collapse Inspector Panel"
             title="Collapse Panel"
             className="p-1 rounded text-[#8c98a8] hover:text-[#f5e7c6] hover:bg-white/5 transition cursor-pointer"
           >
@@ -428,6 +429,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                         <button
                           key={idx}
                           onClick={() => onJumpToDate(ph.start, c.labelCoords, 2.3)}
+                          aria-label={`${c.name} phase ${ph.start.slice(0, 7)} to ${ph.end.slice(0, 7)}: ${ph.statusLabel}`}
+                          aria-current={isCur ? 'step' : undefined}
                           title={`${ph.start.slice(0, 7)} → ${ph.end.slice(0, 7)}: ${ph.statusLabel}`}
                           style={{
                             left: `${leftPct}%`,
