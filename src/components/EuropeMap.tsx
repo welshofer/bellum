@@ -2705,6 +2705,15 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   void currentDay;
 
   const containerThemeBg = getMapTheme(mapTheme).containerBg;
+  const canvasAriaLabel = `Interactive World War II Global Atlas map (1931–1946)${
+    selected ? ` — selected: ${selected.data.name}` : ''
+  }${
+    rulerActive
+      ? ' — range ruler active'
+      : annotateActive
+      ? ' — map pin annotation mode active'
+      : ''
+  }`;
 
   return (
     <div
@@ -2713,6 +2722,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       className="relative w-full h-full overflow-hidden"
     >
       <canvas
+        role="img"
+        aria-label={canvasAriaLabel}
         ref={(el) => {
           canvasRef.current = el;
           if (exportCanvasRef) exportCanvasRef.current = el;
