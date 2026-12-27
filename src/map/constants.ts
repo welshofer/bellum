@@ -228,6 +228,45 @@ export interface WorldEraFlags {
   hasViennaTransylvania: boolean;
 }
 
+export type FrontlineClipKey =
+  | 'china'
+  | 'manchuriaSoviet'
+  | 'seAsia'
+  | 'northAfrica'
+  | 'eastAfrica'
+  | 'yugoslavia'
+  | 'norway';
+
+/**
+ * Resolves the regional land clip group for a frontline track so broad
+ * keyframe polygons never spill occupation shading into neutral neighbors
+ * (e.g., Operation Weserübung clipping strictly to Norway '578' so neutral
+ * northern Sweden remains unshaded).
+ */
+export function resolveFrontlineClipKey(trackId: string): FrontlineClipKey | null {
+  switch (trackId) {
+    case 'china-japan-1931-45':
+      return 'china';
+    case 'manchuria-soviet-1945':
+      return 'manchuriaSoviet';
+    case 'se-asia-burma-singapore-1941-45':
+      return 'seAsia';
+    case 'north-africa-italy-1940-41':
+    case 'north-africa-axis-1940-43':
+    case 'north-africa-allies-1940-43':
+      return 'northAfrica';
+    case 'east-africa-italy-1935-41':
+    case 'east-africa-allies-1941':
+      return 'eastAfrica';
+    case 'yugoslav-partisans-1942-45':
+      return 'yugoslavia';
+    case 'norway-weserubung-1940':
+      return 'norway';
+    default:
+      return null;
+  }
+}
+
 /**
  * Resolves discrete historical world-base and era flags on the floored integer day
  * so fractional 60fps playback never snaps V-E Day post-war occupation zones or

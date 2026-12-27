@@ -173,6 +173,7 @@ export function buildBakedGlobalAtlas() {
   const northAfricaClipPath = combinePaths(['434', '818', '788']);
   const eastAfricaClipPath = combinePaths(['231', '232', '706']);
   const yugoslaviaClipPath = combinePaths(['688', '191', '070', '705', '499', '807']);
+  const norwayClipPath = combinePaths(['578']);
 
   const b1938 = borders1938Raw as unknown as GeoJSON.FeatureCollection;
   const ger1938F = b1938.features.find((f) => f.properties?.name === 'Germany') || null;
@@ -377,6 +378,7 @@ export function buildBakedGlobalAtlas() {
     northAfricaClipPath,
     eastAfricaClipPath,
     yugoslaviaClipPath,
+    norwayClipPath,
     ger1938Path,
     pol1938Path,
     ger1938BBox,

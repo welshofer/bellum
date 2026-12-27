@@ -29,6 +29,7 @@ import {
   GHOST_TRACK_IDS_BY_BENCHMARK,
   buildGhostOutlinesByBenchmark,
 } from '../src/map/geometry';
+import { resolveFrontlineClipKey } from '../src/map/constants';
 import { projectGlobal } from '../src/map/projection';
 import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
 
@@ -550,9 +551,10 @@ describe('historical dataset integrity', () => {
     assert.equal(eastAxis.endDate, '1945-05-08');
     assert.ok(eastAxis.keyframes.some((k) => k.date === '1945-05-08'));
 
-    // EuropeMap clips north-africa-italy-1940-41 to bk.northAfricaClipPath
+    // EuropeMap clips north-africa-italy-1940-41 to bk.northAfricaClipPath via resolveFrontlineClipKey
+    assert.equal(resolveFrontlineClipKey('north-africa-italy-1940-41'), 'northAfrica');
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
-    assert.match(mapSrc, /'north-africa-italy-1940-41'/);
+    assert.match(mapSrc, /resolveFrontlineClipKey\(item\.track\.id\)/);
   });
 
   it('tracks post-armistice German occupation, contested invasion windows, and anachronism-free 1931-1937 dossiers (FUNC-25)', () => {
