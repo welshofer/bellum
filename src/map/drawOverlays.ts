@@ -99,7 +99,18 @@ export function computeAirArcLift(distWorld: number, targetIndex: number): numbe
 }
 
 export interface HitTarget {
-  kind: 'unit' | 'battle' | 'fortification' | 'air' | 'naval' | 'postwar_zone' | 'island' | 'landmark';
+  kind:
+    | 'unit'
+    | 'battle'
+    | 'fortification'
+    | 'air'
+    | 'naval'
+    | 'postwar_zone'
+    | 'island'
+    | 'landmark'
+    | 'uk_site'
+    | 'pocket'
+    | 'arrow';
   x: number;
   y: number;
   r: number;
@@ -485,6 +496,19 @@ export function drawWorldMilitaryOverlays({
           ctx.stroke();
         }
         ctx.restore();
+
+        const sp = toScreenShift(item.pt, shift);
+        if (onScreen(sp[0], sp[1], 24)) {
+          hits.push({
+            kind: 'uk_site',
+            x: sp[0],
+            y: sp[1],
+            r: Math.max(12, rad * k + 3),
+            label: item.site.label,
+            sub: item.site.detail,
+            entity: null,
+          });
+        }
       }
     }
 
@@ -556,6 +580,20 @@ export function drawWorldMilitaryOverlays({
         ctx.lineWidth = 0.8 / k;
         ctx.stroke();
         ctx.restore();
+
+        const tipScreen = toScreenShift(tip, shift);
+        if (onScreen(tipScreen[0], tipScreen[1], 120)) {
+          hits.push({
+            kind: 'arrow',
+            x: tipScreen[0],
+            y: tipScreen[1],
+            r: 10,
+            label: arrow.label,
+            sub: arrow.description,
+            entity: null,
+            polyline: drawn.map((p) => toScreenShift(p, shift)),
+          });
+        }
       }
     }
 
@@ -721,6 +759,19 @@ export function drawWorldMilitaryOverlays({
         ctx.setLineDash([4 / k, 3 / k]);
         ctx.stroke();
         ctx.restore();
+
+        const sp = toScreenShift(item.pt, shift);
+        if (onScreen(sp[0], sp[1], 36)) {
+          hits.push({
+            kind: 'pocket',
+            x: sp[0],
+            y: sp[1],
+            r: Math.max(14, Math.min(34, rad * k + 2)),
+            label: item.pocket.label,
+            sub: item.pocket.note,
+            entity: null,
+          });
+        }
       }
     }
 

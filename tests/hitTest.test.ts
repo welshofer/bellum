@@ -372,4 +372,54 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.match(mapSrc, /shouldRefreshHoveredTooltip\(/);
     assert.match(mapSrc, /evaluateHoverAtRef\.current\?\.\(/);
   });
+
+  it('registers hover hit targets for encirclement pockets, UK staging sites, and force arrows behind battles/units (Loop 169)', () => {
+    const pocket: HitTarget = {
+      kind: 'pocket',
+      x: 200,
+      y: 200,
+      r: 22,
+      label: 'Stalingrad Kessel',
+      sub: '250,000+ Axis soldiers trapped',
+      entity: null,
+    };
+    const arrow: HitTarget = {
+      kind: 'arrow',
+      x: 260,
+      y: 200,
+      r: 10,
+      label: 'Operation Uranus',
+      sub: 'Soviet double envelopment',
+      entity: null,
+      polyline: [
+        [150, 200],
+        [260, 200],
+      ],
+    };
+    const ukSite: HitTarget = {
+      kind: 'uk_site',
+      x: 100,
+      y: 100,
+      r: 14,
+      label: 'FORTITUDE DECOY',
+      sub: 'Patton ghost army',
+      entity: null,
+    };
+
+    // Standalone hover selects each operational overlay accurately
+    assert.equal(pickBestHitTarget([pocket], 210, 200)?.kind, 'pocket');
+    assert.equal(pickBestHitTarget([arrow], 190, 203)?.kind, 'arrow');
+    assert.equal(pickBestHitTarget([ukSite], 105, 100)?.kind, 'uk_site');
+
+    // Negative control: co-located battle and unit always outrank pocket/arrow/uk_site
+    const battle = makeTarget('battle', 200, 200, 16);
+    const unit = makeTarget('unit', 200, 200, 18);
+    assert.equal(pickBestHitTarget([pocket, arrow, battle], 200, 200)?.kind, 'battle');
+    assert.equal(pickBestHitTarget([pocket, arrow, unit], 200, 200)?.kind, 'unit');
+
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(overlaysSrc, /kind: 'uk_site'/);
+    assert.match(overlaysSrc, /kind: 'arrow'/);
+    assert.match(overlaysSrc, /kind: 'pocket'/);
+  });
 });
