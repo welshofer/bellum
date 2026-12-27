@@ -1021,3 +1021,47 @@ test('feathers TopBar preset overflow with 28px fade, scroll-snap alignment, res
   assert.match(topBarSrc, /tracking-wider uppercase hidden lg:block/);
   assert.match(topBarSrc, /computePresetScrollDelta\(el\.clientWidth, direction\)/);
 });
+
+test('locks in Wave 10 multi-viewport HUD zero-occlusion layout matrix across 1440, 1280, 1024, 768, and 390px (Loop 259)', () => {
+  const cases = [
+    { name: 'Desktop 1440x900 (both sidebars)', w: 1440, h: 900, tlH: 110, left: true, right: true, expectScaleBar: true },
+    { name: 'Laptop 1280x720 (both sidebars)', w: 1280, h: 720, tlH: 110, left: true, right: true, expectScaleBar: true },
+    { name: 'Compact Laptop 1024x768 (left open)', w: 1024, h: 768, tlH: 110, left: true, right: false, expectScaleBar: true },
+    { name: 'Portrait Tablet 768x1024 (Inspector open)', w: 768, h: 1024, tlH: 150, left: false, right: true, expectScaleBar: false },
+    { name: 'Portrait Tablet 768x1024 (Sidebar open)', w: 768, h: 1024, tlH: 150, left: true, right: false, expectScaleBar: true },
+    { name: 'Phone 390x844 (Inspector open)', w: 390, h: 844, tlH: 165, left: false, right: true, expectScaleBar: false },
+  ] as const;
+
+  for (const c of cases) {
+    const dock = computeBottomDockOffsets({
+      timelineHeight: c.tlH,
+      telemetryOpen: false,
+      telemetryHeight: 0,
+      presentationMode: false,
+      isCompactViewport: c.w < 1024,
+    });
+    const chrome = computeMapChromeLayout({
+      viewportWidth: c.w,
+      leftPanelVisible: c.left,
+      rightPanelVisible: c.right,
+      presentationMode: false,
+      telemetryOpen: false,
+      telemetryHeight: 0,
+      bottomClearancePx: dock.dockClearancePx,
+    });
+
+    // Bottom chrome must strictly clear TimelineBar (12px bottom offset + tlH + >=8px breathing gap)
+    assert.ok(
+      chrome.controlsBottomPx >= c.tlH + 20,
+      `${c.name}: controlsBottomPx (${chrome.controlsBottomPx}) must clear TimelineBar (${c.tlH + 20})`
+    );
+    // On >=640px with Inspector open (344px drawer + 12px right inset = 356px), zoom/pin stack stays strictly left of Inspector
+    if (c.w >= 640 && c.right) {
+      assert.ok(
+        chrome.zoomRightPx >= 364 && chrome.toolHudRightPx >= 364,
+        `${c.name}: right controls must shift clear of 356px Inspector drawer`
+      );
+    }
+    assert.equal(chrome.showScaleBar, c.expectScaleBar, `${c.name}: unexpected Scale Bar visibility`);
+  }
+});

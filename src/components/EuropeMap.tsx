@@ -61,8 +61,9 @@ import {
   buildPriorityReservedLabelBoxes,
   drawFortificationLabels,
   drawWorldMilitaryOverlays,
+  placeTerrainZoneLabelBox,
 } from '../map/drawOverlays';
-export { buildPriorityReservedLabelBoxes };
+export { buildPriorityReservedLabelBoxes, placeTerrainZoneLabelBox };
 const MAX_RULER_POINTS = 25;
 import { computeMapChromeLayout } from '../utils/hudLayout';
 import {
@@ -1721,32 +1722,6 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           }
         }
 
-        // Terrain (with crisp theme halo casing so occupation hatching never washes out terrain names)
-        if (ly.geography && k >= 1.5) {
-          const terrainPx = Number((9.5 * themeSpec.labelFontScale).toFixed(1));
-          ctx.save();
-          ctx.font = `italic 600 ${terrainPx}px "Inter", sans-serif`;
-          ctx.lineJoin = 'round';
-          ctx.strokeStyle = themeSpec.cityHalo;
-          ctx.lineWidth = Number((3.2 * themeSpec.labelFontScale).toFixed(2));
-          ctx.fillStyle =
-            activeTheme === 'projector'
-              ? 'rgba(245, 250, 255, 0.88)'
-              : activeTheme === 'parchment'
-              ? 'rgba(250, 238, 206, 0.84)'
-              : 'rgba(232, 220, 192, 0.72)';
-          for (const shift of tileShifts) {
-            for (const item of bk.terrains) {
-              if (item.tz.name === 'ARDENNES' && k < 3.0) continue;
-              const sp = toScreenShift(item.pt, shift);
-              if (!onScreen(sp[0], sp[1])) continue;
-              ctx.strokeText(item.tz.name, sp[0], sp[1]);
-              ctx.fillText(item.tz.name, sp[0], sp[1]);
-            }
-          }
-          ctx.restore();
-        }
-
         // Cities & Four-Power Pies (Tier-1 -> Tier-2) registered into shared frame-level placedLabels
         const zonePieColors = getPostWarZoneColors(activePalette);
         const pieQuadrants = [
@@ -1834,6 +1809,38 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               ctx.fillText(item.city.name, lx, lyPos);
             }
           }
+        }
+
+        // Terrain (placed after Cities & priority Battle/Pin reservations via placeTerrainZoneLabelBox
+        // so ARDENNES shifts cleanly clear of Bastogne while keeping crisp dark theme halos over hatching)
+        if (ly.geography && k >= 1.5) {
+          const terrainPx = Number((9.5 * themeSpec.labelFontScale).toFixed(1));
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `italic 600 ${terrainPx}px "Inter", sans-serif`;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = themeSpec.cityHalo;
+          ctx.lineWidth = Number((3.2 * themeSpec.labelFontScale).toFixed(2));
+          ctx.fillStyle =
+            activeTheme === 'projector'
+              ? 'rgba(245, 250, 255, 0.88)'
+              : activeTheme === 'parchment'
+              ? 'rgba(250, 238, 206, 0.84)'
+              : 'rgba(232, 220, 192, 0.72)';
+          for (const shift of tileShifts) {
+            for (const item of bk.terrains) {
+              if (item.tz.name === 'ARDENNES' && k < 3.0) continue;
+              const sp = toScreenShift(item.pt, shift);
+              if (!onScreen(sp[0], sp[1])) continue;
+              const tw = measureCached(ctx, item.tz.name);
+              const placedPt = placeTerrainZoneLabelBox(sp[0], sp[1], tw, terrainPx, placedLabels, 3);
+              if (!placedPt) continue;
+              ctx.strokeText(item.tz.name, placedPt.x, placedPt.y);
+              ctx.fillText(item.tz.name, placedPt.x, placedPt.y);
+            }
+          }
+          ctx.restore();
         }
 
         for (const shift of tileShifts) {
