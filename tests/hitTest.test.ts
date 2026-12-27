@@ -283,6 +283,17 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.equal(resolveHistoricalPickPriority(false, true, true, false), '276');
     assert.equal(resolveHistoricalPickPriority(false, true, true, true), '276', 'Germany takes priority where 1938 polygons meet');
     assert.equal(resolveHistoricalPickPriority(false, true, false, true), '616');
+    // Austria ('040') is painted on top of ger1938Path and must never be hijacked to Germany pre-V-E Day
+    assert.equal(
+      resolveHistoricalPickPriority(false, true, true, false, true),
+      null,
+      'Clicks inside Austria pre-V-E Day must yield null so Austria (040) is picked'
+    );
+    assert.equal(
+      resolveHistoricalPickPriority(false, false, true, false, true),
+      null,
+      'Clicks inside Austria during 1940-1945 must yield null so Austria (040) is picked'
+    );
     // After Poland partition (Oct 1939..May 1945): ger1938 still applies, pol1938 does not
     assert.equal(resolveHistoricalPickPriority(false, false, true, false), '276');
     assert.equal(resolveHistoricalPickPriority(false, false, false, true), null);
@@ -292,6 +303,8 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.match(mapSrc, /resolveHistoricalPickPriority\(/);
+    assert.match(mapSrc, /baked\.austriaPath/);
+    assert.match(mapSrc, /inAustria/);
     assert.match(overlaysSrc, /if \(!isPostWarEurope && countryId === '276' && bk\.ger1938Path\)/);
     assert.match(overlaysSrc, /if \(!isPostWarEurope && prePolPartition && countryId === '616' && bk\.pol1938Path\)/);
   });

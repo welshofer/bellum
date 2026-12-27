@@ -2148,13 +2148,20 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
     const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
     const { isPostWarEurope, prePolPartition } = resolveWorldEraFlags(activeDay);
     if (!isPostWarEurope) {
+      const inAustria = Boolean(
+        baked.austriaPath &&
+          (!baked.austriaBBox || isPointInBBox([wx, wy], baked.austriaBBox)) &&
+          hctx.isPointInPath(baked.austriaPath, wx, wy)
+      );
       const inGer1938 = Boolean(
-        baked.ger1938Path &&
+        !inAustria &&
+          baked.ger1938Path &&
           (!baked.ger1938BBox || isPointInBBox([wx, wy], baked.ger1938BBox)) &&
           hctx.isPointInPath(baked.ger1938Path, wx, wy)
       );
       const inPol1938 = Boolean(
-        prePolPartition &&
+        !inAustria &&
+          prePolPartition &&
           baked.pol1938Path &&
           (!baked.pol1938BBox || isPointInBBox([wx, wy], baked.pol1938BBox)) &&
           hctx.isPointInPath(baked.pol1938Path, wx, wy)
@@ -2163,7 +2170,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = ({
         isPostWarEurope,
         prePolPartition,
         inGer1938,
-        inPol1938
+        inPol1938,
+        inAustria
       );
       if (historicalId) {
         const histProfile = baked.countriesByProfileId.get(historicalId)?.[0]?.profile;
