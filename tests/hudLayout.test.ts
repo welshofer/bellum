@@ -1065,3 +1065,35 @@ test('locks in Wave 10 multi-viewport HUD zero-occlusion layout matrix across 14
     assert.equal(chrome.showScaleBar, c.expectScaleBar, `${c.name}: unexpected Scale Bar visibility`);
   }
 });
+
+test('exits Story Mode without restoring Presentation Mode on Replay Quick-Start Tour and Glossary search jump (Loop 269)', () => {
+  // Forced Story Mode exit with restorePresentation=false keeps presentationMode=false even if entered from Presentation Mode
+  assert.deepEqual(resolveStoryModeExitState(false, true, false, false), {
+    nextAutoFollow: false,
+    nextPresentationMode: false,
+  });
+  // Negative control: normal Story Mode exit (Esc / T) with restorePresentation=true still restores Presentation Mode
+  assert.deepEqual(resolveStoryModeExitState(false, true, true, true), {
+    nextAutoFollow: false,
+    nextPresentationMode: true,
+  });
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+  // Replay Quick-Start Tour calls exitStoryMode(false) + unconditional setPresentationMode(false)
+  const tourBtnIdx = appSrc.indexOf('Replay Quick-Start Tour');
+  assert.ok(tourBtnIdx > 0);
+  const tourHandlerBlock = appSrc.slice(Math.max(0, tourBtnIdx - 420), tourBtnIdx);
+  assert.match(tourHandlerBlock, /if \(storyMode\) exitStoryMode\(false\);\s*setPresentationMode\(false\);/);
+  assert.doesNotMatch(tourHandlerBlock, /exitStoryMode\(true\)/);
+
+  // Glossary jump exits Story Mode before dropping Presentation Mode and lists storyMode/exitStoryMode in deps
+  const searchHandlerIdx = appSrc.indexOf('const handleSelectSearchEntry =');
+  assert.ok(searchHandlerIdx > 0);
+  const searchHandlerBlock = appSrc.slice(searchHandlerIdx, searchHandlerIdx + 1600);
+  assert.match(
+    searchHandlerBlock,
+    /if \(storyMode\) \{\s*exitStoryMode\(false\);\s*\}\s*if \(presentationMode\) \{\s*setPresentationMode\(false\);/
+  );
+  assert.match(searchHandlerBlock, /\[exitStoryMode,[\s\S]*?storyMode\]/);
+});
