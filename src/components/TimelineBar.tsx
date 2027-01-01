@@ -74,6 +74,28 @@ export function resolveMilestonePinFocusIndex(
   return null;
 }
 
+/**
+ * Finds the index of the turning-point milestone pin closest chronologically to currentDay
+ * so roving tabindex lands keyboard focus near the active date on entry.
+ */
+export function findNearestMilestonePinIndex(
+  pins: readonly { day: number }[],
+  currentDay: number
+): number {
+  if (pins.length === 0) return 0;
+  const safeDay = Number.isFinite(currentDay) ? currentDay : MIN_DAY;
+  let bestIdx = 0;
+  let bestDist = Math.abs(pins[0].day - safeDay);
+  for (let i = 1; i < pins.length; i++) {
+    const dist = Math.abs(pins[i].day - safeDay);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
 interface TimelineBarProps {
   currentDay: number;
   onChangeDay: (day: number) => void;
@@ -267,7 +289,9 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   const dockRef = useRef<HTMLElement>(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [chapterMenuOpen, setChapterMenuOpen] = useState(false);
+  const pinStripRef = useRef<HTMLDivElement>(null);
   const pinBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [focusedPinIdx, setFocusedPinIdx] = useState<number | null>(null);
 
   useEffect(() => {
     const el = dockRef.current;
@@ -360,7 +384,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
       const shouldRestore = restoreChapterFocusRef.current;
       restoreChapterFocusRef.current = true;
       if (shouldRestore) {
-        window.requestAnimationFrame(() => chapterTriggerRef.current?.focus());
+        const rafId = window.requestAnimationFrame(() => chapterTriggerRef.current?.focus());
+        return () => window.cancelAnimationFrame(rafId);
       }
     }
   }, [chapterMenuOpen]);
@@ -378,7 +403,8 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
       const shouldRestore = restoreDateFocusRef.current;
       restoreDateFocusRef.current = true;
       if (shouldRestore) {
-        window.requestAnimationFrame(() => dateTriggerRef.current?.focus());
+        const rafId = window.requestAnimationFrame(() => dateTriggerRef.current?.focus());
+        return () => window.cancelAnimationFrame(rafId);
       }
     }
   }, [datePickerOpen]);
@@ -407,6 +433,15 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
       .sort((a, b) => a.day - b.day);
     return layoutMilestonePins(raw);
   }, []);
+
+  const nearestPinIdx = useMemo(
+    () => findNearestMilestonePinIndex(majorPins, currentDay),
+    [majorPins, currentDay]
+  );
+  const activePinIdx =
+    focusedPinIdx !== null
+      ? clamp(focusedPinIdx, 0, Math.max(0, majorPins.length - 1))
+      : nearestPinIdx;
 
   const stepToAdjacentEvent = (dir: -1 | 1) => {
     const target = findAdjacentBattleEvent(currentDay, dir);
@@ -655,7 +690,10 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
               }
             }}
             onClick={() => {
-              setChapterMenuOpen(false);
+              if (chapterMenuOpen) {
+                restoreChapterFocusRef.current = false;
+                setChapterMenuOpen(false);
+              }
               setDatePickerOpen((v) => !v);
             }}
             aria-haspopup="dialog"
@@ -671,8 +709,17 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
           <button
             ref={chapterTriggerRef}
             type="button"
+            onMouseDown={() => {
+              if (datePickerOpen) {
+                suppressBlurCommitRef.current = true;
+              }
+            }}
             onClick={() => {
-              setDatePickerOpen(false);
+              if (datePickerOpen) {
+                suppressBlurCommitRef.current = true;
+                restoreDateFocusRef.current = false;
+                setDatePickerOpen(false);
+              }
               setChapterMenuOpen((v) => !v);
             }}
             aria-haspopup="dialog"
@@ -751,7 +798,17 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         )}
 
         {/* Turning-Point Milestone Pins */}
-        <div className="absolute top-0 left-0 right-0 h-3 pointer-events-none z-30">
+        <div
+          ref={pinStripRef}
+          role="group"
+          aria-label="Major WWII turning-point milestones"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setFocusedPinIdx(null);
+            }
+          }}
+          className="absolute top-0 left-0 right-0 h-3 pointer-events-none z-30"
+        >
           {majorPins.map((pin, pinIdx) => {
             const isNear = Math.abs(currentDay - pin.day) < 16;
             const tooltipAlign = resolvePinTooltipAlign(pin.displayPct);
@@ -764,10 +821,14 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             return (
               <button
                 key={pin.id}
+                type="button"
                 ref={(el) => {
                   pinBtnRefs.current[pinIdx] = el;
                 }}
+                tabIndex={pinIdx === activePinIdx ? 0 : -1}
+                onFocus={() => setFocusedPinIdx(pinIdx)}
                 onClick={() => {
+                  setFocusedPinIdx(pinIdx);
                   onChangeDay(pin.day);
                   onSelectBattleDate(pin.id);
                 }}
@@ -776,6 +837,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
                   if (nextIdx === null) return;
                   e.preventDefault();
                   e.stopPropagation();
+                  setFocusedPinIdx(nextIdx);
                   pinBtnRefs.current[nextIdx]?.focus();
                 }}
                 aria-label={`Jump to ${pin.shortName} (${formatDayShort(pin.day)})`}
