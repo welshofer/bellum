@@ -6,8 +6,10 @@ import {
   SIDEBAR_TAB_ORDER,
   computeGlossaryCategoryCounts,
   computeOobBreakdown,
+  filterGlossaryEntries,
   filterSidebarEvents,
   filterSidebarUnits,
+  matchesTokenizedQuery,
   resolveSidebarScrollBehavior,
   resolveSidebarTabForKey,
   shouldComputeSidebarUnits,
@@ -654,5 +656,79 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     // Negative control: dependency array stays strictly [focusedGlossaryTerm] so toggling reducedMotion never re-scrolls
     assert.match(effBlock, /\}, \[focusedGlossaryTerm\]\);/);
     assert.doesNotMatch(effBlock, /behavior:\s*'smooth'/);
+  });
+
+  it('supports tokenized multi-word cross-field queries in Events, OOB Units, and Glossary filters while preserving exact ISO date tokens (Loop 280)', () => {
+    const events = BATTLE_EVENTS.map((b) => ({ b, day: parseDateToDay(b.date) }));
+    const units = MILITARY_UNITS.map((u) => ({ u, sampled: null }));
+
+    // 1. Cross-field event queries: name + year and name + ISO year-month
+    const normandy1944 = filterSidebarEvents(events, {
+      query: 'Normandy 1944',
+      theater: 'all',
+      onlyMajor: false,
+    });
+    assert.ok(normandy1944.some((e) => e.b.id === 'ev-dday'), 'Expected Normandy 1944 to match D-Day');
+
+    const normandyJune = filterSidebarEvents(events, {
+      query: 'Normandy 1944-06',
+      theater: 'all',
+      onlyMajor: false,
+    });
+    assert.ok(normandyJune.some((e) => e.b.id === 'ev-dday'));
+    // Exact ISO date token "1944-06" (including wrapped punctuation) matches June 1944 and NOT Jan 6, 1944
+    assert.equal(matchesTokenizedQuery('1944-06', ['1944-01-06', 'Winter Battle']), false);
+    assert.equal(matchesTokenizedQuery('1944-06', ['1944-06-06', 'Normandy']), true);
+    assert.equal(matchesTokenizedQuery('(1944-06),', ['1944-06-06', 'Normandy']), true);
+
+    // 2. Cross-field OOB unit query, hyphenated codes, diacritics, and separator tokens
+    const pattonUnits = filterSidebarUnits(units, {
+      query: 'Patton Third',
+      branch: 'all',
+      onlyActive: false,
+    });
+    assert.ok(
+      pattonUnits.some((entry) => entry.u.commander.includes('Patton') && entry.u.name.includes('Third')),
+      'Expected "Patton Third" to match across commander and unit name'
+    );
+    assert.equal(
+      filterSidebarUnits(units, { query: 'Patton - Third', branch: 'all', onlyActive: false }).length,
+      pattonUnits.length,
+      'Delimiter-only separator token "-" must not break cross-field matches'
+    );
+    assert.ok(
+      filterSidebarEvents(events, { query: 'D-Day 1944-06', theater: 'all', onlyMajor: false }).some(
+        (e) => e.b.id === 'ev-dday'
+      )
+    );
+    assert.ok(
+      filterSidebarEvents(events, { query: 'bor-komorowski 1944', theater: 'all', onlyMajor: false }).length >= 1,
+      'Multi-word diacritic query must match Polish commanders + year'
+    );
+    assert.ok(
+      filterSidebarUnits(units, { query: 'donitz', branch: 'all', onlyActive: false }).length >= 1,
+      'Diacritic-folded commander query must match Dönitz'
+    );
+    assert.equal(matchesTokenizedQuery('B-29 Marianas', ['XX Bomber Command (B-29)', 'Marianas']), true);
+    assert.equal(matchesTokenizedQuery('JN-25 Midway', ['Magic / JN-25 Decrypt', 'Midway']), true);
+
+    // 3. Cross-field Glossary query & ASCII-hyphen vs Unicode en-dash year spans (e.g. Vichy 1940–1944)
+    const intelEnigma = filterGlossaryEntries(WWII_GLOSSARY, 'Enigma intelligence', 'all');
+    assert.ok(intelEnigma.length >= 1, 'Expected "Enigma intelligence" to match across definition and category');
+    const vichyYears = filterGlossaryEntries(WWII_GLOSSARY, 'Vichy 1940-1944', 'all');
+    assert.ok(vichyYears.length >= 1, 'ASCII hyphen year span 1940-1944 must match en-dash 1940–1944 in Glossary');
+
+    // 4. Negative controls: mismatched second token or non-delimiter symbols yield 0; whitespace/pure delimiters preserve all
+    assert.equal(
+      filterSidebarEvents(events, { query: 'Normandy 1939', theater: 'all', onlyMajor: false }).length,
+      0
+    );
+    assert.equal(
+      filterSidebarUnits(units, { query: 'Patton Yamato', branch: 'all', onlyActive: false }).length,
+      0
+    );
+    assert.equal(filterGlossaryEntries(WWII_GLOSSARY, '???', 'all').length, 0);
+    assert.equal(filterGlossaryEntries(WWII_GLOSSARY, '---', 'all').length, WWII_GLOSSARY.length);
+    assert.equal(filterGlossaryEntries(WWII_GLOSSARY, '   ', 'all').length, WWII_GLOSSARY.length);
   });
 });
