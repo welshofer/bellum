@@ -15,18 +15,46 @@ import {
 } from './projection';
 
 /**
- * Resolves theme-aware stroke and text colors for Tactical Range Ring label pills
+ * Resolves theme-aware pill stroke, pill text, and dashed ring stroke colors for Tactical Range Rings
  * so Archival Parchment uses warm antique brass/ink while Obsidian/Projector keep crisp cyan.
  */
 export function resolveRangeRingPillColors(mapTheme: MapThemeId = 'obsidian'): {
   stroke: string;
   text: string;
+  ringStroke: string;
 } {
   const theme = getMapTheme(mapTheme);
   if (mapTheme === 'parchment') {
-    return { stroke: theme.pillBorder, text: theme.pillText };
+    return {
+      stroke: theme.pillBorder,
+      text: theme.pillText,
+      ringStroke: 'rgba(232, 196, 126, 0.90)',
+    };
   }
-  return { stroke: 'rgba(110, 214, 255, 0.78)', text: '#c4ecff' };
+  return {
+    stroke: 'rgba(110, 214, 255, 0.78)',
+    text: '#c4ecff',
+    ringStroke: 'rgba(110, 214, 255, 0.88)',
+  };
+}
+
+/**
+ * Computes the screen-space top y coordinate for a geodesic range-ring callout pill.
+ * Places the pill cleanly above the ring's northern apex unless doing so would clip
+ * beneath TopBar (< topClearancePx), flipping below apexY + 6 (clamped >= topClearancePx).
+ */
+export function computeRangeRingPillY(
+  apexY: number,
+  pillH: number,
+  topClearancePx = 62
+): number {
+  const safeApex = Number.isFinite(apexY) ? apexY : topClearancePx;
+  const safeH = Number.isFinite(pillH) && pillH > 0 ? pillH : 18;
+  const aboveY = safeApex - safeH - 6;
+  if (aboveY < topClearancePx) {
+    return Math.max(topClearancePx, safeApex + 6);
+  }
+  return aboveY;
 }
 
 export interface DrawRulerParams {
@@ -153,6 +181,7 @@ export function drawRulerOverlay({
   if (points.length === 0) return;
 
   const theme = getMapTheme(mapTheme);
+  const ringColors = resolveRangeRingPillColors(mapTheme);
   const pillFontPx = Number((9.5 * theme.labelFontScale).toFixed(1));
   const pillFont = `700 ${pillFontPx}px "IBM Plex Mono", monospace`;
   const pillH = Math.round(18 * theme.labelFontScale);
@@ -190,7 +219,7 @@ export function drawRulerOverlay({
         ctx.setLineDash([]);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(110, 214, 255, 0.88)';
+        ctx.strokeStyle = ringColors.ringStroke;
         ctx.lineWidth = 1.9 * theme.strokeBoost;
         ctx.setLineDash([6, 4]);
         ctx.stroke();
@@ -199,11 +228,10 @@ export function drawRulerOverlay({
 
       if (bestLabelPt) {
         const ringLabel = `${activeRangeBenchmark.shortName} · ${activeRangeBenchmark.radiusKm.toLocaleString()} km`;
-        const ringColors = resolveRangeRingPillColors(mapTheme);
         ctx.font = pillFont;
         const rtw = measureCached(ctx, ringLabel) + 12;
         const rx = bestLabelPt[0] - rtw / 2;
-        const ry = bestLabelPt[1] - pillH - 6;
+        const ry = computeRangeRingPillY(bestLabelPt[1], pillH);
         if (tryPlaceScreenLabelBox({ x: rx, y: ry, w: rtw, h: pillH }, placedPills, 2)) {
           ctx.fillStyle = theme.pillBg;
           ctx.beginPath();

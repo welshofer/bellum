@@ -189,6 +189,53 @@ interface EuropeMapProps {
   winterPillTopPx?: number;
 }
 
+export interface WinterPillStyle {
+  bg: string;
+  border: string;
+  text: string;
+  fontPx: number;
+  pillH: number;
+  strokeWidth: number;
+}
+
+/**
+ * Resolves theme-synchronized colors, stroke width, and labelFontScale-scaled typography
+ * for the Northern Winter atmospheric indicator pill across Obsidian, Parchment, and Projector.
+ */
+export function resolveWinterPillStyle(mapTheme: MapThemeId = 'obsidian'): WinterPillStyle {
+  const theme = getMapTheme(mapTheme);
+  const fontPx = Number((10 * theme.labelFontScale).toFixed(1));
+  const pillH = Math.round(20 * theme.labelFontScale);
+  if (theme.id === 'parchment') {
+    return {
+      bg: theme.pillBg,
+      border: theme.pillBorder,
+      text: theme.pillText,
+      fontPx,
+      pillH,
+      strokeWidth: 1 * theme.strokeBoost,
+    };
+  }
+  if (theme.id === 'projector') {
+    return {
+      bg: theme.pillBg,
+      border: 'rgba(182, 226, 255, 0.82)',
+      text: '#ffffff',
+      fontPx,
+      pillH,
+      strokeWidth: 1 * theme.strokeBoost,
+    };
+  }
+  return {
+    bg: 'rgba(14, 28, 46, 0.86)',
+    border: 'rgba(162, 214, 255, 0.48)',
+    text: '#ccebff',
+    fontPx,
+    pillH,
+    strokeWidth: 1 * theme.strokeBoost,
+  };
+}
+
 const UNIT_BY_ID = new Map(MILITARY_UNITS.map((u) => [u.id, u]));
 
 export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
@@ -2134,26 +2181,25 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       // Dynamic Northern Winter Season Atmospheric Indicator Pill (top center below TopBar!)
       if (winterSeason?.label) {
         const winter = winterSeason;
-        {
-          ctx.save();
-          ctx.font = '600 10px "IBM Plex Mono", monospace';
-          const pillTxt = `❄ ${winter.label}`;
-          const tw = measureCached(ctx, pillTxt) + 18;
-          const px = sz.width / 2 - tw / 2;
-          const py = stateRef.current.winterPillTopPx;
-          ctx.fillStyle = 'rgba(14, 28, 46, 0.86)';
-          ctx.beginPath();
-          ctx.roundRect(px, py, tw, 20, 10);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(162, 214, 255, 0.48)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#ccebff';
-          ctx.fillText(pillTxt, sz.width / 2, py + 10.2);
-          ctx.restore();
-        }
+        const wStyle = resolveWinterPillStyle(activeTheme);
+        ctx.save();
+        ctx.font = `600 ${wStyle.fontPx}px "IBM Plex Mono", monospace`;
+        const pillTxt = `❄ ${winter.label}`;
+        const tw = measureCached(ctx, pillTxt) + Math.round(18 * themeSpec.labelFontScale);
+        const px = sz.width / 2 - tw / 2;
+        const py = stateRef.current.winterPillTopPx;
+        ctx.fillStyle = wStyle.bg;
+        ctx.beginPath();
+        ctx.roundRect(px, py, tw, wStyle.pillH, wStyle.pillH / 2);
+        ctx.fill();
+        ctx.strokeStyle = wStyle.border;
+        ctx.lineWidth = wStyle.strokeWidth;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = wStyle.text;
+        ctx.fillText(pillTxt, sz.width / 2, py + wStyle.pillH / 2);
+        ctx.restore();
       }
       // ------------------------------------------------------------------
       if (ly.frontlines && intDay >= PACIFIC_NODES_START) {

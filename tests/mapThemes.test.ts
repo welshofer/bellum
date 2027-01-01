@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAP_THEME_LIST, getMapTheme, isValidMapTheme } from '../src/utils/mapThemes';
+import { createRequire } from 'node:module';
+import { MAP_THEME_LIST, MapThemeId, getMapTheme, isValidMapTheme } from '../src/utils/mapThemes';
 import {
   buildPriorityReservedLabelBoxes,
   computePriorityBattleLabelBox,
@@ -21,6 +22,11 @@ import { projectGlobal } from '../src/map/projection';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import { getBattleSpotlightAlpha } from '../src/utils/factionFilter';
 import { parseDateToDay } from '../src/utils/time';
+
+const require = createRequire(import.meta.url);
+const esbuild = require('esbuild') as {
+  transformSync: (input: string, opts: { loader: string; format: string }) => { code: string };
+};
 
 describe('cartographic map surface themes', () => {
   it('provides 3 distinct validated cartographic themes (Obsidian, Archival, Projector)', () => {
@@ -358,5 +364,45 @@ describe('cartographic map surface themes', () => {
     // 5. Wiring check in drawOverlays.ts
     const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.match(ovSrc, /pickVisibleFortificationLabelAnchor\(\s*item\.pts,\s*item\.midPt,/);
+  });
+
+  it('theme-syncs and font-scales the Northern Winter atmospheric indicator pill across all 3 map themes (Loop 296)', () => {
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    const fnMatch = mapSrc.match(/export function resolveWinterPillStyle\([\s\S]*?\n\}/);
+    assert.ok(fnMatch, 'Expected exported resolveWinterPillStyle in src/components/EuropeMap.tsx');
+    const js = esbuild.transformSync(fnMatch[0].replace(/^export\s+/, ''), {
+      loader: 'ts',
+      format: 'esm',
+    }).code;
+    const resolveWinterPillStyle = new Function('getMapTheme', `${js}\nreturn resolveWinterPillStyle;`)(
+      getMapTheme
+    ) as (mapTheme?: MapThemeId) => {
+      bg: string;
+      border: string;
+      text: string;
+      fontPx: number;
+      pillH: number;
+      strokeWidth: number;
+    };
+
+    const obs = resolveWinterPillStyle('obsidian');
+    const parch = resolveWinterPillStyle('parchment');
+    const proj = resolveWinterPillStyle('projector');
+
+    assert.equal(obs.fontPx, 10);
+    assert.equal(obs.pillH, 20);
+    assert.equal(parch.bg, getMapTheme('parchment').pillBg);
+    assert.equal(parch.border, getMapTheme('parchment').pillBorder);
+    assert.equal(parch.text, getMapTheme('parchment').pillText);
+    assert.notEqual(parch.bg, obs.bg);
+
+    assert.equal(proj.bg, getMapTheme('projector').pillBg);
+    assert.equal(proj.text, '#ffffff');
+    assert.ok(proj.fontPx > obs.fontPx, 'Projector Winter pill must scale font with labelFontScale');
+    assert.ok(proj.pillH > obs.pillH, 'Projector Winter pill height must scale with labelFontScale');
+    assert.equal(proj.strokeWidth, getMapTheme('projector').strokeBoost);
+
+    assert.match(mapSrc, /const wStyle = resolveWinterPillStyle\(activeTheme\);/);
+    assert.match(mapSrc, /ctx\.roundRect\(px, py, tw, wStyle\.pillH, wStyle\.pillH \/ 2\);/);
   });
 });
