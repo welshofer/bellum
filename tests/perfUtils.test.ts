@@ -536,4 +536,49 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(runnerSrc, /'--test-concurrency=1'/);
     assert.match(runnerSrc, /process\.exit\(exitCode\);/);
   });
+
+  it('invalidates buildStaticFrameSignature on open TelemetryBar changes and lifts latitude ticks via controlsBottomPx (Loop 298)', () => {
+    const base = {
+      day: 4660,
+      tx: 120,
+      ty: -45,
+      k: 2.0,
+      width: 1440,
+      height: 900,
+      dpr: 2,
+      palette: 'classic' as const,
+      layers: BASE_LAYERS,
+      selected: null,
+      hoverCountryId: null,
+      showAxisPeak: false,
+      ghostBenchmark: 'peak-1942' as const,
+      presentationMode: false,
+      rulerActive: false,
+      rulerPointCount: 0,
+      leftPanelVisible: true,
+      rightPanelVisible: true,
+      bottomClearancePx: 126,
+      telemetryOpen: false,
+      telemetryHeight: 122,
+    };
+
+    const closed1 = buildStaticFrameSignature(base);
+    // Negative control: telemetryHeight changes while drawer is closed do not cause redundant redraws
+    const closed2 = buildStaticFrameSignature({ ...base, telemetryHeight: 240 });
+    assert.equal(closed1, closed2);
+
+    // Opening TelemetryBar or resizing it while open invalidates the static frame signature
+    const open1 = buildStaticFrameSignature({ ...base, telemetryOpen: true, telemetryHeight: 122 });
+    const open2 = buildStaticFrameSignature({ ...base, telemetryOpen: true, telemetryHeight: 240 });
+    assert.notEqual(closed1, open1);
+    assert.notEqual(open1, open2);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /telemetryOpen:\s*stateRef\.current\.telemetryOpen/);
+    assert.match(mapSrc, /telemetryHeight:\s*stateRef\.current\.telemetryHeight/);
+    assert.match(
+      mapSrc,
+      /const tickBottomEdge = sz\.height - Math\.max\(126, stateRef\.current\.controlsBottomPx\) - 10;/
+    );
+  });
 });

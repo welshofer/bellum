@@ -406,6 +406,30 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     [activeRangeBenchmark?.id, rulerActive, rulerPoints]
   );
 
+  const chromeLayout = useMemo(
+    () =>
+      computeMapChromeLayout({
+        viewportWidth: size.width,
+        leftPanelVisible,
+        rightPanelVisible,
+        presentationMode,
+        telemetryOpen,
+        telemetryHeight,
+        bottomClearancePx,
+        winterPillTopPx,
+      }),
+    [
+      size.width,
+      leftPanelVisible,
+      rightPanelVisible,
+      presentationMode,
+      telemetryOpen,
+      telemetryHeight,
+      bottomClearancePx,
+      winterPillTopPx,
+    ]
+  );
+
   const stateRef = useRef({
     currentDay: initialDay,
     layers,
@@ -417,6 +441,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     telemetryOpen,
     telemetryHeight,
     bottomClearancePx,
+    controlsBottomPx: chromeLayout.controlsBottomPx,
     showAxisPeak,
     ghostBenchmark,
     trackedUnitId,
@@ -450,6 +475,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     telemetryOpen,
     telemetryHeight,
     bottomClearancePx,
+    controlsBottomPx: chromeLayout.controlsBottomPx,
     showAxisPeak,
     ghostBenchmark,
     trackedUnitId,
@@ -474,29 +500,6 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
   };
 
   const rulerMetrics = useMemo(() => computeRouteMetrics(rulerPoints), [rulerPoints]);
-  const chromeLayout = useMemo(
-    () =>
-      computeMapChromeLayout({
-        viewportWidth: size.width,
-        leftPanelVisible,
-        rightPanelVisible,
-        presentationMode,
-        telemetryOpen,
-        telemetryHeight,
-        bottomClearancePx,
-        winterPillTopPx,
-      }),
-    [
-      size.width,
-      leftPanelVisible,
-      rightPanelVisible,
-      presentationMode,
-      telemetryOpen,
-      telemetryHeight,
-      bottomClearancePx,
-      winterPillTopPx,
-    ]
-  );
 
   useEffect(() => {
     if (!rulerActive) {
@@ -922,6 +925,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           leftPanelVisible: stateRef.current.leftPanelVisible,
           rightPanelVisible: stateRef.current.rightPanelVisible,
           bottomClearancePx: stateRef.current.bottomClearancePx,
+          telemetryOpen: stateRef.current.telemetryOpen,
+          telemetryHeight: stateRef.current.telemetryHeight,
         });
         if (
           shouldSkipStaticCanvasFrame({
@@ -1717,7 +1722,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           for (const shift of overlayTileShifts) {
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
-            activeBattleAnchors.push({ x: sp[0], y: sp[1], r: item.battle.importance === 3 ? 34 : 28, id: item.battle.id });
+            if (isBattleSel || spotAlpha >= 0.5) {
+              activeBattleAnchors.push({ x: sp[0], y: sp[1], r: item.battle.importance === 3 ? 34 : 28, id: item.battle.id });
+            }
             if (shouldReservePill) {
               priorityBattleSpecs.push({
                 x: sp[0],
@@ -2541,7 +2548,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
         const tickRightEdge =
           sz.width >= 1024 && stateRef.current.rightPanelVisible ? sz.width - 364 : sz.width - 12;
         const tickTopY = 58;
-        const tickBottomEdge = sz.height - Math.max(126, stateRef.current.bottomClearancePx) - 10;
+        const tickBottomEdge = sz.height - Math.max(126, stateRef.current.controlsBottomPx) - 10;
 
         ctx.save();
         ctx.font = '500 8.5px "IBM Plex Mono", monospace';
