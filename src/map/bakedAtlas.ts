@@ -243,10 +243,16 @@ export function buildBakedGlobalAtlas() {
   };
   const ger1938BBox = featureBBox(ger1938F);
   const pol1938BBox = featureBBox(pol1938F);
+  const rom1938BBox = featureBBox(rom1938F);
+  const fin1938BBox = featureBBox(fin1938F);
 
   const sudetenPath = makePolyPath2D(SUDETENLAND_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
-  const karafutoPath = makePolyPath2D(KARAFUTO_KURILS_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
-  const transylvaniaPath = makePolyPath2D(NORTHERN_TRANSYLVANIA_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat)));
+  const karafutoPts = KARAFUTO_KURILS_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat));
+  const karafutoPath = makePolyPath2D(karafutoPts);
+  const karafutoBBox = computePointsBBox(karafutoPts, 2);
+  const transylvaniaPts = NORTHERN_TRANSYLVANIA_POLYGON.map(([lon, lat]) => projectGlobal(lon, lat));
+  const transylvaniaPath = makePolyPath2D(transylvaniaPts);
+  const transylvaniaBBox = computePointsBBox(transylvaniaPts, 2);
   const pacificIslands = PACIFIC_ISLAND_NODES.map((node) => ({
     node,
     pt: projectGlobal(node.lon, node.lat),
@@ -443,9 +449,13 @@ export function buildBakedGlobalAtlas() {
     pol1938BBox,
     rom1938Path,
     fin1938Path,
+    rom1938BBox,
+    fin1938BBox,
     sudetenPath,
     karafutoPath,
+    karafutoBBox,
     transylvaniaPath,
+    transylvaniaBBox,
     pacificIslands,
     reliefFeatures,
     tacticalLandmarks,

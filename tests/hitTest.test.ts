@@ -519,4 +519,79 @@ describe('priority spatial hit testing & tooltip clamping', () => {
       /if \(!isPostWarEurope && countryId === '276' && bk\.ger1938Path\) \{\s*if \(bk\.excludeAustriaClipPath\) \{\s*ctx\.save\(\);\s*ctx\.clip\(bk\.excludeAustriaClipPath, 'evenodd'\);\s*ctx\.fill\(bk\.ger1938Path\);\s*ctx\.stroke\(bk\.ger1938Path\);\s*ctx\.restore\(\);/
     );
   });
+
+  it('picks Karafuto/Kurils, Bessarabia, Finnish Karelia, and Northern Transylvania in reverse painter order gated on landPath (Loop 262)', () => {
+    // Active historical windows resolve to their painted sovereigns
+    assert.equal(
+      resolveHistoricalPickPriority(false, true, false, false, false, {
+        hasViennaTransylvania: true,
+        inTransylvania: true,
+        preBessarabia: true,
+        inRom1938: true,
+      }),
+      '348',
+      'Northern Transylvania (painted above Romania) must pick Hungary (348)'
+    );
+    assert.equal(
+      resolveHistoricalPickPriority(false, true, false, false, false, {
+        preWinterWarEnd: true,
+        inFin1938: true,
+      }),
+      '246',
+      'Pre-Winter-War Karelia must pick Finland (246)'
+    );
+    assert.equal(
+      resolveHistoricalPickPriority(false, true, false, false, false, {
+        preBessarabia: true,
+        inRom1938: true,
+      }),
+      '642',
+      'Pre-June-1940 Bessarabia must pick Romania (642)'
+    );
+    // Karafuto/Kurils stays Japanese ('392') even after V-E Day (isPostWarEurope=true) until Aug 25, 1945
+    assert.equal(
+      resolveHistoricalPickPriority(true, false, false, false, false, {
+        hasKarafutoJapan: true,
+        inKarafuto: true,
+      }),
+      '392',
+      'Post-V-E summer 1945 South Sakhalin/Kurils must pick Japan (392)'
+    );
+
+    // Negative controls: expired era flags or outside land/path yield null so modern polygons apply
+    assert.equal(
+      resolveHistoricalPickPriority(true, false, false, false, false, {
+        hasViennaTransylvania: true,
+        inTransylvania: true,
+        preWinterWarEnd: true,
+        inFin1938: true,
+        preBessarabia: true,
+        inRom1938: true,
+        hasKarafutoJapan: false,
+        inKarafuto: true,
+      }),
+      null,
+      'Post-war Europe and post-Aug-25 Karafuto must defer to modern polygons'
+    );
+    assert.equal(
+      resolveHistoricalPickPriority(false, true, false, false, false, {
+        hasKarafutoJapan: true,
+        inKarafuto: false,
+      }),
+      null,
+      'Ocean clicks outside landPath (inKarafuto=false) must not select Japan'
+    );
+
+    const atlasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(atlasSrc, /rom1938BBox/);
+    assert.match(atlasSrc, /fin1938BBox/);
+    assert.match(atlasSrc, /karafutoBBox/);
+    assert.match(atlasSrc, /transylvaniaBBox/);
+    assert.match(mapSrc, /hctx\.isPointInPath\(baked\.landPath, wx, wy\)/);
+    assert.match(mapSrc, /baked\.karafutoPath/);
+    assert.match(mapSrc, /baked\.transylvaniaPath/);
+    assert.match(mapSrc, /baked\.fin1938Path/);
+    assert.match(mapSrc, /baked\.rom1938Path/);
+  });
 });
