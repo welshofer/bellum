@@ -9,6 +9,8 @@ import {
   findAdjacentBattleEvent,
   isMobileAnchorYear,
   layoutMilestonePins,
+  parseClampedDateInput,
+  parseInRangeDateInput,
   resolveActiveSpeedOption,
   resolveMilestonePinFocusIndex,
   resolvePinTooltipAlign,
@@ -346,4 +348,39 @@ test('preserves active War Dispatch toast across playing-to-paused day flush whi
   assert.match(playbackSrc, /pausedSnapDayRef\.current = snapped !== lastDispatchCheckDayRef\.current \? snapped : null/);
   assert.match(playbackSrc, /pausedSnapDayRef\.current = null/);
   assert.match(playbackSrc, /shouldClearActiveDispatchOnJump\(prevDay, currentDay, isPlaying, isPauseFlush\)/);
+});
+
+test('holds local draftDate in TimelineBar Quick Date Picker so mid-typing years never snap back to 1931 (Loop 288)', () => {
+  // Partial / mid-typing years while entering '1944-06-06' return null from parseInRangeDateInput
+  assert.equal(parseInRangeDateInput('0001-06-06'), null);
+  assert.equal(parseInRangeDateInput('0019-06-06'), null);
+  assert.equal(parseInRangeDateInput('0194-06-06'), null);
+  assert.equal(parseInRangeDateInput('1931-08-31'), null);
+  assert.equal(parseInRangeDateInput('1947-01-01'), null);
+  assert.equal(parseInRangeDateInput('1944-02-31'), null);
+  assert.equal(parseInRangeDateInput(''), null);
+
+  // In-range dates live-commit immediately across [MIN_DAY, MAX_DAY]
+  assert.equal(parseInRangeDateInput('1931-09-01'), MIN_DAY);
+  assert.equal(parseInRangeDateInput('1944-06-06'), parseDateToDay('1944-06-06'));
+  assert.equal(parseInRangeDateInput('1946-12-31'), MAX_DAY);
+
+  // Negative control: parseClampedDateInput still clamps explicit out-of-range commits on Enter / blur
+  assert.equal(parseClampedDateInput('1920-01-01'), MIN_DAY);
+  assert.equal(parseClampedDateInput('1955-01-01'), MAX_DAY);
+  assert.equal(parseClampedDateInput('1944-02-31'), null);
+
+  const tlSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  const inputMatch = tlSrc.match(/<input\s+type="date"[\s\S]*?\/>/);
+  assert.ok(inputMatch, 'Expected <input type="date"> in TimelineBar.tsx');
+  const inputTag = inputMatch[0];
+  assert.match(inputTag, /value=\{draftDate\}/);
+  assert.match(inputTag, /parseInRangeDateInput\(/);
+  assert.match(inputTag, /onBlur=/);
+  assert.match(inputTag, /commitDraftDate\(e\.currentTarget\.value\)/);
+  assert.match(tlSrc, /const commitDraftDate = useCallback/);
+  assert.match(tlSrc, /parseClampedDateInput\(rawValue\)/);
 });
