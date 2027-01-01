@@ -416,4 +416,18 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.match(quizSrc, /aria-pressed=\{shuffled\}/);
     assert.doesNotMatch(quizSrc, /\{!finished && \(\s*<div className="shrink-0 flex flex-wrap items-center justify-between/);
   });
+
+  it('wraps QuizModal header cleanly on narrow mobile screens so AP filter and Close button never clip (Loop 290)', () => {
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
+    const hdrStart = quizSrc.indexOf('{/* Header */}');
+    const hdrEnd = quizSrc.indexOf('{/* Theater Filter', hdrStart);
+    assert.ok(hdrStart > 0 && hdrEnd > hdrStart, 'Expected QuizModal Header section');
+    const hdrBlock = quizSrc.slice(hdrStart, hdrEnd);
+
+    assert.match(hdrBlock, /flex flex-wrap items-center justify-between gap-x-2 gap-y-1\.5/);
+    assert.match(hdrBlock, /min-w-0/);
+    assert.match(hdrBlock, /id="quiz-modal-title"[^>]*truncate/);
+    assert.match(hdrBlock, /flex items-center gap-1\.5 shrink-0 ml-auto/);
+    assert.match(hdrBlock, /aria-label="Close Quiz Mode"[\s\S]*?shrink-0/);
+  });
 });
