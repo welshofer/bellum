@@ -1202,3 +1202,49 @@ test('prevents Auto-Follow/Story Mode hijack on cross-chapter battle replay and 
     /if \(plan\.nextTrackedId && u\)\s*\{\s*setLayers\(\(prev\) => ensureLayerForEntity\(prev, \{ kind: 'unit', data: u \}\)\);\s*\}/
   );
 });
+
+test('commits chapter day synchronously in handleSelectChapter and handleToggleStoryMode to prevent Auto-Follow transition tearing (Loop 273)', () => {
+  // Every classroom chapter's jumpDate must resolve back to the exact same chapter id
+  for (const ch of CLASSROOM_CHAPTERS) {
+    const resolved = resolveChapterForDay(parseDateToDay(ch.jumpDate), CLASSROOM_CHAPTERS);
+    assert.equal(
+      resolved.id,
+      ch.id,
+      `Chapter ${ch.id} jumpDate ${ch.jumpDate} must resolve to ${ch.id}, got ${resolved.id}`
+    );
+    assert.equal(
+      shouldAutoFollowChapter({
+        autoFollow: true,
+        storyMode: true,
+        isPlaying: true,
+        trackedUnitId: null,
+        prevChapterId: ch.id,
+        nextChapterId: resolved.id,
+      }),
+      false
+    );
+  }
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+  const chIdx = appSrc.indexOf('const handleSelectChapter =');
+  const chEnd = appSrc.indexOf('const handleSelectCamera =', chIdx);
+  assert.ok(chIdx > 0 && chEnd > chIdx);
+  const chBlock = appSrc.slice(chIdx, chEnd);
+  assert.match(chBlock, /lastChapterIdRef\.current = ch\.id;/);
+  assert.match(chBlock, /setDayBoth\(parseDateToDay\(ch\.jumpDate\), true\);/);
+
+  const storyIdx = appSrc.indexOf('const handleToggleStoryMode =');
+  const storyEnd = appSrc.indexOf('const handleTogglePlay =', storyIdx);
+  assert.ok(storyIdx > 0 && storyEnd > storyIdx);
+  const storyBlock = appSrc.slice(storyIdx, storyEnd);
+  assert.match(storyBlock, /setDayBoth\(restartDay, true\);/);
+  assert.match(storyBlock, /lastChapterIdRef\.current = targetChapter\.id;/);
+
+  // Negative control: high-frequency scrubber callback keeps default transition mode (no immediate=true)
+  const scrubIdx = appSrc.indexOf('const handleScrubDay =');
+  assert.ok(scrubIdx > 0);
+  const scrubBlock = appSrc.slice(scrubIdx, scrubIdx + 220);
+  assert.match(scrubBlock, /setDayBoth\(d\);/);
+  assert.doesNotMatch(scrubBlock, /setDayBoth\(d,\s*true\)/);
+});

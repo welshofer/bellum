@@ -777,7 +777,7 @@ export function App() {
     (ch: ClassroomChapter) => {
       lastChapterIdRef.current = ch.id;
       playChapterChime();
-      setDayBoth(parseDateToDay(ch.jumpDate));
+      setDayBoth(parseDateToDay(ch.jumpDate), true);
       setSpeedDaysPerSec(ch.suggestedSpeed);
       setSelected(null);
       flyTo(ch.camera.center, ch.camera.zoom, 'chapter');
@@ -1141,7 +1141,7 @@ export function App() {
     prevPresentationBeforeStoryRef.current = presentationMode;
     const restartDay = resolvePlayStartDay(dayRef.current, false, activeChapter);
     if (restartDay !== null) {
-      setDayBoth(restartDay);
+      setDayBoth(restartDay, true);
     }
     const targetChapter =
       restartDay !== null
