@@ -104,7 +104,7 @@ describe('classroom custom map annotations & pins', () => {
     // EuropeMap caps rulerPoints & annotations, zeroes offscreen canvases on unmount, and bounds null 2D context retries
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-    assert.match(mapSrc, /const MAX_RULER_POINTS = 25;/);
+    assert.match(mapSrc, /prev\.length >= MAX_RULER_POINTS/);
     assert.match(mapSrc, /if \(existing\.length >= MAX_ANNOTATIONS\) return;/);
     assert.match(mapSrc, /releaseCanvas\(oceanCanvasRef\)/);
     assert.match(mapSrc, /releaseCanvas\(worldBaseCanvasRef\)/);

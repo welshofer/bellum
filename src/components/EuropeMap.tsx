@@ -64,7 +64,6 @@ import {
   placeTerrainZoneLabelBox,
 } from '../map/drawOverlays';
 export { buildPriorityReservedLabelBoxes, placeTerrainZoneLabelBox };
-const MAX_RULER_POINTS = 25;
 import { computeMapChromeLayout } from '../utils/hudLayout';
 import {
   clampTooltipPosition,
@@ -84,6 +83,7 @@ import {
   drawSelectedUnitOdyssey,
 } from '../map/drawEntities';
 import {
+  MAX_RULER_POINTS,
   WW2_RANGE_BENCHMARKS,
   computeRouteMetrics,
   normalizeRulerPoint,
@@ -3206,6 +3206,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           lastHoverPosRef.current = null;
           lastTooltipDayRef.current = -1;
           lastCenterCoordKeyRef.current = '';
+          lastStaticSigRef.current = '';
           if (hoverRafRef.current) {
             cancelAnimationFrame(hoverRafRef.current);
             hoverRafRef.current = 0;
