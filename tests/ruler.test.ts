@@ -10,7 +10,13 @@ import {
   kmToGreatCircleDeg,
   normalizeRulerPoint,
 } from '../src/utils/ruler';
-import { drawRulerOverlay, getCachedRulerGeometry, isScreenPolylineVisible } from '../src/map/drawRuler';
+import {
+  drawRulerOverlay,
+  getCachedRulerGeometry,
+  isScreenPolylineVisible,
+  resolveRangeRingPillColors,
+} from '../src/map/drawRuler';
+import { getMapTheme } from '../src/utils/mapThemes';
 import {
   PROJECT_LAT_MAX,
   PROJECT_LAT_MIN,
@@ -235,5 +241,32 @@ describe('WWII geodesic distance & operational range ruler', () => {
     const nonWrap = buildGeodesicRangeRingSegments([-0.13, 51.51], 390);
     assert.equal(nonWrap.length, 1);
     assert.ok(nonWrap[0].every(([x]) => x > 10 && x < WORLD_W - 10));
+  });
+
+  it('refreshes static coords on canvas mouseleave, deduplicates MAX_RULER_POINTS, and themes range-ring pills (Loop 284)', () => {
+    const obs = resolveRangeRingPillColors('obsidian');
+    const proj = resolveRangeRingPillColors('projector');
+    const parch = resolveRangeRingPillColors('parchment');
+    assert.equal(parch.text, getMapTheme('parchment').pillText);
+    assert.equal(parch.stroke, getMapTheme('parchment').pillBorder);
+    // Negative control: Obsidian and Projector retain crisp cyan range-ring accents
+    assert.equal(obs.text, '#c4ecff');
+    assert.equal(proj.text, '#c4ecff');
+    assert.notEqual(parch.text, obs.text);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    // MAX_RULER_POINTS is imported from ../utils/ruler, not redeclared locally
+    assert.doesNotMatch(mapSrc, /const MAX_RULER_POINTS\s*=/);
+    assert.match(mapSrc, /MAX_RULER_POINTS,[\s\S]{0,120}from '\.\.\/utils\/ruler';/);
+
+    // Canvas onMouseLeave invalidates lastStaticSigRef so static/reduced-motion frames refresh center coords
+    const leaveIdx = mapSrc.indexOf('onMouseLeave={() => {');
+    assert.ok(leaveIdx > 0);
+    const leaveBlock = mapSrc.slice(leaveIdx, leaveIdx + 420);
+    assert.match(leaveBlock, /lastCenterCoordKeyRef\.current = '';/);
+    assert.match(leaveBlock, /lastStaticSigRef\.current = '';/);
+
+    const rulerDrawSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawRuler.ts'), 'utf8');
+    assert.match(rulerDrawSrc, /resolveRangeRingPillColors\(mapTheme\)/);
   });
 });

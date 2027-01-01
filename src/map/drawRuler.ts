@@ -14,6 +14,21 @@ import {
   projectGlobal,
 } from './projection';
 
+/**
+ * Resolves theme-aware stroke and text colors for Tactical Range Ring label pills
+ * so Archival Parchment uses warm antique brass/ink while Obsidian/Projector keep crisp cyan.
+ */
+export function resolveRangeRingPillColors(mapTheme: MapThemeId = 'obsidian'): {
+  stroke: string;
+  text: string;
+} {
+  const theme = getMapTheme(mapTheme);
+  if (mapTheme === 'parchment') {
+    return { stroke: theme.pillBorder, text: theme.pillText };
+  }
+  return { stroke: 'rgba(110, 214, 255, 0.78)', text: '#c4ecff' };
+}
+
 export interface DrawRulerParams {
   ctx: CanvasRenderingContext2D;
   points: [number, number][];
@@ -184,6 +199,7 @@ export function drawRulerOverlay({
 
       if (bestLabelPt) {
         const ringLabel = `${activeRangeBenchmark.shortName} · ${activeRangeBenchmark.radiusKm.toLocaleString()} km`;
+        const ringColors = resolveRangeRingPillColors(mapTheme);
         ctx.font = pillFont;
         const rtw = measureCached(ctx, ringLabel) + 12;
         const rx = bestLabelPt[0] - rtw / 2;
@@ -193,12 +209,12 @@ export function drawRulerOverlay({
           ctx.beginPath();
           ctx.roundRect(rx, ry, rtw, pillH, 4);
           ctx.fill();
-          ctx.strokeStyle = 'rgba(110, 214, 255, 0.78)';
+          ctx.strokeStyle = ringColors.stroke;
           ctx.lineWidth = 1 * theme.strokeBoost;
           ctx.stroke();
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#c4ecff';
+          ctx.fillStyle = ringColors.text;
           ctx.fillText(ringLabel, rx + rtw / 2, ry + pillH / 2);
         }
       }
