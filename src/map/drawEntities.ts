@@ -21,16 +21,56 @@ export interface OdysseyLabelCandidate {
   isCurrent: boolean;
 }
 
+export interface OdysseyPillStyle {
+  fontPx: number;
+  pillH: number;
+  pillYOffset: number;
+  pillBg: string;
+  reachedStroke: string;
+  futureStroke: string;
+  reachedText: string;
+  futureText: string;
+  strokeWidth: number;
+  trailStrokeBoost: number;
+}
+
+/**
+ * Resolves theme-synchronized typography, pill geometry, and colors for selected unit
+ * odyssey YYYY-MM milestone labels across Obsidian, Archival Parchment, and Projector themes.
+ */
+export function resolveOdysseyPillStyle(mapTheme: MapThemeId = 'obsidian'): OdysseyPillStyle {
+  const theme = getMapTheme(mapTheme);
+  const fontPx = Number((8.5 * theme.labelFontScale).toFixed(1));
+  const pillH = Math.round(13 * theme.labelFontScale);
+  const pillYOffset = pillH + 6;
+  return {
+    fontPx,
+    pillH,
+    pillYOffset,
+    pillBg: theme.pillBg,
+    reachedStroke: theme.pillBorder,
+    futureStroke: mapTheme === 'parchment' ? 'rgba(186, 174, 150, 0.52)' : 'rgba(140, 185, 235, 0.52)',
+    reachedText: theme.pillText,
+    futureText: theme.citySecondary,
+    strokeWidth: Number((0.8 * theme.strokeBoost).toFixed(2)),
+    trailStrokeBoost: theme.strokeBoost,
+  };
+}
+
 /**
  * Selects non-overlapping YYYY-MM milestone date pills along a selected unit's odyssey path,
  * giving highest priority to the currently reached milestone and route endpoints.
+ * When `externalPlaced` is provided, also deconflicts against and records into shared map `placedLabels`.
  */
 export function selectVisibleOdysseyLabels(
   candidates: readonly OdysseyLabelCandidate[],
-  pad = 2
+  pad = 2,
+  externalPlaced?: ScreenLabelBox[],
+  pillH = 12,
+  pillYOffset = 18
 ): boolean[] {
   const visible = new Array<boolean>(candidates.length).fill(false);
-  const placed: ScreenLabelBox[] = [];
+  const placed: ScreenLabelBox[] = externalPlaced ?? [];
   const order: number[] = [];
   for (let i = 0; i < candidates.length; i++) {
     if (candidates[i].isCurrent) order.push(i);
@@ -47,9 +87,9 @@ export function selectVisibleOdysseyLabels(
     const c = candidates[idx];
     const box: ScreenLabelBox = {
       x: c.x - c.width * 0.5,
-      y: c.y - 18,
+      y: c.y - pillYOffset,
       w: c.width,
-      h: 12,
+      h: pillH,
     };
     if (tryPlaceScreenLabelBox(box, placed, pad)) {
       visible[idx] = true;
@@ -64,6 +104,8 @@ export interface DrawOdysseyParams {
   cachedWps: { day: number; worldPt: [number, number] }[];
   day: number;
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
+  placedLabels?: ScreenLabelBox[];
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -79,6 +121,8 @@ export function drawSelectedUnitOdyssey({
   cachedWps,
   day,
   palette = 'classic',
+  mapTheme = 'obsidian',
+  placedLabels,
   overlayTileShifts,
   toScreenShift,
   onScreen,
@@ -87,6 +131,7 @@ export function drawSelectedUnitOdyssey({
   if (cachedWps.length < 2) return;
   const factionColors = getFactionColors(palette);
   const fCol = factionColors[unit.faction] || factionColors.allies;
+  const pillStyle = resolveOdysseyPillStyle(mapTheme);
 
   for (const shift of overlayTileShifts) {
     let anyVisible = false;
@@ -110,14 +155,15 @@ export function drawSelectedUnitOdyssey({
         ctx.beginPath();
         ctx.moveTo(prevSp[0], prevSp[1]);
         ctx.lineTo(nextSp[0], nextSp[1]);
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = 'rgba(8, 12, 18, 0.72)';
-        ctx.lineWidth = isPast ? 5.2 : 3.4;
+        ctx.lineWidth = (isPast ? 5.2 : 3.4) * pillStyle.trailStrokeBoost;
         ctx.setLineDash(isPast ? [] : [6, 5]);
         ctx.stroke();
 
         ctx.strokeStyle = isPast ? '#ffe082' : fCol.border;
         ctx.globalAlpha = isPast ? 0.92 : 0.65;
-        ctx.lineWidth = isPast ? 2.6 : 1.7;
+        ctx.lineWidth = (isPast ? 2.6 : 1.7) * pillStyle.trailStrokeBoost;
         ctx.stroke();
       }
       prevSp = nextSp;
@@ -130,7 +176,7 @@ export function drawSelectedUnitOdyssey({
       if (cachedWps[i].day <= day) currentIdx = i;
     }
 
-    ctx.font = '700 8px "IBM Plex Mono", monospace';
+    ctx.font = `700 ${pillStyle.fontPx}px "IBM Plex Mono", monospace`;
     const labelCandidates: OdysseyLabelCandidate[] = [];
     const pinDrawData: {
       sp: [number, number];
@@ -146,7 +192,7 @@ export function drawSelectedUnitOdyssey({
       if (!onScreen(sp[0], sp[1], 24)) continue;
       const isReached = wp.day <= day;
       const yrMo = unit.waypoints[i]?.date.slice(0, 7) || '';
-      const tw = yrMo ? measureCached(ctx, yrMo) + 6 : 0;
+      const tw = yrMo ? measureCached(ctx, yrMo) + 8 : 0;
       let candIdx = -1;
       if (yrMo) {
         candIdx = labelCandidates.length;
@@ -161,7 +207,13 @@ export function drawSelectedUnitOdyssey({
       pinDrawData.push({ sp, isReached, yrMo, tw, candIdx });
     }
 
-    const visibleLabels = selectVisibleOdysseyLabels(labelCandidates, 2);
+    const visibleLabels = selectVisibleOdysseyLabels(
+      labelCandidates,
+      2,
+      placedLabels,
+      pillStyle.pillH,
+      pillStyle.pillYOffset
+    );
     for (let i = 0; i < pinDrawData.length; i++) {
       const { sp, isReached, yrMo, tw, candIdx } = pinDrawData[i];
       ctx.beginPath();
@@ -173,17 +225,18 @@ export function drawSelectedUnitOdyssey({
       ctx.stroke();
 
       if (yrMo && candIdx >= 0 && visibleLabels[candIdx]) {
-        ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
+        const pillTop = sp[1] - pillStyle.pillYOffset;
+        ctx.fillStyle = pillStyle.pillBg;
         ctx.beginPath();
-        ctx.roundRect(sp[0] - tw / 2, sp[1] - 18, tw, 12, 3);
+        ctx.roundRect(sp[0] - tw / 2, pillTop, tw, pillStyle.pillH, 3);
         ctx.fill();
-        ctx.strokeStyle = isReached ? 'rgba(255, 224, 130, 0.6)' : 'rgba(140, 185, 235, 0.4)';
-        ctx.lineWidth = 0.7;
+        ctx.strokeStyle = isReached ? pillStyle.reachedStroke : pillStyle.futureStroke;
+        ctx.lineWidth = pillStyle.strokeWidth;
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = isReached ? '#fff2bd' : '#c6d6e8';
-        ctx.fillText(yrMo, sp[0], sp[1] - 12);
+        ctx.fillStyle = isReached ? pillStyle.reachedText : pillStyle.futureText;
+        ctx.fillText(yrMo, sp[0], pillTop + pillStyle.pillH * 0.5);
       }
     }
     ctx.restore();
