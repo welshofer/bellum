@@ -12,6 +12,8 @@ import {
   getBattlesForChapter,
   openPrintableChapterHandout,
 } from '../src/utils/exportHandout';
+import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
+import { formatGeoCoordinates, preopenBlankTabSafely } from '../src/components/InspectorPanel';
 
 describe('printable classroom lesson handout generator', () => {
   it('escapes HTML injection payloads completely', () => {
@@ -359,5 +361,56 @@ describe('printable classroom lesson handout generator', () => {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  it('formats southern-hemisphere Pacific island coordinates without double negatives and isolates preWin.opener errors (Loop 274)', () => {
+    // Southern hemisphere islands must never render double-negated "-9.43°S"
+    const guadalcanal = PACIFIC_ISLAND_NODES.find((n) => n.id === 'isl-guadalcanal');
+    assert.ok(guadalcanal && guadalcanal.lat < 0, 'Expected Guadalcanal southern-hemisphere fixture');
+    const formatted = formatGeoCoordinates(guadalcanal.lat, guadalcanal.lon, 2);
+    assert.ok(!formatted.includes('-'), `Coordinates must not contain leading minus sign: ${formatted}`);
+    assert.match(formatted, /^\d+\.\d{2}°S, \d+\.\d{2}°E$/);
+
+    // Unwrapped Pacific >180° longitude normalizes to West, northern hemisphere stays N
+    assert.equal(formatGeoCoordinates(21.35, 202.05, 2), '21.35°N, 157.95°W');
+    assert.equal(formatGeoCoordinates(-12.46, 130.84, 2), '12.46°S, 130.84°E');
+    assert.equal(formatGeoCoordinates(0, 0, 2), '0.00°N, 0.00°E');
+
+    // Every southern Pacific island in the dataset formats without a minus sign
+    for (const isl of PACIFIC_ISLAND_NODES) {
+      const coords = formatGeoCoordinates(isl.lat, isl.lon, 2);
+      assert.ok(!coords.includes('-'), `${isl.name} coordinates should not contain '-': ${coords}`);
+    }
+
+    // Read-only opener throwing must NOT discard preWin or orphan the opened tab
+    const readonlyOpenerTab = {
+      closed: false,
+      get opener() {
+        return {};
+      },
+      set opener(_v: unknown) {
+        throw new TypeError('Cannot assign to read-only property opener');
+      },
+    } as unknown as Window;
+    const retained = preopenBlankTabSafely(() => readonlyOpenerTab);
+    assert.equal(retained, readonlyOpenerTab, 'preopenBlankTabSafely must retain opened tab if setting opener throws');
+
+    // Normal writable opener is severed to null
+    const normalTab = { closed: false, opener: { secret: 1 } as unknown } as unknown as Window;
+    assert.equal(preopenBlankTabSafely(() => normalTab), normalTab);
+    assert.equal((normalTab as unknown as { opener: unknown }).opener, null);
+
+    // Negative control: if window.open itself throws, returns null cleanly
+    assert.equal(
+      preopenBlankTabSafely(() => {
+        throw new Error('SecurityError');
+      }),
+      null
+    );
+
+    const inspectorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'), 'utf8');
+    assert.match(inspectorSrc, /formatGeoCoordinates\(isl\.lat, isl\.lon, 2\)/);
+    assert.doesNotMatch(inspectorSrc, /\{isl\.lat\.toFixed\(2\)\}°/);
+    assert.match(inspectorSrc, /const preWin = preopenBlankTabSafely\(\);/);
   });
 });
