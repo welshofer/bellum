@@ -123,6 +123,38 @@ export function computePhaseBarLayout(
   });
 }
 
+export function formatGeoCoordinates(lat: number, lon: number, decimals = 2): string {
+  const normLon = normalizeLon(lon);
+  const latHemi = lat >= 0 ? 'N' : 'S';
+  const lonHemi = normLon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(decimals)}°${latHemi}, ${Math.abs(normLon).toFixed(decimals)}°${lonHemi}`;
+}
+
+/**
+ * Synchronously pre-opens a blank tab inside a user gesture and clears `opener` in an
+ * isolated try/catch so read-only `opener` frames never orphan the newly opened tab.
+ */
+export function preopenBlankTabSafely(openFn?: () => Window | null): Window | null {
+  let preWin: Window | null = null;
+  try {
+    if (openFn) {
+      preWin = openFn();
+    } else {
+      preWin = window.open('', '_blank');
+    }
+  } catch {
+    return null;
+  }
+  if (preWin) {
+    try {
+      preWin.opener = null;
+    } catch {
+      // Preserve pre-opened tab when sandboxed frames disallow mutating opener
+    }
+  }
+  return preWin;
+}
+
 export function resolveIslandCta(island: PacificIslandNode): { date: string; label: string } {
   const contested = island.phases.find((p) => p.owner === 'contested');
   if (contested) {
@@ -1111,7 +1143,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         {selected?.kind === 'island' && (() => {
           const isl = selected.data;
           const st = getIslandStateAtDay(isl, currentDay);
-          const normLon = normalizeLon(isl.lon);
           const ownerBadge =
             st.owner === 'japan'
               ? { label: 'IMPERIAL JAPAN', color: powerShading.japan.stroke, bg: powerShading.japan.fill }
@@ -1133,7 +1164,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                     {ownerBadge.label}
                   </span>
                   <span className="font-mono-tech text-[10px] text-[#8d9aa9]">
-                    {isl.lat.toFixed(2)}°{isl.lat >= 0 ? 'N' : 'S'}, {Math.abs(normLon).toFixed(2)}°{normLon >= 0 ? 'E' : 'W'}
+                    {formatGeoCoordinates(isl.lat, isl.lon, 2)}
                   </span>
                 </div>
                 <h2 className="font-display text-xl font-bold text-[#f7f2e7] leading-tight">{isl.name}</h2>
@@ -1432,13 +1463,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
               <button
                 onClick={() => {
                   // Pre-open blank tab synchronously inside user click gesture so Safari/Firefox/Chrome popup blockers allow it
-                  let preWin: Window | null = null;
-                  try {
-                    preWin = window.open('', '_blank');
-                    if (preWin) preWin.opener = null;
-                  } catch {
-                    preWin = null;
-                  }
+                  const preWin = preopenBlankTabSafely();
                   const showNotice = (text: string, isError = false) => {
                     setHandoutNotice({ text, isError });
                     window.clearTimeout(handoutNoticeTimerRef.current);
