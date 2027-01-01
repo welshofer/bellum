@@ -191,20 +191,60 @@ export const GLOSSARY_CATEGORY_FILTERS = [
   { id: 'postwar', label: 'Post-War' },
 ] as const;
 
+const UNICODE_DASH_RE = /[\u2010-\u2015\u2212]/g;
+const WRAPPER_PUNCT_RE = /^[,.;:()[\]"'’`·/]+|[,.;:()[\]"'’`·/]+$/g;
+
+/**
+ * Evaluates whitespace-tokenized, diacritic-insensitive multi-word queries across
+ * multiple item fields (e.g. "Patton 3A", "Normandy 1944", "Enigma intelligence"),
+ * folding Unicode dashes and preserving exact hyphenated numeric/ISO date tokens such as "1944-06".
+ */
+export function matchesTokenizedQuery(
+  query: string,
+  fields: readonly (string | null | undefined)[]
+): boolean {
+  const rawTrimmed = query.trim();
+  if (!rawTrimmed) return true;
+  const rawTokens = rawTrimmed.split(/\s+/);
+  const rawHaystack = fields
+    .filter((f): f is string => typeof f === 'string' && f.length > 0)
+    .join(' ')
+    .toLowerCase()
+    .replace(UNICODE_DASH_RE, '-');
+  const normHaystack = normalizeSearchText(rawHaystack);
+
+  for (let i = 0; i < rawTokens.length; i++) {
+    const rawTok = rawTokens[i];
+    const dashFoldedTok = rawTok
+      .toLowerCase()
+      .replace(UNICODE_DASH_RE, '-')
+      .replace(WRAPPER_PUNCT_RE, '');
+    if (/\d-\d/.test(dashFoldedTok)) {
+      if (!rawHaystack.includes(dashFoldedTok)) return false;
+      continue;
+    }
+    const normTok = normalizeSearchText(rawTok);
+    if (!normTok) {
+      continue;
+    }
+    if (!normHaystack.includes(normTok)) {
+      const subParts = normTok.split(' ');
+      if (subParts.length <= 1 || !subParts.every((p) => normHaystack.includes(p))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function filterGlossaryEntries(
   entries: readonly GlossaryEntry[],
   query: string,
   category: string
 ): GlossaryEntry[] {
-  const q = normalizeSearchText(query);
   return entries.filter((entry) => {
     if (category !== 'all' && entry.category !== category) return false;
-    if (!q) return true;
-    return (
-      normalizeSearchText(entry.term).includes(q) ||
-      normalizeSearchText(entry.definition).includes(q) ||
-      normalizeSearchText(entry.category).includes(q)
-    );
+    return matchesTokenizedQuery(query, [entry.term, entry.definition, entry.category]);
   });
 }
 
@@ -253,7 +293,6 @@ export function filterSidebarUnits(
     currentDay?: number;
   }
 ): SidebarUnitEntry[] {
-  const q = normalizeSearchText(opts.query);
   const spotlight = opts.matchSpotlight && opts.factionSpotlight ? opts.factionSpotlight : 'all';
   return entries
     .filter(({ u, sampled }) => {
@@ -271,14 +310,13 @@ export function filterSidebarUnits(
           return false;
         }
       }
-      if (!q) return true;
-      return (
-        normalizeSearchText(u.name).includes(q) ||
-        normalizeSearchText(u.shortCode).includes(q) ||
-        normalizeSearchText(u.commander).includes(q) ||
-        normalizeSearchText(u.faction).includes(q) ||
-        normalizeSearchText(u.theater).includes(q)
-      );
+      return matchesTokenizedQuery(opts.query, [
+        u.name,
+        u.shortCode,
+        u.commander,
+        u.faction,
+        u.theater,
+      ]);
     })
     .sort((a, b) => Number(Boolean(b.sampled)) - Number(Boolean(a.sampled)));
 }
@@ -294,19 +332,16 @@ export function filterSidebarEvents(
     onlyMajor: boolean;
   }
 ): { b: BattleEvent; day: number }[] {
-  const q = normalizeSearchText(opts.query);
-  const rawLower = opts.query.trim().toLowerCase();
   return entries.filter(({ b }) => {
     if (opts.onlyMajor && b.importance < 3) return false;
     if (!matchesTheaterFilter(b.theater, opts.theater)) return false;
-    if (!q && !rawLower) return true;
-    if (rawLower && b.date.includes(rawLower)) return true;
-    return (
-      normalizeSearchText(b.name).includes(q) ||
-      normalizeSearchText(b.shortName).includes(q) ||
-      normalizeSearchText(b.theater).includes(q) ||
-      normalizeSearchText(b.commanders).includes(q)
-    );
+    return matchesTokenizedQuery(opts.query, [
+      b.date,
+      b.name,
+      b.shortName,
+      b.theater,
+      b.commanders,
+    ]);
   });
 }
 
