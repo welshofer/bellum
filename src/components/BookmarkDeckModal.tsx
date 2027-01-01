@@ -48,6 +48,20 @@ interface BookmarkDeckModalProps {
   onStartDeckPresentation?: () => void;
 }
 
+/**
+ * Resolves the primary modal focus restoration target with a deterministic fallback
+ * (e.g. `dialogPanelRef`) so dismissing transient banners never drops focus to `document.body`.
+ */
+export function resolveModalFocusTarget<
+  T extends { focus?: () => void },
+  F extends { focus?: () => void } = T,
+>(
+  preferred: T | null | undefined,
+  fallback: F | null | undefined
+): T | F | null {
+  return preferred ?? fallback ?? null;
+}
+
 export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   isOpen,
   onClose,
@@ -75,10 +89,12 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   const [statusTone, setStatusTone] = useState<'ok' | 'warn'>('ok');
   const statusTimerRef = useRef<number>(0);
   const undoTimerRef = useRef<number>(0);
+  const restoreFocusRafRef = useRef<number>(0);
   const dialogPanelRef = useRef<HTMLDivElement>(null);
   const saveTitleInputRef = useRef<HTMLInputElement>(null);
   const editTitleInputRef = useRef<HTMLInputElement>(null);
   const appendImportBtnRef = useRef<HTMLButtonElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const editBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const importReaderRef = useRef<FileReader | null>(null);
   const bookmarksRef = useRef<LessonBookmark[]>(bookmarks);
@@ -91,6 +107,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
   useEffect(() => () => {
     window.clearTimeout(statusTimerRef.current);
     window.clearTimeout(undoTimerRef.current);
+    window.cancelAnimationFrame(restoreFocusRafRef.current);
     if (importReaderRef.current) {
       try {
         importReaderRef.current.abort();
@@ -110,6 +127,8 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
       setDeletedUndo(null);
       window.clearTimeout(undoTimerRef.current);
       undoTimerRef.current = 0;
+      window.cancelAnimationFrame(restoreFocusRafRef.current);
+      restoreFocusRafRef.current = 0;
       if (importReaderRef.current) {
         try {
           importReaderRef.current.abort();
@@ -205,11 +224,28 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     undoTimerRef.current = 0;
   };
 
-  const applyImportedDeck = (report: BookmarkImportReport, mode: 'replace' | 'append') => {
+  const scheduleFocusRestore = (getTarget: () => HTMLElement | null) => {
+    window.cancelAnimationFrame(restoreFocusRafRef.current);
+    restoreFocusRafRef.current = window.requestAnimationFrame(() => {
+      restoreFocusRafRef.current = 0;
+      getTarget()?.focus();
+    });
+  };
+
+  const applyImportedDeck = (
+    report: BookmarkImportReport,
+    mode: 'replace' | 'append'
+  ) => {
+    const hadPendingPrompt = pendingImport !== null;
     setPendingImport(null);
     setImportError(null);
     const liveBookmarks = bookmarksRef.current;
     const replaceDeck = onReplaceBookmarksRef.current;
+    if (hadPendingPrompt) {
+      scheduleFocusRestore(() =>
+        resolveModalFocusTarget(importInputRef.current, dialogPanelRef.current)
+      );
+    }
     if (mode === 'append') {
       const { merged, added, truncated } = mergeBookmarksAppend(liveBookmarks, report.items);
       const totalTruncated = report.truncated + truncated;
@@ -248,6 +284,13 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     }
   };
 
+  const handleCancelPendingImport = () => {
+    setPendingImport(null);
+    scheduleFocusRestore(() =>
+      resolveModalFocusTarget(importInputRef.current, dialogPanelRef.current)
+    );
+  };
+
   const handleUndoDelete = () => {
     if (!deletedUndo) return;
     const { item, index } = deletedUndo;
@@ -255,6 +298,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
     setImportError(null);
     const { next, restored } = restoreDeletedBookmark(bookmarksRef.current, item, index);
     if (!restored) {
+      scheduleFocusRestore(() => dialogPanelRef.current);
       flashStatus(
         `Cannot restore "${item.title}" — deck limit reached (${MAX_BOOKMARKS} slides max).`,
         3600,
@@ -263,6 +307,9 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
       return;
     }
     const outcome = onReplaceBookmarksRef.current(next);
+    scheduleFocusRestore(() =>
+      resolveModalFocusTarget(editBtnRefs.current[item.id], dialogPanelRef.current)
+    );
     if (outcome === 'storage_error') {
       flashStatus('Restored slide for this session only — browser storage failed.', 3600, 'warn');
     } else {
@@ -491,7 +538,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setPendingImport(null)}
+                onClick={handleCancelPendingImport}
                 className="px-2 py-1 rounded-md border border-white/15 text-[11px] text-[#aeb9c7] hover:text-white cursor-pointer"
               >
                 Cancel
@@ -787,6 +834,7 @@ export const BookmarkDeckModal: React.FC<BookmarkDeckModalProps> = ({
             <label className="relative flex items-center gap-1 px-2.5 py-1 rounded-md border border-white/12 text-[11px] text-[#cdd6e0] hover:border-[#d4a857]/45 hover:text-[#f5cc74] focus-within:ring-2 focus-within:ring-[#d4a857]/70 focus-within:border-[#d4a857] cursor-pointer">
               <Upload className="w-3.5 h-3.5" /> Import JSON
               <input
+                ref={importInputRef}
                 type="file"
                 accept=".json,application/json"
                 onChange={handleImportFile}

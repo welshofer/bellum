@@ -22,6 +22,7 @@ import {
   updateBookmarkNote,
   validateBookmarkTitleInput,
 } from '../src/utils/bookmarks';
+import { resolveModalFocusTarget } from '../src/components/BookmarkDeckModal';
 
 describe('lesson bookmarks & slide deck schema validation', () => {
   it('round-trips starter lecture deck cleanly', () => {
@@ -644,5 +645,41 @@ describe('lesson bookmarks & slide deck schema validation', () => {
     assert.equal(customPatch.factionSpotlight, 'japan');
     assert.equal(customPatch.mapTheme, 'projector');
     assert.equal(customPatch.palette, 'colorblind');
+  });
+
+  it('restores keyboard focus cleanly when dismissing pendingImport and Undo Delete banners in BookmarkDeckModal (Loop 279)', () => {
+    const preferred = { id: 'import-input', focus() {} };
+    const panel = { id: 'dialog-panel', focus() {} };
+    assert.equal(resolveModalFocusTarget(preferred, panel), preferred);
+    assert.equal(resolveModalFocusTarget(null, panel), panel);
+    assert.equal(resolveModalFocusTarget(undefined, panel), panel);
+    // Negative control: both missing returns null without throwing
+    assert.equal(resolveModalFocusTarget(null, null), null);
+
+    const modalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/BookmarkDeckModal.tsx'),
+      'utf8'
+    );
+    // importInputRef attached to Import JSON file input and restored on Append, Replace All, and Cancel
+    assert.match(modalSrc, /const importInputRef = useRef<HTMLInputElement>\(null\);/);
+    assert.match(modalSrc, /ref=\{importInputRef\}[\s\S]{0,80}type="file"/);
+    assert.match(modalSrc, /const hadPendingPrompt = pendingImport !== null;/);
+    assert.match(modalSrc, /if \(hadPendingPrompt\)\s*\{\s*scheduleFocusRestore\(/);
+    assert.match(modalSrc, /onClick=\{handleCancelPendingImport\}/);
+    assert.match(
+      modalSrc,
+      /resolveModalFocusTarget\(importInputRef\.current, dialogPanelRef\.current\)/
+    );
+
+    // Undo Delete restores focus to restored slide's edit button (with dialogPanelRef fallback on cap)
+    assert.match(
+      modalSrc,
+      /resolveModalFocusTarget\(editBtnRefs\.current\[item\.id\], dialogPanelRef\.current\)/
+    );
+    assert.match(modalSrc, /if \(!restored\)\s*\{\s*scheduleFocusRestore\(\(\) => dialogPanelRef\.current\);/);
+
+    // Pending rAF focus timers are canceled on both unmount and modal close
+    const cancelMatches = modalSrc.match(/window\.cancelAnimationFrame\(restoreFocusRafRef\.current\)/g) || [];
+    assert.ok(cancelMatches.length >= 3, 'Expected cancelAnimationFrame in unmount, close, and scheduleFocusRestore');
   });
 });
