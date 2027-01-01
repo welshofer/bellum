@@ -19,6 +19,7 @@ import {
   computePhaseBarLayout,
   formatDossierCitation,
   getInspectorViewKey,
+  resolveCopyCitationFeedback,
 } from '../src/components/InspectorPanel';
 import { stepMinimapKeyboardPan } from '../src/components/TacticalMinimap';
 import { WORLD_H, WORLD_W, projectGlobal } from '../src/map/projection';
@@ -599,5 +600,35 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     // Colorblind non-occupied Fate Bar phases must use getAlignmentFill(ph.alignment, palette), never getCountryBaseFill
     assert.doesNotMatch(inspectorSrc, /getCountryBaseFill\(c\.id, palette\)/);
     assert.match(inspectorSrc, /:\s*getAlignmentFill\(ph\.alignment, palette\);/);
+  });
+
+  it('adds inset Fate Bar focus ring, phase list aria-current, Track Camera aria-pressed, and polite Copy Citation feedback (Loop 275)', () => {
+    assert.deepEqual(resolveCopyCitationFeedback('idle'), { label: 'Copy', announcement: '' });
+    assert.deepEqual(resolveCopyCitationFeedback('copied'), {
+      label: 'Copied',
+      announcement: 'Dossier facts and citation copied to clipboard.',
+    });
+    assert.deepEqual(resolveCopyCitationFeedback('unavailable'), {
+      label: 'Blocked',
+      announcement: 'Clipboard access blocked. Copy citation manually.',
+    });
+
+    const inspectorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/InspectorPanel.tsx'),
+      'utf8'
+    );
+    // 1. Inset focus ring prevents overflow-hidden clipping on Country Fate Bar segments
+    assert.match(inspectorSrc, /focus-visible:ring-2 focus-visible:ring-\[#ffe082\] focus-visible:ring-inset/);
+    // 2. Both Fate Bar segments and Country phase list cards expose aria-current={isCur ? 'step' : undefined}
+    const ariaCurrentMatches = inspectorSrc.match(/aria-current=\{isCur \? 'step' : undefined\}/g) || [];
+    assert.equal(ariaCurrentMatches.length, 2, 'Expected aria-current on both Fate Bar segments and phase list buttons');
+    // 3. Track Camera toggle exposes aria-pressed
+    assert.match(
+      inspectorSrc,
+      /onClick=\{\(\) => onToggleTrackUnit\(u\.id\)\}\s*aria-pressed=\{trackedUnitId === u\.id\}/
+    );
+    // 4. Polite live region + no cryptic 'No Clip' text
+    assert.match(inspectorSrc, /role="status" aria-live="polite" className="sr-only"/);
+    assert.doesNotMatch(inspectorSrc, /No Clip/);
   });
 });

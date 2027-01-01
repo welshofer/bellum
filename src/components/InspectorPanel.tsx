@@ -155,6 +155,24 @@ export function preopenBlankTabSafely(openFn?: () => Window | null): Window | nu
   return preWin;
 }
 
+export function resolveCopyCitationFeedback(
+  state: 'idle' | 'copied' | 'unavailable'
+): { label: string; announcement: string } {
+  if (state === 'copied') {
+    return {
+      label: 'Copied',
+      announcement: 'Dossier facts and citation copied to clipboard.',
+    };
+  }
+  if (state === 'unavailable') {
+    return {
+      label: 'Blocked',
+      announcement: 'Clipboard access blocked. Copy citation manually.',
+    };
+  }
+  return { label: 'Copy', announcement: '' };
+}
+
 export function resolveIslandCta(island: PacificIslandNode): { date: string; label: string } {
   const contested = island.phases.find((p) => p.owner === 'contested');
   if (contested) {
@@ -494,42 +512,42 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
           )}
         </div>
         <div className="flex items-center gap-1">
-          {selected && (
-            <>
-              <button
-                type="button"
-                onClick={handleCopyCitation}
-                aria-label="Copy dossier facts and citation"
-                title="Copy plain-text study facts & citation to clipboard"
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono-tech transition cursor-pointer ${
-                  copyState === 'copied'
-                    ? 'bg-[#2a6046]/45 text-[#86f2c2]'
-                    : copyState === 'unavailable'
-                    ? 'bg-[#7f1d20]/45 text-[#ffb4b6]'
-                    : 'text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5'
-                }`}
-              >
-                {copyState === 'copied' ? (
-                  <Check className="w-3 h-3" />
-                ) : (
-                  <Copy className="w-3 h-3" />
-                )}
-                <span>
-                  {copyState === 'copied'
-                    ? 'Copied'
-                    : copyState === 'unavailable'
-                    ? 'No Clip'
-                    : 'Copy'}
-                </span>
-              </button>
-              <button
-                onClick={() => onSelect(null)}
-                className="px-2 py-0.5 rounded text-[10px] font-mono-tech text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5 transition cursor-pointer"
-              >
-                Briefing
-              </button>
-            </>
-          )}
+          <span role="status" aria-live="polite" className="sr-only">
+            {selected ? resolveCopyCitationFeedback(copyState).announcement : ''}
+          </span>
+          {selected && (() => {
+            const copyFeedback = resolveCopyCitationFeedback(copyState);
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={handleCopyCitation}
+                  aria-label="Copy dossier facts and citation"
+                  title="Copy plain-text study facts & citation to clipboard"
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono-tech transition cursor-pointer ${
+                    copyState === 'copied'
+                      ? 'bg-[#2a6046]/45 text-[#86f2c2]'
+                      : copyState === 'unavailable'
+                      ? 'bg-[#7f1d20]/45 text-[#ffb4b6]'
+                      : 'text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5'
+                  }`}
+                >
+                  {copyState === 'copied' ? (
+                    <Check className="w-3 h-3" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>{copyFeedback.label}</span>
+                </button>
+                <button
+                  onClick={() => onSelect(null)}
+                  className="px-2 py-0.5 rounded text-[10px] font-mono-tech text-[#b4becb] hover:text-[#f5cc74] hover:bg-white/5 transition cursor-pointer"
+                >
+                  Briefing
+                </button>
+              </>
+            );
+          })()}
           <button
             onClick={onClose}
             aria-label="Collapse Inspector Panel"
@@ -631,7 +649,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                             width: `${widthPct}%`,
                             backgroundColor: segColor,
                           }}
-                          className={`absolute top-0 bottom-0 border-r border-black/45 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffe082] focus-visible:z-20 ${
+                          className={`absolute top-0 bottom-0 border-r border-black/45 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffe082] focus-visible:ring-inset focus-visible:z-20 ${
                             isCur ? 'opacity-100 ring-1 ring-inset ring-[#ffe082]' : 'opacity-75 hover:opacity-100'
                           }`}
                         />
@@ -680,6 +698,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                       <button
                         key={idx}
                         onClick={() => onJumpToDate(ph.start, c.labelCoords, 2.3)}
+                        aria-current={isCur ? 'step' : undefined}
                         className={`w-full text-left rounded-lg p-2 border transition cursor-pointer ${
                           isCur
                             ? 'bg-[#d4a857]/18 border-[#d4a857]/60'
@@ -779,6 +798,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
                 {onToggleTrackUnit && (
                   <button
                     onClick={() => onToggleTrackUnit(u.id)}
+                    aria-pressed={trackedUnitId === u.id}
                     className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
                       trackedUnitId === u.id
                         ? 'bg-[#3b82c4]/30 border-[#78c4ff]/70 text-[#d8efff]'
