@@ -11,6 +11,7 @@ import {
   normalizeRulerPoint,
 } from '../src/utils/ruler';
 import {
+  computeRangeRingPillY,
   drawRulerOverlay,
   getCachedRulerGeometry,
   isScreenPolylineVisible,
@@ -268,5 +269,64 @@ describe('WWII geodesic distance & operational range ruler', () => {
 
     const rulerDrawSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawRuler.ts'), 'utf8');
     assert.match(rulerDrawSrc, /resolveRangeRingPillColors\(mapTheme\)/);
+  });
+
+  it('themes geodesic range-ring strokes and flips northern-edge pills clear of TopBar (Loop 296)', () => {
+    const obs = resolveRangeRingPillColors('obsidian');
+    const proj = resolveRangeRingPillColors('projector');
+    const parch = resolveRangeRingPillColors('parchment');
+    assert.equal(parch.ringStroke, 'rgba(232, 196, 126, 0.90)');
+    assert.equal(obs.ringStroke, 'rgba(110, 214, 255, 0.88)');
+    assert.equal(proj.ringStroke, 'rgba(110, 214, 255, 0.88)');
+    assert.notEqual(parch.ringStroke, obs.ringStroke);
+
+    // Near TopBar (aboveY = 75 - 18 - 6 = 51 < 62) -> flips cleanly below apex (81)
+    assert.equal(computeRangeRingPillY(75, 18), 81);
+    // Very top edge behind TopBar (apexY = 12) -> clamps to topClearancePx (62)
+    assert.equal(computeRangeRingPillY(12, 18), 62);
+    // Negative control: normal mid-screen apex stays cleanly above the ring
+    assert.equal(computeRangeRingPillY(240, 18), 216);
+    assert.equal(computeRangeRingPillY(Number.NaN, 18), 68);
+
+    // Behavioral draw check: Parchment strokes dashed ring in warm brass & flips near-top pill below TopBar
+    const ringStrokes: string[] = [];
+    const pillYs: number[] = [];
+    const mockCtx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save() {},
+      restore() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      roundRect(_x: number, y: number) {
+        pillYs.push(y);
+      },
+      fill() {},
+      stroke() {
+        ringStrokes.push(this.strokeStyle);
+      },
+      setLineDash() {},
+      fillText() {},
+    } as unknown as CanvasRenderingContext2D;
+    const b29 = WW2_RANGE_BENCHMARKS.find((b) => b.id === 'b29')!;
+    drawRulerOverlay({
+      ctx: mockCtx,
+      points: [[145.6, 15.0]],
+      activeRangeBenchmark: b29,
+      mapTheme: 'parchment',
+      overlayTileShifts: [0],
+      toScreenShift: (pt) => [pt[0], 40],
+      onScreen: () => true,
+      measureCached: (_c, t) => t.length * 6,
+      placedLabels: [],
+    });
+    assert.ok(ringStrokes.includes(parch.ringStroke), 'Parchment range ring must stroke with warm brass ringStroke');
+    assert.ok(pillYs.length > 0 && pillYs[0] >= 62, `Expected top-edge ring pill y >= 62, got ${pillYs[0]}`);
   });
 });
