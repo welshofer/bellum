@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP_THEME_LIST, getMapTheme, isValidMapTheme } from '../src/utils/mapThemes';
-import { buildPriorityReservedLabelBoxes, placeTerrainZoneLabelBox } from '../src/map/drawOverlays';
+import {
+  buildPriorityReservedLabelBoxes,
+  computePriorityBattleLabelBox,
+  computePriorityPinLabelBox,
+  placeTerrainZoneLabelBox,
+} from '../src/map/drawOverlays';
 import { ScreenLabelBox, tryPlaceScreenLabelBox } from '../src/map/geometry';
 
 describe('cartographic map surface themes', () => {
@@ -113,5 +118,40 @@ describe('cartographic map surface themes', () => {
     const citiesIdx = mapSrc.indexOf('// Cities & Four-Power Pies');
     const terrainIdx = mapSrc.indexOf('placeTerrainZoneLabelBox(sp[0], sp[1]');
     assert.ok(citiesIdx > 0 && terrainIdx > citiesIdx, 'TERRAIN_ZONES must deconflict after Cities are placed');
+  });
+
+  it('matches priority reserved pin and battle label boxes bit-for-bit with rendered primary slots across themes (Loop 266)', () => {
+    for (const scale of [1.0, 1.15]) {
+      const reserved = buildPriorityReservedLabelBoxes(
+        [{ x: 400, y: 300, importance: 3, textWidth: 62 }],
+        [{ x: 250, y: 200, textWidth: 70 }],
+        scale
+      );
+      const pinReserved = reserved.boxes[0];
+      const battleReserved = reserved.boxes[1];
+      assert.deepEqual(pinReserved, computePriorityPinLabelBox(250, 200, 70, scale));
+      assert.deepEqual(battleReserved, computePriorityBattleLabelBox(400, 300, 3, 62, scale));
+      assert.equal(pinReserved.y + pinReserved.h, 200 - 31, 'Pin pill bottom must clear pin head uniformly');
+      assert.equal(battleReserved.h, Math.round(15 * scale), 'Battle reservation height must match drawBattleMarkers pillH');
+    }
+
+    // At 1.0x, a city label encroaching into the top strip [sy - 51, sy - 46] is now blocked by reservation
+    const obsReserved = buildPriorityReservedLabelBoxes([], [{ x: 250, y: 200, textWidth: 70 }], 1.0);
+    assert.equal(obsReserved.boxes[0].y, 200 - 49);
+    assert.equal(
+      tryPlaceScreenLabelBox({ x: 230, y: 200 - 52, w: 40, h: 6 }, [...obsReserved.boxes], 2),
+      false,
+      'City touching upper strip of primary pin pill must yield'
+    );
+    // Negative control: city cleanly above pin primary slot is accepted
+    assert.equal(
+      tryPlaceScreenLabelBox({ x: 230, y: 200 - 70, w: 40, h: 10 }, [...obsReserved.boxes], 2),
+      true
+    );
+
+    const annSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawAnnotations.ts'), 'utf8');
+    const entSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+    assert.match(annSrc, /computePriorityPinLabelBox\(sx, sy, tw, theme\.labelFontScale\)/);
+    assert.match(entSrc, /computePriorityBattleLabelBox\(/);
   });
 });

@@ -9,7 +9,7 @@ import {
 import { FactionSpotlight, getBattleSpotlightAlpha, getSpotlightAlpha } from '../utils/factionFilter';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 import { BakedGlobalAtlas } from './bakedAtlas';
-import { HitTarget } from './drawOverlays';
+import { computePriorityBattleLabelBox, HitTarget } from './drawOverlays';
 import { ScreenLabelBox, tryPlaceScreenLabelBox } from './geometry';
 import { isWorldWrapSeam } from './projection';
 
@@ -567,14 +567,13 @@ export function drawBattleMarkers({
   for (let pi = 0; pi < pillOrder.length; pi++) {
     const idx = pillOrder[pi];
     const entry = drawList[idx];
-    const r = entry.ev.importance === 3 ? 8.5 : 6.8;
-    const tw = measureCached(ctx, entry.ev.shortName) + 10;
-    const box: ScreenLabelBox = {
-      x: entry.sp[0] - tw / 2,
-      y: entry.sp[1] - r - (pillH + 3),
-      w: tw,
-      h: pillH,
-    };
+    const box = computePriorityBattleLabelBox(
+      entry.sp[0],
+      entry.sp[1],
+      entry.ev.importance,
+      measureCached(ctx, entry.ev.shortName),
+      theme.labelFontScale
+    );
     const placed = tryPlaceScreenLabelBox(box, placedBattlePills, 2);
     if (entry.isSelected || placed) {
       showPill[idx] = true;
