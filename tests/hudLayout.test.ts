@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  MIN_TELEMETRY_HEIGHT_PX,
   TopHudState,
   computeBottomDockOffsets,
   computeMapChromeLayout,
@@ -1247,4 +1248,48 @@ test('commits chapter day synchronously in handleSelectChapter and handleToggleS
   const scrubBlock = appSrc.slice(scrubIdx, scrubIdx + 220);
   assert.match(scrubBlock, /setDayBoth\(d\);/);
   assert.doesNotMatch(scrubBlock, /setDayBoth\(d,\s*true\)/);
+});
+
+test('applies 122px minimum telemetry height floor in computeStoryCardInsets and computeBottomDockOffsets (Loop 285)', () => {
+  assert.equal(MIN_TELEMETRY_HEIGHT_PX, 122);
+
+  // Frame 1 before ResizeObserver fires (telemetryHeight = 0 / NaN / negative) still clears TelemetryBar
+  for (const h of [0, Number.NaN, -50, 80]) {
+    const story = computeStoryCardInsets({
+      leftPanelVisible: false,
+      rightPanelVisible: false,
+      telemetryOpen: true,
+      telemetryHeight: h,
+    });
+    const dock = computeBottomDockOffsets({
+      timelineHeight: 106,
+      telemetryOpen: true,
+      telemetryHeight: h,
+      presentationMode: false,
+    });
+    assert.equal(story.bottomPx, 128 + 122 + 8, `Expected 258px floor clearance for height=${h}`);
+    assert.equal(dock.storyCardBottomPx, story.bottomPx, 'computeBottomDockOffsets and computeStoryCardInsets must agree');
+  }
+
+  // Measured height >= 122px uses exact measured value
+  assert.equal(
+    computeStoryCardInsets({
+      leftPanelVisible: true,
+      rightPanelVisible: true,
+      telemetryOpen: true,
+      telemetryHeight: 150,
+    }).bottomPx,
+    128 + 150 + 8
+  );
+
+  // Negative control: telemetryOpen = false adds 0 regardless of telemetryHeight
+  assert.equal(
+    computeStoryCardInsets({
+      leftPanelVisible: false,
+      rightPanelVisible: false,
+      telemetryOpen: false,
+      telemetryHeight: 150,
+    }).bottomPx,
+    128
+  );
 });

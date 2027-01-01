@@ -132,6 +132,8 @@ export function computeTopHudOffsets(state: TopHudState): TopHudOffsets {
   };
 }
 
+export const MIN_TELEMETRY_HEIGHT_PX = 122;
+
 /**
  * Computes dynamic bottom clearance above the TimelineBar dock (including wrapped
  * multi-row docks on 768px tablets) so TelemetryBar, minimap, zoom controls, and
@@ -146,13 +148,14 @@ export function computeBottomDockOffsets(input: BottomDockOffsetInput): BottomDo
   const safeTelemetryH = Number.isFinite(input.telemetryHeight) && input.telemetryHeight > 0
     ? Math.ceil(input.telemetryHeight)
     : 0;
+  const effectiveTelemetryH = Math.max(MIN_TELEMETRY_HEIGHT_PX, safeTelemetryH);
   const mapControlBottomPx = input.presentationMode
     ? dockClearancePx
     : input.telemetryOpen
-    ? dockClearancePx + Math.max(122, safeTelemetryH) + 12
+    ? dockClearancePx + effectiveTelemetryH + 12
     : dockClearancePx;
   const storyCardBottomPx =
-    Math.max(128, dockClearancePx) + (input.telemetryOpen ? safeTelemetryH + 8 : 0);
+    Math.max(128, dockClearancePx) + (input.telemetryOpen ? effectiveTelemetryH + 8 : 0);
   // On compact viewports (<1024px) TelemetryBar spans full width, so lift sidebars cleanly above it
   const sidebarBottomPx =
     input.isCompactViewport && input.telemetryOpen && !input.presentationMode
@@ -263,10 +266,15 @@ export function computeStoryCardInsets(input: StoryCardInsetInput): StoryCardIns
     typeof input.timelineHeight === 'number' && Number.isFinite(input.timelineHeight) && input.timelineHeight > 0
       ? Math.max(128, Math.ceil(input.timelineHeight) + 20)
       : 128;
+  const safeTelemetryH =
+    Number.isFinite(input.telemetryHeight) && input.telemetryHeight > 0
+      ? Math.ceil(input.telemetryHeight)
+      : 0;
   return {
     leftPx: !input.isCompactViewport && input.leftPanelVisible ? 328 : 16,
     rightPx: !input.isCompactViewport && input.rightPanelVisible ? 366 : 16,
-    bottomPx: dockBase + (input.telemetryOpen ? Math.max(0, input.telemetryHeight) + 8 : 0),
+    bottomPx:
+      dockBase + (input.telemetryOpen ? Math.max(MIN_TELEMETRY_HEIGHT_PX, safeTelemetryH) + 8 : 0),
   };
 }
 
