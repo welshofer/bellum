@@ -5,6 +5,10 @@ import path from 'node:path';
 import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../src/data/operations';
 import { resolveChapterForDay } from '../src/data/globalOperations';
 import {
+  computeDispatchToastPaused,
+  formatDispatchAnnouncement,
+} from '../src/components/DispatchToast';
+import {
   TIMELINE_YEAR_TICKS,
   findAdjacentBattleEvent,
   findNearestMilestonePinIndex,
@@ -410,4 +414,33 @@ test('uses roving tabindex across TimelineBar milestone pins with findNearestMil
   assert.match(tlSrc, /onFocus=\{\(\) => setFocusedPinIdx\(pinIdx\)\}/);
   assert.match(tlSrc, /setFocusedPinIdx\(nextIdx\);\s*pinBtnRefs\.current\[nextIdx\]\?\.focus\(\)/);
   assert.match(tlSrc, /setFocusedPinIdx\(null\)/);
+});
+
+test('tracks DispatchToast hover and focus independently and keeps sr-only aria-live region mounted (Loop 292)', () => {
+  // Independent hover/focus state: mouse leave while focused stays paused, blur while hovered stays paused
+  assert.equal(computeDispatchToastPaused(true, false), true);
+  assert.equal(computeDispatchToastPaused(false, true), true);
+  assert.equal(computeDispatchToastPaused(true, true), true);
+  // Negative control: unpauses only when neither hovered nor focused
+  assert.equal(computeDispatchToastPaused(false, false), false);
+
+  // Screen-reader announcement formatting
+  const dday = BATTLE_EVENTS.find((b) => b.id === 'ev-dday')!;
+  const msg = formatDispatchAnnouncement(dday);
+  assert.ok(msg.includes('War Dispatch') && msg.includes(dday.date) && msg.includes(dday.name));
+  assert.equal(formatDispatchAnnouncement(null), '');
+
+  const toastSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/DispatchToast.tsx'),
+    'utf8'
+  );
+  // Live region mounts unconditionally outside `{battle && (` without duplicating role="status" on the visual card
+  const statusMatches = toastSrc.match(/role="status"/g) || [];
+  assert.equal(statusMatches.length, 1, 'Expected exactly one persistent role="status" live region');
+  assert.match(
+    toastSrc,
+    /<div role="status" aria-live="polite" aria-atomic="true" className="sr-only">/
+  );
+  assert.doesNotMatch(toastSrc, /if \(!battle\) return null;/);
+  assert.match(toastSrc, /if \(!battle\)\s*\{[\s\S]*?hoveredRef\.current = false;[\s\S]*?focusedRef\.current = false;/);
 });
