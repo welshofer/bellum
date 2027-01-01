@@ -202,4 +202,49 @@ describe('global atlas search index', () => {
     const searchSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/searchIndex.ts'), 'utf8');
     assert.doesNotMatch(searchSrc, /GLOSSARY_CHAPTER_MAP/);
   });
+
+  it('collapses dotted U.S./U.K. initialisms and ranks sovereign & historical aliases accurately (Loop 286)', () => {
+    assert.equal(normalizeSearchText('U.S. Oil Embargo'), 'us oil embargo');
+    assert.equal(normalizeSearchText('U.S.-equipped'), 'us equipped');
+    assert.equal(normalizeSearchText('Filipino-U.S.'), 'filipino us');
+    assert.equal(normalizeSearchText('“U.S.”'), 'us');
+    assert.equal(normalizeSearchText('U.S.?'), 'us');
+    assert.equal(normalizeSearchText('U.S..'), 'us');
+    assert.equal(normalizeSearchText('U.K.'), 'uk');
+    assert.equal(normalizeSearchText('U.S.A.'), 'usa');
+    assert.equal(normalizeSearchText('U.S.S.R.'), 'ussr');
+    // Negative control: ship prefix "U.S.S." does not collapse into "us"
+    assert.notEqual(normalizeSearchText('U.S.S. Enterprise'), 'us enterprise');
+
+    // "UK" and "U.K." must rank United Kingdom (country:826) #1 ahead of Ukrainian SSR
+    assert.equal(searchAtlas('UK', 'all', 10)[0]?.id, 'country:826');
+    assert.equal(searchAtlas('U.K.', 'all', 10)[0]?.id, 'country:826');
+
+    // "US", "U.S.", curly-quoted, and punctuated queries must rank United States (country:840) #1
+    assert.equal(searchAtlas('US', 'all', 10)[0]?.id, 'country:840');
+    assert.equal(searchAtlas('U.S.', 'all', 10)[0]?.id, 'country:840');
+    assert.equal(searchAtlas('“U.S.”', 'all', 10)[0]?.id, 'country:840');
+    assert.equal(searchAtlas('U.S.?', 'all', 10)[0]?.id, 'country:840');
+
+    // "US Oil" and hyphenated "U.S.-equipped" dataset entries resolve cleanly
+    const usOil = searchAtlas('US Oil', 'all', 20);
+    assert.ok(
+      usOil.some((e) => e.id === 'battle:ev-oil-embargo-1941'),
+      'Expected "US Oil" to find U.S. Oil Embargo & Asset Freeze on Japan'
+    );
+    assert.ok(
+      searchAtlas('US equipped', 'unit', 20).some((e) => e.id === 'unit:chn-new-1-army-burma'),
+      'Expected "US equipped" to match U.S.-equipped Chinese New 1st Army'
+    );
+
+    // Historical Romanizations & WW2 alias
+    assert.ok(searchAtlas('Nanking', 'all', 20).length >= 1, 'Expected "Nanking" alias to match Nanjing entries');
+    assert.ok(searchAtlas('Peking', 'all', 20).length >= 1, 'Expected "Peking" alias to match Beijing/China entries');
+    assert.ok(searchAtlas('WW2', 'all', 20).length >= 1, 'Expected "WW2" alias to match WWII entries');
+
+    // Negative controls: "Ukraine" and "Ukrainian" still find Ukrainian SSR at #1 and nonsense returns empty
+    assert.equal(searchAtlas('Ukraine', 'all', 10)[0]?.id, 'country:804');
+    assert.equal(searchAtlas('Ukrainian', 'all', 10)[0]?.id, 'country:804');
+    assert.equal(searchAtlas('zzzxxyyynonexistent', 'all', 10).length, 0);
+  });
 });

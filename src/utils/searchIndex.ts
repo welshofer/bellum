@@ -36,14 +36,29 @@ export interface SearchEntry {
   entity?: SelectedEntity;
   chapter?: ClassroomChapter;
   glossaryTerm?: string;
+  aliases?: readonly string[];
   keywords: string;
   titleLower: string;
 }
 
 const SUBREPUBLIC_REGION_IDS = new Set(['804', '112', '498', '191', '070', '705', '499', '807']);
 const DIACRITIC_RE = /[\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff]/;
+const DOTTED_INITIALISM_RE =
+  /(^|[\s\-–—·'’‘“”`,;:/()[\]"!?])(u\.s\.s\.r\.?|u\.s\.a\.?|u\.s\.?|u\.k\.?)(?=$|[\s\-–—·'’‘“”`,;:/()[\]"!?]|\.(?=$|\s))/g;
 const SHORT_CODE_HYPHEN_RE =
-  /(^|[\s·'’`.,:/()[\]"])(?:([a-z])[-–—]([a-z0-9]+)|([a-z]{2})[-–—](\d+[a-z]?))(?=$|[\s·'’`.,:/()[\]"])/g;
+  /(^|[\s·'’‘“”`.,;:/()[\]"!?])(?:([a-z])[-–—]([a-z0-9]+)|([a-z]{2})[-–—](\d+[a-z]?))(?=$|[\s·'’‘“”`.,;:/()[\]"!?])/g;
+const WORD_TRAILING_PUNCT_RE = /(?<=[a-z0-9])[!?]+/g;
+const SEARCH_PUNCT_RE = /[-–—·'’‘“”`.,;:/()[\]"]+/g;
+
+const COUNTRY_EXACT_ALIASES: Record<string, readonly string[]> = {
+  '826': ['uk', 'britain', 'great britain', 'england', 'gbr'],
+  '840': ['us', 'usa', 'america', 'united states of america'],
+  '643': ['ussr', 'soviet union', 'soviets', 'russia'],
+  '276': ['third reich', 'nazi germany', 'reich'],
+  '392': ['imperial japan', 'empire of japan'],
+  '156': ['roc', 'nationalist china', 'nanking', 'peking'],
+  '804': ['ukraine'],
+};
 
 /** Curated default entries displayed when opening Global Search with an empty query. */
 export const FEATURED_SEARCH_IDS: readonly string[] = [
@@ -70,6 +85,12 @@ function foldDiacriticsLower(raw: string): string {
     .toLowerCase();
 }
 
+function compactDottedInitialisms(folded: string): string {
+  return folded.replace(DOTTED_INITIALISM_RE, (_m, lead: string, abbr: string) =>
+    `${lead}${abbr.replace(/\./g, '')}`
+  );
+}
+
 function compactShortAlnumCodes(folded: string): string {
   return folded.replace(
     SHORT_CODE_HYPHEN_RE,
@@ -79,25 +100,28 @@ function compactShortAlnumCodes(folded: string): string {
 }
 
 /**
- * Strips Unicode diacritics, folds Polish ł/Ł, compacts short hyphenated WWII codes
+ * Strips Unicode diacritics, folds Polish ł/Ł, collapses dotted initialisms
+ * ("U.S.", "U.K.", "U.S.A.", "U.S.S.R."), compacts short hyphenated WWII codes
  * (e.g., "V-E", "D-Day", "P-51", "T-34", "B-29", "U-Boat") without collapsing ISO dates,
  * normalizes remaining punctuation to spaces, and collapses whitespace.
  */
 export function normalizeSearchText(raw: string): string {
-  return compactShortAlnumCodes(foldDiacriticsLower(raw))
-    .replace(/[-–—·'’`.,:/()[\]"]+/g, ' ')
+  return compactShortAlnumCodes(compactDottedInitialisms(foldDiacriticsLower(raw)))
+    .replace(WORD_TRAILING_PUNCT_RE, ' ')
+    .replace(SEARCH_PUNCT_RE, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function buildNormalizedKeywords(raw: string): string {
-  const folded = foldDiacriticsLower(raw);
+  const folded = compactDottedInitialisms(foldDiacriticsLower(raw));
   const base = folded
-    .replace(/[-–—·'’`.,:/()[\]"]+/g, ' ')
+    .replace(WORD_TRAILING_PUNCT_RE, ' ')
+    .replace(SEARCH_PUNCT_RE, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  // Also preserve hyphen-compacted tokens (e.g., "D-Day" -> "dday", "P-51" -> "p51", "Iwo-Jima" -> "iwojima")
-  // and common "saint" -> "st" abbreviations in a single NFD pass.
+  // Also preserve hyphen-compacted tokens (e.g., "D-Day" -> "dday", "P-51" -> "p51", "Iwo-Jima" -> "iwojima"),
+  // common "saint" -> "st" abbreviations, and historical Romanization aliases in a single NFD pass.
   const extras: string[] = [];
   const hyphenated = folded.match(/[a-z0-9]+(?:[-–—][a-z0-9]+)+/g);
   if (hyphenated) {
@@ -107,6 +131,15 @@ function buildNormalizedKeywords(raw: string): string {
   }
   if (/\bsaint\b/.test(base)) {
     extras.push(base.replace(/\bsaint\b/g, 'st'));
+  }
+  if (/\bwwii\b|\bworld war ii\b/.test(base)) {
+    extras.push('ww2');
+  }
+  if (/\bnanjing\b/.test(base)) {
+    extras.push('nanking');
+  }
+  if (/\bbeijing\b/.test(base)) {
+    extras.push('peking');
   }
   return extras.length > 0 ? `${base} ${extras.join(' ')}` : base;
 }
@@ -170,6 +203,7 @@ function buildSearchEntries(): SearchEntry[] {
     const isSubrepublic = SUBREPUBLIC_REGION_IDS.has(c.id);
     const leaders = Array.from(new Set(c.phases.map((p) => p.leader))).join(' ');
     const names = Array.from(new Set(c.phases.map((p) => p.officialName))).join(' ');
+    const aliases = COUNTRY_EXACT_ALIASES[c.id];
     entries.push({
       id: `country:${c.id}`,
       category: 'country',
@@ -179,8 +213,11 @@ function buildSearchEntries(): SearchEntry[] {
       coords: c.labelCoords,
       zoom: 2.3,
       entity: { kind: 'country', data: c },
+      aliases,
       titleLower: normalizeSearchText(c.name),
-      keywords: buildNormalizedKeywords(`${c.name} ${c.iso3} ${names} ${leaders}`),
+      keywords: buildNormalizedKeywords(
+        `${c.name} ${c.iso3} ${names} ${leaders}${aliases ? ` ${aliases.join(' ')}` : ''}`
+      ),
     });
   }
 
@@ -426,7 +463,7 @@ export function searchAtlasWithMeta(
     if (!matchesAll) continue;
 
     let score = 10;
-    if (entry.titleLower === q) score += 120;
+    if (entry.titleLower === q || entry.aliases?.includes(q)) score += 120;
     else if (entry.titleLower.startsWith(q)) score += 75;
     else if (entry.titleLower.includes(q)) score += 45;
     else {
@@ -436,6 +473,14 @@ export function searchAtlasWithMeta(
             ? entry.titleLower.startsWith(tok) || entry.titleLower.includes(` ${tok}`)
             : entry.titleLower.includes(tok);
         if (titleHit) score += 18;
+      }
+    }
+    if (tokens.length > 1) {
+      const paddedKw = ` ${entry.keywords} `;
+      for (const tok of tokens) {
+        if (tok.length <= 2 && paddedKw.includes(` ${tok} `)) {
+          score += 12;
+        }
       }
     }
     if (entry.category === 'battle') score += 6;
