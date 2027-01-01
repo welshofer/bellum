@@ -60,6 +60,51 @@ export function resolveHistoricalHighlightKind(
   return 'modern';
 }
 
+export function isPolylineInViewBox(
+  pts: readonly [number, number][],
+  viewBox: WorldBBox,
+  pad = 0
+): boolean {
+  if (pts.length === 0) return false;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i][0];
+    const y = pts[i][1];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return (
+    minX - pad <= viewBox[2] &&
+    maxX + pad >= viewBox[0] &&
+    minY - pad <= viewBox[3] &&
+    maxY + pad >= viewBox[1]
+  );
+}
+
+/**
+ * Tests whether the convex-hull bounding box of a quadratic Bezier air corridor
+ * `(origin, control, target)` intersects the active tile viewport so zoomed-in visible
+ * mid-arcs remain hoverable/clickable even when all three control points lie off-screen.
+ */
+export function isQuadraticArcInViewBox(
+  origin: readonly [number, number],
+  control: readonly [number, number],
+  target: readonly [number, number],
+  viewBox: WorldBBox,
+  pad = 0
+): boolean {
+  const minX = Math.min(origin[0], control[0], target[0]) - pad;
+  const minY = Math.min(origin[1], control[1], target[1]) - pad;
+  const maxX = Math.max(origin[0], control[0], target[0]) + pad;
+  const maxY = Math.max(origin[1], control[1], target[1]) + pad;
+  return minX <= viewBox[2] && maxX >= viewBox[0] && minY <= viewBox[3] && maxY >= viewBox[1];
+}
+
 export interface IndexableCountryFeature {
   profile: { id: string } | null | undefined;
 }
@@ -731,8 +776,8 @@ export function drawWorldMilitaryOverlays({
         ctx.stroke();
         ctx.restore();
 
-        const tipScreen = toScreenShift(tip, shift);
-        if (onScreen(tipScreen[0], tipScreen[1], 120)) {
+        if (isPolylineInViewBox(drawn, tileViewBox, 12 / k)) {
+          const tipScreen = toScreenShift(tip, shift);
           hits.push({
             kind: 'arrow',
             x: tipScreen[0],
@@ -851,14 +896,10 @@ export function drawWorldMilitaryOverlays({
           ctx.stroke();
           ctx.restore();
 
-          const opScreen = toScreenShift(oPt, shift);
-          const cpScreen = toScreenShift([cx, cy], shift);
-          const tp = toScreenShift(tPt, shift);
-          if (
-            onScreen(tp[0], tp[1]) ||
-            onScreen(opScreen[0], opScreen[1]) ||
-            onScreen(cpScreen[0], cpScreen[1])
-          ) {
+          if (isQuadraticArcInViewBox(oPt, [cx, cy], tPt, tileViewBox, 12 / k)) {
+            const opScreen = toScreenShift(oPt, shift);
+            const cpScreen = toScreenShift([cx, cy], shift);
+            const tp = toScreenShift(tPt, shift);
             hits.push({
               kind: 'air',
               x: tp[0],
