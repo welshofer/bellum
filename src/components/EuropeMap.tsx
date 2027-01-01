@@ -1966,15 +1966,16 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               visibleBeaches.push({ name: b.beach.name, x: sp[0], y: sp[1], width: pillW });
             }
             if (visibleBeaches.length > 0) {
-              const callouts = computeBeachCalloutPositions(visibleBeaches, 4);
+              const callouts = computeBeachCalloutPositions(visibleBeaches, 4, placedLabels, beachPillH);
               for (let i = 0; i < visibleBeaches.length; i++) {
                 const b = visibleBeaches[i];
                 const c = callouts[i];
+                const isAbove = c.labelY < b.y;
                 ctx.strokeStyle = 'rgba(110, 200, 255, 0.72)';
                 ctx.lineWidth = 1 * themeSpec.strokeBoost;
                 ctx.beginPath();
-                ctx.moveTo(b.x, b.y - 3.5);
-                ctx.lineTo(c.labelX, c.labelY + beachPillH * 0.5);
+                ctx.moveTo(b.x, isAbove ? b.y - 3.5 : b.y + 3.5);
+                ctx.lineTo(c.labelX, isAbove ? c.labelY + beachPillH * 0.5 : c.labelY - beachPillH * 0.5);
                 ctx.stroke();
 
                 ctx.fillStyle = '#6ec8ff';
