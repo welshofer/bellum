@@ -15,7 +15,11 @@ import {
   resolveHistoricalPickPriority,
   shouldRefreshHoveredTooltip,
 } from '../src/map/hitTest';
-import { HitTarget } from '../src/map/drawOverlays';
+import {
+  HitTarget,
+  isPolylineInViewBox,
+  isQuadraticArcInViewBox,
+} from '../src/map/drawOverlays';
 import { PACIFIC_ISLAND_HIT_MIN_ZOOM } from '../src/map/drawEntities';
 import { sampleQuadraticArc } from '../src/map/geometry';
 import { VE_DAY } from '../src/map/constants';
@@ -593,5 +597,80 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     assert.match(mapSrc, /baked\.transylvaniaPath/);
     assert.match(mapSrc, /baked\.fin1938Path/);
     assert.match(mapSrc, /baked\.rom1938Path/);
+  });
+
+  it('registers force-arrow and air-op mid-shaft hit targets via viewBox intersection when endpoints lie off-screen (Loop 272)', () => {
+    // Zoomed viewport covering world [200..300, 100..200]
+    const viewBox: [number, number, number, number] = [200, 100, 300, 200];
+
+    // 1. Long operational force arrow from (50, 150) to (450, 150): both start and tip are off-screen
+    const longArrow: [number, number][] = [
+      [50, 150],
+      [450, 150],
+    ];
+    assert.equal(isPolylineInViewBox(longArrow, viewBox, 2), true);
+
+    // Mid-shaft pick succeeds at world (250, 150) -> screen (500, 300) with k=2, tx=0, ty=0
+    const worldTransform = { tx: 0, ty: 0, k: 2, shift: 0 };
+    const arrowHit: HitTarget = {
+      kind: 'arrow',
+      x: 900, // off-screen tip
+      y: 300,
+      r: 10,
+      label: 'Operation Barbarossa',
+      sub: 'Army Group Center thrust',
+      entity: null,
+      worldPolyline: longArrow,
+      worldTransform,
+    };
+    assert.equal(pickBestHitTarget([arrowHit], 500, 304)?.kind, 'arrow');
+
+    // Negative control: arrow completely north of viewBox is culled
+    assert.equal(
+      isPolylineInViewBox(
+        [
+          [50, 20],
+          [450, 40],
+        ],
+        viewBox,
+        2
+      ),
+      false
+    );
+    assert.equal(isPolylineInViewBox([], viewBox, 2), false);
+
+    // 2. Long quadratic air corridor whose origin (50, 250), control (250, 50), and target (450, 250)
+    // all sit outside [200..300, 100..200], yet the curve apex at t=0.5 passes directly through (250, 150)!
+    const origin: [number, number] = [50, 250];
+    const control: [number, number] = [250, 50];
+    const target: [number, number] = [450, 250];
+    assert.equal(isQuadraticArcInViewBox(origin, control, target, viewBox, 2), true);
+
+    const airHit: HitTarget = {
+      kind: 'air',
+      x: target[0] * 2,
+      y: target[1] * 2,
+      r: 12,
+      label: 'B-29 Superfortress Raids',
+      sub: 'B-29 → Tokyo',
+      entity: null,
+      polyline: sampleQuadraticArc([100, 500], [500, 100], [900, 500], 10),
+    };
+    assert.equal(pickBestHitTarget([airHit], 500, 300)?.kind, 'air');
+
+    // Negative control: off-screen sibling air target outside viewBox stays culled
+    assert.equal(
+      isQuadraticArcInViewBox([50, 250], [100, 240], [150, 250], viewBox, 2),
+      false
+    );
+    // Negative control: co-located battle still outranks arrow and air corridor
+    const battle = makeTarget('battle', 500, 300, 16);
+    assert.equal(pickBestHitTarget([arrowHit, airHit, battle], 500, 300)?.kind, 'battle');
+
+    // 3. drawOverlays.ts wiring verification (no redundant endpoint-only onScreen gates)
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(overlaysSrc, /if \(isPolylineInViewBox\(drawn, tileViewBox, 12 \/ k\)\)/);
+    assert.match(overlaysSrc, /if \(isQuadraticArcInViewBox\(oPt, \[cx, cy\], tPt, tileViewBox, 12 \/ k\)\)/);
+    assert.doesNotMatch(overlaysSrc, /if \(onScreen\(tipScreen\[0\], tipScreen\[1\], 120\)\)/);
   });
 });
