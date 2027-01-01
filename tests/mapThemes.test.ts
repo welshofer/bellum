@@ -9,7 +9,13 @@ import {
   computePriorityPinLabelBox,
   placeTerrainZoneLabelBox,
 } from '../src/map/drawOverlays';
-import { ScreenLabelBox, tryPlaceScreenLabelBox } from '../src/map/geometry';
+import {
+  ScreenLabelBox,
+  computeBeachCalloutPositions,
+  tryPlaceScreenLabelBox,
+} from '../src/map/geometry';
+import { DDAY_BEACHES } from '../src/map/constants';
+import { projectGlobal } from '../src/map/projection';
 
 describe('cartographic map surface themes', () => {
   it('provides 3 distinct validated cartographic themes (Obsidian, Archival, Projector)', () => {
@@ -153,5 +159,118 @@ describe('cartographic map surface themes', () => {
     const entSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
     assert.match(annSrc, /computePriorityPinLabelBox\(sx, sy, tw, theme\.labelFontScale\)/);
     assert.match(entSrc, /computePriorityBattleLabelBox\(/);
+  });
+
+  it('deconflicts D-Day beach callout clusters against reserved battle pills and placedLabels while keeping all 5 beaches legible (Loop 276)', () => {
+    const beaches = [
+      { x: 400, y: 300, width: 42 }, // Utah
+      { x: 416, y: 302, width: 48 }, // Omaha
+      { x: 432, y: 301, width: 42 }, // Gold
+      { x: 446, y: 302, width: 42 }, // Juno
+      { x: 460, y: 301, width: 46 }, // Sword
+    ];
+    const pillH = 12;
+
+    // 1. Negative control: unobstructed shoreline preserves exact (-15px / -30px) default offsets
+    const unobstructed = computeBeachCalloutPositions(beaches, 4, [], pillH);
+    assert.equal(unobstructed.length, 5);
+    assert.equal(unobstructed[0].labelY, 300 - 15);
+    assert.equal(unobstructed[1].labelY, 302 - 30);
+    assert.deepEqual(unobstructed, computeBeachCalloutPositions(beaches, 4));
+
+    // 2. When a reserved D-Day battle pill occupies the band above Normandy, the 5-beach cluster flips cleanly clear
+    const ddayBattleBox: ScreenLabelBox = { x: 392, y: 266, w: 74, h: 15 };
+    const shifted = computeBeachCalloutPositions(beaches, 4, [ddayBattleBox], pillH);
+    assert.equal(shifted.length, 5);
+    for (let i = 0; i < shifted.length; i++) {
+      const box: ScreenLabelBox = {
+        x: shifted[i].labelX - shifted[i].width / 2,
+        y: shifted[i].labelY - pillH / 2,
+        w: shifted[i].width,
+        h: pillH,
+      };
+      // Zero collision against the D-Day battle pill
+      assert.equal(
+        tryPlaceScreenLabelBox(box, [ddayBattleBox], 2),
+        true,
+        `Beach #${i} must not overlap D-Day battle pill`
+      );
+      // Shifted below shoreline
+      assert.ok(shifted[i].labelY > beaches[i].y, `Beach #${i} should flip below shoreline when above is blocked`);
+    }
+
+    // All 5 beaches remain mutually non-overlapping in the shifted cluster
+    const mutualPlaced: ScreenLabelBox[] = [];
+    for (let i = 0; i < shifted.length; i++) {
+      const ok = tryPlaceScreenLabelBox(
+        {
+          x: shifted[i].labelX - shifted[i].width / 2,
+          y: shifted[i].labelY - pillH / 2,
+          w: shifted[i].width,
+          h: pillH,
+        },
+        mutualPlaced,
+        0
+      );
+      assert.equal(ok, true, `Beach #${i} must not overlap sibling beach callouts`);
+    }
+
+    // 3. When BOTH immediate above and below bands are blocked, shifts cleanly to outer clearance lane
+    const bothBlocked: ScreenLabelBox[] = [
+      ddayBattleBox,
+      { x: 395, y: 310, w: 70, h: 16 },
+    ];
+    const outer = computeBeachCalloutPositions(beaches, 4, bothBlocked, pillH);
+    for (let i = 0; i < outer.length; i++) {
+      const box: ScreenLabelBox = {
+        x: outer[i].labelX - outer[i].width / 2,
+        y: outer[i].labelY - pillH / 2,
+        w: outer[i].width,
+        h: pillH,
+      };
+      assert.equal(
+        tryPlaceScreenLabelBox(box, [...bothBlocked], 2),
+        true,
+        `Beach #${i} must clear dual obstacles`
+      );
+    }
+
+    // 4. Real projected DDAY_BEACHES sloped coastline at high zoom (k=8..16) in Obsidian (12px) & Projector (14px)
+    for (const k of [8, 12, 16]) {
+      for (const themePillH of [12, 14]) {
+        const projBeaches = DDAY_BEACHES.map((b) => {
+          const [wx, wy] = projectGlobal(b.lon, b.lat);
+          return { x: wx * k, y: wy * k, width: themePillH === 14 ? 50 : 44 };
+        });
+        const [bx, by] = projectGlobal(-0.88, 49.37); // Operation Overlord battle marker
+        const battleBox = computePriorityBattleLabelBox(bx * k, by * k, 3, 66, themePillH === 14 ? 1.15 : 1.0);
+        const resolved = computeBeachCalloutPositions(projBeaches, 4, [battleBox], themePillH);
+        const seen: ScreenLabelBox[] = [];
+        for (let i = 0; i < resolved.length; i++) {
+          const box: ScreenLabelBox = {
+            x: resolved[i].labelX - resolved[i].width / 2,
+            y: resolved[i].labelY - themePillH / 2,
+            w: resolved[i].width,
+            h: themePillH,
+          };
+          assert.equal(
+            tryPlaceScreenLabelBox(box, [battleBox], 2),
+            true,
+            `k=${k} pillH=${themePillH}: beach ${DDAY_BEACHES[i].name} must clear battle pill`
+          );
+          assert.equal(
+            tryPlaceScreenLabelBox(box, seen, 0),
+            true,
+            `k=${k} pillH=${themePillH}: beach ${DDAY_BEACHES[i].name} must not overlap sloped cross-row sibling`
+          );
+        }
+      }
+    }
+
+    // 5. EuropeMap wiring: passes placedLabels + beachPillH and anchors leader line to nearest pill edge
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /computeBeachCalloutPositions\(visibleBeaches, 4, placedLabels, beachPillH\)/);
+    assert.match(mapSrc, /const isAbove = c\.labelY < b\.y;/);
+    assert.match(mapSrc, /isAbove \? c\.labelY \+ beachPillH \* 0\.5 : c\.labelY - beachPillH \* 0\.5/);
   });
 });

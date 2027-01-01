@@ -296,11 +296,15 @@ export interface BeachCalloutPosition {
 
 /**
  * Fans closely spaced D-Day Normandy beach callout pills across two staggered rows
- * above the shoreline so adjacent labels never collide at any zoom level.
+ * so adjacent labels never collide at any zoom level. When `placed` is provided,
+ * shifts the coherent 2-row cluster across candidate bands above/below the shoreline
+ * to stay clear of reserved battle pills and classroom pins while preserving all 5 labels.
  */
 export function computeBeachCalloutPositions(
   beaches: readonly BeachCalloutInput[],
-  minGap = 4
+  minGap = 4,
+  placed?: readonly ScreenLabelBox[],
+  pillH = 12
 ): BeachCalloutPosition[] {
   const result: BeachCalloutPosition[] = new Array(beaches.length);
   const rows: number[][] = [[], []];
@@ -308,6 +312,7 @@ export function computeBeachCalloutPositions(
     rows[i % 2].push(i);
   }
 
+  const rowXByIdx: number[] = new Array(beaches.length);
   for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
     const indices = rows[rowIdx].slice().sort((a, b) => beaches[a].x - beaches[b].x);
     if (indices.length === 0) continue;
@@ -332,16 +337,74 @@ export function computeBeachCalloutPositions(
       placedSum += placedX[k];
     }
     const shiftX = (anchorSum - placedSum) / indices.length;
-    const yOff = computeStaggeredBeachYOffset(rowIdx);
-
     for (let k = 0; k < indices.length; k++) {
-      const idx = indices[k];
-      result[idx] = {
-        labelX: placedX[k] + shiftX,
-        labelY: beaches[idx].y + yOff,
-        width: beaches[idx].width,
-      };
+      rowXByIdx[indices[k]] = placedX[k] + shiftX;
     }
+  }
+
+  const safePillH = Number.isFinite(pillH) ? Math.max(8, pillH) : 12;
+  let maxCrossRowDy = 0;
+  for (let i = 0; i < beaches.length; i++) {
+    for (let j = i + 1; j < beaches.length; j++) {
+      if (i % 2 === j % 2) continue;
+      const halfSpan = (beaches[i].width + beaches[j].width) * 0.5;
+      if (Math.abs(rowXByIdx[i] - rowXByIdx[j]) < halfSpan) {
+        const dy = Math.abs(beaches[i].y - beaches[j].y);
+        if (dy > maxCrossRowDy) maxCrossRowDy = dy;
+      }
+    }
+  }
+  const rowStep = Math.max(15, Math.ceil(safePillH + 2 + maxCrossRowDy));
+  let chosenOffsets: readonly [number, number] = [
+    computeStaggeredBeachYOffset(0),
+    computeStaggeredBeachYOffset(1),
+  ];
+
+  if (placed && placed.length > 0 && beaches.length > 0) {
+    const candidates: readonly (readonly [number, number])[] = [
+      [chosenOffsets[0], chosenOffsets[1]],
+      [15, 15 + rowStep],
+      [-15 - rowStep - 4, -15 - rowStep * 2 - 4],
+      [15 + rowStep + 4, 15 + rowStep * 2 + 4],
+      [-15 - rowStep * 2 - 8, -15 - rowStep * 3 - 8],
+      [15 + rowStep * 2 + 8, 15 + rowStep * 3 + 8],
+    ];
+    const pad = 2;
+    let bestHits = Infinity;
+    for (let c = 0; c < candidates.length; c++) {
+      const cand = candidates[c];
+      let hits = 0;
+      for (let i = 0; i < beaches.length; i++) {
+        const bx = rowXByIdx[i] - beaches[i].width * 0.5;
+        const by = beaches[i].y + cand[i % 2] - safePillH * 0.5;
+        const bw = beaches[i].width;
+        for (let p = 0; p < placed.length; p++) {
+          const ob = placed[p];
+          if (
+            bx - pad < ob.x + ob.w + pad &&
+            bx + bw + pad > ob.x - pad &&
+            by - pad < ob.y + ob.h + pad &&
+            by + safePillH + pad > ob.y - pad
+          ) {
+            hits++;
+            break;
+          }
+        }
+      }
+      if (hits < bestHits) {
+        bestHits = hits;
+        chosenOffsets = cand;
+        if (hits === 0) break;
+      }
+    }
+  }
+
+  for (let i = 0; i < beaches.length; i++) {
+    result[i] = {
+      labelX: rowXByIdx[i],
+      labelY: beaches[i].y + chosenOffsets[i % 2],
+      width: beaches[i].width,
+    };
   }
   return result;
 }
