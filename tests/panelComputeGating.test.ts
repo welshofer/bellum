@@ -8,7 +8,8 @@ import {
   shouldComputeSidebarUnits,
 } from '../src/components/ClassroomSidebar';
 import { resolveInspectorDay, shouldComputeBriefingMetrics } from '../src/components/InspectorPanel';
-import { BATTLE_EVENTS } from '../src/data/operations';
+import { shouldOfferSummaryExpand } from '../src/components/StoryCaptionCard';
+import { BATTLE_EVENTS, CLASSROOM_CHAPTERS } from '../src/data/operations';
 
 describe('off-screen sidebar and inspector playback compute gating (PERF-1)', () => {
   it('skips ClassroomSidebar OOB unit computation across 30 playback ticks when closed or on non-OOB tabs', () => {
@@ -130,5 +131,31 @@ describe('off-screen sidebar and inspector playback compute gating (PERF-1)', ()
     assert.doesNotMatch(mapBlock[0], /currentDay=/, 'EuropeMap must read live day from dayRef without 15Hz currentDay prop churn');
     assert.doesNotMatch(mapBlock[0], /=>/, 'EuropeMap must receive zero inline arrow props so React.memo holds at 15Hz');
     assert.match(appSrc, /currentDay=\{resolveInspectorDay\(currentDay, rightPanelVisible\)\}/);
+  });
+
+  it('offers an accessible More/Less toggle on StoryCaptionCard that resets on chapter change (Loop 291)', () => {
+    // Every classroom chapter summary is multi-sentence (>100 chars) and gets the expand affordance
+    for (const ch of CLASSROOM_CHAPTERS) {
+      assert.equal(
+        shouldOfferSummaryExpand(ch.summary),
+        true,
+        `Expected chapter ${ch.id} summary (${ch.summary.length} chars) to offer More/Less expand`
+      );
+    }
+    // Negative controls: brief single-line blurbs and whitespace do not render an unnecessary toggle
+    assert.equal(shouldOfferSummaryExpand('Short caption.'), false);
+    assert.equal(shouldOfferSummaryExpand('   '), false);
+    assert.equal(shouldOfferSummaryExpand('x'.repeat(100)), false);
+    assert.equal(shouldOfferSummaryExpand('x'.repeat(101)), true);
+
+    const cardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/StoryCaptionCard.tsx'),
+      'utf8'
+    );
+    assert.match(cardSrc, /setExpanded\(false\);\s*\}, \[chapter\.id\]\)/);
+    assert.match(cardSrc, /id="story-caption-summary"/);
+    assert.match(cardSrc, /expanded \? 'max-h-36 overflow-y-auto pr-1' : 'line-clamp-2'/);
+    assert.match(cardSrc, /aria-expanded=\{expanded\}/);
+    assert.match(cardSrc, /aria-controls="story-caption-summary"/);
   });
 });

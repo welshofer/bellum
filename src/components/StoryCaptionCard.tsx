@@ -1,7 +1,15 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, Film, Pause, Play, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Film, Pause, Play, X } from 'lucide-react';
 import { ClassroomChapter } from '../types/ww2';
 import { CLASSROOM_CHAPTERS } from '../data/operations';
+
+/**
+ * Determines whether a Story Mode chapter summary is long enough to exceed the compact
+ * 2-line clamp on desktop or mobile viewports and therefore warrants a More/Less toggle.
+ */
+export function shouldOfferSummaryExpand(summary: string, minChars = 100): boolean {
+  return summary.trim().length > minChars;
+}
 
 interface StoryCaptionCardProps {
   chapter: ClassroomChapter;
@@ -27,6 +35,12 @@ export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = React.memo(({
   bottomPx = 128,
 }) => {
   const idx = CLASSROOM_CHAPTERS.findIndex((c) => c.id === chapter.id);
+  const [expanded, setExpanded] = useState(false);
+  const canExpand = shouldOfferSummaryExpand(chapter.summary);
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [chapter.id]);
 
   return (
     <div
@@ -89,9 +103,29 @@ export const StoryCaptionCard: React.FC<StoryCaptionCardProps> = React.memo(({
           ({chapter.dateRange})
         </span>
       </h3>
-      <p className="font-editorial text-[13px] leading-snug text-[#dcd6c8] mt-1 line-clamp-2">
+      <p
+        id="story-caption-summary"
+        className={`font-editorial text-[13px] leading-snug text-[#dcd6c8] mt-1 ${
+          expanded ? 'max-h-36 overflow-y-auto pr-1' : 'line-clamp-2'
+        }`}
+      >
         {chapter.summary}
       </p>
+      {canExpand && (
+        <div className="mt-1 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-controls="story-caption-summary"
+            aria-label={expanded ? 'Show less chapter narration' : 'Read full chapter narration'}
+            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#f5cc74] hover:bg-[#d4a857]/15 transition cursor-pointer"
+          >
+            <span>{expanded ? 'Less' : 'More'}</span>
+            {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
+      )}
       </aside>
     </div>
   );
