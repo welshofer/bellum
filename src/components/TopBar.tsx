@@ -261,8 +261,20 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
     return () => window.removeEventListener('resize', onResize);
   }, [toolsMenuOpen]);
 
+  useEffect(() => {
+    if (quizOpen) {
+      setToolsMenuOpen(false);
+    }
+  }, [quizOpen]);
+
   const handleToolsMenuKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeToolsMenu(true);
+        return;
+      }
       if (e.key === 'Tab') {
         toolsTriggerRef.current?.focus();
         setToolsMenuOpen(false);
@@ -283,7 +295,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         items[nextIdx]?.focus();
       }
     },
-    [getVisibleMenuItems]
+    [closeToolsMenu, getVisibleMenuItems]
   );
 
   useEffect(() => {
@@ -376,9 +388,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
     });
   };
   return (
-    <header className="war-panel absolute top-2.5 left-3 right-3 z-[35] h-12 rounded-xl px-3 flex items-center justify-between gap-2">
+    <header className="war-panel absolute top-2.5 left-3 right-3 z-[42] h-12 rounded-xl px-2 sm:px-3 flex items-center justify-between gap-1 sm:gap-2">
       {/* Left: Brand & Sidebar Toggle */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {!presentationMode && (
           <button
             onClick={onToggleLeft}
@@ -399,7 +411,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#e2b65e] to-[#8a6020] flex items-center justify-center shadow-inner border border-[#f8df9c]/50">
             <Compass className="w-4 h-4 text-[#0b1017]" />
           </div>
-          <div className="leading-none">
+          <div className="leading-none hidden min-[400px]:block">
             <div className="font-display text-sm font-bold tracking-widest text-[#f5eedc]">
               BELLUM
             </div>
@@ -472,7 +484,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       </div>
 
       {/* Right: Classroom Controls */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         <button
           onClick={onOpenSearch}
           aria-label="Global Atlas Search"

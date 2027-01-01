@@ -381,7 +381,7 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
 
   it('stacks TopBar above z-30 banners and hides/clips the center theater strip on <640px phones to avoid Search occlusion (REL-9)', () => {
     const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
-    assert.match(topBarSrc, /<header className="war-panel absolute top-2\.5 left-3 right-3 z-\[35\]/);
+    assert.match(topBarSrc, /<header className="war-panel absolute top-2\.5 left-3 right-3 z-\[42\]/);
     assert.match(topBarSrc, /hidden sm:flex relative flex-1 min-w-0 items-center overflow-hidden/);
   });
 
@@ -730,5 +730,29 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.equal(filterGlossaryEntries(WWII_GLOSSARY, '???', 'all').length, 0);
     assert.equal(filterGlossaryEntries(WWII_GLOSSARY, '---', 'all').length, WWII_GLOSSARY.length);
     assert.equal(filterGlossaryEntries(WWII_GLOSSARY, '   ', 'all').length, WWII_GLOSSARY.length);
+  });
+
+  it('elevates TopBar above z-40 QuickStartTour/QuizModal, handles Escape & quizOpen auto-close, and fits 320–375px phones without overflow (Loop 287)', () => {
+    const topBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TopBar.tsx'), 'utf8');
+    const tourSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuickStartTour.tsx'), 'utf8');
+    const quizSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/QuizModal.tsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+    // TopBar z-[42] sits strictly above z-40 QuickStartTour/QuizModal and below z-[45] shareToast / z-50 modals
+    assert.match(topBarSrc, /<header className="war-panel absolute top-2\.5 left-3 right-3 z-\[42\] h-12 rounded-xl px-2 sm:px-3 flex items-center justify-between gap-1 sm:gap-2"/);
+    assert.match(tourSrc, /\bz-40\b/);
+    assert.match(quizSrc, /\bz-40\b/);
+    assert.match(appSrc, /\bz-\[45\]/);
+
+    // Auto-close tools menu when Quiz opens and handle Escape directly inside menu even when QuizModal aria-modal is active
+    assert.match(topBarSrc, /if \(quizOpen\)\s*\{\s*setToolsMenuOpen\(false\);\s*\}/);
+    assert.match(
+      topBarSrc,
+      /if \(e\.key === 'Escape'\)\s*\{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*closeToolsMenu\(true\);\s*return;\s*\}/
+    );
+
+    // Narrow 320–375px phone fit: BELLUM wordmark hides below 400px while keeping compact control gaps
+    assert.match(topBarSrc, /leading-none hidden min-\[400px\]:block/);
+    assert.match(topBarSrc, /flex items-center gap-1 sm:gap-1\.5 shrink-0/);
   });
 });
