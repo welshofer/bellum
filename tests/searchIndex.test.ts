@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { WWII_GLOSSARY } from '../src/data/primarySources';
 import {
   FEATURED_SEARCH_IDS,
   getSearchIndex,
@@ -165,5 +166,40 @@ describe('global atlas search index', () => {
     );
     assert.match(sidebarSrc, /setGlossaryQuery\(focusedGlossaryTerm\.term\)/);
     assert.match(sidebarSrc, /glossarySectionRef\.current\?\.scrollIntoView/);
+  });
+
+  it('resolves every Glossary search result from authoritative WWII_GLOSSARY chapterId without stale map drift (Loop 263)', () => {
+    const index = getSearchIndex();
+    for (const g of WWII_GLOSSARY) {
+      const entry = index.find((e) => e.glossaryTerm === g.term);
+      assert.ok(entry, `Missing glossary search entry for "${g.term}"`);
+      assert.equal(
+        entry.chapter?.id,
+        g.chapterId,
+        `Glossary search entry "${g.term}" drifted to ${entry.chapter?.id} instead of ${g.chapterId}`
+      );
+      assert.equal(entry.jumpDate, entry.chapter?.jumpDate);
+    }
+
+    // Specific previously-drifted terms now resolve to Chapter 6 (Dec 1941)
+    assert.equal(
+      index.find((e) => e.glossaryTerm === 'Total War')?.chapter?.id,
+      'ch-06-pearl-harbor-singapore'
+    );
+    assert.equal(
+      index.find((e) => e.glossaryTerm === 'Rationing & Rosie the Riveter')?.chapter?.id,
+      'ch-06-pearl-harbor-singapore'
+    );
+    // Negative control: already-aligned terms remain intact and hardcoded map is removed
+    assert.equal(
+      index.find((e) => e.glossaryTerm === 'Blitzkrieg')?.chapter?.id,
+      'ch-04-blitzkrieg-britain'
+    );
+    assert.equal(
+      index.find((e) => e.glossaryTerm === 'Marshall Plan')?.chapter?.id,
+      'ch-14-postwar-global'
+    );
+    const searchSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/searchIndex.ts'), 'utf8');
+    assert.doesNotMatch(searchSrc, /GLOSSARY_CHAPTER_MAP/);
   });
 });
