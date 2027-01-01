@@ -310,6 +310,10 @@ export function filterSidebarEvents(
   });
 }
 
+export function resolveSidebarScrollBehavior(reducedMotion: boolean): ScrollBehavior {
+  return reducedMotion ? 'auto' : 'smooth';
+}
+
 export function computeOobBreakdown(
   entries: readonly { sampled: SampledUnitState | null }[]
 ): { active: number; total: number } {
@@ -437,6 +441,8 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
   const [glossaryCategory, setGlossaryCategory] = useState<string>('all');
   const [expandedGlossaryTerm, setExpandedGlossaryTerm] = useState<string | null>(null);
   const glossarySectionRef = useRef<HTMLDivElement>(null);
+  const reducedMotionRef = useRef<boolean>(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const [exportNotice, setExportNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
   useEffect(() => {
@@ -445,7 +451,10 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
     setGlossaryCategory('all');
     setExpandedGlossaryTerm(focusedGlossaryTerm.term);
     const rafId = window.requestAnimationFrame(() => {
-      glossarySectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      glossarySectionRef.current?.scrollIntoView?.({
+        behavior: resolveSidebarScrollBehavior(reducedMotionRef.current),
+        block: 'start',
+      });
     });
     return () => window.cancelAnimationFrame(rafId);
   }, [focusedGlossaryTerm]);

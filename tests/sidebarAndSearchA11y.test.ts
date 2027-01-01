@@ -8,6 +8,7 @@ import {
   computeOobBreakdown,
   filterSidebarEvents,
   filterSidebarUnits,
+  resolveSidebarScrollBehavior,
   resolveSidebarTabForKey,
   shouldComputeSidebarUnits,
 } from '../src/components/ClassroomSidebar';
@@ -630,5 +631,28 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     // 4. Polite live region + no cryptic 'No Clip' text
     assert.match(inspectorSrc, /role="status" aria-live="polite" className="sr-only"/);
     assert.doesNotMatch(inspectorSrc, /No Clip/);
+  });
+
+  it('respects reducedMotion via ref on Glossary search jump scrollIntoView without re-triggering on toggle (Loop 278)', () => {
+    assert.equal(resolveSidebarScrollBehavior(true), 'auto');
+    assert.equal(resolveSidebarScrollBehavior(false), 'smooth');
+
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(sidebarSrc, /const reducedMotionRef = useRef<boolean>\(reducedMotion\);\s*reducedMotionRef\.current = reducedMotion;/);
+
+    const effIdx = sidebarSrc.indexOf('if (!focusedGlossaryTerm) return;');
+    const effEnd = sidebarSrc.indexOf('exportNoticeTimerRef', effIdx);
+    assert.ok(effIdx > 0 && effEnd > effIdx);
+    const effBlock = sidebarSrc.slice(effIdx, effEnd);
+    assert.match(
+      effBlock,
+      /behavior:\s*resolveSidebarScrollBehavior\(reducedMotionRef\.current\)/
+    );
+    // Negative control: dependency array stays strictly [focusedGlossaryTerm] so toggling reducedMotion never re-scrolls
+    assert.match(effBlock, /\}, \[focusedGlossaryTerm\]\);/);
+    assert.doesNotMatch(effBlock, /behavior:\s*'smooth'/);
   });
 });
