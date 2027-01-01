@@ -30,6 +30,8 @@ export interface StaticFrameKeyInput {
   leftPanelVisible?: boolean;
   rightPanelVisible?: boolean;
   bottomClearancePx?: number;
+  telemetryOpen?: boolean;
+  telemetryHeight?: number;
 }
 
 /**
@@ -75,6 +77,10 @@ export function buildStaticFrameSignature(input: StaticFrameKeyInput): string {
     input.winterPillTopPx ?? 64,
     `${input.leftPanelVisible ? '1' : '0'}:${input.rightPanelVisible ? '1' : '0'}:${
       Number.isFinite(input.bottomClearancePx) ? Math.round(input.bottomClearancePx!) : 126
+    }:${
+      input.telemetryOpen
+        ? `1:${Number.isFinite(input.telemetryHeight) ? Math.round(input.telemetryHeight!) : 122}`
+        : '0'
     }`,
   ].join('|');
 }

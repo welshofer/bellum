@@ -236,4 +236,18 @@ describe('faction spotlight focus filter & sidebar event theater filters', () =>
     assert.ok(inferBattleFactions(narvik).includes('germany'));
     assert.ok(inferBattleFactions(narvik).includes('uk'));
   });
+
+  it('excludes dimmed out-of-spotlight battles from activeBattleAnchors repulsion while keeping selected/in-spotlight anchors (Loop 298)', () => {
+    const dday = BATTLE_EVENTS.find((b) => b.id === 'ev-dday')!;
+    const ddayDay = parseDateToDay(dday.date);
+    assert.ok(getBattleSpotlightAlpha(dday, 'japan', false, ddayDay) < 0.5);
+    assert.equal(getBattleSpotlightAlpha(dday, 'japan', true, ddayDay), 1.0);
+    assert.ok(getBattleSpotlightAlpha(dday, 'western_allies', false, ddayDay) >= 0.5);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(
+      mapSrc,
+      /if \(isBattleSel \|\| spotAlpha >= 0\.5\)\s*\{\s*activeBattleAnchors\.push\(/
+    );
+  });
 });
