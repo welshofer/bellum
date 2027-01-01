@@ -1,5 +1,6 @@
 import * as d3Geo from 'd3-geo';
 import {
+  WORLD_W,
   clampProjectedLat,
   haversineKm,
   isWorldWrapSeam,
@@ -71,8 +72,24 @@ export function buildGeodesicRangeRingSegments(
     const [rawLon, rawLat] = ring[i];
     const worldPt = projectGlobal(normalizeLon(rawLon), clampProjectedLat(rawLat));
     if (prevWorld && isWorldWrapSeam(prevWorld[0], worldPt[0])) {
+      // Unwrap step across WORLD_W so segments meet seamlessly at x=0 and x=WORLD_W when tiled
+      const goingEast = prevWorld[0] > worldPt[0];
+      const exitX = goingEast ? WORLD_W : 0;
+      const enterX = goingEast ? 0 : WORLD_W;
+      const unwrappedDx = goingEast
+        ? worldPt[0] + WORLD_W - prevWorld[0]
+        : worldPt[0] - WORLD_W - prevWorld[0];
+      const rawT = unwrappedDx !== 0 ? (exitX - prevWorld[0]) / unwrappedDx : 0.5;
+      const t = Math.max(0, Math.min(1, rawT));
+      const seamY = prevWorld[1] + (worldPt[1] - prevWorld[1]) * t;
+      if (Math.abs(prevWorld[0] - exitX) > 1e-6 || Math.abs(prevWorld[1] - seamY) > 1e-6) {
+        current.push([exitX, seamY]);
+      }
       if (current.length >= 2) segments.push(current);
-      current = [worldPt];
+      current =
+        Math.abs(worldPt[0] - enterX) > 1e-6 || Math.abs(worldPt[1] - seamY) > 1e-6
+          ? [[enterX, seamY], worldPt]
+          : [worldPt];
     } else {
       current.push(worldPt);
     }

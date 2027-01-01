@@ -195,4 +195,45 @@ describe('WWII geodesic distance & operational range ruler', () => {
     assert.match(mapSrc, /activeRangeBenchmark:\s*stateRef\.current\.activeRangeBenchmark/);
     assert.match(mapSrc, /aria-pressed=\{isRingActive\}/);
   });
+
+  it('stitches antimeridian seam crossing endpoints at x=0 and x=WORLD_W with matching y (Loop 265)', () => {
+    const checkStitchedRing = (center: [number, number], radiusKm: number, label: string) => {
+      const segs = buildGeodesicRangeRingSegments(center, radiusKm);
+      assert.ok(segs.length >= 2, `${label}: expected >=2 segments across antimeridian`);
+
+      let seamPairs = 0;
+      for (let s = 0; s < segs.length; s++) {
+        const seg = segs[s];
+        assert.ok(seg.length >= 2, `${label}: segment ${s} too short`);
+        for (let i = 1; i < seg.length; i++) {
+          assert.equal(
+            isWorldWrapSeam(seg[i - 1][0], seg[i][0]),
+            false,
+            `${label}: horizontal wrap streak inside segment ${s}`
+          );
+        }
+        const tail = seg[seg.length - 1];
+        const onBoundary = tail[0] === 0 || tail[0] === WORLD_W;
+        if (onBoundary && s + 1 < segs.length) {
+          const nextHead = segs[s + 1][0];
+          const expectedOppositeX = tail[0] === WORLD_W ? 0 : WORLD_W;
+          assert.equal(nextHead[0], expectedOppositeX, `${label}: seam exit must pair with opposite edge`);
+          assert.ok(
+            Math.abs(tail[1] - nextHead[1]) < 1e-6,
+            `${label}: paired seam vertices must share exact y (${tail[1]} vs ${nextHead[1]})`
+          );
+          seamPairs += 1;
+        }
+      }
+      assert.ok(seamPairs >= 1, `${label}: expected at least one stitched seam boundary pair`);
+    };
+
+    checkStitchedRing([-177.37, 28.21], 2600, 'Midway B-29 2,600 km');
+    checkStitchedRing([-0.13, 51.51], 15100, 'London U-Boat VII 15,100 km');
+
+    // Negative control: non-wrapping London Spitfire 390 km stays 1 segment with no x=0/WORLD_W seam vertices
+    const nonWrap = buildGeodesicRangeRingSegments([-0.13, 51.51], 390);
+    assert.equal(nonWrap.length, 1);
+    assert.ok(nonWrap[0].every(([x]) => x > 10 && x < WORLD_W - 10));
+  });
 });
