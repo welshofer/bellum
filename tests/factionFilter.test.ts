@@ -186,4 +186,54 @@ describe('faction spotlight focus filter & sidebar event theater filters', () =>
     const entSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
     assert.match(entSrc, /getBattleSpotlightAlpha\(ev, factionSpotlight, isSelected, day\)/);
   });
+
+  it('accurately attributes Winter War and 1945-1946 Cold War/Asian events under Faction Spotlight (Loop 264)', () => {
+    const byId = (id: string) => {
+      const b = BATTLE_EVENTS.find((e) => e.id === id);
+      assert.ok(b, `Missing battle ${id}`);
+      return b;
+    };
+
+    const iran = byId('ev-iran-crisis-1946');
+    const korea = byId('ev-korea-38th-parallel-1945');
+    const civilWar = byId('ev-chinese-civil-war-1946');
+    const phlIndep = byId('ev-philippine-independence-1946');
+    const crossroads = byId('ev-operation-crossroads-1946');
+    const winterWar = byId('ev-winter-war');
+
+    assert.ok(inferBattleFactions(iran).includes('ussr'));
+    assert.equal(getBattleSpotlightAlpha(iran, 'ussr', false), 1.0);
+
+    const koreaFactions = inferBattleFactions(korea);
+    assert.ok(koreaFactions.includes('usa') && koreaFactions.includes('ussr'));
+    assert.ok(!koreaFactions.includes('japan'));
+    assert.equal(getBattleSpotlightAlpha(korea, 'western_allies', false), 1.0);
+    assert.equal(getBattleSpotlightAlpha(korea, 'japan', false), 0.16);
+
+    assert.ok(!inferBattleFactions(civilWar).includes('japan'));
+    assert.ok(inferBattleFactions(civilWar).includes('china'));
+    assert.equal(getBattleSpotlightAlpha(civilWar, 'japan', false), 0.16);
+
+    assert.ok(!inferBattleFactions(phlIndep).includes('japan'));
+    assert.ok(inferBattleFactions(phlIndep).includes('usa'));
+    assert.equal(getBattleSpotlightAlpha(phlIndep, 'japan', false), 0.16);
+
+    assert.ok(!inferBattleFactions(crossroads).includes('japan'));
+    assert.ok(inferBattleFactions(crossroads).includes('usa'));
+    assert.equal(getBattleSpotlightAlpha(crossroads, 'japan', false), 0.16);
+
+    assert.deepEqual(inferBattleFactions(winterWar).sort(), ['finland', 'ussr']);
+    const dec1939 = parseDateToDay('1939-12-15');
+    assert.equal(getBattleSpotlightAlpha(winterWar, 'ussr', false, dec1939), 1.0);
+    assert.equal(getBattleSpotlightAlpha(winterWar, 'axis_europe', false, dec1939), 0.16);
+    assert.equal(getBattleSpotlightAlpha(winterWar, 'western_allies', false, dec1939), 0.16);
+
+    // Negative controls: Tokyo Trials keeps Japan & USA, Narvik/Norway keeps Germany & Western Allies
+    const tokyoTrials = byId('ev-tokyo-trials-1946');
+    const narvik = byId('ev-narvik');
+    assert.ok(inferBattleFactions(tokyoTrials).includes('japan'));
+    assert.ok(inferBattleFactions(tokyoTrials).includes('usa'));
+    assert.ok(inferBattleFactions(narvik).includes('germany'));
+    assert.ok(inferBattleFactions(narvik).includes('uk'));
+  });
 });

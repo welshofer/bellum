@@ -176,7 +176,11 @@ export function inferBattleFactions(
     /hiroshima|nagasaki|tokyo|pearl harbor|midway|guadalcanal|okinawa|iwo jima|leyte|saipan|singapore|manila|kokoda|coral sea|yamamoto|macarthur|nimitz/.test(blob);
 
   if (isAsiaPacific) {
-    if (!/indonesia|vietnam/.test(blob)) {
+    if (
+      !/indonesia|vietnam|chinese civil war|korea|38th parallel|republic of the philippines|philippine independence|crossroads|bikini atoll/.test(
+        blob
+      )
+    ) {
       out.add('japan');
     }
     if (
@@ -194,7 +198,9 @@ export function inferBattleFactions(
       t.includes('burma') ||
       t.includes('india') ||
       t.includes('americas') ||
-      /pearl harbor|midway|coral sea|guadalcanal|saipan|leyte|iwo jima|okinawa|hiroshima|nagasaki|tokyo|singapore|malaya|philippines|kokoda|imphal|kohima|macarthur|nimitz|slim|spruance|halsey|truman/.test(blob)
+      /pearl harbor|midway|coral sea|guadalcanal|saipan|leyte|iwo jima|okinawa|hiroshima|nagasaki|tokyo|singapore|malaya|philippines|philippine independence|kokoda|imphal|kohima|macarthur|nimitz|slim|spruance|halsey|truman|usamgik|u\.s\.|south korea|crossroads|bikini/.test(
+        blob
+      )
     ) {
       out.add('usa');
       if (/singapore|malaya|burma|india|imphal|kohima|kokoda|hong kong|slim|percival|blamey|mountbatten/.test(blob)) {
@@ -213,10 +219,13 @@ export function inferBattleFactions(
     }
   } else {
     // European, Mediterranean, North/East African, Atlantic, and Global theaters
+    const isWinterWar = /winter war/.test(blob);
     if (
       t.includes('eastern') ||
       t.includes('poland') ||
-      /stalingrad|kursk|moscow|leningrad|kiev|bagration|barbarossa|berlin|warsaw|winter war|yalta|potsdam|tehran|nuremberg|v-e|iron curtain|zhukov|rokossovsky|konev|chuikov|stalin|molotov/.test(blob)
+      /stalingrad|kursk|moscow|leningrad|kiev|bagration|barbarossa|berlin|warsaw|winter war|yalta|potsdam|tehran|nuremberg|v-e|iron curtain|iran crisis|soviet|zhukov|rokossovsky|konev|chuikov|stalin|molotov/.test(
+        blob
+      )
     ) {
       out.add('ussr');
     }
@@ -228,7 +237,7 @@ export function inferBattleFactions(
       t.includes('uk') ||
       t.includes('air war') ||
       t.includes('atlantic') ||
-      t.includes('north') ||
+      (t.includes('north') && !isWinterWar) ||
       t.includes('balkan') ||
       t.includes('spain') ||
       t.includes('poland') ||
@@ -254,7 +263,7 @@ export function inferBattleFactions(
       t.includes('atlantic') ||
       t.includes('africa') ||
       t.includes('mediterranean') ||
-      t.includes('north') ||
+      (t.includes('north') && !isWinterWar) ||
       t.includes('americas') ||
       t.includes('post-war') ||
       t.includes('pre-war') ||
