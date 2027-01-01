@@ -4,7 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
-import { computeUnitChevronOffset, resolveUnitBadgeTypography } from '../src/map/drawUnitBadge';
+import {
+  computeUnitChevronOffset,
+  drawMilitaryUnitBadge,
+  resolveUnitBadgeTypography,
+  resolveUnitPlateStyle,
+} from '../src/map/drawUnitBadge';
 import { resolveOdysseyPillStyle, selectVisibleOdysseyLabels } from '../src/map/drawEntities';
 import { getMapTheme } from '../src/utils/mapThemes';
 import type { ScreenLabelBox } from '../src/map/geometry';
@@ -226,5 +231,88 @@ describe('Track Camera unit targeting & StrictMode safety (STAB-3)', () => {
     assert.match(entSrc, /resolveOdysseyPillStyle\(mapTheme\)/);
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /drawSelectedUnitOdyssey\(\{[\s\S]*?mapTheme:\s*activeTheme,[\s\S]*?placedLabels,/);
+  });
+
+  it('theme-syncs unit shortCode plate and strokes echelon text with cityHalo (Loop 295)', () => {
+    const obs = resolveUnitPlateStyle('obsidian', false);
+    const parch = resolveUnitPlateStyle('parchment', false);
+    const proj = resolveUnitPlateStyle('projector', false);
+    const dec = resolveUnitPlateStyle('projector', true);
+
+    assert.equal(obs.bg, getMapTheme('obsidian').pillBg);
+    assert.equal(obs.text, getMapTheme('obsidian').pillText);
+    assert.equal(obs.border, null);
+
+    assert.equal(parch.bg, getMapTheme('parchment').pillBg);
+    assert.equal(parch.text, getMapTheme('parchment').pillText);
+    assert.equal(parch.border, null);
+    assert.notEqual(parch.bg, obs.bg);
+
+    assert.equal(proj.bg, getMapTheme('projector').pillBg);
+    assert.equal(proj.text, getMapTheme('projector').pillText);
+    assert.equal(proj.border, getMapTheme('projector').pillBorder);
+
+    // Negative control: deception units keep warm gold '#ffe082' shortCode text across themes
+    assert.equal(dec.text, '#ffe082');
+
+    // Behavioral canvas check: echelon is stroked with cityHalo before fillText, and Projector strokes shortCode plate
+    const ops: string[] = [];
+    let strokeRectCount = 0;
+    const mockCtx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineJoin: 'miter',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      save() {},
+      restore() {},
+      translate() {},
+      rotate() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      quadraticCurveTo() {},
+      ellipse() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      setLineDash() {},
+      fillRect() {},
+      strokeRect() {
+        strokeRectCount++;
+        ops.push(`strokeRect:${this.strokeStyle}`);
+      },
+      strokeText(text: string) {
+        ops.push(`strokeText:${text}:${this.strokeStyle}`);
+      },
+      fillText(text: string) {
+        ops.push(`fillText:${text}:${this.fillStyle}`);
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    const afrika = MILITARY_UNITS[0];
+    const su = sampleUnitAtDay(afrika, parseDateToDay(afrika.startDate) + 5)!;
+    assert.ok(su);
+    drawMilitaryUnitBadge({
+      ctx: mockCtx,
+      su,
+      x: 100,
+      y: 100,
+      isSelected: false,
+      isDeception: false,
+      palette: 'classic',
+      mapTheme: 'projector',
+      measureCached: (_c, t) => t.length * 6,
+    });
+    const strokeIdx = ops.findIndex((o) =>
+      o.startsWith(`strokeText:${afrika.echelon}:${getMapTheme('projector').cityHalo}`)
+    );
+    const fillIdx = ops.findIndex((o) => o.startsWith(`fillText:${afrika.echelon}:`));
+    assert.ok(strokeIdx >= 0 && fillIdx > strokeIdx, 'Echelon must be halo-stroked before fillText');
+    assert.equal(strokeRectCount, 1, 'Projector mode must stroke the shortCode plate border');
+    assert.ok(ops.includes(`strokeRect:${getMapTheme('projector').pillBorder}`));
   });
 });

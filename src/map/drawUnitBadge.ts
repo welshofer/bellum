@@ -1,6 +1,6 @@
 import { SampledUnitState } from '../data/units';
 import { CartographicPalette, getFactionColors } from '../utils/colors';
-import { MapThemeId } from '../utils/mapThemes';
+import { MapThemeId, getMapTheme } from '../utils/mapThemes';
 
 export interface UnitBadgeTypography {
   echelonPx: number;
@@ -8,6 +8,28 @@ export interface UnitBadgeTypography {
   plateHeight: number;
   echelonFont: string;
   codeFont: string;
+}
+
+export interface UnitPlateStyle {
+  bg: string;
+  text: string;
+  border: string | null;
+}
+
+/**
+ * Resolves theme-synchronized fill, text, and optional Projector border colors
+ * for the NATO unit shortCode plate rendered underneath each counter.
+ */
+export function resolveUnitPlateStyle(
+  mapTheme: MapThemeId = 'obsidian',
+  isDeception = false
+): UnitPlateStyle {
+  const theme = getMapTheme(mapTheme);
+  return {
+    bg: theme.pillBg,
+    text: isDeception ? '#ffe082' : theme.pillText,
+    border: theme.id === 'projector' ? theme.pillBorder : null,
+  };
 }
 
 /**
@@ -125,7 +147,9 @@ export function drawMilitaryUnitBadge({
   measureCached,
 }: DrawUnitBadgeParams): void {
   const factionColors = getFactionColors(palette);
+  const theme = getMapTheme(mapTheme);
   const typo = resolveUnitBadgeTypography(mapTheme);
+  const plateStyle = resolveUnitPlateStyle(mapTheme, isDeception);
   const fCol = factionColors[su.unit.faction] || factionColors.allies;
   const cw = isSelected ? 32 : 28;
   const ch = isSelected ? 21 : 18;
@@ -150,11 +174,16 @@ export function drawMilitaryUnitBadge({
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Echelon marker above counter
-  ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
+  // Echelon marker above counter (stroked with theme halo for legibility over desert/bright terrain)
   ctx.font = typo.echelonFont;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
+  ctx.strokeStyle = theme.cityHalo;
+  ctx.lineWidth = 2.2 * theme.strokeBoost;
+  ctx.lineJoin = 'round';
+  ctx.strokeText(su.unit.echelon, 0, -ch / 2 - 1);
+  ctx.lineJoin = 'miter';
+  ctx.fillStyle = isSelected ? '#ffe082' : fCol.border;
   ctx.fillText(su.unit.echelon, 0, -ch / 2 - 1);
 
   // Branch symbol inside counter
@@ -257,9 +286,14 @@ export function drawMilitaryUnitBadge({
   ctx.textBaseline = 'top';
   const tag = su.unit.shortCode;
   const tw = measureCached(ctx, tag) + 7;
-  ctx.fillStyle = 'rgba(9, 14, 21, 0.88)';
+  ctx.fillStyle = plateStyle.bg;
   ctx.fillRect(-tw / 2, ch / 2 + 2, tw, typo.plateHeight);
-  ctx.fillStyle = isDeception ? '#ffe082' : '#ebe6d9';
+  if (plateStyle.border) {
+    ctx.strokeStyle = plateStyle.border;
+    ctx.lineWidth = 0.85 * theme.strokeBoost;
+    ctx.strokeRect(-tw / 2, ch / 2 + 2, tw, typo.plateHeight);
+  }
+  ctx.fillStyle = plateStyle.text;
   ctx.fillText(tag, 0, ch / 2 + 3.5);
 
   // Crisp directional heading chevron drawn AFTER counter & code plate so southward/northward arrows stay unoccluded
