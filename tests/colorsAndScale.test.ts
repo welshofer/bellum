@@ -217,9 +217,9 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     assert.equal(resolveDispatchAccentColor({ type: 'political', victor: 'political' }, 'colorblind'), '#f0c771');
 
     const toastSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/DispatchToast.tsx'), 'utf8');
-    assert.match(toastSrc, /onMouseEnter=\{\(\) => onPauseChange\?\.\(true\)\}/);
-    assert.match(toastSrc, /onMouseLeave=\{\(\) => onPauseChange\?\.\(false\)\}/);
-    assert.match(toastSrc, /onFocus=\{\(\) => onPauseChange\?\.\(true\)\}/);
+    assert.match(toastSrc, /onMouseEnter=\{\(\) => \{\s*hoveredRef\.current = true;\s*emitPauseState\(\);\s*\}\}/);
+    assert.match(toastSrc, /onMouseLeave=\{\(\) => \{\s*hoveredRef\.current = false;\s*emitPauseState\(\);\s*\}\}/);
+    assert.match(toastSrc, /onFocus=\{\(\) => \{\s*focusedRef\.current = true;\s*emitPauseState\(\);\s*\}\}/);
     assert.match(toastSrc, /onBlur=/);
 
     const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
