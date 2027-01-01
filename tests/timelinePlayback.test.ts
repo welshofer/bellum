@@ -236,7 +236,7 @@ test('clears stale War Dispatch toasts and dispatchPaused across manual jumps, s
     'utf8'
   );
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-  assert.match(playbackSrc, /shouldClearActiveDispatchOnJump\(prevDay, currentDay, isPlaying\)/);
+  assert.match(playbackSrc, /shouldClearActiveDispatchOnJump\(prevDay, currentDay, isPlaying, isPauseFlush\)/);
 
   for (const fnName of ['setDayBoth', 'handleToggleStoryMode', 'handleToggleQuiz']) {
     const startIdx = appSrc.indexOf(`const ${fnName} =`);
@@ -325,4 +325,25 @@ test('adds TimelineBar Chapter Quick-Jump popover and ArrowLeft/ArrowRight miles
 
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.match(appSrc, /onSelectChapter=\{handleSelectChapter\}/);
+});
+
+test('preserves active War Dispatch toast across playing-to-paused day flush while clearing manual paused jumps (Loop 261)', () => {
+  const base = parseDateToDay('1944-06-06');
+  // Forward pause-flush snap (e.g. 1..45 days ahead since last 66ms UI sync) keeps toast readable while paused
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 1, false, true), false);
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 6, false, true), false);
+
+  // Negative controls: manual paused scrub/step (isPauseFlush=false), backward wrap, or >45d leap still clear toast
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 1, false, false), true);
+  assert.equal(shouldClearActiveDispatchOnJump(base, base - 1, false, true), true);
+  assert.equal(shouldClearActiveDispatchOnJump(base, base + 46, false, true), true);
+  assert.equal(shouldClearActiveDispatchOnJump(Number.NaN, base, false, true), true);
+
+  const playbackSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/hooks/useTimelinePlayback.ts'),
+    'utf8'
+  );
+  assert.match(playbackSrc, /pausedSnapDayRef\.current = snapped !== lastDispatchCheckDayRef\.current \? snapped : null/);
+  assert.match(playbackSrc, /pausedSnapDayRef\.current = null/);
+  assert.match(playbackSrc, /shouldClearActiveDispatchOnJump\(prevDay, currentDay, isPlaying, isPauseFlush\)/);
 });

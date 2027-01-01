@@ -118,16 +118,17 @@ export function findCrossedDispatchEvent(
 /**
  * Determines whether an active War Dispatch toast became stale due to a manual or
  * non-continuous timeline jump (backward scrub, multi-month leap > 45 days, or any
- * date change while paused).
+ * date change while paused other than the playing -> paused integer-day flush).
  */
 export function shouldClearActiveDispatchOnJump(
   prevDay: number,
   currentDay: number,
-  isPlaying: boolean
+  isPlaying: boolean,
+  isPauseFlush = false
 ): boolean {
   if (!Number.isFinite(prevDay) || !Number.isFinite(currentDay)) return true;
   if (currentDay === prevDay) return false;
-  if (!isPlaying) return true;
+  if (!isPlaying && !isPauseFlush) return true;
   return currentDay < prevDay || currentDay - prevDay > 45;
 }
 
@@ -169,6 +170,7 @@ export function useTimelinePlayback({
   const dispatchPausedRef = useRef<boolean>(dispatchPaused);
   dispatchPausedRef.current = dispatchPaused;
   const wasPlayingRef = useRef<boolean>(isPlaying);
+  const pausedSnapDayRef = useRef<number | null>(null);
   const loopBoundsRef = useRef<{ start: number; end: number }>({
     start: parseDateToDay(activeChapter.startDate),
     end: parseDateToDay(activeChapter.endDate),
@@ -183,7 +185,10 @@ export function useTimelinePlayback({
     if (wasPlayingRef.current && !isPlaying) {
       const snapped = snapPlaybackDay(dayRef.current);
       dayRef.current = snapped;
+      pausedSnapDayRef.current = snapped !== lastDispatchCheckDayRef.current ? snapped : null;
       setCurrentDay(snapped);
+    } else if (isPlaying) {
+      pausedSnapDayRef.current = null;
     }
     wasPlayingRef.current = isPlaying;
   }, [dayRef, isPlaying, setCurrentDay]);
@@ -209,6 +214,14 @@ export function useTimelinePlayback({
   useEffect(() => {
     const prevDay = lastDispatchCheckDayRef.current;
     lastDispatchCheckDayRef.current = currentDay;
+    const isPauseFlush =
+      !isPlaying &&
+      currentDay !== prevDay &&
+      pausedSnapDayRef.current !== null &&
+      currentDay === pausedSnapDayRef.current;
+    if (currentDay !== prevDay) {
+      pausedSnapDayRef.current = null;
+    }
     const crossed = findCrossedDispatchEvent(prevDay, currentDay, isPlaying);
     if (crossed) {
       playDispatch();
@@ -223,7 +236,7 @@ export function useTimelinePlayback({
       }
     } else if (
       hasActiveDispatchRef.current &&
-      shouldClearActiveDispatchOnJump(prevDay, currentDay, isPlaying)
+      shouldClearActiveDispatchOnJump(prevDay, currentDay, isPlaying, isPauseFlush)
     ) {
       window.clearTimeout(dispatchTimerRef.current);
       dispatchTimerRef.current = 0;
