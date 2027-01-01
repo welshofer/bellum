@@ -662,6 +662,7 @@ export function App() {
     const captureDay = dayRef.current;
     const captureChapter = resolveChapterForDay(Math.floor(captureDay), CLASSROOM_CHAPTERS);
     const capturePalette = palette;
+    const captureTheme = mapTheme;
     try {
       const { exportAnnotatedMapPng } = await import('./utils/exportSnapshot');
       const ok = await exportAnnotatedMapPng({
@@ -671,6 +672,7 @@ export function App() {
         chapterNumber: captureChapter.number,
         ghostLabel: activeGhost,
         palette: capturePalette,
+        mapTheme: captureTheme,
         spotlightLabel: activeSpotlightLabel,
       });
       if (ok) {
@@ -683,7 +685,7 @@ export function App() {
       showToast('PNG export failed — browser blocked canvas snapshot', 'error', 3200);
       return false;
     }
-  }, [factionSpotlight, ghostBenchmark, palette, showAxisPeak, showToast]);
+  }, [factionSpotlight, ghostBenchmark, mapTheme, palette, showAxisPeak, showToast]);
 
   const flyTo = useCallback(
     (center: [number, number], zoom: number, cameraId = 'custom', preserveTracking = false) => {
