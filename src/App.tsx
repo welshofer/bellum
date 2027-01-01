@@ -968,6 +968,9 @@ export function App() {
         if (entry.chapter) {
           handleSelectChapter(entry.chapter);
         }
+        if (storyMode) {
+          exitStoryMode(false);
+        }
         if (presentationMode) {
           setPresentationMode(false);
         }
@@ -997,7 +1000,7 @@ export function App() {
         openRightInspector();
       }
     },
-    [flyTo, handleSelectChapter, openRightInspector, presentationMode, setDayBoth]
+    [exitStoryMode, flyTo, handleSelectChapter, openRightInspector, presentationMode, setDayBoth, storyMode]
   );
 
   const handleSaveBookmark = useCallback(
@@ -1992,8 +1995,8 @@ export function App() {
               <button
                 onClick={() => {
                   setHelpOpen(false);
-                  if (storyMode) exitStoryMode(true);
-                  else setPresentationMode(false);
+                  if (storyMode) exitStoryMode(false);
+                  setPresentationMode(false);
                   setQuizOpen(false);
                   setTourOpen(true);
                 }}
