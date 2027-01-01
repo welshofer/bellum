@@ -408,19 +408,19 @@ export const QuizModal: React.FC<QuizModalProps> = ({
       }`}
     >
       {/* Header */}
-      <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
-        <div className="flex items-center gap-2">
-          <Trophy className="w-4 h-4 text-[#f5cc74]" />
-          <span id="quiz-modal-title" className="font-display text-sm font-bold text-[#f7f2e7]">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 sm:px-4 py-2.5 border-b border-white/10 bg-[#0d1521]/95">
+        <div className="flex items-center gap-2 min-w-0">
+          <Trophy className="w-4 h-4 text-[#f5cc74] shrink-0" />
+          <span id="quiz-modal-title" className="font-display text-sm font-bold text-[#f7f2e7] truncate">
             WWII Strategy Challenge
           </span>
           {bestPct > 0 && (
-            <span className="font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded bg-[#d4a857]/18 text-[#f5d58c]">
+            <span className="shrink-0 whitespace-nowrap font-mono-tech text-[9.5px] px-1.5 py-0.5 rounded bg-[#d4a857]/18 text-[#f5d58c]">
               BEST {bestPct}%
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
           {(['all', 'standard', 'ap_history'] as const).map((d) => (
             <button
               key={d}
@@ -428,7 +428,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               onClick={() => {
                 if (finished || shouldResetQuizForFilterChange(difficulty, d)) resetQuiz(d);
               }}
-              className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] uppercase transition cursor-pointer ${
+              className={`px-1.5 py-0.5 rounded font-mono-tech text-[9px] uppercase whitespace-nowrap transition cursor-pointer ${
                 difficulty === d
                   ? 'bg-[#d4a857] text-[#0c1118] font-bold'
                   : 'bg-white/6 text-[#9aa6b5] hover:text-white'
@@ -440,7 +440,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Close Quiz Mode"
-            className="p-1 text-[#8f9cab] hover:text-white cursor-pointer"
+            className="shrink-0 p-1 text-[#8f9cab] hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
