@@ -506,13 +506,17 @@ export function App() {
   }, []);
 
   const setDayBoth = useCallback(
-    (d: number) => {
+    (d: number, immediate = false) => {
       const clamped = clamp(Math.floor(d), MIN_DAY, MAX_DAY);
       dayRef.current = clamped;
       clearActiveDispatch();
-      React.startTransition(() => {
+      if (immediate) {
         setCurrentDay(clamped);
-      });
+      } else {
+        React.startTransition(() => {
+          setCurrentDay(clamped);
+        });
+      }
     },
     [clearActiveDispatch]
   );
@@ -804,6 +808,9 @@ export function App() {
       const u = MILITARY_UNITS.find((item) => item.id === unitId);
       const plan = resolveUnitTrackToggle(trackedUnitId, u, dayRef.current);
       setTrackedUnitId(plan.nextTrackedId);
+      if (plan.nextTrackedId && u) {
+        setLayers((prev) => ensureLayerForEntity(prev, { kind: 'unit', data: u }));
+      }
       if (plan.jumpDate) {
         setDayBoth(parseDateToDay(plan.jumpDate));
       }
@@ -851,11 +858,13 @@ export function App() {
   const handleReplayBattle = useCallback(
     (b: BattleEvent) => {
       const plan = computeBattleReplayPlan(b);
+      const clampedStartDay = clamp(Math.floor(plan.startDay), MIN_DAY, MAX_DAY);
       setLoopChapter(false);
       setLayers((prev) => ensureLayerForEntity(prev, { kind: 'battle', data: b }));
       setTrackedUnitId(null);
       clearActiveDispatch();
-      setDayBoth(plan.startDay);
+      lastChapterIdRef.current = resolveChapterForDay(clampedStartDay, CLASSROOM_CHAPTERS).id;
+      setDayBoth(clampedStartDay, true);
       flyTo(plan.center, plan.zoom, 'custom');
       setSpeedDaysPerSec(plan.speedDaysPerSec);
       setIsPlaying(true);

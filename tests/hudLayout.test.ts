@@ -10,6 +10,7 @@ import {
   computeStoryCardInsets,
   computeTelemetryGridCols,
   computeTopHudOffsets,
+  ensureLayerForEntity,
   formatLiveRegionAnnouncement,
   reconcileSidebarsForWidth,
   resolvePresentationToggle,
@@ -23,7 +24,11 @@ import {
   formatBoundaryErrorMessage,
   resolveSafeResetUrl,
 } from '../src/components/ErrorBoundary';
-import { CAMERA_VIEWS } from '../src/data/operations';
+import { BATTLE_EVENTS, CAMERA_VIEWS, CLASSROOM_CHAPTERS } from '../src/data/operations';
+import { resolveChapterForDay } from '../src/data/globalOperations';
+import { MILITARY_UNITS } from '../src/data/units';
+import { computeBattleReplayPlan } from '../src/utils/relations';
+import { LayerVisibility } from '../src/types/ww2';
 import { computePresetScrollDelta, getOrderedTopBarPresets } from '../src/components/TopBar';
 import { parseDateToDay } from '../src/utils/time';
 
@@ -1096,4 +1101,104 @@ test('exits Story Mode without restoring Presentation Mode on Replay Quick-Start
     /if \(storyMode\) \{\s*exitStoryMode\(false\);\s*\}\s*if \(presentationMode\) \{\s*setPresentationMode\(false\);/
   );
   assert.match(searchHandlerBlock, /\[exitStoryMode,[\s\S]*?storyMode\]/);
+});
+
+test('prevents Auto-Follow/Story Mode hijack on cross-chapter battle replay and auto-enables tracked unit layers (Loop 270)', () => {
+  // 1. Cross-chapter battle replay: syncing lastChapterIdRef to the replay's resolved chapter prevents hijack
+  const dday = BATTLE_EVENTS.find((b) => b.id === 'ev-dday');
+  assert.ok(dday, 'Expected D-Day battle fixture');
+  const replayPlan = computeBattleReplayPlan(dday);
+  const replayChapter = resolveChapterForDay(replayPlan.startDay, CLASSROOM_CHAPTERS);
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: true,
+      storyMode: true,
+      isPlaying: true,
+      trackedUnitId: null,
+      prevChapterId: replayChapter.id,
+      nextChapterId: replayChapter.id,
+    }),
+    false,
+    'Synced lastChapterIdRef must suppress Auto-Follow/Story Mode hijack on replay start'
+  );
+  // Negative control: natural progression into the next chapter still triggers Auto-Follow/Story Mode
+  const nextChapter = CLASSROOM_CHAPTERS[CLASSROOM_CHAPTERS.findIndex((c) => c.id === replayChapter.id) + 1];
+  assert.ok(nextChapter);
+  assert.equal(
+    shouldAutoFollowChapter({
+      autoFollow: true,
+      storyMode: true,
+      isPlaying: true,
+      trackedUnitId: null,
+      prevChapterId: replayChapter.id,
+      nextChapterId: nextChapter.id,
+    }),
+    true,
+    'Natural chapter transition during playback must still trigger Auto-Follow'
+  );
+
+  // 2. Track Camera layer auto-enablement for naval, air, and land units
+  const allOff: LayerVisibility = {
+    political: false,
+    occupationShading: false,
+    frontlines: false,
+    units: false,
+    arrows: false,
+    fortifications: false,
+    airWar: false,
+    navalWar: false,
+    battles: false,
+    ukBuildup: false,
+    geography: false,
+    seasons: false,
+    labels: false,
+  };
+  const navalUnit = MILITARY_UNITS.find((u) => u.branch === 'carrier' || u.branch === 'naval_fleet' || u.branch === 'battleship');
+  const airUnit = MILITARY_UNITS.find((u) => u.branch === 'bomber' || u.branch === 'fighter');
+  const landUnit = MILITARY_UNITS.find((u) => u.branch === 'infantry' || u.branch === 'panzer');
+  assert.ok(navalUnit && airUnit && landUnit, 'Expected naval, air, and land units in MILITARY_UNITS');
+
+  const afterNaval = ensureLayerForEntity(allOff, { kind: 'unit', data: navalUnit });
+  assert.equal(afterNaval.units, true);
+  assert.equal(afterNaval.navalWar, true);
+  assert.equal(afterNaval.airWar, false);
+
+  const afterAir = ensureLayerForEntity(allOff, { kind: 'unit', data: airUnit });
+  assert.equal(afterAir.units, true);
+  assert.equal(afterAir.airWar, true);
+  assert.equal(afterAir.navalWar, false);
+
+  const afterLand = ensureLayerForEntity(allOff, { kind: 'unit', data: landUnit });
+  assert.equal(afterLand.units, true);
+  assert.equal(afterLand.navalWar, false);
+
+  // Negative control: null entity (untracking) preserves user layer toggles
+  assert.equal(ensureLayerForEntity(allOff, null), allOff);
+
+  // 3. App.tsx handler wiring verification
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+  const setDayIdx = appSrc.indexOf('const setDayBoth =');
+  assert.ok(setDayIdx > 0);
+  const setDayBlock = appSrc.slice(setDayIdx, setDayIdx + 500);
+  assert.match(setDayBlock, /\(d: number, immediate = false\)/);
+  assert.match(setDayBlock, /if \(immediate\)\s*\{\s*setCurrentDay\(clamped\);\s*\}/);
+
+  const replayIdx = appSrc.indexOf('const handleReplayBattle =');
+  assert.ok(replayIdx > 0);
+  const replayEnd = appSrc.indexOf('const handleInspectUnitFromOOB =', replayIdx);
+  assert.ok(replayEnd > replayIdx);
+  const replayBlock = appSrc.slice(replayIdx, replayEnd);
+  assert.match(replayBlock, /lastChapterIdRef\.current = resolveChapterForDay\(clampedStartDay, CLASSROOM_CHAPTERS\)\.id;/);
+  assert.match(replayBlock, /setDayBoth\(clampedStartDay, true\);/);
+
+  const trackIdx = appSrc.indexOf('const handleToggleTrackUnit =');
+  assert.ok(trackIdx > 0);
+  const trackEnd = appSrc.indexOf('const handlePlayUnitOdyssey =', trackIdx);
+  assert.ok(trackEnd > trackIdx);
+  const trackBlock = appSrc.slice(trackIdx, trackEnd);
+  assert.match(
+    trackBlock,
+    /if \(plan\.nextTrackedId && u\)\s*\{\s*setLayers\(\(prev\) => ensureLayerForEntity\(prev, \{ kind: 'unit', data: u \}\)\);\s*\}/
+  );
 });
