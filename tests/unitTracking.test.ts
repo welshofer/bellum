@@ -5,6 +5,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
 import { computeUnitChevronOffset, resolveUnitBadgeTypography } from '../src/map/drawUnitBadge';
+import { resolveOdysseyPillStyle, selectVisibleOdysseyLabels } from '../src/map/drawEntities';
+import { getMapTheme } from '../src/utils/mapThemes';
+import type { ScreenLabelBox } from '../src/map/geometry';
 import { parseDateToDay } from '../src/utils/time';
 import type { MilitaryUnit } from '../src/types/ww2';
 
@@ -176,5 +179,52 @@ describe('Track Camera unit targeting & StrictMode safety (STAB-3)', () => {
 
     const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
     assert.match(mapSrc, /drawMilitaryUnitBadge\(\{[\s\S]*?mapTheme:\s*activeTheme/);
+  });
+
+  it('theme-syncs unit odyssey pills, resets casing globalAlpha per segment, and deconflicts against placedLabels (Loop 277)', () => {
+    const obs = resolveOdysseyPillStyle('obsidian');
+    const parch = resolveOdysseyPillStyle('parchment');
+    const proj = resolveOdysseyPillStyle('projector');
+
+    // Theme-derived fills/borders/text match getMapTheme across all 3 map themes
+    assert.equal(obs.pillBg, getMapTheme('obsidian').pillBg);
+    assert.equal(parch.pillBg, getMapTheme('parchment').pillBg);
+    assert.equal(proj.pillBg, getMapTheme('projector').pillBg);
+    assert.notEqual(obs.pillBg, parch.pillBg);
+    assert.ok(proj.fontPx > obs.fontPx, 'Projector theme must scale odyssey date font up');
+    assert.ok(proj.pillH > obs.pillH, 'Projector theme must scale odyssey pill height up');
+    assert.ok(proj.trailStrokeBoost > obs.trailStrokeBoost);
+
+    // Deconfliction against pre-existing placedLabels (e.g. active battle pill at (200, 185))
+    const sharedPlaced: ScreenLabelBox[] = [{ x: 170, y: 175, w: 60, h: 15 }];
+    const vis = selectVisibleOdysseyLabels(
+      [
+        { x: 200, y: 200, width: 44, isEndpoint: true, isCurrent: true }, // collides with battle at y=181..194
+        { x: 340, y: 200, width: 44, isEndpoint: true, isCurrent: false }, // unobstructed
+      ],
+      2,
+      sharedPlaced,
+      obs.pillH,
+      obs.pillYOffset
+    );
+    assert.deepEqual(vis, [false, true], 'Colliding odyssey pill must yield to placedLabels while unobstructed pill draws');
+    assert.equal(sharedPlaced.length, 2, 'Accepted odyssey pill must register into shared placedLabels');
+
+    // Negative control: omitting externalPlaced still places unobstructed labels cleanly
+    const standalone = selectVisibleOdysseyLabels(
+      [
+        { x: 200, y: 200, width: 44, isEndpoint: true, isCurrent: true },
+        { x: 340, y: 200, width: 44, isEndpoint: true, isCurrent: false },
+      ],
+      2
+    );
+    assert.deepEqual(standalone, [true, true]);
+
+    // Source wiring: casing globalAlpha reset before strokeStyle & EuropeMap passes mapTheme + placedLabels
+    const entSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+    assert.match(entSrc, /ctx\.globalAlpha = 1;\s*ctx\.strokeStyle = 'rgba\(8, 12, 18, 0\.72\)';/);
+    assert.match(entSrc, /resolveOdysseyPillStyle\(mapTheme\)/);
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /drawSelectedUnitOdyssey\(\{[\s\S]*?mapTheme:\s*activeTheme,[\s\S]*?placedLabels,/);
   });
 });

@@ -2116,6 +2116,8 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           cachedWps: selectedUnitProjRef.current.pts,
           day,
           palette: activePalette,
+          mapTheme: activeTheme,
+          placedLabels,
           overlayTileShifts,
           toScreenShift,
           onScreen,
