@@ -152,6 +152,50 @@ export interface PriorityPinLabelSpec {
 }
 
 /**
+ * Computes the canonical primary screen-space pill box for a classroom map pin,
+ * keeping a consistent gap above the numbered pin head across all theme font scales.
+ */
+export function computePriorityPinLabelBox(
+  x: number,
+  y: number,
+  textWidth: number,
+  labelFontScale = 1.0
+): ScreenLabelBox {
+  const scale = Number.isFinite(labelFontScale) && labelFontScale > 0 ? labelFontScale : 1.0;
+  const pw = textWidth + 12;
+  const ph = Math.round(18 * scale);
+  return {
+    x: x - pw * 0.5,
+    y: y - 31 - ph,
+    w: pw,
+    h: ph,
+  };
+}
+
+/**
+ * Computes the canonical primary screen-space pill box for an active battle marker,
+ * matching drawBattleMarkers pill height and vertical clearance across all theme scales.
+ */
+export function computePriorityBattleLabelBox(
+  x: number,
+  y: number,
+  importance: 1 | 2 | 3,
+  textWidth: number,
+  labelFontScale = 1.0
+): ScreenLabelBox {
+  const scale = Number.isFinite(labelFontScale) && labelFontScale > 0 ? labelFontScale : 1.0;
+  const r = importance === 3 ? 8.5 : 6.8;
+  const pillH = Math.round(15 * scale);
+  const tw = textWidth + 10;
+  return {
+    x: x - tw * 0.5,
+    y: y - r - (pillH + 3),
+    w: tw,
+    h: pillH,
+  };
+}
+
+/**
  * Pre-computes screen-space bounding boxes for high-priority active turning-point battle pills
  * (importance >= 2 or selected) and teacher classroom map pins so lower-priority city/zone/fort
  * labels yield cleanly without suppressing battle or pin callouts.
@@ -163,33 +207,19 @@ export function buildPriorityReservedLabelBoxes(
   pins: readonly PriorityPinLabelSpec[],
   labelFontScale = 1.0
 ): { boxes: ScreenLabelBox[]; pinCount: number; battleCount: number } {
-  const scale = Number.isFinite(labelFontScale) && labelFontScale > 0 ? labelFontScale : 1.0;
   const boxes: ScreenLabelBox[] = [];
-  const pinPillH = Math.round(18 * scale);
   for (let i = 0; i < pins.length; i++) {
     const p = pins[i];
-    const pw = p.textWidth + 12;
-    boxes.push({
-      x: p.x - pw * 0.5,
-      y: p.y - 26 - pinPillH,
-      w: pw,
-      h: pinPillH,
-    });
+    boxes.push(computePriorityPinLabelBox(p.x, p.y, p.textWidth, labelFontScale));
   }
   const pinCount = boxes.length;
 
-  const battlePillH = Math.round(14 * scale);
   for (let i = 0; i < battles.length; i++) {
     const b = battles[i];
     if (!b.selected && b.importance < 2) continue;
-    const r = b.importance === 3 ? 8.5 : 6.8;
-    const tw = b.textWidth + 10;
-    boxes.push({
-      x: b.x - tw * 0.5,
-      y: b.y - r - (battlePillH + 3),
-      w: tw,
-      h: battlePillH,
-    });
+    boxes.push(
+      computePriorityBattleLabelBox(b.x, b.y, b.importance, b.textWidth, labelFontScale)
+    );
   }
   const battleCount = boxes.length - pinCount;
   return { boxes, pinCount, battleCount };

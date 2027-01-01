@@ -3,7 +3,7 @@ import { ScreenLabelBox, placeStaggeredPillBox, tryPlaceScreenLabelBox } from '.
 import { MapAnnotation, getAnnotationColors } from '../utils/annotations';
 import type { CartographicPalette } from '../utils/colors';
 import { MapThemeId, getMapTheme } from '../utils/mapThemes';
-import type { HitTarget } from './drawOverlays';
+import { computePriorityPinLabelBox, type HitTarget } from './drawOverlays';
 
 export interface DrawAnnotationsParams {
   ctx: CanvasRenderingContext2D;
@@ -112,11 +112,18 @@ export function drawMapAnnotations({
       ctx.fillText(String(i + 1), sx, sy - 19.5);
 
       // Deconflicted label tag pill above (fast-path primary slot, then staggered/radial with leader line)
-      const primaryX = sx - pw / 2;
-      const primaryY = sy - 49;
-      const placedPill = tryPlaceScreenLabelBox({ x: primaryX, y: primaryY, w: pw, h: ph }, placedPills, 2)
-        ? { x: primaryX, y: primaryY, needsLeader: false }
-        : placeStaggeredPillBox(sx, sy, pw, ph, [sy - 72, sy + 10], placedPills, 2);
+      const primaryBox = computePriorityPinLabelBox(sx, sy, tw, theme.labelFontScale);
+      const placedPill = tryPlaceScreenLabelBox(primaryBox, placedPills, 2)
+        ? { x: primaryBox.x, y: primaryBox.y, needsLeader: false }
+        : placeStaggeredPillBox(
+            sx,
+            sy,
+            primaryBox.w,
+            primaryBox.h,
+            [primaryBox.y - primaryBox.h - 5, sy + 10],
+            placedPills,
+            2
+          );
       if (placedPill) {
         const { x: px, y: py, needsLeader } = placedPill;
         if (needsLeader) {
