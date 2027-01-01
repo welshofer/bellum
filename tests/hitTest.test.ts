@@ -17,6 +17,7 @@ import {
 } from '../src/map/hitTest';
 import {
   HitTarget,
+  computeAirArcControlPoint,
   isPolylineInViewBox,
   isQuadraticArcInViewBox,
 } from '../src/map/drawOverlays';
@@ -221,7 +222,8 @@ describe('priority spatial hit testing & tooltip clamping', () => {
 
     const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.doesNotMatch(overlaysSrc, /kind: 'postwar_zone'/);
-    assert.match(overlaysSrc, /polyline: sampleQuadraticArc\(/);
+    assert.match(overlaysSrc, /worldPolyline: tgt\.arcPts/);
+    assert.match(overlaysSrc, /worldTransform: tileTransform/);
   });
 
   it('rejects multi-touch pinch gestures and non-primary clicks and suppresses drag-pan hover tooltips (STAB-11)', () => {
@@ -670,7 +672,46 @@ describe('priority spatial hit testing & tooltip clamping', () => {
     // 3. drawOverlays.ts wiring verification (no redundant endpoint-only onScreen gates)
     const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
     assert.match(overlaysSrc, /if \(isPolylineInViewBox\(drawn, tileViewBox, 12 \/ k\)\)/);
-    assert.match(overlaysSrc, /if \(isQuadraticArcInViewBox\(oPt, \[cx, cy\], tPt, tileViewBox, 12 \/ k\)\)/);
+    assert.match(overlaysSrc, /if \(isQuadraticArcInViewBox\(oPt, tgt\.controlPt, tPt, tileViewBox, 12 \/ k\)\)/);
     assert.doesNotMatch(overlaysSrc, /if \(onScreen\(tipScreen\[0\], tipScreen\[1\], 120\)\)/);
+  });
+
+  it('prebakes world-space air-operation quadratic arcs once in bakedAtlas and avoids per-frame allocations (Loop 297)', () => {
+    const oPt: [number, number] = [100, 200];
+    const tPt: [number, number] = [200, 200];
+    // Horizontal 100px segment: even idx lifts upward (y = 200 - 16 = 184), odd idx bows downward (y = 216)
+    const cpEven = computeAirArcControlPoint(oPt, tPt, 0);
+    const cpOdd = computeAirArcControlPoint(oPt, tPt, 1);
+    assert.deepEqual(cpEven, [150, 184]);
+    assert.deepEqual(cpOdd, [150, 216]);
+
+    // Prebaked worldPolyline matches transformed screen hit-testing across zoom, pan, and antimeridian tile shift
+    const worldArc = sampleQuadraticArc(oPt, cpEven, tPt, 10);
+    assert.equal(worldArc.length, 11);
+    const worldTransform = { tx: 40, ty: -20, k: 2, shift: 1000 };
+    // At t=0.5, Bezier world point is (150, 192) -> screen = ((150+1000)*2+40, 192*2-20) = (2340, 364)
+    const airWorldHit: HitTarget = {
+      kind: 'air',
+      x: (tPt[0] + worldTransform.shift) * worldTransform.k + worldTransform.tx,
+      y: tPt[1] * worldTransform.k + worldTransform.ty,
+      r: 12,
+      label: 'Battle of Britain',
+      sub: 'He 111 → London',
+      entity: null,
+      worldPolyline: worldArc,
+      worldTransform,
+    };
+    assert.equal(pickBestHitTarget([airWorldHit], 2340, 364)?.kind, 'air');
+    // Negative control: points off the shifted screen arc return null
+    assert.equal(pickBestHitTarget([airWorldHit], 2340, 410), null);
+    assert.equal(pickBestHitTarget([airWorldHit], 340, 364), null);
+
+    // Source verification: bakedAtlas precomputes arcPts; drawOverlays has zero per-frame sampleQuadraticArc calls
+    const bakedSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/bakedAtlas.ts'), 'utf8');
+    assert.match(bakedSrc, /const controlPt = computeAirArcControlPoint\(originPt, pt, idx\);/);
+    assert.match(bakedSrc, /const arcPts = sampleQuadraticArc\(originPt, controlPt, pt, 10\);/);
+    const overlaysSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.doesNotMatch(overlaysSrc, /sampleQuadraticArc\(/);
+    assert.match(overlaysSrc, /worldPolyline: tgt\.arcPts,\s*worldTransform: tileTransform/);
   });
 });
