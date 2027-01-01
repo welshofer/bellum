@@ -40,10 +40,11 @@ import {
   GHOST_TRACK_IDS_BY_BENCHMARK,
   makePolyPath2D,
   mergeWorldBBoxes,
+  sampleQuadraticArc,
   type GhostOutlineEntry,
   type WorldBBox,
 } from './geometry';
-import { indexBakedCountries } from './drawOverlays';
+import { computeAirArcControlPoint, indexBakedCountries } from './drawOverlays';
 export { buildGhostOutlinesByBenchmark, GHOST_TRACK_IDS_BY_BENCHMARK, indexBakedCountries };
 export type { GhostOutlineEntry };
 
@@ -361,7 +362,12 @@ export function buildBakedGlobalAtlas() {
 
   const airOps = AIR_OPERATIONS.map((op) => {
     const originPt = projectGlobal(op.origin[0], op.origin[1]);
-    const targets = op.targets.map((t) => ({ name: t.name, pt: projectGlobal(t.coords[0], t.coords[1]) }));
+    const targets = op.targets.map((t, idx) => {
+      const pt = projectGlobal(t.coords[0], t.coords[1]);
+      const controlPt = computeAirArcControlPoint(originPt, pt, idx);
+      const arcPts = sampleQuadraticArc(originPt, controlPt, pt, 10);
+      return { name: t.name, pt, controlPt, arcPts };
+    });
     return {
       op,
       startDay: parseDateToDay(op.startDate),

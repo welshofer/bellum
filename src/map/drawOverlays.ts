@@ -23,7 +23,6 @@ import {
   bboxesIntersect,
   isPointInBBox,
   samplePolylineAtFraction,
-  sampleQuadraticArc,
   traceSmoothClosedSpline,
   tryPlaceScreenLabelBox,
 } from './geometry';
@@ -145,6 +144,24 @@ export function indexBakedCountries<T extends IndexableCountryFeature>(
 export function computeAirArcLift(distWorld: number, targetIndex: number): number {
   const safeDist = Number.isFinite(distWorld) && distWorld > 0 ? distWorld : 0;
   return (targetIndex % 2 === 0 ? -1 : 1) * Math.min(safeDist * 0.16, 36);
+}
+
+/**
+ * Computes the world-space quadratic Bezier control point for a strategic air arc
+ * so baked atlas precomputation and canvas rendering share identical curve geometry.
+ */
+export function computeAirArcControlPoint(
+  originPt: readonly [number, number],
+  targetPt: readonly [number, number],
+  targetIndex: number
+): [number, number] {
+  const mx = (originPt[0] + targetPt[0]) / 2;
+  const my = (originPt[1] + targetPt[1]) / 2;
+  const dx = targetPt[0] - originPt[0];
+  const dy = targetPt[1] - originPt[1];
+  const dist = Math.hypot(dx, dy) || 1;
+  const curveLift = computeAirArcLift(dist, targetIndex);
+  return [mx - (dy / dist) * curveLift, my + (dx / dist) * curveLift];
 }
 
 export interface WorldHitTransform {
@@ -828,14 +845,7 @@ export function drawWorldMilitaryOverlays({
 
         targets.forEach((tgt, idx) => {
           const tPt = tgt.pt;
-          const mx = (oPt[0] + tPt[0]) / 2;
-          const my = (oPt[1] + tPt[1]) / 2;
-          const dx = tPt[0] - oPt[0];
-          const dy = tPt[1] - oPt[1];
-          const dist = Math.hypot(dx, dy) || 1;
-          const curveLift = computeAirArcLift(dist, idx);
-          const cx = mx - (dy / dist) * curveLift;
-          const cy = my + (dx / dist) * curveLift;
+          const [cx, cy] = tgt.controlPt;
 
           ctx.save();
           ctx.beginPath();
@@ -896,9 +906,7 @@ export function drawWorldMilitaryOverlays({
           ctx.stroke();
           ctx.restore();
 
-          if (isQuadraticArcInViewBox(oPt, [cx, cy], tPt, tileViewBox, 12 / k)) {
-            const opScreen = toScreenShift(oPt, shift);
-            const cpScreen = toScreenShift([cx, cy], shift);
+          if (isQuadraticArcInViewBox(oPt, tgt.controlPt, tPt, tileViewBox, 12 / k)) {
             const tp = toScreenShift(tPt, shift);
             hits.push({
               kind: 'air',
@@ -908,7 +916,8 @@ export function drawWorldMilitaryOverlays({
               label: op.name,
               sub: `${op.aircraft} → ${tgt.name}`,
               entity: { kind: 'air', data: op },
-              polyline: sampleQuadraticArc(opScreen, cpScreen, tp, 10),
+              worldPolyline: tgt.arcPts,
+              worldTransform: tileTransform,
             });
           }
         });
