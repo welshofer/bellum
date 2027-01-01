@@ -7,6 +7,7 @@ import { resolveChapterForDay } from '../src/data/globalOperations';
 import {
   TIMELINE_YEAR_TICKS,
   findAdjacentBattleEvent,
+  findNearestMilestonePinIndex,
   isMobileAnchorYear,
   layoutMilestonePins,
   parseClampedDateInput,
@@ -383,4 +384,30 @@ test('holds local draftDate in TimelineBar Quick Date Picker so mid-typing years
   assert.match(inputTag, /commitDraftDate\(e\.currentTarget\.value\)/);
   assert.match(tlSrc, /const commitDraftDate = useCallback/);
   assert.match(tlSrc, /parseClampedDateInput\(rawValue\)/);
+});
+
+test('uses roving tabindex across TimelineBar milestone pins with findNearestMilestonePinIndex (Loop 289)', () => {
+  const samplePins = [
+    { day: parseDateToDay('1931-09-18') },
+    { day: parseDateToDay('1939-09-01') },
+    { day: parseDateToDay('1944-06-06') },
+    { day: parseDateToDay('1945-09-02') },
+  ];
+  assert.equal(findNearestMilestonePinIndex(samplePins, parseDateToDay('1931-09-01')), 0);
+  assert.equal(findNearestMilestonePinIndex(samplePins, parseDateToDay('1940-01-01')), 1);
+  assert.equal(findNearestMilestonePinIndex(samplePins, parseDateToDay('1944-06-10')), 2);
+  assert.equal(findNearestMilestonePinIndex(samplePins, parseDateToDay('1946-12-31')), 3);
+  // Negative controls: empty list and non-finite day resolve safely to 0
+  assert.equal(findNearestMilestonePinIndex([], parseDateToDay('1944-06-06')), 0);
+  assert.equal(findNearestMilestonePinIndex(samplePins, Number.NaN), 0);
+
+  const tlSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  assert.match(tlSrc, /findNearestMilestonePinIndex\(majorPins, currentDay\)/);
+  assert.match(tlSrc, /tabIndex=\{pinIdx === activePinIdx \? 0 : -1\}/);
+  assert.match(tlSrc, /onFocus=\{\(\) => setFocusedPinIdx\(pinIdx\)\}/);
+  assert.match(tlSrc, /setFocusedPinIdx\(nextIdx\);\s*pinBtnRefs\.current\[nextIdx\]\?\.focus\(\)/);
+  assert.match(tlSrc, /setFocusedPinIdx\(null\)/);
 });

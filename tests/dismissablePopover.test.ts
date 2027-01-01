@@ -183,3 +183,37 @@ test('passes dismiss reason from useDismissablePopover so outside pointerdown ne
   assert.match(tlSrc, /restoreDateFocusRef\.current = shouldRestoreFocusOnDismiss\(reason\)/);
   assert.match(tlSrc, /if \(shouldRestore\)/);
 });
+
+test('suppresses outgoing popover focus-restore when switching directly between Date Picker and Chapter Menu (Loop 289)', () => {
+  const tlSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/TimelineBar.tsx'),
+    'utf8'
+  );
+  const dateTriggerIdx = tlSrc.indexOf('ref={dateTriggerRef}');
+  const chapterTriggerIdx = tlSrc.indexOf('ref={chapterTriggerRef}');
+  assert.ok(dateTriggerIdx > 0 && chapterTriggerIdx > dateTriggerIdx);
+
+  const dateTriggerBlock = tlSrc.slice(dateTriggerIdx, chapterTriggerIdx);
+  assert.match(
+    dateTriggerBlock,
+    /if \(chapterMenuOpen\)[\s\S]*?restoreChapterFocusRef\.current = false;[\s\S]*?setChapterMenuOpen\(false\)/
+  );
+
+  const chapterTriggerEnd = tlSrc.indexOf('aria-haspopup="dialog"', chapterTriggerIdx);
+  assert.ok(chapterTriggerEnd > chapterTriggerIdx);
+  const chapterTriggerBlock = tlSrc.slice(chapterTriggerIdx, chapterTriggerEnd);
+  assert.match(
+    chapterTriggerBlock,
+    /if \(datePickerOpen\)[\s\S]*?restoreDateFocusRef\.current = false;[\s\S]*?setDatePickerOpen\(false\)/
+  );
+
+  // Close-restore rAF callbacks are cleaned up on effect teardown
+  assert.match(
+    tlSrc,
+    /const rafId = window\.requestAnimationFrame\(\(\) => chapterTriggerRef\.current\?\.focus\(\)\);\s*return \(\) => window\.cancelAnimationFrame\(rafId\);/
+  );
+  assert.match(
+    tlSrc,
+    /const rafId = window\.requestAnimationFrame\(\(\) => dateTriggerRef\.current\?\.focus\(\)\);\s*return \(\) => window\.cancelAnimationFrame\(rafId\);/
+  );
+});
