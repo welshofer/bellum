@@ -45,6 +45,18 @@ export function parseClampedDateInput(value: string): number | null {
 }
 
 /**
+ * Parses a YYYY-MM-DD value from the Quick Date Picker ONLY when it falls strictly
+ * within [MIN_DAY, MAX_DAY]. Returns null for incomplete/invalid strings or out-of-range
+ * mid-typing years (e.g. '0194-06-06' while typing '1944') so live onChange never snaps
+ * the timeline back to 1931 before the user finishes typing the 4th digit.
+ */
+export function parseInRangeDateInput(value: string): number | null {
+  const parsed = parseStrictISODateToDay(value);
+  if (parsed === null || parsed < MIN_DAY || parsed > MAX_DAY) return null;
+  return parsed;
+}
+
+/**
  * Resolves keyboard arrow/Home/End navigation across turning-point milestone pins
  * on the timeline scrubber, clamping safely at [0, total - 1].
  */
@@ -285,12 +297,44 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
   const dateInputRef = useRef<HTMLInputElement>(null);
   const wasDatePickerOpenRef = useRef<boolean>(false);
   const restoreDateFocusRef = useRef<boolean>(true);
+  const suppressBlurCommitRef = useRef<boolean>(false);
+  const currentIso = formatDayISO(currentDay);
+  const [draftDate, setDraftDate] = useState<string>(currentIso);
   const datePopoverRefs = useMemo(() => [datePickerRef, dateTriggerRef], []);
   const closeDatePicker = useCallback((reason: PopoverDismissReason) => {
+    suppressBlurCommitRef.current = true;
     restoreDateFocusRef.current = shouldRestoreFocusOnDismiss(reason);
     setDatePickerOpen(false);
   }, []);
   useDismissablePopover(datePickerOpen, closeDatePicker, datePopoverRefs);
+
+  useEffect(() => {
+    if (!datePickerOpen) {
+      setDraftDate(currentIso);
+      return;
+    }
+    const isInputFocused =
+      typeof document !== 'undefined' && document.activeElement === dateInputRef.current;
+    if (!isInputFocused) {
+      setDraftDate(currentIso);
+    }
+  }, [currentIso, datePickerOpen]);
+
+  const commitDraftDate = useCallback(
+    (rawValue: string) => {
+      if (rawValue === currentIso) return;
+      const clamped = parseClampedDateInput(rawValue);
+      if (clamped !== null) {
+        setDraftDate(formatDayISO(clamped));
+        if (clamped !== Math.floor(currentDay)) {
+          onChangeDay(clamped);
+        }
+      } else {
+        setDraftDate(currentIso);
+      }
+    },
+    [currentDay, currentIso, onChangeDay]
+  );
 
   const chapterMenuRef = useRef<HTMLDivElement>(null);
   const chapterTriggerRef = useRef<HTMLButtonElement>(null);
@@ -325,6 +369,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
     if (datePickerOpen) {
       wasDatePickerOpenRef.current = true;
       restoreDateFocusRef.current = true;
+      suppressBlurCommitRef.current = false;
       const rafId = window.requestAnimationFrame(() => dateInputRef.current?.focus());
       return () => window.cancelAnimationFrame(rafId);
     }
@@ -409,6 +454,9 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
               Jump Directly To Date
             </span>
             <button
+              onMouseDown={() => {
+                suppressBlurCommitRef.current = true;
+              }}
               onClick={() => setDatePickerOpen(false)}
               className="text-[10px] font-mono-tech text-[#9aa6b5] hover:text-white cursor-pointer"
             >
@@ -421,16 +469,31 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             aria-label="Target WWII date (1931 to 1946)"
             min={MIN_DATE_STR}
             max={MAX_DATE_STR}
-            value={formatDayISO(currentDay)}
+            value={draftDate}
+            onFocus={() => {
+              suppressBlurCommitRef.current = false;
+            }}
             onChange={(e) => {
-              const nextDay = parseClampedDateInput(e.target.value);
+              const nextVal = e.target.value;
+              setDraftDate(nextVal);
+              const nextDay = parseInRangeDateInput(nextVal);
               if (nextDay !== null) {
                 onChangeDay(nextDay);
               }
             }}
+            onBlur={(e) => {
+              if (suppressBlurCommitRef.current) {
+                suppressBlurCommitRef.current = false;
+                setDraftDate(currentIso);
+                return;
+              }
+              commitDraftDate(e.currentTarget.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
+                suppressBlurCommitRef.current = true;
+                commitDraftDate(e.currentTarget.value);
                 setDatePickerOpen(false);
               }
             }}
@@ -440,6 +503,9 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
             {QUICK_DATE_CHIPS.map((chip) => (
               <button
                 key={chip.iso}
+                onMouseDown={() => {
+                  suppressBlurCommitRef.current = true;
+                }}
                 onClick={() => {
                   onChangeDay(parseDateToDay(chip.iso));
                   setDatePickerOpen(false);
@@ -583,6 +649,11 @@ export const TimelineBar: React.FC<TimelineBarProps> = React.memo(({
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             ref={dateTriggerRef}
+            onMouseDown={() => {
+              if (datePickerOpen) {
+                suppressBlurCommitRef.current = true;
+              }
+            }}
             onClick={() => {
               setChapterMenuOpen(false);
               setDatePickerOpen((v) => !v);
