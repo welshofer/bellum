@@ -9,11 +9,37 @@ const SHELL_ASSETS = [
   '/icon-512.png',
 ];
 
+function offlineErrorResponse() {
+  if (typeof Response !== 'undefined' && typeof Response.error === 'function') {
+    return Response.error();
+  }
+  return new Response('', { status: 503, statusText: 'Offline' });
+}
+
+function cacheResponseInBackground(cacheKey, response, settle) {
+  if (!response || !response.ok || response.type !== 'basic') {
+    settle();
+    return;
+  }
+  let copy;
+  try {
+    copy = response.clone();
+  } catch {
+    settle();
+    return;
+  }
+  Promise.resolve()
+    .then(() => caches.open(CACHE_NAME))
+    .then((cache) => cache.put(cacheKey, copy))
+    .catch(() => {})
+    .finally(settle);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then((cache) => Promise.allSettled(SHELL_ASSETS.map((asset) => cache.add(asset))))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );
@@ -48,35 +74,64 @@ self.addEventListener('fetch', (event) => {
 
   // Network-first for HTML navigations so fresh deploys load immediately, with offline cache fallback
   if (request.mode === 'navigate') {
+    let settleCacheWrite = () => {};
+    const cacheWriteDone = new Promise((resolve) => {
+      settleCacheWrite = resolve;
+    });
+    if (typeof event.waitUntil === 'function') {
+      event.waitUntil(cacheWriteDone);
+    }
     event.respondWith(
-      fetch(request)
+      Promise.resolve()
+        .then(() => fetch(request))
         .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)).catch(() => {});
-          }
+          cacheResponseInBackground('/index.html', response, settleCacheWrite);
           return response;
         })
-        .catch(() =>
-          caches.match('/index.html').then((cached) => cached || caches.match('/'))
-        )
+        .catch(() => {
+          settleCacheWrite();
+          return Promise.resolve()
+            .then(() => caches.match('/index.html'))
+            .then((cached) => {
+              if (cached) return cached;
+              return Promise.resolve()
+                .then(() => caches.match('/'))
+                .then((rootCached) => rootCached || offlineErrorResponse());
+            })
+            .catch(() => offlineErrorResponse());
+        })
     );
     return;
   }
 
   // Stale-while-revalidate for same-origin static assets (JS/CSS chunks, icons, manifest)
+  let settleRevalidate = () => {};
+  const revalidateDone = new Promise((resolve) => {
+    settleRevalidate = resolve;
+  });
+  if (typeof event.waitUntil === 'function') {
+    event.waitUntil(revalidateDone);
+  }
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    Promise.resolve()
+      .then(() => caches.match(request))
+      .catch(() => undefined)
+      .then((cached) => {
+        const networkFetch = Promise.resolve()
+          .then(() => fetch(request))
+          .then((response) => {
+            cacheResponseInBackground(request, response, settleRevalidate);
+            return response;
+          })
+          .catch(() => {
+            settleRevalidate();
+            return cached || offlineErrorResponse();
+          });
+        return cached || networkFetch;
+      })
+      .catch(() => {
+        settleRevalidate();
+        return offlineErrorResponse();
+      })
   );
 });
