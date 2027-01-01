@@ -999,6 +999,45 @@ export interface DrawFortificationLabelsParams {
 }
 
 /**
+ * Picks the screen-space label anchor for a fortification line on tile `shift`.
+ * Prefers `midPt` when non-null and on-screen; otherwise selects the median
+ * strictly on-screen vertex from `pts` (or padded fallback) so long lines such as
+ * the Atlantic Wall remain labeled when zoomed onto one end (e.g. Normandy or Norway).
+ */
+export function pickVisibleFortificationLabelAnchor(
+  pts: readonly [number, number][],
+  midPt: [number, number] | null | undefined,
+  shift: number,
+  toScreenShift: (pt: [number, number], shift: number) => [number, number],
+  onScreen: (sx: number, sy: number, pad?: number) => boolean,
+  pad = 44
+): [number, number] | null {
+  if (midPt) {
+    const midScreen = toScreenShift(midPt, shift);
+    if (onScreen(midScreen[0], midScreen[1], pad)) {
+      return midScreen;
+    }
+  }
+  const strictVisible: [number, number][] = [];
+  const paddedVisible: [number, number][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const sp = toScreenShift(pts[i], shift);
+    if (onScreen(sp[0], sp[1], 0)) {
+      strictVisible.push(sp);
+    } else if (onScreen(sp[0], sp[1], pad)) {
+      paddedVisible.push(sp);
+    }
+  }
+  if (strictVisible.length > 0) {
+    return strictVisible[Math.floor(strictVisible.length / 2)];
+  }
+  if (paddedVisible.length > 0) {
+    return paddedVisible[Math.floor(paddedVisible.length / 2)];
+  }
+  return null;
+}
+
+/**
  * Draws crisp zoom-gated, deconflicted screen-space labels for active fortification lines
  * (Maginot, Siegfried, Atlantic Wall, Gustav, El Alamein, Burma Road) sharing placedLabels.
  */
@@ -1038,8 +1077,15 @@ export function drawFortificationLabels({
     const tw = measureCached(ctx, label) + 10;
 
     for (const shift of overlayTileShifts) {
-      const sp = toScreenShift(item.midPt, shift);
-      if (!onScreen(sp[0], sp[1], 44)) continue;
+      const sp = pickVisibleFortificationLabelAnchor(
+        item.pts,
+        item.midPt,
+        shift,
+        toScreenShift,
+        onScreen,
+        44
+      );
+      if (!sp) continue;
       const px = sp[0] - tw * 0.5;
       const py = sp[1] - pillH - 6;
       const box: ScreenLabelBox = { x: px, y: py, w: tw, h: pillH };

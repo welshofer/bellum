@@ -7,6 +7,7 @@ import {
   buildPriorityReservedLabelBoxes,
   computePriorityBattleLabelBox,
   computePriorityPinLabelBox,
+  pickVisibleFortificationLabelAnchor,
   placeTerrainZoneLabelBox,
 } from '../src/map/drawOverlays';
 import {
@@ -304,5 +305,58 @@ describe('cartographic map surface themes', () => {
       mapSrc,
       /const spotAlpha = getBattleSpotlightAlpha\(item\.battle, activeSpotlight, isBattleSel, day\);\s*const shouldReservePill = isBattleSel \|\| \(item\.battle\.importance >= 2 && spotAlpha >= 0\.5\);/
     );
+  });
+
+  it('falls back to visible fortification polyline vertices when midPt is off-screen or null (Loop 283)', () => {
+    const toScreen = (pt: [number, number], shift: number): [number, number] => [pt[0] + shift, pt[1]];
+    const onScreen = (sx: number, sy: number, pad = 0) =>
+      sx >= -pad && sx <= 800 + pad && sy >= -pad && sy <= 600 + pad;
+
+    const longWall: [number, number][] = [
+      [100, 300],
+      [250, 300],
+      [400, 300],
+      [1200, 300], // midPt off-screen to the right
+      [1600, 300],
+    ];
+
+    // 1. When midPt is off-screen, falls back to median strictly visible vertex (250, 300)
+    assert.deepEqual(
+      pickVisibleFortificationLabelAnchor(longWall, longWall[3], 0, toScreen, onScreen, 44),
+      [250, 300]
+    );
+
+    // 2. Handles null midPt safely without throwing
+    assert.deepEqual(
+      pickVisibleFortificationLabelAnchor(longWall, null, 0, toScreen, onScreen, 44),
+      [250, 300]
+    );
+
+    // 3. Negative control: when midPt IS on-screen, midPt is returned unchanged
+    const inViewMid: [number, number] = [500, 280];
+    assert.deepEqual(
+      pickVisibleFortificationLabelAnchor(longWall, inViewMid, 0, toScreen, onScreen, 44),
+      [500, 280]
+    );
+
+    // 4. Negative control: when every vertex lies outside the viewport, returns null
+    assert.equal(
+      pickVisibleFortificationLabelAnchor(
+        [
+          [1200, 300],
+          [1600, 300],
+        ],
+        [1400, 300],
+        0,
+        toScreen,
+        onScreen,
+        44
+      ),
+      null
+    );
+
+    // 5. Wiring check in drawOverlays.ts
+    const ovSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawOverlays.ts'), 'utf8');
+    assert.match(ovSrc, /pickVisibleFortificationLabelAnchor\(\s*item\.pts,\s*item\.midPt,/);
   });
 });
