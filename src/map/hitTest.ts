@@ -261,23 +261,40 @@ export function consumePointerClick(
   return true;
 }
 
+export interface HistoricalTerritoryPickFlags {
+  preBessarabia?: boolean;
+  preWinterWarEnd?: boolean;
+  hasViennaTransylvania?: boolean;
+  hasKarafutoJapan?: boolean;
+  inRom1938?: boolean;
+  inFin1938?: boolean;
+  inTransylvania?: boolean;
+  inKarafuto?: boolean;
+}
+
 /**
- * Resolves pre-V-E Day historical 1938 country picking priority (East Prussia / Silesia / 1938 Poland Kresy)
- * so clicks inside visually painted 1938 borders select Germany ('276') or Poland ('616') rather than
- * post-1945 modern polygons. Returns null inside Austria ('040')—which drawWorldBase paints back on top of
- * ger1938Path—and after V-E Day when modern Oder-Neisse borders apply.
+ * Resolves historical territory picking priority in exact reverse drawWorldBase painter's order
+ * (Northern Transylvania -> Finnish Karelia -> Romanian Bessarabia -> Austria exclusion ->
+ * 1938 Germany -> 1938 Poland Kresy -> Japanese Karafuto/Kurils) so clicks inside visually painted
+ * historical borders select the active sovereign rather than underlying modern polygons.
  */
 export function resolveHistoricalPickPriority(
   isPostWarEurope: boolean,
   prePolPartition: boolean,
   inGer1938: boolean,
   inPol1938: boolean,
-  inAustria = false
-): '276' | '616' | null {
-  if (isPostWarEurope) return null;
-  if (inAustria) return null;
-  if (inGer1938) return '276';
-  if (prePolPartition && inPol1938) return '616';
+  inAustria = false,
+  extra?: HistoricalTerritoryPickFlags
+): '276' | '616' | '348' | '246' | '642' | '392' | null {
+  if (!isPostWarEurope) {
+    if (extra?.hasViennaTransylvania && extra.inTransylvania) return '348';
+    if (extra?.preWinterWarEnd && extra.inFin1938) return '246';
+    if (extra?.preBessarabia && extra.inRom1938) return '642';
+    if (inAustria) return null;
+    if (inGer1938) return '276';
+    if (prePolPartition && inPol1938) return '616';
+  }
+  if (extra?.hasKarafutoJapan && extra.inKarafuto) return '392';
   return null;
 }
 

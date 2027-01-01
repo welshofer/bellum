@@ -2702,37 +2702,95 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
     const wy = (sy - t.y) / t.k;
 
     const activeDay = dayRef ? dayRef.current : stateRef.current.currentDay;
-    const { isPostWarEurope, prePolPartition } = resolveWorldEraFlags(activeDay);
-    if (!isPostWarEurope) {
-      const inAustria = Boolean(
-        baked.austriaPath &&
-          (!baked.austriaBBox || isPointInBBox([wx, wy], baked.austriaBBox)) &&
-          hctx.isPointInPath(baked.austriaPath, wx, wy)
-      );
-      const inGer1938 = Boolean(
-        !inAustria &&
-          baked.ger1938Path &&
-          (!baked.ger1938BBox || isPointInBBox([wx, wy], baked.ger1938BBox)) &&
-          hctx.isPointInPath(baked.ger1938Path, wx, wy)
-      );
-      const inPol1938 = Boolean(
-        !inAustria &&
-          prePolPartition &&
-          baked.pol1938Path &&
-          (!baked.pol1938BBox || isPointInBBox([wx, wy], baked.pol1938BBox)) &&
-          hctx.isPointInPath(baked.pol1938Path, wx, wy)
-      );
-      const historicalId = resolveHistoricalPickPriority(
-        isPostWarEurope,
-        prePolPartition,
-        inGer1938,
-        inPol1938,
-        inAustria
-      );
-      if (historicalId) {
-        const histProfile = baked.countriesByProfileId.get(historicalId)?.[0]?.profile;
-        if (histProfile) return histProfile;
+    const {
+      isPostWarEurope,
+      prePolPartition,
+      preBessarabia,
+      preWinterWarEnd,
+      hasKarafutoJapan,
+      hasViennaTransylvania,
+    } = resolveWorldEraFlags(activeDay);
+
+    let onLandCache: boolean | null = null;
+    const isOnLand = (): boolean => {
+      if (onLandCache === null) {
+        onLandCache = hctx.isPointInPath(baked.landPath, wx, wy);
       }
+      return onLandCache;
+    };
+
+    const inTransylvania = Boolean(
+      !isPostWarEurope &&
+        hasViennaTransylvania &&
+        baked.transylvaniaPath &&
+        (!baked.transylvaniaBBox || isPointInBBox([wx, wy], baked.transylvaniaBBox)) &&
+        hctx.isPointInPath(baked.transylvaniaPath, wx, wy) &&
+        isOnLand()
+    );
+    const inFin1938 = Boolean(
+      !isPostWarEurope &&
+        preWinterWarEnd &&
+        baked.fin1938Path &&
+        (!baked.fin1938BBox || isPointInBBox([wx, wy], baked.fin1938BBox)) &&
+        hctx.isPointInPath(baked.fin1938Path, wx, wy) &&
+        isOnLand()
+    );
+    const inRom1938 = Boolean(
+      !isPostWarEurope &&
+        preBessarabia &&
+        baked.rom1938Path &&
+        (!baked.rom1938BBox || isPointInBBox([wx, wy], baked.rom1938BBox)) &&
+        hctx.isPointInPath(baked.rom1938Path, wx, wy) &&
+        isOnLand()
+    );
+    const inAustria = Boolean(
+      !isPostWarEurope &&
+        baked.austriaPath &&
+        (!baked.austriaBBox || isPointInBBox([wx, wy], baked.austriaBBox)) &&
+        hctx.isPointInPath(baked.austriaPath, wx, wy)
+    );
+    const inGer1938 = Boolean(
+      !isPostWarEurope &&
+        !inAustria &&
+        baked.ger1938Path &&
+        (!baked.ger1938BBox || isPointInBBox([wx, wy], baked.ger1938BBox)) &&
+        hctx.isPointInPath(baked.ger1938Path, wx, wy)
+    );
+    const inPol1938 = Boolean(
+      !isPostWarEurope &&
+        !inAustria &&
+        prePolPartition &&
+        baked.pol1938Path &&
+        (!baked.pol1938BBox || isPointInBBox([wx, wy], baked.pol1938BBox)) &&
+        hctx.isPointInPath(baked.pol1938Path, wx, wy)
+    );
+    const inKarafuto = Boolean(
+      hasKarafutoJapan &&
+        baked.karafutoPath &&
+        (!baked.karafutoBBox || isPointInBBox([wx, wy], baked.karafutoBBox)) &&
+        hctx.isPointInPath(baked.karafutoPath, wx, wy) &&
+        isOnLand()
+    );
+    const historicalId = resolveHistoricalPickPriority(
+      isPostWarEurope,
+      prePolPartition,
+      inGer1938,
+      inPol1938,
+      inAustria,
+      {
+        preBessarabia,
+        preWinterWarEnd,
+        hasViennaTransylvania,
+        hasKarafutoJapan,
+        inRom1938,
+        inFin1938,
+        inTransylvania,
+        inKarafuto,
+      }
+    );
+    if (historicalId) {
+      const histProfile = baked.countriesByProfileId.get(historicalId)?.[0]?.profile;
+      if (histProfile) return histProfile;
     }
 
     for (const c of baked.countries) {
