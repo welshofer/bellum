@@ -6,11 +6,21 @@ export const STALE_SUSPENDED_CUE_MS = 250;
 let audioCtx: AudioContext | null = null;
 let enabledCache: boolean | null = null;
 let resumePromise: Promise<void> | null = null;
+/** 0 = non-gesture cue, 1 = tentative pointerdown, 2 = authoritative click/touchend/keydown */
+let resumeProvenance: 0 | 1 | 2 = 0;
+let resumeStartedAt = 0;
 
 /** Resets cached AudioContext handle (primarily for deterministic tests). */
 export function resetAudioContextForTest(): void {
   audioCtx = null;
   resumePromise = null;
+  resumeProvenance = 0;
+  resumeStartedAt = 0;
+}
+
+/** Returns true only when an active AudioContext exists and is in the 'running' state. */
+export function isAudioContextRunning(): boolean {
+  return Boolean(audioCtx && audioCtx.state === 'running');
 }
 
 function getAudioContext(): AudioContext | null {
@@ -21,6 +31,8 @@ function getAudioContext(): AudioContext | null {
   if (!Ctor) return null;
   if (!audioCtx || audioCtx.state === 'closed') {
     resumePromise = null;
+    resumeProvenance = 0;
+    resumeStartedAt = 0;
     try {
       audioCtx = new Ctor();
     } catch {
@@ -107,8 +119,10 @@ function emitTone(
   }
 }
 
-function ensureResumed(ctx: AudioContext): Promise<void> | null {
-  if (!resumePromise) {
+function ensureResumed(ctx: AudioContext, provenance: 0 | 1 | 2 = 0): Promise<void> | null {
+  const now = Date.now();
+  const isStaleGesture = provenance > 0 && resumePromise !== null && now - resumeStartedAt > STALE_SUSPENDED_CUE_MS;
+  if (!resumePromise || provenance > resumeProvenance || isStaleGesture) {
     let pending: Promise<void>;
     try {
       pending = Promise.resolve(ctx.resume());
@@ -116,15 +130,25 @@ function ensureResumed(ctx: AudioContext): Promise<void> | null {
       return null;
     }
     resumePromise = pending;
+    resumeProvenance = provenance;
+    resumeStartedAt = now;
     void pending.then(
       () => {
-        if (resumePromise === pending) resumePromise = null;
+        if (resumePromise === pending) {
+          resumePromise = null;
+          resumeProvenance = 0;
+          resumeStartedAt = 0;
+        }
         if (!isSoundEnabled() && ctx.state === 'running' && typeof ctx.suspend === 'function') {
           void ctx.suspend().catch(() => {});
         }
       },
       () => {
-        if (resumePromise === pending) resumePromise = null;
+        if (resumePromise === pending) {
+          resumePromise = null;
+          resumeProvenance = 0;
+          resumeStartedAt = 0;
+        }
       }
     );
   }
@@ -133,17 +157,26 @@ function ensureResumed(ctx: AudioContext): Promise<void> | null {
 
 /**
  * Idempotently unlocks a suspended or interrupted Web Audio context during a user
- * gesture (e.g. first pointerdown/keydown after reload when sound_enabled=true).
- * Stays a zero-allocation no-op while muted.
+ * gesture (e.g. pointerdown/keydown/click/touchend after reload when sound_enabled=true).
+ * Uses 3-tier provenance (0=non-gesture, 1=tentative pointerdown, 2=authoritative click/touchend/keydown)
+ * plus stale-promise recovery so a stuck non-gesture or pointerdown resume cannot wedge later
+ * qualifying gestures while coalescing duplicate authoritative gestures. Stays zero-allocation while muted.
  */
-export function unlockAudioOnGesture(): boolean {
+export function unlockAudioOnGesture(tentative = false): boolean {
   if (!isSoundEnabled()) return false;
+  const nav =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { userActivation?: { isActive?: boolean } })
+      : undefined;
+  if (nav?.userActivation && nav.userActivation.isActive === false) {
+    return false;
+  }
   const ctx = getAudioContext();
   if (!ctx) return false;
   const state = ctx.state as string;
   if (state === 'running') return true;
   if (state === 'suspended' || state === 'interrupted') {
-    return ensureResumed(ctx) !== null;
+    return ensureResumed(ctx, tentative ? 1 : 2) !== null;
   }
   return false;
 }

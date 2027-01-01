@@ -56,6 +56,7 @@ import {
 import { computeStrategicDelta, formatSignedDelta } from './utils/theaterStats';
 import { readStorage, subscribeStorageChanges, writeStorage } from './utils/storage';
 import {
+  isAudioContextRunning,
   isSoundEnabled,
   playChapterChime,
   playClick,
@@ -398,21 +399,33 @@ export function App() {
     if (next) playClick();
   }, [soundEnabled]);
 
-  // Proactively unlock persisted Web Audio context on first user gesture when sound is enabled
+  // Proactively unlock persisted Web Audio context across user gestures until running
   useEffect(() => {
-    if (!soundEnabled || typeof window === 'undefined') return;
-    const onGesture = () => {
-      if (unlockAudioOnGesture()) {
-        window.removeEventListener('pointerdown', onGesture, true);
-        window.removeEventListener('keydown', onGesture, true);
+    if (!soundEnabled || typeof window === 'undefined' || isAudioContextRunning()) return;
+    const detach = () => {
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      window.removeEventListener('click', onGesture, true);
+      window.removeEventListener('touchend', onGesture, true);
+    };
+    const onGesture = (e: Event) => {
+      if (e.type === 'pointerdown') {
+        if ('pointerType' in e && (e as PointerEvent).pointerType !== 'mouse') {
+          return;
+        }
+        unlockAudioOnGesture(true);
+      } else {
+        unlockAudioOnGesture();
+      }
+      if (isAudioContextRunning()) {
+        detach();
       }
     };
     window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
     window.addEventListener('keydown', onGesture, { capture: true, passive: true });
-    return () => {
-      window.removeEventListener('pointerdown', onGesture, true);
-      window.removeEventListener('keydown', onGesture, true);
-    };
+    window.addEventListener('click', onGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', onGesture, { capture: true, passive: true });
+    return detach;
   }, [soundEnabled]);
 
   // Synchronize bookmarks, map annotations, and user preferences across browser tabs

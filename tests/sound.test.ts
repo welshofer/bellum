@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  STALE_SUSPENDED_CUE_MS,
+  isAudioContextRunning,
   isSoundEnabled,
   playChapterChime,
   playClick,
@@ -455,5 +457,119 @@ describe('Web Audio war-room soundscape engine', () => {
     assert.match(appSrc, /window\.addEventListener\('pointerdown', onGesture/);
     assert.match(appSrc, /window\.addEventListener\('keydown', onGesture/);
     assert.match(appSrc, /unlockAudioOnGesture\(\)/);
+  });
+
+  it('supersedes permanently pending non-gesture resume() on user gesture and keeps listeners until AudioContext is running (Loop 281)', async () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    let resumeCalls = 0;
+    const resolvers: (() => void)[] = [];
+
+    class FakeStuckResumeAudioContext {
+      state: string = 'suspended';
+      currentTime = 0;
+      destination = {};
+      createOscillator() {
+        return {
+          type: 'sine',
+          frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          connect() {},
+          disconnect() {},
+          start() {},
+          stop() {},
+          onended: null,
+        };
+      }
+      createGain() {
+        return {
+          gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          connect() {},
+          disconnect() {},
+        };
+      }
+      resume(): Promise<void> {
+        resumeCalls += 1;
+        return new Promise<void>((res) => {
+          resolvers.push(() => {
+            this.state = 'running';
+            res();
+          });
+        });
+      }
+      suspend(): Promise<void> {
+        this.state = 'suspended';
+        return Promise.resolve();
+      }
+    }
+
+    try {
+      (globalThis as Record<string, unknown>).window = { AudioContext: FakeStuckResumeAudioContext };
+      resetAudioContextForTest();
+      setSoundEnabled(true);
+      assert.equal(isAudioContextRunning(), false);
+
+      // 1. Non-gesture playback cue (tier 0) queues a permanently pending resume()
+      playChapterChime();
+      assert.equal(resumeCalls, 1);
+      assert.equal(isAudioContextRunning(), false);
+
+      // 2. Tentative mouse pointerdown (tier 1) supersedes non-gesture pending promise
+      assert.equal(unlockAudioOnGesture(true), true);
+      assert.equal(resumeCalls, 2, 'Tentative pointerdown must supersede non-gesture pending resume');
+
+      // 3. Authoritative touchend (tier 2) supersedes a stuck tentative pointerdown promise
+      assert.equal(unlockAudioOnGesture(), true);
+      assert.equal(resumeCalls, 3, 'Authoritative touchend/click must supersede stuck tentative pointerdown resume');
+      assert.equal(isAudioContextRunning(), false, 'Context is not running yet until gesture resume resolves');
+
+      // 4. Negative control: duplicate authoritative gesture (click right after touchend) coalesces
+      assert.equal(unlockAudioOnGesture(), true);
+      assert.equal(resumeCalls, 3, 'Back-to-back authoritative gesture calls must coalesce');
+
+      // 5. Stale gesture recovery: if a gesture resume stalls past STALE_SUSPENDED_CUE_MS, next gesture retries
+      const origNow = Date.now;
+      const baseNow = origNow();
+      try {
+        Date.now = () => baseNow + STALE_SUSPENDED_CUE_MS + 50;
+        assert.equal(unlockAudioOnGesture(), true);
+        assert.equal(resumeCalls, 4, 'Stalled gesture resume must recover after STALE_SUSPENDED_CUE_MS');
+      } finally {
+        Date.now = origNow;
+      }
+
+      // 6. Inactive navigator.userActivation returns false without calling ctx.resume()
+      const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+      try {
+        Object.defineProperty(globalThis, 'navigator', {
+          configurable: true,
+          value: { userActivation: { isActive: false } },
+        });
+        assert.equal(unlockAudioOnGesture(), false);
+        assert.equal(resumeCalls, 4, 'Inactive userActivation must skip blocked ctx.resume()');
+      } finally {
+        if (origNavDesc) {
+          Object.defineProperty(globalThis, 'navigator', origNavDesc);
+        } else {
+          delete (globalThis as Record<string, unknown>).navigator;
+        }
+      }
+
+      // 7. Once the latest gesture resume settles, isAudioContextRunning() flips to true
+      resolvers[resolvers.length - 1]();
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(isAudioContextRunning(), true);
+    } finally {
+      (globalThis as Record<string, unknown>).window = origWindow;
+      resetAudioContextForTest();
+      setSoundEnabled(false);
+    }
+
+    // 8. App.tsx skips non-mouse pointerdown, tiers mouse pointerdown as tentative, attaches click/touchend, and detaches only once running
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    assert.match(appSrc, /window\.addEventListener\('click', onGesture/);
+    assert.match(appSrc, /window\.addEventListener\('touchend', onGesture/);
+    assert.match(appSrc, /pointerType !== 'mouse'/);
+    assert.match(appSrc, /unlockAudioOnGesture\(true\)/);
+    assert.match(appSrc, /if \(isAudioContextRunning\(\)\)\s*\{\s*detach\(\);/);
   });
 });
