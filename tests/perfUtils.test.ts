@@ -455,4 +455,52 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(mapSrc, /viewportNotifyRef=\{minimapNotifyRef\}/);
     assert.match(mapSrc, /minimapNotifyRef\.current\?\.\(\)/);
   });
+
+  it('invalidates static frame signatures on left/right sidebar toggles and bottomClearancePx changes (Loop 267)', () => {
+    const base = {
+      day: 4660,
+      tx: 120.5,
+      ty: -45.2,
+      k: 2.5,
+      width: 1440,
+      height: 900,
+      dpr: 2,
+      palette: 'classic' as const,
+      layers: BASE_LAYERS,
+      selected: null,
+      hoverCountryId: null,
+      showAxisPeak: false,
+      ghostBenchmark: 'peak-1942' as const,
+      presentationMode: false,
+      rulerActive: false,
+      rulerPointCount: 0,
+      leftPanelVisible: true,
+      rightPanelVisible: true,
+      bottomClearancePx: 126,
+    };
+
+    const sBase = buildStaticFrameSignature(base);
+    assert.notEqual(sBase, buildStaticFrameSignature({ ...base, leftPanelVisible: false }));
+    assert.notEqual(sBase, buildStaticFrameSignature({ ...base, rightPanelVisible: false }));
+    assert.notEqual(sBase, buildStaticFrameSignature({ ...base, bottomClearancePx: 268 }));
+
+    // Negative control: identical layout margins preserve idle frame skip
+    assert.equal(
+      shouldSkipStaticCanvasFrame({
+        reducedMotion: true,
+        hasActiveAnimations: false,
+        isFlying: false,
+        trackingMoved: false,
+        springsSettled: true,
+        staticSig: buildStaticFrameSignature({ ...base }),
+        lastStaticSig: sBase,
+      }),
+      true
+    );
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /leftPanelVisible:\s*stateRef\.current\.leftPanelVisible/);
+    assert.match(mapSrc, /rightPanelVisible:\s*stateRef\.current\.rightPanelVisible/);
+    assert.match(mapSrc, /bottomClearancePx:\s*stateRef\.current\.bottomClearancePx/);
+  });
 });

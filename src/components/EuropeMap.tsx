@@ -872,6 +872,9 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           annotationCount: stateRef.current.annotations.length,
           annotationsSignature: stateRef.current.annotationsSignature,
           winterPillTopPx: stateRef.current.winterPillTopPx,
+          leftPanelVisible: stateRef.current.leftPanelVisible,
+          rightPanelVisible: stateRef.current.rightPanelVisible,
+          bottomClearancePx: stateRef.current.bottomClearancePx,
         });
         if (
           shouldSkipStaticCanvasFrame({
