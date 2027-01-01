@@ -1666,7 +1666,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           if (!active) continue;
           const isBattleSel = sel?.kind === 'battle' && sel.data.id === item.battle.id;
           const spotAlpha = getBattleSpotlightAlpha(item.battle, activeSpotlight, isBattleSel, day);
-          const shouldReservePill = isBattleSel || (item.battle.importance >= 2 && spotAlpha >= 0.5);
+          const shouldReservePill = isBattleSel || (ly.labels && item.battle.importance >= 2 && spotAlpha >= 0.5);
           for (const shift of overlayTileShifts) {
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
@@ -2475,6 +2475,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
             palette: activePalette,
             mapTheme: activeTheme,
             factionSpotlight: stateRef.current.factionSpotlight,
+            labelsEnabled: ly.labels,
             overlayTileShifts,
             toScreenShift,
             onScreen,

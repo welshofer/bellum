@@ -14,6 +14,7 @@ import { POSTWAR_ZONES } from '../src/data/frontlines';
 import { COUNTRIES } from '../src/data/countries';
 import { AIR_OPERATIONS, NAVAL_ROUTES } from '../src/data/operations';
 import { LayerVisibility } from '../src/types/ww2';
+import { shouldShowBattleLabelPill } from '../src/map/drawEntities';
 
 type LabelEl = React.ReactElement<{
   onClick?: () => void;
@@ -177,4 +178,26 @@ test('ensureLayerForEntity reveals hidden entity layers immutably and preserves 
   const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   assert.ok((appSrc.match(/ensureLayerForEntity\(/g) || []).length >= 6);
   assert.match(appSrc, /onJumpDirectDate=\{\(isoDate\) => \{[\s\S]{0,120}setTrackedUnitId\(null\);/);
+});
+
+test('gates non-selected battle label pills and priority reservations on Map Labels toggle (Loop 294)', () => {
+  // With Map Labels off: non-selected active battles hide pills; selected active battle stays labeled
+  assert.equal(shouldShowBattleLabelPill(true, false, 1.0, false), false);
+  assert.equal(shouldShowBattleLabelPill(true, true, 1.0, false), true);
+  assert.equal(shouldShowBattleLabelPill(true, true, 0.2, false), true);
+  assert.equal(shouldShowBattleLabelPill(false, true, 1.0, false), false);
+
+  // Negative controls: default labelsEnabled=true preserves spotlight gating
+  assert.equal(shouldShowBattleLabelPill(true, false, 1.0), true);
+  assert.equal(shouldShowBattleLabelPill(true, false, 0.5, true), true);
+  assert.equal(shouldShowBattleLabelPill(true, false, 0.2, true), false);
+  assert.equal(shouldShowBattleLabelPill(false, false, 1.0, true), false);
+
+  const entSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawEntities.ts'), 'utf8');
+  assert.match(entSrc, /labelsEnabled\?: boolean;/);
+  assert.match(entSrc, /shouldShowBattleLabelPill\(drawList\[i\]\.active, drawList\[i\]\.isSelected, drawList\[i\]\.spotAlpha, labelsEnabled\)/);
+
+  const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+  assert.match(mapSrc, /const shouldReservePill = isBattleSel \|\| \(ly\.labels && item\.battle\.importance >= 2 && spotAlpha >= 0\.5\);/);
+  assert.match(mapSrc, /drawBattleMarkers\(\{[\s\S]*?labelsEnabled:\s*ly\.labels,/);
 });

@@ -440,6 +440,7 @@ export interface DrawBattlesParams {
   palette?: CartographicPalette;
   mapTheme?: MapThemeId;
   factionSpotlight?: FactionSpotlight;
+  labelsEnabled?: boolean;
   overlayTileShifts: number[];
   toScreenShift: (pt: [number, number], shift: number) => [number, number];
   onScreen: (sx: number, sy: number, pad?: number) => boolean;
@@ -553,6 +554,22 @@ export function traceBattleMarkerShape(
 }
 
 /**
+ * Determines whether a battle marker may render a screen-space name pill.
+ * The currently selected battle stays labeled while active; non-selected active
+ * battles respect both faction spotlight and the Map Labels layer toggle.
+ */
+export function shouldShowBattleLabelPill(
+  active: boolean,
+  isSelected: boolean,
+  spotAlpha: number,
+  labelsEnabled = true
+): boolean {
+  if (!active) return false;
+  if (isSelected) return true;
+  return labelsEnabled && spotAlpha >= 0.5;
+}
+
+/**
  * Draws global battle & turning-point starbursts, 45°-rotated diplomatic diamonds, atomic glows,
  * elevation drop shadows, and deconflicted labels in 3-tier z-order: faded recent -> active -> selected.
  */
@@ -565,6 +582,7 @@ export function drawBattleMarkers({
   palette = 'classic',
   mapTheme = 'obsidian',
   factionSpotlight = 'all',
+  labelsEnabled = true,
   overlayTileShifts,
   toScreenShift,
   onScreen,
@@ -612,7 +630,7 @@ export function drawBattleMarkers({
   const showPill = new Array<boolean>(drawList.length).fill(false);
   const pillOrder: number[] = [];
   for (let i = drawList.length - 1; i >= 0; i--) {
-    if (drawList[i].active && (drawList[i].isSelected || drawList[i].spotAlpha >= 0.5)) {
+    if (shouldShowBattleLabelPill(drawList[i].active, drawList[i].isSelected, drawList[i].spotAlpha, labelsEnabled)) {
       pillOrder.push(i);
     }
   }

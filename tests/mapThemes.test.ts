@@ -303,7 +303,7 @@ describe('cartographic map surface themes', () => {
     assert.match(mapSrc, /if \(!onScreen\(sp\[0\], sp\[1\], cullMargin\)\) continue;/);
     assert.match(
       mapSrc,
-      /const spotAlpha = getBattleSpotlightAlpha\(item\.battle, activeSpotlight, isBattleSel, day\);\s*const shouldReservePill = isBattleSel \|\| \(item\.battle\.importance >= 2 && spotAlpha >= 0\.5\);/
+      /const spotAlpha = getBattleSpotlightAlpha\(item\.battle, activeSpotlight, isBattleSel, day\);\s*const shouldReservePill = isBattleSel \|\| \(ly\.labels && item\.battle\.importance >= 2 && spotAlpha >= 0\.5\);/
     );
   });
 
