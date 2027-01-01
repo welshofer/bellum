@@ -15,7 +15,11 @@ import {
   tryPlaceScreenLabelBox,
 } from '../src/map/geometry';
 import { DDAY_BEACHES } from '../src/map/constants';
+import { computePinCullMargin } from '../src/map/drawAnnotations';
 import { projectGlobal } from '../src/map/projection';
+import { BATTLE_EVENTS } from '../src/data/operations';
+import { getBattleSpotlightAlpha } from '../src/utils/factionFilter';
+import { parseDateToDay } from '../src/utils/time';
 
 describe('cartographic map surface themes', () => {
   it('provides 3 distinct validated cartographic themes (Obsidian, Archival, Projector)', () => {
@@ -272,5 +276,33 @@ describe('cartographic map surface themes', () => {
     assert.match(mapSrc, /computeBeachCalloutPositions\(visibleBeaches, 4, placedLabels, beachPillH\)/);
     assert.match(mapSrc, /const isAbove = c\.labelY < b\.y;/);
     assert.match(mapSrc, /isAbove \? c\.labelY \+ beachPillH \* 0\.5 : c\.labelY - beachPillH \* 0\.5/);
+  });
+
+  it('skips dimmed out-of-spotlight battles during priority label reservation and unifies pin cull margins (Loop 282)', () => {
+    // 1. Wide pin labels expand cull margin past 120px while short/invalid labels keep 120px floor
+    assert.equal(computePinCullMargin(80), 120);
+    assert.equal(computePinCullMargin(0), 120);
+    assert.equal(computePinCullMargin(Number.NaN), 120);
+    assert.equal(computePinCullMargin(300), Math.ceil((300 + 12) / 2) + 20);
+    assert.ok(computePinCullMargin(300) > 120);
+
+    // 2. Spotlight alpha gate: D-Day is dimmed (<0.5) under Japan spotlight unless selected, and >=0.5 under Allies
+    const dday = BATTLE_EVENTS.find((b) => b.id === 'ev-dday');
+    assert.ok(dday);
+    const ddayDay = parseDateToDay(dday.date);
+    assert.ok(getBattleSpotlightAlpha(dday, 'japan', false, ddayDay) < 0.5);
+    assert.equal(getBattleSpotlightAlpha(dday, 'japan', true, ddayDay), 1);
+    assert.ok(getBattleSpotlightAlpha(dday, 'allies', false, ddayDay) >= 0.5);
+
+    // 3. Source wiring parity across EuropeMap.tsx and drawAnnotations.ts
+    const annSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/map/drawAnnotations.ts'), 'utf8');
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(annSrc, /const cullMargin = computePinCullMargin\(tw\);/);
+    assert.match(mapSrc, /const cullMargin = computePinCullMargin\(tw\);/);
+    assert.match(mapSrc, /if \(!onScreen\(sp\[0\], sp\[1\], cullMargin\)\) continue;/);
+    assert.match(
+      mapSrc,
+      /const spotAlpha = getBattleSpotlightAlpha\(item\.battle, activeSpotlight, isBattleSel, day\);\s*const shouldReservePill = isBattleSel \|\| \(item\.battle\.importance >= 2 && spotAlpha >= 0\.5\);/
+    );
   });
 });

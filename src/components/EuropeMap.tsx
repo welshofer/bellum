@@ -45,7 +45,7 @@ import {
 import { renderOceanCanvas, renderWorldBaseCanvas } from '../map/drawWorldBase';
 import { drawMilitaryUnitBadge } from '../map/drawUnitBadge';
 import { buildRulerPointsKey, drawRulerOverlay } from '../map/drawRuler';
-import { drawMapAnnotations, getCachedAnnotationWorldPts } from '../map/drawAnnotations';
+import { computePinCullMargin, drawMapAnnotations, getCachedAnnotationWorldPts } from '../map/drawAnnotations';
 import {
   AnnotationColor,
   MAX_ANNOTATIONS,
@@ -99,7 +99,7 @@ import {
   resetPerfCounters,
   shouldSkipStaticCanvasFrame,
 } from '../utils/perfUtils';
-import { FactionSpotlight, getSpotlightAlpha } from '../utils/factionFilter';
+import { FactionSpotlight, getBattleSpotlightAlpha, getSpotlightAlpha } from '../utils/factionFilter';
 import {
   GRATICULE_LAT_TICKS,
   GRATICULE_LON_TICKS,
@@ -1660,15 +1660,18 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
       if (ly.battles) {
         const battlePillPx = Number((9.5 * themeSpec.labelFontScale).toFixed(1));
         ctx.font = `700 ${battlePillPx}px "Inter", sans-serif`;
+        const activeSpotlight = stateRef.current.factionSpotlight;
         for (const item of bk.battles) {
           const active = day >= item.startDay - 4 && day <= item.endDay + 12;
           if (!active) continue;
           const isBattleSel = sel?.kind === 'battle' && sel.data.id === item.battle.id;
+          const spotAlpha = getBattleSpotlightAlpha(item.battle, activeSpotlight, isBattleSel, day);
+          const shouldReservePill = isBattleSel || (item.battle.importance >= 2 && spotAlpha >= 0.5);
           for (const shift of overlayTileShifts) {
             const sp = toScreenShift(item.pt, shift);
             if (!onScreen(sp[0], sp[1], 30)) continue;
             activeBattleAnchors.push({ x: sp[0], y: sp[1], r: item.battle.importance === 3 ? 34 : 28, id: item.battle.id });
-            if (isBattleSel || item.battle.importance >= 2) {
+            if (shouldReservePill) {
               priorityBattleSpecs.push({
                 x: sp[0],
                 y: sp[1],
@@ -1690,9 +1693,10 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
           const pin = stateRef.current.annotations[pi];
           const wpt = pinWorldPts[pi];
           const tw = measureCached(ctx, pin.label);
+          const cullMargin = computePinCullMargin(tw);
           for (const shift of overlayTileShifts) {
             const sp = toScreenShift(wpt, shift);
-            if (!onScreen(sp[0], sp[1], 120)) continue;
+            if (!onScreen(sp[0], sp[1], cullMargin)) continue;
             priorityPinSpecs.push({ x: sp[0], y: sp[1], textWidth: tw });
           }
         }

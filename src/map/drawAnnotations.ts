@@ -35,6 +35,16 @@ export function getCachedAnnotationWorldPts(annotations: MapAnnotation[]): reado
 }
 
 /**
+ * Computes the horizontal screen-edge cull margin for a classroom pin pill of measured
+ * text width `textWidth` so priority reservation and pin drawing stay 1:1 aligned.
+ */
+export function computePinCullMargin(textWidth: number): number {
+  const safeW = Number.isFinite(textWidth) && textWidth > 0 ? textWidth : 0;
+  const pw = safeW + 12;
+  return Math.max(120, Math.ceil(pw / 2) + 20);
+}
+
+/**
  * Draws teacher-placed numbered map pins directly onto the main cartographic canvas
  * so they remain crisp at any zoom and automatically export in PNG classroom slides.
  */
@@ -69,7 +79,7 @@ export function drawMapAnnotations({
     const tw = measureCached(ctx, text);
     const pw = tw + 12;
     const ph = Math.round(18 * theme.labelFontScale);
-    const cullMargin = Math.max(120, Math.ceil(pw / 2) + 20);
+    const cullMargin = computePinCullMargin(tw);
 
     for (const shift of overlayTileShifts) {
       const [sx, sy] = toScreenShift(worldPt, shift);
