@@ -503,4 +503,37 @@ describe('render cache keys & adaptive frame pacing helpers', () => {
     assert.match(mapSrc, /rightPanelVisible:\s*stateRef\.current\.rightPanelVisible/);
     assert.match(mapSrc, /bottomClearancePx:\s*stateRef\.current\.bottomClearancePx/);
   });
+
+  it('shuts down esbuild service via await stop() and guarantees .test-dist cleanup on build failure (Loop 271)', async () => {
+    const esbuild = await import('esbuild');
+    assert.equal(typeof esbuild.stop, 'function');
+    const bundled = await esbuild.build({
+      stdin: { contents: 'export const ok = 42;', loader: 'ts' },
+      bundle: false,
+      write: false,
+      format: 'esm',
+    });
+    assert.equal(bundled.outputFiles.length, 1);
+    await esbuild.stop();
+
+    const runnerSrc = fs.readFileSync(path.resolve(process.cwd(), 'scripts/run-tests.mjs'), 'utf8');
+    assert.match(runnerSrc, /import\s*\{\s*build,\s*stop\s*\}\s*from\s*'esbuild';/);
+    assert.match(
+      runnerSrc,
+      /try\s*\{\s*await build\(\{[\s\S]*?\}\);\s*\}\s*finally\s*\{\s*await stop\(\);\s*\}/
+    );
+
+    // Outer try/finally must wrap outDir creation and build() so .test-dist is removed even if build() throws
+    const outerTryIdx = runnerSrc.indexOf('let exitCode = 0;');
+    const mkdirIdx = runnerSrc.indexOf('fs.mkdirSync(outDir');
+    const buildIdx = runnerSrc.indexOf('await build(');
+    const stopIdx = runnerSrc.indexOf('await stop();');
+    const finalRmIdx = runnerSrc.lastIndexOf('fs.rmSync(outDir, { recursive: true, force: true });');
+    assert.ok(outerTryIdx > 0 && mkdirIdx > outerTryIdx && buildIdx > mkdirIdx && stopIdx > buildIdx && finalRmIdx > stopIdx);
+
+    // Negative control: test concurrency flags and exit code propagation stay intact
+    assert.match(runnerSrc, /'--test-concurrency=4'/);
+    assert.match(runnerSrc, /'--test-concurrency=1'/);
+    assert.match(runnerSrc, /process\.exit\(exitCode\);/);
+  });
 });
