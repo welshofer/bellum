@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { build } from 'esbuild';
+import { build, stop } from 'esbuild';
 
 const rootDir = process.cwd();
 const testsDir = path.join(rootDir, 'tests');
@@ -28,50 +28,54 @@ if (entryPoints.length === 0) {
   process.exit(1);
 }
 
-fs.rmSync(outDir, { recursive: true, force: true });
-fs.mkdirSync(outDir, { recursive: true });
-
-await build({
-  entryPoints,
-  outdir: outDir,
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  target: 'node22',
-  packages: 'external',
-  outExtension: { '.js': '.mjs' },
-  sourcemap: 'inline',
-  logLevel: 'silent',
-});
-
-const builtFiles = [];
-function collectBuilt(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) collectBuilt(full);
-    else if (entry.name.endsWith('.mjs')) builtFiles.push(full);
-  }
-}
-collectBuilt(outDir);
-builtFiles.sort();
-
-const TIMING_SENSITIVE_SUITES = new Set([
-  'perfBenchmark.test.mjs',
-  'securityFuzz.test.mjs',
-]);
-
-const parallelFiles = [];
-const isolatedFiles = [];
-for (const file of builtFiles) {
-  if (TIMING_SENSITIVE_SUITES.has(path.basename(file))) {
-    isolatedFiles.push(file);
-  } else {
-    parallelFiles.push(file);
-  }
-}
-
 let exitCode = 0;
 try {
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
+  try {
+    await build({
+      entryPoints,
+      outdir: outDir,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node22',
+      packages: 'external',
+      outExtension: { '.js': '.mjs' },
+      sourcemap: 'inline',
+      logLevel: 'silent',
+    });
+  } finally {
+    await stop();
+  }
+
+  const builtFiles = [];
+  function collectBuilt(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) collectBuilt(full);
+      else if (entry.name.endsWith('.mjs')) builtFiles.push(full);
+    }
+  }
+  collectBuilt(outDir);
+  builtFiles.sort();
+
+  const TIMING_SENSITIVE_SUITES = new Set([
+    'perfBenchmark.test.mjs',
+    'securityFuzz.test.mjs',
+  ]);
+
+  const parallelFiles = [];
+  const isolatedFiles = [];
+  for (const file of builtFiles) {
+    if (TIMING_SENSITIVE_SUITES.has(path.basename(file))) {
+      isolatedFiles.push(file);
+    } else {
+      parallelFiles.push(file);
+    }
+  }
+
   if (parallelFiles.length > 0) {
     const parallelRes = spawnSync(
       process.execPath,
