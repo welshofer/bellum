@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getFactionColors, getPowerShading } from '../src/utils/colors';
+import { getMapTheme, MapThemeId } from '../src/utils/mapThemes';
 import {
   buildSnapshotCartoucheMeta,
   buildSnapshotLegendItems,
   exportAnnotatedMapPng,
+  resolveSnapshotThemeStyle,
   traceRoundedRect,
 } from '../src/utils/exportSnapshot';
 import { parseDateToDay } from '../src/utils/time';
@@ -78,6 +80,7 @@ function runMockExport(opts: {
   width: number;
   height: number;
   chapterTitle: string;
+  mapTheme?: MapThemeId;
   nullBlob?: boolean;
   throwDrawImage?: boolean;
   omitRoundRect?: boolean;
@@ -90,7 +93,9 @@ function runMockExport(opts: {
   const origRevokeObjectURL = URL.revokeObjectURL;
 
   const roundRects: { x: number; y: number; w: number; h: number }[] = [];
-  const fillTexts: { text: string; x: number; y: number; maxWidth?: number }[] = [];
+  const fillTexts: { text: string; x: number; y: number; maxWidth?: number; font: string }[] = [];
+  const fillStyles: string[] = [];
+  const strokeStyles: string[] = [];
   let clipCount = 0;
   let arcToCount = 0;
   let downloadClicked = false;
@@ -107,7 +112,9 @@ function runMockExport(opts: {
     drawImage: () => {
       if (opts.throwDrawImage) throw new Error('SecurityError: tainted canvas');
     },
-    strokeRect: () => {},
+    strokeRect: () => {
+      strokeStyles.push(String(mockCtx.strokeStyle));
+    },
     save: () => {},
     restore: () => {},
     beginPath: () => {},
@@ -116,15 +123,19 @@ function runMockExport(opts: {
     arcTo: () => {
       arcToCount++;
     },
-    fill: () => {},
-    stroke: () => {},
+    fill: () => {
+      fillStyles.push(String(mockCtx.fillStyle));
+    },
+    stroke: () => {
+      strokeStyles.push(String(mockCtx.strokeStyle));
+    },
     fillRect: () => {},
     clip: () => {
       clipCount++;
     },
     measureText: (text: string) => ({ width: text.length * 10 }),
     fillText: (text: string, x: number, y: number, maxWidth?: number) => {
-      fillTexts.push({ text, x, y, maxWidth });
+      fillTexts.push({ text, x, y, maxWidth, font: String(mockCtx.font) });
     },
   };
   if (!opts.omitRoundRect) {
@@ -174,12 +185,15 @@ function runMockExport(opts: {
     chapterNumber: 2,
     ghostLabel: 'Peak Axis Empire (Nov 1942)',
     palette: 'colorblind',
+    mapTheme: opts.mapTheme,
     spotlightLabel: 'Western Allies',
   })
     .then((ok) => ({
       ok,
       roundRects,
       fillTexts,
+      fillStyles,
+      strokeStyles,
       clipCount,
       arcToCount,
       downloadClicked,
@@ -329,4 +343,63 @@ test('exportAnnotatedMapPng falls back to arcTo without roundRect, releases canv
   assert.match(snapSrc, /triggerBlobDownload\(blob, filename, 5_000\)/);
   const sidebarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'), 'utf8');
   assert.match(sidebarSrc, /buildEventsExportFilename\(/);
+});
+
+test('synchronizes PNG snapshot frame, cartouche, legend, and font scale with active MapTheme (Loop 293)', async () => {
+  const obs = resolveSnapshotThemeStyle();
+  const obsExplicit = resolveSnapshotThemeStyle('obsidian');
+  assert.deepEqual(obs, obsExplicit, 'Omitting mapTheme must default cleanly to Obsidian');
+  assert.equal(obs.labelFontScale, 1.0);
+  assert.equal(obs.strokeBoost, 1.0);
+
+  const parch = resolveSnapshotThemeStyle('parchment');
+  const parchSpec = getMapTheme('parchment');
+  assert.equal(parch.cartoucheFill, parchSpec.pillBg);
+  assert.equal(parch.cartoucheBorder, parchSpec.pillBorder);
+  assert.equal(parch.legendFill, parchSpec.pillBg);
+  assert.notEqual(parch.cartoucheFill, obs.cartoucheFill);
+
+  const proj = resolveSnapshotThemeStyle('projector');
+  const projSpec = getMapTheme('projector');
+  assert.equal(proj.cartoucheFill, projSpec.pillBg);
+  assert.equal(proj.cartoucheBorder, projSpec.pillBorder);
+  assert.equal(proj.labelFontScale, projSpec.labelFontScale);
+  assert.equal(proj.strokeBoost, projSpec.strokeBoost);
+  assert.ok(proj.labelFontScale > 1 && proj.strokeBoost > 1);
+
+  const parchExport = await runMockExport({
+    width: 1400,
+    height: 900,
+    chapterTitle: 'D-Day & Imphal-Kohima',
+    mapTheme: 'parchment',
+  });
+  assert.equal(parchExport.ok, true);
+  assert.equal(parchExport.fillStyles[0], parchSpec.pillBg);
+  assert.equal(parchExport.strokeStyles[0], parchSpec.pillBorder);
+
+  const projExport = await runMockExport({
+    width: 1400,
+    height: 900,
+    chapterTitle: 'D-Day & Imphal-Kohima',
+    mapTheme: 'projector',
+  });
+  const obsExport = await runMockExport({
+    width: 1400,
+    height: 900,
+    chapterTitle: 'D-Day & Imphal-Kohima',
+    mapTheme: 'obsidian',
+  });
+  assert.equal(projExport.ok, true);
+  assert.equal(projExport.fillStyles[0], projSpec.pillBg);
+  assert.ok(
+    projExport.roundRects[0].h > obsExport.roundRects[0].h,
+    'Projector cartouche box must scale vertically with labelFontScale so enlarged fonts never clip'
+  );
+  assert.ok(
+    projExport.roundRects[1].h > obsExport.roundRects[1].h,
+    'Projector legend strip must scale vertically with labelFontScale'
+  );
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /mapTheme:\s*captureTheme/);
 });

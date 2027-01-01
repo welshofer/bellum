@@ -1,5 +1,6 @@
 import { CartographicPalette, getFactionColors, getPowerShading } from './colors';
 import { triggerBlobDownload } from './exportData';
+import { MapThemeId, getMapTheme } from './mapThemes';
 import { formatDayISO, formatDayLong, getWarPhase } from './time';
 
 export interface SnapshotExportOptions {
@@ -9,7 +10,73 @@ export interface SnapshotExportOptions {
   chapterNumber: number;
   ghostLabel?: string | null;
   palette?: CartographicPalette;
+  mapTheme?: MapThemeId;
   spotlightLabel?: string | null;
+}
+
+export interface SnapshotThemeStyle {
+  frameBorder: string;
+  cartoucheFill: string;
+  cartoucheBorder: string;
+  legendFill: string;
+  legendBorder: string;
+  kickerColor: string;
+  dateColor: string;
+  chapterColor: string;
+  legendTextColor: string;
+  labelFontScale: number;
+  strokeBoost: number;
+}
+
+/**
+ * Resolves frame, cartouche, legend, typography, and stroke tokens for exported PNG slides
+ * synchronized to the active MapThemeId (War Room Obsidian, Archival Parchment, or Projector).
+ */
+export function resolveSnapshotThemeStyle(mapTheme?: MapThemeId): SnapshotThemeStyle {
+  const theme = getMapTheme(mapTheme);
+  if (theme.id === 'parchment') {
+    return {
+      frameBorder: theme.pillBorder,
+      cartoucheFill: theme.pillBg,
+      cartoucheBorder: theme.pillBorder,
+      legendFill: theme.pillBg,
+      legendBorder: theme.minimapCoast,
+      kickerColor: theme.minimapFrameStroke,
+      dateColor: theme.cityPrimary,
+      chapterColor: theme.citySecondary,
+      legendTextColor: theme.pillText,
+      labelFontScale: theme.labelFontScale,
+      strokeBoost: theme.strokeBoost,
+    };
+  }
+  if (theme.id === 'projector') {
+    return {
+      frameBorder: theme.pillBorder,
+      cartoucheFill: theme.pillBg,
+      cartoucheBorder: theme.pillBorder,
+      legendFill: theme.pillBg,
+      legendBorder: theme.pillBorder,
+      kickerColor: theme.minimapFrameStroke,
+      dateColor: theme.cityPrimary,
+      chapterColor: theme.citySecondary,
+      legendTextColor: theme.pillText,
+      labelFontScale: theme.labelFontScale,
+      strokeBoost: theme.strokeBoost,
+    };
+  }
+  return {
+    frameBorder: 'rgba(212, 168, 87, 0.52)',
+    cartoucheFill: 'rgba(10, 16, 24, 0.88)',
+    cartoucheBorder: 'rgba(212, 168, 87, 0.58)',
+    legendFill: 'rgba(10, 16, 24, 0.86)',
+    legendBorder: 'rgba(212, 168, 87, 0.35)',
+    kickerColor: '#d4a857',
+    dateColor: '#f7f2e7',
+    chapterColor: '#cfd8e3',
+    legendTextColor: '#ebe5d8',
+    labelFontScale: theme.labelFontScale,
+    strokeBoost: theme.strokeBoost,
+  };
 }
 
 export interface SnapshotLegendItem {
@@ -113,6 +180,7 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
     chapterNumber,
     ghostLabel,
     palette = 'classic',
+    mapTheme = 'obsidian',
     spotlightLabel,
   } = opts;
   const w = sourceCanvas.width;
@@ -135,12 +203,14 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
     return Promise.resolve(false);
   }
 
+  const themeStyle = resolveSnapshotThemeStyle(mapTheme);
   const scale = Math.max(1, w / 1400);
+  const fontScale = scale * themeStyle.labelFontScale;
   const pad = Math.round(22 * scale);
 
-  // Subtle brass cartographic border frame
-  ctx.strokeStyle = 'rgba(212, 168, 87, 0.52)';
-  ctx.lineWidth = Math.max(2, 2.2 * scale);
+  // Subtle theme-synced cartographic border frame
+  ctx.strokeStyle = themeStyle.frameBorder;
+  ctx.lineWidth = Math.max(2, 2.2 * scale) * themeStyle.strokeBoost;
   ctx.strokeRect(pad * 0.5, pad * 0.5, w - pad, h - pad);
 
   // Top-left War-Room Title Cartouche (dynamically measured width with clip + maxWidth)
@@ -153,10 +223,10 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
     spotlightLabel,
   });
   const padX = Math.round(16 * scale);
-  const kickerFont = `700 ${Math.round(11 * scale)}px "IBM Plex Mono", monospace`;
-  const dateFont = `700 ${Math.round(22 * scale)}px "Cinzel", Georgia, serif`;
-  const chapterFont = `500 ${Math.round(12 * scale)}px "Inter", sans-serif`;
-  const badgeFont = `600 ${Math.round(10.5 * scale)}px "IBM Plex Mono", monospace`;
+  const kickerFont = `700 ${Math.round(11 * fontScale)}px "IBM Plex Mono", monospace`;
+  const dateFont = `700 ${Math.round(22 * fontScale)}px "Cinzel", Georgia, serif`;
+  const chapterFont = `500 ${Math.round(12 * fontScale)}px "Inter", sans-serif`;
+  const badgeFont = `600 ${Math.round(10.5 * fontScale)}px "IBM Plex Mono", monospace`;
 
   ctx.save();
   ctx.font = kickerFont;
@@ -173,15 +243,15 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
 
   const desiredBoxW = Math.max(Math.round(470 * scale), Math.ceil(maxTextW + padX * 2));
   const boxW = Math.min(w - pad * 2, desiredBoxW);
-  const boxH = Math.round((92 + meta.badges.length * 20) * scale);
+  const boxH = Math.round((92 + meta.badges.length * 20) * fontScale);
   const maxTextDrawW = Math.max(1, boxW - padX * 2);
 
   ctx.save();
-  ctx.fillStyle = 'rgba(10, 16, 24, 0.88)';
+  ctx.fillStyle = themeStyle.cartoucheFill;
   traceRoundedRect(ctx, pad, pad, boxW, boxH, Math.round(12 * scale));
   ctx.fill();
-  ctx.strokeStyle = 'rgba(212, 168, 87, 0.58)';
-  ctx.lineWidth = Math.max(1.2, 1.4 * scale);
+  ctx.strokeStyle = themeStyle.cartoucheBorder;
+  ctx.lineWidth = Math.max(1.2, 1.4 * scale) * themeStyle.strokeBoost;
   ctx.stroke();
   ctx.clip();
 
@@ -190,33 +260,33 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
   ctx.textBaseline = 'top';
 
   ctx.font = kickerFont;
-  ctx.fillStyle = '#d4a857';
-  ctx.fillText(meta.kicker, tx, pad + Math.round(12 * scale), maxTextDrawW);
+  ctx.fillStyle = themeStyle.kickerColor;
+  ctx.fillText(meta.kicker, tx, pad + Math.round(12 * fontScale), maxTextDrawW);
 
   ctx.font = dateFont;
-  ctx.fillStyle = '#f7f2e7';
-  ctx.fillText(meta.dateLine, tx, pad + Math.round(29 * scale), maxTextDrawW);
+  ctx.fillStyle = themeStyle.dateColor;
+  ctx.fillText(meta.dateLine, tx, pad + Math.round(29 * fontScale), maxTextDrawW);
 
   ctx.font = chapterFont;
-  ctx.fillStyle = '#cfd8e3';
-  ctx.fillText(meta.chapterLine, tx, pad + Math.round(62 * scale), maxTextDrawW);
+  ctx.fillStyle = themeStyle.chapterColor;
+  ctx.fillText(meta.chapterLine, tx, pad + Math.round(62 * fontScale), maxTextDrawW);
 
   meta.badges.forEach((b, i) => {
     ctx.font = badgeFont;
     ctx.fillStyle = b.color;
-    ctx.fillText(b.text, tx, pad + Math.round((84 + i * 19) * scale), maxTextDrawW);
+    ctx.fillText(b.text, tx, pad + Math.round((84 + i * 19) * fontScale), maxTextDrawW);
   });
   ctx.restore();
 
-  // Bottom-left Compact Palette-Synced Faction Legend Strip (dynamically measured + clipped)
+  // Bottom-left Compact Palette- & Theme-Synced Faction Legend Strip (dynamically measured + clipped)
   const legendItems = buildSnapshotLegendItems(palette);
-  const legH = Math.round(32 * scale);
-  const swatchSize = Math.round(10 * scale);
-  const swatchGap = Math.round(14 * scale);
+  const legH = Math.round(32 * fontScale);
+  const swatchSize = Math.round(10 * fontScale);
+  const swatchGap = Math.round(14 * fontScale);
   const itemGap = Math.round(14 * scale);
   const legPadX = Math.round(12 * scale);
   ctx.save();
-  ctx.font = `600 ${Math.round(10.5 * scale)}px "Inter", sans-serif`;
+  ctx.font = `600 ${Math.round(10.5 * fontScale)}px "Inter", sans-serif`;
   const itemWidths = legendItems.map((item) => ctx.measureText(item.label).width);
   let measuredLegW = legPadX * 2;
   for (let i = 0; i < legendItems.length; i++) {
@@ -225,11 +295,11 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
   }
   const legW = Math.min(w - pad * 2, Math.ceil(measuredLegW));
   const legY = h - pad - legH;
-  ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
+  ctx.fillStyle = themeStyle.legendFill;
   traceRoundedRect(ctx, pad, legY, legW, legH, Math.round(8 * scale));
   ctx.fill();
-  ctx.strokeStyle = 'rgba(212, 168, 87, 0.35)';
-  ctx.lineWidth = Math.max(1, scale);
+  ctx.strokeStyle = themeStyle.legendBorder;
+  ctx.lineWidth = Math.max(1, scale) * themeStyle.strokeBoost;
   ctx.stroke();
   ctx.clip();
 
@@ -248,7 +318,7 @@ export function exportAnnotatedMapPng(opts: SnapshotExportOptions): Promise<bool
     ctx.fillStyle = item.color;
     ctx.fillRect(cx, cy - Math.round(effSwatchSize / 2), effSwatchSize, effSwatchSize);
     cx += effSwatchGap;
-    ctx.fillStyle = '#ebe5d8';
+    ctx.fillStyle = themeStyle.legendTextColor;
     const labelDrawW = Math.max(12, Math.floor(itemWidths[i] * fitRatio));
     ctx.fillText(item.label, cx, cy, labelDrawW);
     cx += labelDrawW + effItemGap;
