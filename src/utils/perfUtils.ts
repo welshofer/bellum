@@ -27,6 +27,9 @@ export interface StaticFrameKeyInput {
   annotationCount?: number;
   annotationsSignature?: string;
   winterPillTopPx?: number;
+  leftPanelVisible?: boolean;
+  rightPanelVisible?: boolean;
+  bottomClearancePx?: number;
 }
 
 /**
@@ -70,6 +73,9 @@ export function buildStaticFrameSignature(input: StaticFrameKeyInput): string {
     input.mapTheme || 'obsidian',
     `${input.annotationCount ?? 0}:${input.annotationsSignature ?? ''}`,
     input.winterPillTopPx ?? 64,
+    `${input.leftPanelVisible ? '1' : '0'}:${input.rightPanelVisible ? '1' : '0'}:${
+      Number.isFinite(input.bottomClearancePx) ? Math.round(input.bottomClearancePx!) : 126
+    }`,
   ].join('|');
 }
 
