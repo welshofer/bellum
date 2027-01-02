@@ -1,9 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { BATTLE_EVENTS } from '../src/data/operations';
 import {
+  DEFAULT_EVENTS_EXPORT_HEADING,
   UTF8_BOM,
   buildEventsExportFilename,
+  buildEventsExportHeading,
   downloadTextFile,
   escapeMarkdownCell,
   eventsToCsv,
@@ -243,5 +247,49 @@ describe('CSV and Markdown war-diary timeline exporter', () => {
       (globalThis as Record<string, unknown>).document = origDoc;
       (globalThis as Record<string, unknown>).window = origWin;
     }
+  });
+
+  it('builds contextual Markdown headings for active event filters and trims trailing hyphens on sliced filename slugs (Loop 301)', () => {
+    // Negative control: unfiltered options return the exact default heading
+    assert.equal(buildEventsExportHeading({}), DEFAULT_EVENTS_EXPORT_HEADING);
+    assert.equal(
+      buildEventsExportHeading({ theaterLabel: 'All', query: '   ', turningPointsOnly: false }),
+      DEFAULT_EVENTS_EXPORT_HEADING
+    );
+
+    // Filtered heading captures theater, Turning Points, and sanitized search query
+    const heading = buildEventsExportHeading({
+      theaterLabel: 'Pacific',
+      query: 'Midway\n<script>x</script>',
+      turningPointsOnly: true,
+    });
+    assert.ok(heading.includes('Pacific'));
+    assert.ok(heading.includes('Turning Points'));
+    assert.ok(heading.includes('Search: "Midway'));
+    assert.ok(!heading.includes('\n') && !heading.includes('<script>'));
+
+    const md = eventsToMarkdown(BATTLE_EVENTS.slice(0, 2), heading);
+    assert.equal(md.split('\n')[0], `# ${heading}`);
+
+    // Long query whose 28th slug char lands on a word-boundary hyphen must NOT leave '--'
+    const slug28Boundary = buildEventsExportFilename({
+      theater: 'europe',
+      query: 'operation overlord normandy beaches',
+      count: 6,
+      dateISO: '1944-06-06',
+      ext: 'csv',
+    });
+    assert.equal(
+      slug28Boundary,
+      'bellum-ww2-events-europe-operation-overlord-normandy-1944-06-06-6.csv'
+    );
+    assert.ok(!slug28Boundary.includes('--'), `Filename must not contain double hyphen: ${slug28Boundary}`);
+
+    const sidebarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClassroomSidebar.tsx'),
+      'utf8'
+    );
+    assert.match(sidebarSrc, /buildEventsExportHeading\(\{[\s\S]*?theaterLabel,[\s\S]*?query:\s*eventQuery,[\s\S]*?turningPointsOnly:\s*onlyMajorEvents/);
+    assert.match(sidebarSrc, /eventsToMarkdown\(list, heading\)/);
   });
 });

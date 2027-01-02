@@ -922,21 +922,36 @@ export const ClassroomSidebar: React.FC<ClassroomSidebarProps> = React.memo(({
                   disabled={filteredEvents.length === 0}
                   onClick={() => {
                     const list = filteredEvents.map((x) => x.b);
+                    const theaterLabel = EVENT_THEATER_FILTERS.find(
+                      (f) => f.id === eventTheater
+                    )?.label;
                     void import('../utils/exportData')
-                      .then(({ buildEventsExportFilename, downloadTextFile, eventsToMarkdown }) => {
-                        downloadTextFile(
-                          eventsToMarkdown(list),
-                          buildEventsExportFilename({
-                            theater: eventTheater,
+                      .then(
+                        ({
+                          buildEventsExportFilename,
+                          buildEventsExportHeading,
+                          downloadTextFile,
+                          eventsToMarkdown,
+                        }) => {
+                          const heading = buildEventsExportHeading({
+                            theaterLabel,
                             query: eventQuery,
-                            count: list.length,
-                            dateISO: activeChapter.startDate,
-                            ext: 'md',
-                          }),
-                          'text/markdown;charset=utf-8'
-                        );
-                        flashExportNotice(`Exported ${list.length} events (Markdown)`);
-                      })
+                            turningPointsOnly: onlyMajorEvents,
+                          });
+                          downloadTextFile(
+                            eventsToMarkdown(list, heading),
+                            buildEventsExportFilename({
+                              theater: eventTheater,
+                              query: eventQuery,
+                              count: list.length,
+                              dateISO: activeChapter.startDate,
+                              ext: 'md',
+                            }),
+                            'text/markdown;charset=utf-8'
+                          );
+                          flashExportNotice(`Exported ${list.length} events (Markdown)`);
+                        }
+                      )
                       .catch(() => {
                         flashExportNotice('Markdown export failed — try again', true);
                       });

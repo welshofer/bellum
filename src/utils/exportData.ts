@@ -68,9 +68,41 @@ export function eventsToCsv(events: BattleEvent[]): string {
   return [header.join(','), ...rows].join('\n');
 }
 
+export const DEFAULT_EVENTS_EXPORT_HEADING =
+  'BELLUM — WWII Chronological Event Export (1931–1946)';
+
+/**
+ * Builds a contextual Markdown heading reflecting active theater, Turning Points,
+ * and search filters, returning DEFAULT_EVENTS_EXPORT_HEADING when unfiltered.
+ */
+export function buildEventsExportHeading(opts: {
+  theaterLabel?: string;
+  query?: string;
+  turningPointsOnly?: boolean;
+}): string {
+  const parts: string[] = [];
+  const theater = (opts.theaterLabel || '').trim();
+  if (theater && theater.toLowerCase() !== 'all') {
+    parts.push(theater);
+  }
+  if (opts.turningPointsOnly) {
+    parts.push('Turning Points');
+  }
+  const query = (opts.query || '').trim();
+  if (query) {
+    const clipped = query.length > 48 ? `${query.slice(0, 47)}…` : query;
+    parts.push(`Search: "${clipped}"`);
+  }
+  if (parts.length === 0) return DEFAULT_EVENTS_EXPORT_HEADING;
+  return (
+    sanitizeMarkdownHeading(`BELLUM — WWII Events (${parts.join(' · ')})`) ||
+    DEFAULT_EVENTS_EXPORT_HEADING
+  );
+}
+
 export function eventsToMarkdown(
   events: BattleEvent[],
-  heading = 'BELLUM — WWII Chronological Event Export (1931–1946)'
+  heading = DEFAULT_EVENTS_EXPORT_HEADING
 ): string {
   const safeHeading = sanitizeMarkdownHeading(heading) || 'BELLUM Export';
   const lines: string[] = [
@@ -122,7 +154,8 @@ export function buildEventsExportFilename(opts: {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 28);
+    .slice(0, 28)
+    .replace(/-+$/, '');
   const safeDate =
     opts.dateISO && /^\d{4}-\d{2}-\d{2}$/.test(opts.dateISO) ? opts.dateISO : '';
   const safeCount = Number.isFinite(opts.count) && opts.count >= 0 ? Math.floor(opts.count) : 0;
