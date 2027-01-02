@@ -34,6 +34,7 @@ import { resolveMenuFocusIndex } from '../src/components/TopBar';
 import { AIR_OPERATIONS, BATTLE_EVENTS, CLASSROOM_CHAPTERS, NAVAL_ROUTES } from '../src/data/operations';
 import { WWII_GLOSSARY } from '../src/data/primarySources';
 import { PACIFIC_ISLAND_NODES } from '../src/data/pacificIslands';
+import { getTelemetryPaletteColors } from '../src/utils/colors';
 import { TACTICAL_LANDMARKS } from '../src/data/terrainAndTactical';
 import { MILITARY_UNITS } from '../src/data/units';
 import { parseDateToDay } from '../src/utils/time';
@@ -787,5 +788,28 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     assert.match(tourSrc, /nextBtnRef\.current\?\.focus\(\)/);
     assert.match(tourSrc, /flex flex-wrap items-center justify-between gap-2 pt-1/);
     assert.match(tourSrc, /flex items-center gap-1\.5 shrink-0 ml-auto/);
+  });
+
+  it('adds explicit aria-label to SearchModal combobox and colorblind (dashed) suffix parity to TelemetryBar Axis Powers (Loop 304)', () => {
+    // Telemetry palette check: axisAirDash is set in colorblind mode and omitted in classic mode
+    assert.ok(Boolean(getTelemetryPaletteColors('colorblind').axisAirDash));
+    assert.equal(Boolean(getTelemetryPaletteColors('classic').axisAirDash), false);
+
+    const searchSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/SearchModal.tsx'),
+      'utf8'
+    );
+    const comboboxMatch = searchSrc.match(/<input[\s\S]*?role="combobox"[\s\S]*?\/>/);
+    assert.ok(comboboxMatch, 'Expected <input role="combobox"> in SearchModal.tsx');
+    assert.match(comboboxMatch[0], /aria-label="Search battles, units, commanders, nations, forts, or jump to a WWII date"/);
+
+    const telemetrySrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TelemetryBar.tsx'),
+      'utf8'
+    );
+    assert.match(
+      telemetrySrc,
+      /Axis Powers\{pal\.axisAirDash \? ' \(dashed\)' : ''\}/
+    );
   });
 });
