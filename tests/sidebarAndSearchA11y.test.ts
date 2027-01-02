@@ -25,6 +25,7 @@ import {
   resolveCopyCitationFeedback,
 } from '../src/components/InspectorPanel';
 import { stepMinimapKeyboardPan } from '../src/components/TacticalMinimap';
+import { shouldRestoreTourFocus } from '../src/components/QuickStartTour';
 import { WORLD_H, WORLD_W, projectGlobal } from '../src/map/projection';
 import { COUNTRIES } from '../src/data/countries';
 import { FORTIFICATIONS } from '../src/data/fortifications';
@@ -754,5 +755,37 @@ describe('TopBar WAI-ARIA Menu & HUD accessible names (USE-9)', () => {
     // Narrow 320–375px phone fit: BELLUM wordmark hides below 400px while keeping compact control gaps
     assert.match(topBarSrc, /leading-none hidden min-\[400px\]:block/);
     assert.match(topBarSrc, /flex items-center gap-1 sm:gap-1\.5 shrink-0/);
+  });
+
+  it('transfers focus on TacticalMinimap user toggles, restores QuickStartTour focus safely, and wraps tour CTAs (Loop 303)', () => {
+    const connectedBtn = { isConnected: true, focus: () => {} };
+    const detachedBtn = { isConnected: false, focus: () => {} };
+    assert.equal(shouldRestoreTourFocus(connectedBtn, false), true);
+    // Negative controls: foreground modal, detached node, or null skip focus restore cleanly
+    assert.equal(shouldRestoreTourFocus(connectedBtn, true), false);
+    assert.equal(shouldRestoreTourFocus(detachedBtn, false), false);
+    assert.equal(shouldRestoreTourFocus(null, false), false);
+
+    const miniSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TacticalMinimap.tsx'),
+      'utf8'
+    );
+    assert.match(miniSrc, /const userToggledRef = useRef\(false\);/);
+    assert.match(miniSrc, /if \(!userToggledRef\.current\) return;/);
+    assert.match(miniSrc, /minimizeBtnRef\.current\?\.focus\(\)/);
+    assert.match(miniSrc, /expandBtnRef\.current\?\.focus\(\)/);
+    assert.match(miniSrc, /userToggledRef\.current = true;\s*setExpanded\(false\);/);
+    assert.match(miniSrc, /userToggledRef\.current = true;\s*setExpanded\(true\);/);
+
+    const tourSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/QuickStartTour.tsx'),
+      'utf8'
+    );
+    assert.match(tourSrc, /previouslyFocusedRef\.current = document\.activeElement;/);
+    assert.match(tourSrc, /shouldRestoreTourFocus\(prev, hasModal\)/);
+    assert.match(tourSrc, /if \(step === 1\) focusNextOnStep0Ref\.current = true;/);
+    assert.match(tourSrc, /nextBtnRef\.current\?\.focus\(\)/);
+    assert.match(tourSrc, /flex flex-wrap items-center justify-between gap-2 pt-1/);
+    assert.match(tourSrc, /flex items-center gap-1\.5 shrink-0 ml-auto/);
   });
 });

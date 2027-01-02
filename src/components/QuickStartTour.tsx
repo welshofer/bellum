@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   ChevronLeft,
@@ -10,6 +10,17 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+
+/**
+ * Determines whether QuickStartTour should restore focus to a previously focused trigger
+ * on dismiss/unmount, skipping restoration when disconnected or when a foreground modal is open.
+ */
+export function shouldRestoreTourFocus(
+  prev: { isConnected?: boolean; focus?: unknown } | null | undefined,
+  hasForegroundModal: boolean
+): boolean {
+  return Boolean(prev && prev.isConnected && typeof prev.focus === 'function' && !hasForegroundModal);
+}
 
 interface QuickStartTourProps {
   isOpen: boolean;
@@ -30,14 +41,60 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
 }) => {
   const [step, setStep] = useState(0);
   const dialogRef = useRef<HTMLElement>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const focusNextOnStep0Ref = useRef(false);
+
+  const restoreOriginatingFocus = useCallback(() => {
+    const prev = previouslyFocusedRef.current;
+    previouslyFocusedRef.current = null;
+    if (!prev) return;
+    window.requestAnimationFrame(() => {
+      const hasModal =
+        typeof document !== 'undefined' && Boolean(document.querySelector('[aria-modal="true"]'));
+      if (shouldRestoreTourFocus(prev, hasModal)) {
+        prev.focus();
+      }
+    });
+  }, []);
+
+  const handleDismiss = useCallback(() => {
+    restoreOriginatingFocus();
+    onDismiss();
+  }, [onDismiss, restoreOriginatingFocus]);
 
   useEffect(() => {
     if (!isOpen) return;
+    if (
+      !previouslyFocusedRef.current &&
+      typeof document !== 'undefined' &&
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body &&
+      !dialogRef.current?.contains(document.activeElement)
+    ) {
+      previouslyFocusedRef.current = document.activeElement;
+    }
     const rafId = window.requestAnimationFrame(() => {
       dialogRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(rafId);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (step === 0 && focusNextOnStep0Ref.current) {
+      focusNextOnStep0Ref.current = false;
+      const rafId = window.requestAnimationFrame(() => {
+        nextBtnRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+  }, [step]);
+
+  useEffect(() => {
+    return () => {
+      restoreOriginatingFocus();
+    };
+  }, [restoreOriginatingFocus]);
 
   if (!isOpen) return null;
 
@@ -99,7 +156,7 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
           </span>
         </div>
         <button
-          onClick={onDismiss}
+          onClick={handleDismiss}
           aria-label="Dismiss Quick-Start Tour"
           className="p-1 text-[#8f9cab] hover:text-white transition cursor-pointer"
         >
@@ -118,7 +175,7 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
           {active.body}
         </p>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             onClick={active.onAction}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d4a857]/50 bg-[#d4a857]/16 text-[#fae0a2] hover:bg-[#d4a857]/26 text-[11px] font-semibold transition cursor-pointer"
@@ -127,10 +184,13 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
             {active.ctaLabel}
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
             {step > 0 && (
               <button
-                onClick={() => setStep((s) => s - 1)}
+                onClick={() => {
+                  if (step === 1) focusNextOnStep0Ref.current = true;
+                  setStep((s) => Math.max(0, s - 1));
+                }}
                 aria-label="Previous tour step"
                 className="p-1.5 rounded-lg border border-white/10 text-[#9aa6b5] hover:text-white transition cursor-pointer"
               >
@@ -139,6 +199,7 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
             )}
             {step < steps.length - 1 ? (
               <button
+                ref={nextBtnRef}
                 onClick={() => setStep((s) => s + 1)}
                 className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#d4a857] text-[#0c1118] text-[11px] font-bold hover:brightness-110 transition cursor-pointer"
               >
@@ -146,7 +207,7 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
               </button>
             ) : (
               <button
-                onClick={onDismiss}
+                onClick={handleDismiss}
                 className="px-3 py-1.5 rounded-lg bg-[#d4a857] text-[#0c1118] text-[11px] font-bold hover:brightness-110 transition cursor-pointer"
               >
                 Start Exploring
@@ -175,7 +236,7 @@ export const QuickStartTour: React.FC<QuickStartTourProps> = ({
             ))}
           </div>
           <button
-            onClick={onDismiss}
+            onClick={handleDismiss}
             className="font-mono-tech text-[9.5px] text-[#8d9aa9] hover:text-[#f5cc74] cursor-pointer"
           >
             Skip Tour

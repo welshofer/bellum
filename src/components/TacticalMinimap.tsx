@@ -124,6 +124,22 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
   const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const triggerRedrawRef = useRef<(() => void) | null>(null);
+  const minimizeBtnRef = useRef<HTMLButtonElement>(null);
+  const expandBtnRef = useRef<HTMLButtonElement>(null);
+  const userToggledRef = useRef(false);
+
+  useEffect(() => {
+    if (!userToggledRef.current) return;
+    userToggledRef.current = false;
+    const rafId = window.requestAnimationFrame(() => {
+      if (expanded) {
+        minimizeBtnRef.current?.focus();
+      } else {
+        expandBtnRef.current?.focus();
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [expanded]);
 
   // Bake miniature land silhouette when atlas or map theme changes (and release VRAM on cleanup)
   useEffect(() => {
@@ -367,7 +383,12 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
               <Globe2 className="w-3 h-3" /> Overview
             </span>
             <button
-              onClick={() => setExpanded(false)}
+              ref={minimizeBtnRef}
+              type="button"
+              onClick={() => {
+                userToggledRef.current = true;
+                setExpanded(false);
+              }}
               aria-expanded={true}
               aria-label="Minimize Tactical Overview Map"
               title="Minimize Tactical Overview Map"
@@ -423,7 +444,12 @@ export const TacticalMinimap: React.FC<TacticalMinimapProps> = React.memo(({
         </div>
       ) : (
         <button
-          onClick={() => setExpanded(true)}
+          ref={expandBtnRef}
+          type="button"
+          onClick={() => {
+            userToggledRef.current = true;
+            setExpanded(true);
+          }}
           aria-expanded={false}
           aria-label="Expand Tactical Overview Map"
           title="Show Tactical Minimap"
