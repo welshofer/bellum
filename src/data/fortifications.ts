@@ -260,7 +260,7 @@ export const FORTIFICATIONS: FortificationLine[] = [
     endDate: '1942-04-29',
     coordinates: [
       [97.75, 22.95], // Lashio (Burma railhead)
-      [98.60, 24.00], // Wanting (China border)
+      [98.07, 24.08], // Wanding / Wanting (China border)
       [100.22, 25.60], // Dali / Mekong Gorge
       [102.71, 25.04], // Kunming, China
     ],
@@ -282,7 +282,7 @@ export const FORTIFICATIONS: FortificationLine[] = [
     coordinates: [
       [95.70, 27.30], // Ledo, Assam (India)
       [97.40, 25.38], // Myitkyina (Northern Burma)
-      [98.60, 24.00], // Wanting (China border)
+      [98.07, 24.08], // Wanding / Wanting (China border)
       [102.71, 25.04], // Kunming, China
     ],
     description:

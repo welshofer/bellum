@@ -1545,4 +1545,62 @@ describe('historical dataset integrity', () => {
     assert.match(yalta.summary, /within 2–3 months/);
     assert.doesNotMatch(yalta.summary, /90 days/);
   });
+
+  it('aligns Burma/Ledo Wanding junction, encloses Alps & Himalayas peaks, places Greenland label on land, and fixes chapter header count (Loop 310)', () => {
+    // Burma & Ledo roads share Wanding (Wanting) border junction [98.07, 24.08]
+    const burmaRoad = FORTIFICATIONS.find((f) => f.id === 'burma-ledo-road')!;
+    const ledoRoad = FORTIFICATIONS.find((f) => f.id === 'ledo-stilwell-road')!;
+    assert.ok(burmaRoad && ledoRoad);
+    assert.deepEqual(burmaRoad.coordinates[1], [98.07, 24.08]);
+    assert.deepEqual(ledoRoad.coordinates[2], [98.07, 24.08]);
+    const new1st = MILITARY_UNITS.find((u) => u.id === 'chn-new-1-army-burma')!;
+    const wantingWp = new1st.waypoints.find((w) => w.date === '1945-01-27')!;
+    assert.ok(Math.hypot(wantingWp.lon - 98.07, wantingWp.lat - 24.08) < 0.05);
+
+    // Ray-casting pointInRing check for Alps & Himalayas peak containment
+    const pointInRing = (pt: [number, number], ring: [number, number][]) => {
+      const [x, y] = pt;
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    };
+    for (const id of ['relief-alps', 'relief-himalayas']) {
+      const rf = RELIEF_FEATURES.find((r) => r.id === id)!;
+      assert.ok(rf && rf.peaks && rf.peaks.length >= 5, `Expected peaks on ${id}`);
+      assert.deepEqual(rf.polygon[0], rf.polygon[rf.polygon.length - 1], `${id} ring must stay closed`);
+      for (const peak of rf.peaks) {
+        assert.equal(pointInRing(peak, rf.polygon), true, `${id} peak [${peak}] must lie strictly inside parent polygon`);
+      }
+    }
+
+    // Greenland labelCoords evaluates as land in world-atlas/land-50m.json (and Greenland feature in countries-50m.json)
+    const landTopo = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'node_modules/world-atlas/land-50m.json'), 'utf8')
+    ) as Topology<{ land: GeometryCollection }>;
+    const landGeo = topoFeature(landTopo, landTopo.objects.land);
+    const countriesTopo = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'node_modules/world-atlas/countries-50m.json'), 'utf8')
+    ) as Topology<{ countries: GeometryCollection }>;
+    const countriesGeo = topoFeature(countriesTopo, countriesTopo.objects.countries);
+    const grlFeature = countriesGeo.features.find((f) => String(f.id) === '304')!;
+    const grl = getCountryById('304')!;
+    assert.deepEqual(grl.labelCoords, [-42.0, 71.0]);
+    assert.equal(geoContains(landGeo, grl.labelCoords), true, 'Greenland labelCoords [-42.0, 71.0] must lie on land');
+    assert.equal(geoContains(grlFeature, grl.labelCoords), true, 'Greenland labelCoords must lie inside Greenland polygon');
+    // Negative control: previous ocean coordinate [-38.0, 66.0] is NOT land
+    assert.equal(geoContains(landGeo, [-38.0, 66.0]), false, 'Previous Greenland labelCoords [-38.0, 66.0] must evaluate as ocean');
+
+    // Chapter header count comment in src/data/globalOperations.ts matches exported chapter count (14)
+    const globalOpsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/data/globalOperations.ts'), 'utf8');
+    assert.ok(
+      globalOpsSrc.includes(`// ${CLASSROOM_CHAPTERS.length} Chronological Global Classroom Story Chapters`),
+      `Expected chapter header comment matching ${CLASSROOM_CHAPTERS.length} chapters`
+    );
+    assert.doesNotMatch(globalOpsSrc, /18 Chronological Global Classroom Story Chapters/);
+  });
 });

@@ -1316,7 +1316,7 @@ export const GLOBAL_CAMERA_VIEWS: CameraView[] = [
   { id: 'postwar-world', name: 'Divided Germany, Korea & Post-War', shortName: 'Post-War 45–46', center: [14.0, 50.5], zoom: 4.5 },
 ];
 
-// 18 Chronological Global Classroom Story Chapters (Sept 1931 – Dec 1946)
+// 14 Chronological Global Classroom Story Chapters (Sept 1931 – Dec 1946)
 export const GLOBAL_CLASSROOM_CHAPTERS: ClassroomChapter[] = [
   {
     id: 'ch-01-manchuria',
