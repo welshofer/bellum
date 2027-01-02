@@ -1382,4 +1382,84 @@ describe('historical dataset integrity', () => {
     assert.equal(army14.waypoints[1].date, '1941-12-22');
     assert.match(army14.waypoints[1].note || '', /Lingayen Gulf/i);
   });
+
+  it('routes Atlantic and European naval units strictly through open water (linear & Catmull-Rom spline) against land-50m (Loop 307)', () => {
+    const landTopo = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'node_modules/world-atlas/land-50m.json'), 'utf8')
+    ) as Topology<{ land: GeometryCollection }>;
+    const landGeo = topoFeature(landTopo, landTopo.objects.land);
+    type PolyEntry = { minLon: number; maxLon: number; minLat: number; maxLat: number; feature: { type: 'Polygon'; coordinates: number[][][] } };
+    const polys: PolyEntry[] = [];
+    const addPoly = (coords: number[][][]) => {
+      let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      for (const ring of coords) {
+        for (const [x, y] of ring) {
+          if (x < minLon) minLon = x;
+          if (x > maxLon) maxLon = x;
+          if (y < minLat) minLat = y;
+          if (y > maxLat) maxLat = y;
+        }
+      }
+      polys.push({ minLon, maxLon, minLat, maxLat, feature: { type: 'Polygon', coordinates: coords } });
+    };
+    for (const f of landGeo.features) {
+      if (f.geometry.type === 'Polygon') addPoly(f.geometry.coordinates);
+      else if (f.geometry.type === 'MultiPolygon') {
+        for (const coords of f.geometry.coordinates) addPoly(coords);
+      }
+    }
+    const isLand = (lon: number, lat: number) => {
+      const normLon = ((((lon + 180) % 360) + 360) % 360) - 180;
+      for (const p of polys) {
+        if (lat < p.minLat || lat > p.maxLat) continue;
+        if (p.maxLon - p.minLon <= 180 && (normLon < p.minLon || normLon > p.maxLon)) continue;
+        if (geoContains(p.feature, [normLon, lat])) return true;
+      }
+      return false;
+    };
+    const assertUnitAllWater = (unitId: string) => {
+      const unit = MILITARY_UNITS.find((u) => u.id === unitId);
+      assert.ok(unit, `Missing unit ${unitId}`);
+      const pts: [number, number][] = unit.waypoints.map((w) => [w.lon, w.lat]);
+      for (let i = 0; i < pts.length; i++) {
+        assert.equal(isLand(pts[i][0], pts[i][1]), false, `${unitId} wp[${i}] (${pts[i]}) lies on land`);
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        for (let s = 1; s < 120; s++) {
+          const f = s / 120;
+          const lon = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
+          const lat = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+          assert.equal(
+            isLand(lon, lat),
+            false,
+            `${unitId} linear seg[${i}->${i + 1}]@${f.toFixed(3)} (${lon.toFixed(2)}, ${lat.toFixed(2)}) crosses land`
+          );
+        }
+      }
+      for (let i = 0; i < unit.waypoints.length - 1; i++) {
+        const d0 = parseDateToDay(unit.waypoints[i].date);
+        const d1 = parseDateToDay(unit.waypoints[i + 1].date);
+        for (let s = 0; s <= 60; s++) {
+          const day = d0 + ((d1 - d0) * s) / 60;
+          const sample = sampleUnitAtDay(unit, day);
+          assert.ok(sample, `${unitId} sampleUnitAtDay returned null at seg[${i}] step ${s}`);
+          assert.equal(
+            isLand(sample.lon, sample.lat),
+            false,
+            `${unitId} spline seg[${i}->${i + 1}]@${(s / 60).toFixed(2)} (${sample.lon.toFixed(2)}, ${sample.lat.toFixed(2)}) crosses land`
+          );
+        }
+      }
+    };
+
+    // Negative controls: old central Iceland [-19.0, 65.5], Norway, and Iberia evaluate as land
+    assert.equal(isLand(-19.0, 65.5), true, 'Central Iceland [-19.0, 65.5] must evaluate as land');
+    assert.equal(isLand(13.5, 65.5), true, 'Inland Norway [13.5, 65.5] must evaluate as land');
+    assert.equal(isLand(-6.5, 39.5), true, 'Inland Iberia [-6.5, 39.5] must evaluate as land');
+
+    assertUnitAllWater('ger-tirpitz');
+    assertUnitAllWater('ger-scharnhorst');
+    assertUnitAllWater('allied-arctic-convoy');
+    assertUnitAllWater('uk-force-h-med');
+  });
 });
