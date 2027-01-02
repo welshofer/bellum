@@ -486,4 +486,64 @@ describe('URL state parsing & serialization', () => {
     assert.match(appSrc, /key === 'map_annotations_v1'/);
     assert.match(appSrc, /syncSoundFromStorage\(\)/);
   });
+
+  it('skips preset cam= and preserves live lon/lat/z viewport when sharing a Track Camera link (Loop 300)', () => {
+    const unitId = MILITARY_UNITS[0].id;
+    const trackedUrl = buildAtlasShareUrl('https://bellum.example/?cam=west-uk', {
+      day: parseDateToDay('1942-06-04'),
+      activeCameraId: 'west-uk',
+      viewport: { center: [179.45, 28.21], zoom: 4.25 },
+      showAxisPeak: false,
+      showTelemetry: false,
+      trackedUnitId: unitId,
+    });
+    const parsedTracked = new URL(trackedUrl);
+    assert.equal(parsedTracked.searchParams.get('cam'), null, 'Tracked unit share URL must omit stale preset cam=');
+    assert.equal(parsedTracked.searchParams.get('track'), unitId);
+    assert.equal(parsedTracked.searchParams.get('lon'), '179.45');
+    assert.equal(parsedTracked.searchParams.get('lat'), '28.21');
+    assert.equal(parsedTracked.searchParams.get('z'), '4.25');
+
+    const roundTrip = parseAtlasUrlParams(parsedTracked.search);
+    assert.equal(roundTrip.cam, null);
+    assert.equal(roundTrip.trackUnitId, unitId);
+    assert.deepEqual(roundTrip.viewport, { center: [179.45, 28.21], zoom: 4.25 });
+
+    // Negative controls: no trackedUnitId (or unknown unit ID) retains concise preset cam=
+    const presetUrl = buildAtlasShareUrl('https://bellum.example/', {
+      day: parseDateToDay('1942-06-04'),
+      activeCameraId: 'west-uk',
+      viewport: { center: [179.45, 28.21], zoom: 4.25 },
+      showAxisPeak: false,
+      showTelemetry: false,
+      trackedUnitId: null,
+    });
+    const parsedPreset = new URL(presetUrl);
+    assert.equal(parsedPreset.searchParams.get('cam'), 'west-uk');
+    assert.equal(parsedPreset.searchParams.get('lon'), null);
+
+    const invalidTrackUrl = buildAtlasShareUrl('https://bellum.example/', {
+      day: parseDateToDay('1942-06-04'),
+      activeCameraId: 'west-uk',
+      viewport: { center: [179.45, 28.21], zoom: 4.25 },
+      showAxisPeak: false,
+      showTelemetry: false,
+      trackedUnitId: 'nonexistent-unit-id',
+    });
+    assert.equal(new URL(invalidTrackUrl).searchParams.get('cam'), 'west-uk');
+    assert.equal(new URL(invalidTrackUrl).searchParams.get('track'), null);
+
+    // Tracked unit without valid viewport omits cam= and leaves lon/lat/z unset cleanly
+    const noVpUrl = buildAtlasShareUrl('https://bellum.example/?cam=west-uk&lon=1&lat=2&z=3', {
+      day: parseDateToDay('1942-06-04'),
+      activeCameraId: 'west-uk',
+      showAxisPeak: false,
+      showTelemetry: false,
+      trackedUnitId: unitId,
+    });
+    const parsedNoVp = new URL(noVpUrl);
+    assert.equal(parsedNoVp.searchParams.get('cam'), null);
+    assert.equal(parsedNoVp.searchParams.get('lon'), null);
+    assert.equal(parsedNoVp.searchParams.get('track'), unitId);
+  });
 });
