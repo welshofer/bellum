@@ -1514,4 +1514,35 @@ describe('historical dataset integrity', () => {
     assert.equal(bataanPk.startDate, '1942-01-07');
     assert.equal(bataanPk.endDate, '1942-05-06');
   });
+
+  it('fixes Belgium May 1940 occupier, Weimar/Japan/North Korea leader succession, and Yalta 2-3 month wording (Loop 309)', () => {
+    const bel = getCountryById('056')!;
+    const belDefense = getCountryPhaseAtDay(bel, parseDateToDay('1940-05-15'));
+    assert.equal(belDefense.alignment, 'allied');
+    assert.equal(belDefense.occupier, null, 'Belgium must not be marked German-occupied before May 28 surrender');
+    // Negative control: Belgium becomes German-occupied on May 28, 1940
+    const belOccupied = getCountryPhaseAtDay(bel, parseDateToDay('1940-05-28'));
+    assert.equal(belOccupied.alignment, 'axis');
+    assert.equal(belOccupied.occupier, 'germany');
+
+    const deu = getCountryById('276')!;
+    const weimar = getCountryPhaseAtDay(deu, parseDateToDay('1932-08-01'));
+    assert.match(weimar.leader, /Hindenburg/);
+    assert.match(weimar.leader, /Brüning.*Papen.*Schleicher/);
+
+    const jpn = getCountryById('392')!;
+    const jpnWar = getCountryPhaseAtDay(jpn, parseDateToDay('1945-05-01'));
+    assert.match(jpnWar.leader, /Hirohito/);
+    assert.match(jpnWar.leader, /Tojo.*Koiso.*Suzuki/);
+
+    const prk = getCountryById('408')!;
+    const prkPost = getCountryPhaseAtDay(prk, parseDateToDay('1945-10-01'));
+    assert.match(prkPost.leader, /Chistiakov/);
+    assert.match(prkPost.leader, /Kim Il-sung \(from 1946\)/);
+
+    const yalta = BATTLE_EVENTS.find((e) => e.id === 'ev-yalta-1945')!;
+    assert.ok(yalta);
+    assert.match(yalta.summary, /within 2–3 months/);
+    assert.doesNotMatch(yalta.summary, /90 days/);
+  });
 });
