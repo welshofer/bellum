@@ -681,7 +681,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
       'To dissolve the Red Army immediately upon capturing Berlin',
       'To cede Siberia to the United States after V-E Day',
       'To sign a permanent alliance with Imperial Japan',
-      'To enter the war against Japan within 90 days of Germany’s defeat in exchange for territorial concessions in East Asia',
+      'To enter the war against Japan within two to three months of Germany’s defeat in exchange for territorial concessions in East Asia',
     ],
     correctIndex: 3,
     explanation: 'Stalin kept his Yalta timetable to the day—launching 1.5 million troops into Japanese-held Manchuria on August 9, 1945, exactly three months after V-E Day.',

@@ -1035,7 +1035,7 @@ export const GLOBAL_BATTLE_EVENTS: BattleEvent[] = [
     importance: 3,
     theater: 'Post-War',
     commanders: 'Franklin D. Roosevelt, Winston Churchill & Joseph Stalin',
-    summary: 'As Allied armies close in on Germany, the Big Three meet in Crimea to design four German occupation zones, establish the United Nations, and secure Stalin’s secret pledge to attack Japan within 90 days of V-E Day—while arguing bitterly over free elections in Poland.',
+    summary: 'As Allied armies close in on Germany, the Big Three meet in Crimea to design four German occupation zones, establish the United Nations, and secure Stalin’s secret pledge to attack Japan within 2–3 months of V-E Day—while arguing bitterly over free elections in Poland.',
     whyItMatters: 'Set the geopolitical terms for the end of WWII and planted the first major diplomatic fault lines of the Cold War.',
   },
   {

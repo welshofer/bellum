@@ -430,4 +430,18 @@ describe('classroom WWII strategy quiz dataset', () => {
     assert.match(hdrBlock, /flex items-center gap-1\.5 shrink-0 ml-auto/);
     assert.match(hdrBlock, /aria-label="Close Quiz Mode"[\s\S]*?shrink-0/);
   });
+
+  it('uses historically exact two-to-three-month Yalta Soviet entry phrasing while keeping [11,11,11,11] balance (Loop 309)', () => {
+    const q40 = QUIZ_QUESTIONS.find((q) => q.id === 'q-40-yalta-conference')!;
+    assert.ok(q40);
+    assert.equal(q40.correctIndex, 3);
+    assert.match(q40.options[q40.correctIndex], /within two to three months/);
+    assert.doesNotMatch(q40.options[q40.correctIndex], /90 days/);
+    assert.equal(new Set(q40.options).size, 4);
+
+    // Negative control: exact [11, 11, 11, 11] A/B/C/D answer balance remains untouched
+    const counts = [0, 0, 0, 0];
+    for (const q of QUIZ_QUESTIONS) counts[q.correctIndex] += 1;
+    assert.deepEqual(counts, [11, 11, 11, 11]);
+  });
 });

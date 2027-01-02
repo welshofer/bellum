@@ -129,7 +129,7 @@ export const GLOBAL_COUNTRIES: CountryProfile[] = [
         occupier: null,
         officialName: 'Empire of Japan (Pacific War)',
         statusLabel: 'Axis Power at Total War (Pearl Harbor -> Surrender)',
-        leader: 'Emperor Hirohito / Gen. Hideki Tojo (to July 1944)',
+        leader: 'Emperor Hirohito / PMs Hideki Tojo -> Kuniaki Koiso -> Kantarō Suzuki',
         summary: 'Strikes Pearl Harbor, Malaya, Singapore, Hong Kong, the Philippines, Dutch East Indies, and Burma in a dazzling 6-month blitz—before carrier defeat at Midway (June 1942), U.S. island hopping, submarine blockade, B-29 firebombing, Hiroshima/Nagasaki, and the Soviet Manchuria invasion force surrender on Sept 2, 1945!',
         keyFact: 'U.S. submarines alone sank over 55% of Japan’s entire merchant fleet—starving the island empire of fuel and food before 1945.',
       },
@@ -204,7 +204,7 @@ export const GLOBAL_COUNTRIES: CountryProfile[] = [
     labelCoords: [127.0, 40.0],
     phases: [
       { start: '1931-09-01', end: '1945-08-14', alignment: 'axis', occupier: 'japan', officialName: 'Japanese Korea (Chōsen)', statusLabel: 'Japanese Colonial Rule (1910–1945)', leader: 'Japanese Governor-General', summary: 'Annexed by Japan in 1910; Koreans endure harsh cultural suppression, forced labor, and wartime conscription.', keyFact: 'Millions of Koreans were conscripted as laborers across Japan’s war empire.' },
-      { start: '1945-08-15', end: '1946-12-31', alignment: 'soviet', occupier: 'ussr', officialName: 'Soviet Civil Administration (North of 38th Parallel)', statusLabel: 'Divided at 38th Parallel — Soviet Zone', leader: 'Soviet Army / Kim Il-sung', summary: 'As Japan collapses in August 1945, the USSR occupies Korea north of the 38th Parallel and backs communist leader Kim Il-sung—creating the division that sparks the 1950 Korean War.', keyFact: 'The 38th Parallel was drawn hastily in a single night in August 1945 as a "temporary" surrender line.' },
+      { start: '1945-08-15', end: '1946-12-31', alignment: 'soviet', occupier: 'ussr', officialName: 'Soviet Civil Administration (North of 38th Parallel)', statusLabel: 'Divided at 38th Parallel — Soviet Zone', leader: 'Soviet Civil Admin (Chistiakov) / Kim Il-sung (from 1946)', summary: 'As Japan collapses in August 1945, the USSR occupies Korea north of the 38th Parallel and backs communist leader Kim Il-sung—creating the division that sparks the 1950 Korean War.', keyFact: 'The 38th Parallel was drawn hastily in a single night in August 1945 as a "temporary" surrender line.' },
     ],
   },
   {
