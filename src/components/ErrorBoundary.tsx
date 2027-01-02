@@ -236,10 +236,7 @@ export class ModalErrorBoundary extends React.Component<
   }
 
   handleRetry = () => {
-    if (this.focusRafId) {
-      window.cancelAnimationFrame(this.focusRafId);
-      this.focusRafId = 0;
-    }
+    this.restorePreviousFocus();
     this.props.onRetry?.();
     this.setState({ hasError: false, errorMessage: '' });
   };
