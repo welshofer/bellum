@@ -1293,3 +1293,58 @@ test('applies 122px minimum telemetry height floor in computeStoryCardInsets and
     128
   );
 });
+
+test('restores originating trigger focus in ModalErrorBoundary.handleRetry before remounting retried modal (Loop 302)', () => {
+  const events: string[] = [];
+  const origWin = (globalThis as Record<string, unknown>).window;
+  try {
+    (globalThis as Record<string, unknown>).window = {
+      cancelAnimationFrame: (id: number) => events.push(`cancelRaf:${id}`),
+    };
+    const boundary = new ModalErrorBoundary({
+      modalName: 'Search',
+      onClose: () => {},
+      onRetry: () => events.push('onRetry'),
+      children: null,
+    });
+    const internal = boundary as unknown as {
+      previouslyFocused: { isConnected: boolean; focus: () => void } | null;
+      focusRafId: number;
+      setState: (s: { hasError: boolean; errorMessage: string }) => void;
+    };
+    internal.previouslyFocused = {
+      isConnected: true,
+      focus: () => events.push('focusTrigger'),
+    };
+    internal.focusRafId = 42;
+    internal.setState = (s) => events.push(`setState:${s.hasError}`);
+
+    boundary.handleRetry();
+    assert.deepEqual(
+      events,
+      ['cancelRaf:42', 'focusTrigger', 'onRetry', 'setState:false'],
+      'handleRetry must cancel pending rAF and restore trigger focus before onRetry and setState'
+    );
+    assert.equal(internal.previouslyFocused, null);
+    assert.equal(internal.focusRafId, 0);
+
+    // Negative control: disconnected trigger is skipped cleanly without throwing
+    events.length = 0;
+    internal.previouslyFocused = {
+      isConnected: false,
+      focus: () => events.push('shouldNotFocus'),
+    };
+    boundary.handleRetry();
+    assert.deepEqual(events, ['onRetry', 'setState:false']);
+    assert.equal(internal.previouslyFocused, null);
+  } finally {
+    if (origWin === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = origWin;
+  }
+
+  const ebSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ErrorBoundary.tsx'), 'utf8');
+  assert.match(
+    ebSrc,
+    /handleRetry = \(\) => \{\s*this\.restorePreviousFocus\(\);\s*this\.props\.onRetry\?\.\(\);\s*this\.setState\(\{ hasError: false, errorMessage: '' \}\);\s*\};/
+  );
+});
