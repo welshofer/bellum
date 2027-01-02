@@ -43,7 +43,7 @@ import {
 } from '../src/map/geometry';
 import { resolveFrontlineClipKey } from '../src/map/constants';
 import { projectGlobal } from '../src/map/projection';
-import { MAX_DAY, MIN_DAY, parseDateToDay } from '../src/utils/time';
+import { MAX_DAY, MIN_DAY, formatDayISO, parseDateToDay } from '../src/utils/time';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -511,7 +511,7 @@ describe('historical dataset integrity', () => {
 
     // Sharp IJN carrier cliffs across Midway, Philippine Sea, and Leyte Gulf
     assert.equal(sampleTelemetryAtDay(parseDateToDay('1942-06-03')).ijnCarriers, 9);
-    assert.equal(sampleTelemetryAtDay(parseDateToDay('1942-06-07')).ijnCarriers, 6);
+    assert.equal(sampleTelemetryAtDay(parseDateToDay('1942-06-07')).ijnCarriers, 5);
     assert.equal(sampleTelemetryAtDay(parseDateToDay('1944-06-18')).ijnCarriers, 9);
     assert.equal(sampleTelemetryAtDay(parseDateToDay('1944-06-21')).ijnCarriers, 6);
     assert.equal(sampleTelemetryAtDay(parseDateToDay('1944-10-23')).ijnCarriers, 6);
@@ -1461,5 +1461,57 @@ describe('historical dataset integrity', () => {
     assertUnitAllWater('ger-scharnhorst');
     assertUnitAllWater('allied-arctic-convoy');
     assertUnitAllWater('uk-force-h-med');
+  });
+
+  it('drops Midway IJN carriers 9->5, emits live ISO dates from sampleTelemetryAtDay, and aligns Tobruk 241-day and Bataan/Corregidor spans (Loop 308)', () => {
+    const preMidway = sampleTelemetryAtDay(parseDateToDay('1942-06-03'));
+    const postMidway = sampleTelemetryAtDay(parseDateToDay('1942-06-07'));
+    assert.equal(preMidway.ijnCarriers, 9);
+    assert.equal(postMidway.ijnCarriers, 5);
+    assert.equal(preMidway.ijnCarriers - postMidway.ijnCarriers, 4, 'Midway must drop exactly 4 IJN fleet carriers');
+
+    // Negative controls: Philippine Sea (9->6) and Leyte Gulf (6->2) drops stay exact
+    assert.equal(
+      sampleTelemetryAtDay(parseDateToDay('1944-06-18')).ijnCarriers -
+        sampleTelemetryAtDay(parseDateToDay('1944-06-21')).ijnCarriers,
+      3
+    );
+    assert.equal(
+      sampleTelemetryAtDay(parseDateToDay('1944-10-23')).ijnCarriers -
+        sampleTelemetryAtDay(parseDateToDay('1944-10-26')).ijnCarriers,
+      4
+    );
+
+    // Live interpolated ISO date matches formatDayISO(day), not stale left keyframe a.date
+    const interpDay = parseDateToDay('1942-08-15');
+    const interp = sampleTelemetryAtDay(interpDay);
+    assert.equal(interp.date, formatDayISO(interpDay));
+    assert.equal(interp.date, '1942-08-15');
+    assert.notEqual(interp.date, '1942-06-07');
+
+    // Boundary & non-finite clamping
+    assert.equal(sampleTelemetryAtDay(MIN_DAY - 10).date, TELEMETRY_SERIES[0].date);
+    assert.equal(sampleTelemetryAtDay(MAX_DAY + 10).date, TELEMETRY_SERIES[TELEMETRY_SERIES.length - 1].date);
+    assert.equal(sampleTelemetryAtDay(Number.NaN).date, TELEMETRY_SERIES[0].date);
+
+    // Siege of Tobruk: exact 241-day span (1941-04-10..1941-12-07) across event and pocket
+    const tobrukEv = BATTLE_EVENTS.find((e) => e.id === 'ev-tobruk-1941')!;
+    const tobrukPk = ENCIRCLEMENT_POCKETS.find((p) => p.id === 'tobruk-siege')!;
+    assert.ok(tobrukEv && tobrukPk);
+    assert.equal(tobrukEv.date, '1941-04-10');
+    assert.equal(tobrukEv.endDate, '1941-12-07');
+    assert.equal(tobrukPk.startDate, '1941-04-10');
+    assert.equal(tobrukPk.endDate, '1941-12-07');
+    assert.equal(parseDateToDay(tobrukEv.endDate) - parseDateToDay(tobrukEv.date), 241);
+    assert.equal(parseDateToDay(tobrukPk.endDate) - parseDateToDay(tobrukPk.startDate), 241);
+
+    // Bataan & Corregidor: aligned 1942-01-07..1942-05-06 span across event and pocket
+    const bataanEv = BATTLE_EVENTS.find((e) => e.id === 'ev-bataan-corregidor')!;
+    const bataanPk = ENCIRCLEMENT_POCKETS.find((p) => p.id === 'bataan-siege')!;
+    assert.ok(bataanEv && bataanPk);
+    assert.equal(bataanEv.date, '1942-01-07');
+    assert.equal(bataanEv.endDate, '1942-05-06');
+    assert.equal(bataanPk.startDate, '1942-01-07');
+    assert.equal(bataanPk.endDate, '1942-05-06');
   });
 });
