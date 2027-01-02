@@ -293,8 +293,29 @@ const EUROPEAN_NAVAL_ROUTES: NavalRoute[] = [
     startDate: '1941-05-18',
     endDate: '1941-05-30',
     coordinates: [
-      [18.6, 54.6], [10.5, 57.8], [5.1, 60.4], [-10.0, 66.0],
-      [-26.5, 65.0], [-27.8, 63.3], [-25.0, 56.0], [-19.5, 50.0], [-16.2, 48.17],
+      [18.9, 54.65],  // Off Gdynia / Gulf of Danzig
+      [19.0, 55.1],   // Central Baltic
+      [16.5, 55.1],   // South of Gotland
+      [14.6, 54.9],   // South of Bornholm
+      [13.5, 55.1],   // North of Rügen
+      [12.3, 54.9],   // Fehmarn Belt approach
+      [11.4, 54.5],   // Fehmarn Belt
+      [10.95, 54.6],  // Great Belt entry
+      [10.95, 55.8],  // Great Belt exit
+      [11.45, 56.9],  // Kattegat
+      [11.4, 57.6],   // Northern Kattegat
+      [10.7, 57.95],  // Skagen / Skagerrak
+      [7.8, 57.5],    // Skagerrak
+      [4.5, 58.6],    // North Sea off SW Norway
+      [4.3, 60.5],    // Off Bergen / Korsfjord
+      [0.0, 64.5],    // Norwegian Sea
+      [-10.5, 67.3],  // North of Iceland
+      [-22.5, 67.0],  // Denmark Strait north approach
+      [-26.8, 65.5],  // Denmark Strait
+      [-27.8, 63.3],  // Battle of Denmark Strait (HMS Hood sunk)
+      [-25.0, 56.0],  // North Atlantic evasion
+      [-19.5, 50.0],  // Rudder crippled by Ark Royal Swordfish
+      [-16.2, 48.17], // Final sinking site 400 mi west of Brest
     ],
     description: 'Bismarck’s 9-day Atlantic breakout: sank HMS Hood in the Denmark Strait, evaded British radar briefly, then was caught and sunk 400 miles short of safety in Brest.',
     classroomNote: 'After Bismarck sank, Hitler never again risked his biggest surface battleships in the open North Atlantic.',
