@@ -204,6 +204,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             ref={inputRef}
             type="text"
             role="combobox"
+            aria-label="Search battles, units, commanders, nations, forts, or jump to a WWII date"
             aria-autocomplete="list"
             aria-expanded={totalItems > 0}
             aria-controls="atlas-search-listbox"

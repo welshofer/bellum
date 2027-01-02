@@ -425,7 +425,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = React.memo(({
           />
           <div className="flex justify-between gap-1 min-w-0 text-[10px] font-mono-tech text-[#8995a5] mt-1">
             <span className="truncate" style={{ color: pal.alliedAirText }}>Allies + USSR</span>
-            <span className="truncate" style={{ color: pal.axisAirText }}>Axis Powers</span>
+            <span className="truncate" style={{ color: pal.axisAirText }}>Axis Powers{pal.axisAirDash ? ' (dashed)' : ''}</span>
           </div>
         </div>
 
