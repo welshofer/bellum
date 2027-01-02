@@ -367,7 +367,13 @@ export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInp
   }
   url.searchParams.set('date', formatDayISO(clamp(input.day, MIN_DAY, MAX_DAY)));
 
+  const hasValidTrackedUnit =
+    Boolean(input.trackedUnitId) &&
+    SAFE_ID_RE.test(input.trackedUnitId || '') &&
+    MILITARY_UNITS.some((u) => u.id === input.trackedUnitId);
+
   const hasPresetCam =
+    !hasValidTrackedUnit &&
     Boolean(input.activeCameraId) &&
     SAFE_ID_RE.test(input.activeCameraId || '') &&
     CAMERA_VIEWS.some((c) => c.id === input.activeCameraId);
@@ -437,11 +443,7 @@ export function buildAtlasShareUrl(baseHref: string, input: SerializeAtlasUrlInp
   if (layerMask !== null) url.searchParams.set('layers', layerMask);
   else url.searchParams.delete('layers');
 
-  if (
-    input.trackedUnitId &&
-    SAFE_ID_RE.test(input.trackedUnitId) &&
-    MILITARY_UNITS.some((u) => u.id === input.trackedUnitId)
-  ) {
+  if (hasValidTrackedUnit && input.trackedUnitId) {
     url.searchParams.set('track', input.trackedUnitId);
   } else {
     url.searchParams.delete('track');
