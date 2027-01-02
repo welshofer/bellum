@@ -155,8 +155,20 @@ export const GLOBAL_NAVAL_ROUTES: NavalRoute[] = [
     startDate: '1940-06-15',
     endDate: '1945-05-08',
     coordinates: [
-      [-74.0, 39.5], [-34.0, -6.0], [18.4, -34.5], // Cape Town!
-      [44.0, -10.0], [56.0, 22.0], [50.0, 29.8],   // Persian Gulf -> Iran -> USSR!
+      [-73.5, 39.5],  // Off New York / U.S. East Coast
+      [-32.0, -6.0],  // South Atlantic mid-ocean
+      [17.0, -35.5],  // Off Cape of Good Hope
+      [22.0, -35.8],  // Off Cape Agulhas
+      [30.5, -33.5],  // Agulhas Current offshore SE Africa
+      [37.0, -25.0],  // Southern Mozambique Channel
+      [41.5, -18.0],  // Mozambique Channel
+      [45.0, -10.0],  // Western Indian Ocean
+      [60.5, 16.0],   // Arabian Sea
+      [60.2, 22.5],   // Off Ras al-Hadd (Oman)
+      [56.6, 26.45],  // Strait of Hormuz east
+      [55.3, 26.2],   // Strait of Hormuz west
+      [52.5, 26.5],   // Central Persian Gulf
+      [49.4, 29.6],   // Northern Persian Gulf (Abadan / Khorramshahr Lend-Lease port)
     ],
     description: 'When Axis bombers closed the Mediterranean in 1940–42, British and American supply convoys sailed 12,000 miles around South Africa to reinforce Egypt (El Alamein), India/Burma, and deliver 4 million tons of U.S. Lend-Lease weapons through Iran to Stalin!',
     classroomNote: 'Look at the global scale: tanks made in Detroit sailed past Brazil and South Africa to reach the Red Army in southern Russia!',

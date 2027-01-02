@@ -2,6 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { geoContains } from 'd3-geo';
+import { feature as topoFeature } from 'topojson-client';
+import type { Topology, GeometryCollection } from 'topojson-specification';
 import { COUNTRIES, getCountryById, getCountryPhaseAtDay } from '../src/data/countries';
 import { MILITARY_UNITS, sampleUnitAtDay } from '../src/data/units';
 import {
@@ -1250,5 +1253,44 @@ describe('historical dataset integrity', () => {
     assert.doesNotMatch(readme, /16 strategic fortifications/);
     assert.doesNotMatch(readme, /220\+ entities/);
     assert.doesNotMatch(readme, /75\+ historical divisions/);
+  });
+
+  it('routes naval-bismarck-track and naval-cape-persian-corridor strictly through open water against land-50m (Loop 305)', () => {
+    const landTopo = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'node_modules/world-atlas/land-50m.json'), 'utf8')
+    ) as Topology<{ land: GeometryCollection }>;
+    const landGeo = topoFeature(landTopo, landTopo.objects.land);
+    const isLand = (lon: number, lat: number) => {
+      const normLon = ((((lon + 180) % 360) + 360) % 360) - 180;
+      return geoContains(landGeo, [normLon, lat]);
+    };
+    const assertAllWater = (name: string, pts: readonly [number, number][]) => {
+      for (let i = 0; i < pts.length; i++) {
+        assert.equal(isLand(pts[i][0], pts[i][1]), false, `${name} vertex[${i}] (${pts[i]}) lies on land`);
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        for (let s = 1; s < 25; s++) {
+          const f = s / 25;
+          const lon = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
+          const lat = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+          assert.equal(
+            isLand(lon, lat),
+            false,
+            `${name} seg[${i}->${i + 1}]@${f.toFixed(2)} (${lon.toFixed(2)}, ${lat.toFixed(2)}) crosses land`
+          );
+        }
+      }
+    };
+
+    // Negative controls: previously crossed inland coordinates do register as land
+    assert.equal(isLand(56.0, 22.0), true, 'Inland Oman [56, 22] must evaluate as land');
+    assert.equal(isLand(-15.0, 65.7), true, 'Central Iceland [-15, 65.7] must evaluate as land');
+
+    const bismarck = NAVAL_ROUTES.find((r) => r.id === 'naval-bismarck-track');
+    const cape = NAVAL_ROUTES.find((r) => r.id === 'naval-cape-persian-corridor');
+    assert.ok(bismarck && cape);
+    assertAllWater('naval-bismarck-track', bismarck.coordinates);
+    assertAllWater('naval-cape-persian-corridor', cape.coordinates);
+    assert.deepEqual(bismarck.coordinates[bismarck.coordinates.length - 1], [-16.2, 48.17]);
   });
 });
