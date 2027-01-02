@@ -1147,7 +1147,7 @@ export const EuropeMap: React.FC<EuropeMapProps> = React.memo(({
               occDay >= VICHY_START &&
               occDay <= VICHY_NAFRICA_END
             ) {
-              entries.push({ path2D: c.path2D, styleKey: 'vichy', patternKey: null });
+              entries.push({ path2D: c.path2D, styleKey: 'vichy', patternKey: 'vichy' });
               continue;
             }
 

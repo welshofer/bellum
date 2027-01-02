@@ -503,4 +503,19 @@ describe('cartographic palettes, scale bar, and expanded dataset coverage', () =
     const safeZero = computeOceanGradientRadii(0, Number.NaN);
     assert.ok(Number.isFinite(safeZero.outerR) && safeZero.outerR > 0);
   });
+
+  it('applies Vichy diagonal hatching pattern to Vichy North Africa (Algeria, Morocco, Tunisia) for parity (Loop 299)', () => {
+    // Both Classic and Colorblind-Safe palettes provide a non-empty Vichy hatch token
+    const classicVichy = getPowerShading('classic').vichy;
+    const cbVichy = getPowerShading('colorblind').vichy;
+    assert.ok(classicVichy.hatch.length > 0 && cbVichy.hatch.length > 0);
+    assert.notEqual(classicVichy.hatch, cbVichy.hatch);
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EuropeMap.tsx'), 'utf8');
+    assert.match(mapSrc, /vichy:\s*createHatchPattern\(ps\.vichy\.hatch/);
+    assert.match(
+      mapSrc,
+      /\(c\.profile\.id === '012' \|\| c\.profile\.id === '504' \|\| c\.profile\.id === '788'\) &&\s*occDay >= VICHY_START &&\s*occDay <= VICHY_NAFRICA_END\s*\)\s*\{\s*entries\.push\(\{\s*path2D:\s*c\.path2D,\s*styleKey:\s*'vichy',\s*patternKey:\s*'vichy'\s*\}\);/
+    );
+  });
 });
